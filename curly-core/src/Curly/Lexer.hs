@@ -1,0 +1,672 @@
+-- |
+-- Module      : Curly.Lexer
+-- Description : Lexer, bracket stack and prescan
+--
+-- One pass over the source text that produces the token array the parser
+-- works on.  It implements:
+--
+-- * comments, identifiers and keywords, literals,
+--   backtick tokens, pragmas and raw blocks;
+-- * the whitespace flags and the prefix \/ tight \/ loose classification of
+--   the sensitive symbols;
+-- * @TIGHT_LT@ \/ @CLOSE_ANGLE@ and the spread token;
+-- * the bracket stack with mismatch recovery, the @LAM@ \/ @VIEW@ \/ @COND@
+--   marks, and the dot that ends a @forall@ binder list;
+-- * automatic semicolons, rules N1–N3 including the transparent evaluation of
+--   angle brackets.
+--
+-- Not implemented: the
+-- lexical modes of TemplateHaskell, QuasiQuotes, MagicHash, UnboxedTuples,
+-- CPP, MultilineStrings, and the extension-dependent prefix classification of
+-- @?@, @#@, @$@, @$$@ and @%@ (they are always ordinary operators here).
+--
+-- The lexer never fails: lexical errors become diagnostics, and the offending
+-- text is kept either as a token or as 'TrInvalid' trivia, so the result is
+-- always lossless ('tokensSource' of the result equals the input).
+--
+-- Rule identifiers reported here:
+--
+-- [@lex/dash-comment@]            @-- text@ or @--x@
+-- [@lex/dash-operator@]           @x--1@
+-- [@lex/slash-operator@]          @//~@ and friends
+-- [@lex/unterminated-comment@]    @/*@ without @*/@
+-- [@lex/unterminated-string@]     string literal without closing quote
+-- [@lex/unterminated-pragma@]     @{-\#@ without @\#-}@
+-- [@lex/unterminated-raw@]        @[hs|@ without @|]@
+-- [@lex/bad-backtick@]            malformed backtick token
+-- [@lex/unexpected-character@]    a character that cannot start a token
+-- [@lex/reserved-identifier@]     @__arg1@
+-- [@lex/unclosed-bracket@]        @(@, @[@ or @{@ without its closer
+-- [@lex/unmatched-bracket@]       @)@, @]@ or @}@ without its opener
+-- [@lex/gt-operator-in-type-args@] (warning) @F\<a >= b>@
+-- [@lex/char-in-type-args@]       (warning) @T\<'Z','S>@
+-- [@lex/tab@]                     (warning) tab outside a string
+module Curly.Lexer
+  ( LexResult (..)
+  , lexSource
+  , isSymChar
+  , isIdentStart
+  , isIdentChar
+  ) where
+
+import Data.Array (Array, listArray, (!))
+import Data.Char
+import qualified Data.IntMap.Strict as IM
+import qualified Data.IntSet as IS
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import qualified Data.Text as T
+
+import Curly.Diagnostic
+import Curly.Position
+import Curly.Token
+
+data LexResult = LexResult
+  { lexTokens      :: Array Int Token  -- ^ ends with exactly one 'TkEOF'
+  , lexDiagnostics :: [Diagnostic]     -- ^ in source order
+  }
+
+-- ---------------------------------------------------------------------------
+-- Character classes
+
+-- | Symbol characters: the Haskell set plus Unicode symbols and
+-- punctuation, as in GHC.
+isSymChar :: Char -> Bool
+isSymChar c
+  | isAscii c = c `elem` ("!#$%&*+./<=>?@\\^|-~:" :: String)
+  | otherwise = case generalCategory c of
+      MathSymbol           -> True
+      CurrencySymbol       -> True
+      ModifierSymbol       -> True
+      OtherSymbol          -> True
+      DashPunctuation      -> True
+      OtherPunctuation     -> True
+      ConnectorPunctuation -> True
+      _                    -> False
+
+isIdentStart :: Char -> Bool
+isIdentStart c = isAlpha c || c == '_'
+
+isIdentChar :: Char -> Bool
+isIdentChar c = isAlphaNum c || c == '_' || c == '\''
+
+-- Horizontal whitespace (everything 'isSpace' except the newline, plus a BOM).
+isHSpace :: Char -> Bool
+isHSpace c = c /= '\n' && (isSpace c || c == '\xFEFF')
+
+-- Can the text directly after a symbol open an operand?  After maximal
+-- munch the next character is never a symbol character, so the set of
+-- opening tokens reduces to a character test.  A pragma counts as whitespace.
+opensOperand :: Text -> Bool
+opensOperand t = case T.uncons t of
+  Nothing -> False
+  Just (c, _)
+    | "{-#" `T.isPrefixOf` t -> False
+    | otherwise -> isAlphaNum c || c `elem` ("_\"'([{`" :: String)
+
+-- Closing tokens: after one of these a symbol is not a prefix occurrence.
+isClosingToken :: Token -> Bool
+isClosingToken t = case tokKind t of
+  TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True; TkQDo -> True
+  TkKeyword -> True; TkUnderscore -> True
+  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
+  TkCloseParen -> True; TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
+  TkRawHs -> True
+  _ -> False
+
+-- Tokens after which a tight @<@ is a generic open bracket.
+allowsTightLt :: Token -> Bool
+allowsTightLt t = case tokKind t of
+  TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True; TkUnderscore -> True
+  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
+  TkBacktick -> True
+  TkCloseParen -> True; TkCloseBracket -> True; TkCloseAngle -> True
+  _ -> False
+
+sensitiveSymbols :: [Text]
+sensitiveSymbols = ["-", "!", "~", "@", "$", "$$", ".", "%", "?", "#"]
+
+reservedOps :: [Text]
+reservedOps = ["=", ":", "|", "<-", "->", "=>", "@", "\\", ".."]
+
+-- N1: keywords that cannot occur inside a type argument list.
+declKeywords :: [Text]
+declKeywords = ["fn", "let", "data", "newtype", "type", "class", "instance", "import"]
+
+-- ---------------------------------------------------------------------------
+-- State
+
+data Open = Open
+  { oKind     :: !TokenKind  -- TkOpenParen, TkOpenBracket, TkOpenBrace or TkTightLt
+  , oIndex    :: !Int
+  , oCond     :: !Bool       -- a '(' preceded by 'if' or 'match'
+  , oSawColon :: !Bool       -- a level-0 ':' was seen (for VIEW)
+  , oSpan     :: !Span
+  }
+
+data LS = LS
+  { lsInput        :: !Text
+  , lsPos          :: !Pos
+  , lsToks         :: [Token]      -- reversed
+  , lsCount        :: !Int
+  , lsStack        :: [Open]
+  , lsTrivia       :: [Trivia]     -- reversed; trivia since the last token
+  , lsWs           :: !Bool        -- whitespace, newline or comment since the last token
+  , lsNl           :: !Bool        -- newline since the last token
+  , lsFixity       :: !Bool        -- inside a fixity declaration (N2)
+  , lsForall       :: !IS.IntSet   -- stack depths whose forall binder list is still open
+  , lsPrev         :: !(Maybe Token)  -- the last real (non-automatic) token
+  , lsPrevFieldDot :: !Bool        -- lsPrev is a tight or prefix '.'
+  , lsPrevAfterDot :: !Bool        -- lsPrev directly follows such a '.'
+  , lsMatch        :: !(IM.IntMap Int)
+  , lsMismatch     :: !IS.IntSet
+  , lsCondClose    :: !IS.IntSet
+  , lsView         :: !IS.IntSet
+  , lsDiags        :: [Diagnostic] -- reversed
+  , lsTabWarned    :: !Bool
+  }
+
+addDiag :: Diagnostic -> LS -> LS
+addDiag d st = st { lsDiags = d : lsDiags st }
+
+spanOfLen :: LS -> Int -> Span
+spanOfLen st n = Span (lsPos st) (advanceText (T.take n (lsInput st)) (lsPos st))
+
+-- ---------------------------------------------------------------------------
+-- Driver
+
+-- | Lex a whole source file.
+lexSource :: Text -> LexResult
+lexSource src = finish (run st0)
+  where
+    st0 = LS { lsInput = src, lsPos = startPos, lsToks = [], lsCount = 0, lsStack = []
+             , lsTrivia = [], lsWs = True, lsNl = True, lsFixity = False, lsForall = IS.empty
+             , lsPrev = Nothing, lsPrevFieldDot = False, lsPrevAfterDot = False
+             , lsMatch = IM.empty, lsMismatch = IS.empty, lsCondClose = IS.empty, lsView = IS.empty
+             , lsDiags = [], lsTabWarned = False }
+    run st | T.null (lsInput st) = st
+           | otherwise = run (step st)
+
+step :: LS -> LS
+step st = case T.uncons inp of
+  Nothing -> st
+  Just (c, _)
+    | c == '\n' -> (trivia TrNewline 1 st) { lsNl = True }
+    | isHSpace c -> whitespace st
+    | "{-#" `T.isPrefixOf` inp -> pragma st
+    | Just n <- rawBlockLength inp -> rawBlock n st
+    | isSymChar c -> symbol st
+    | isIdentStart c -> identifier st
+    | isDigit c -> number st
+    | c == '"' -> stringLit st
+    | c == '\'' -> tickOrChar st
+    | c == '`' -> backtick st
+    | c == '(' -> emitTok TkOpenParen 1 st
+    | c == ')' -> emitTok TkCloseParen 1 st
+    | c == '[' -> emitTok TkOpenBracket 1 st
+    | c == ']' -> emitTok TkCloseBracket 1 st
+    | c == '{' -> emitTok TkOpenBrace 1 st
+    | c == '}' -> emitTok TkCloseBrace 1 st
+    | c == ',' -> emitTok TkComma 1 st
+    | c == ';' -> emitTok TkSemi 1 st
+    | otherwise ->
+        emitTok TkError 1 $ addDiag
+          (mkError "lex/unexpected-character" (spanOfLen st 1)
+             ("这里不能出现字符 " <> T.pack (show c))) st
+  where inp = lsInput st
+
+-- Record @n@ characters as trivia.
+trivia :: TriviaKind -> Int -> LS -> LS
+trivia kind n st =
+  let (text, rest) = T.splitAt n (lsInput st)
+      end = advanceText text (lsPos st)
+  in st { lsInput = rest, lsPos = end, lsWs = True
+        , lsTrivia = Trivia kind text (Span (lsPos st) end) : lsTrivia st }
+
+whitespace :: LS -> LS
+whitespace st =
+  let ws = T.takeWhile isHSpace (lsInput st)
+      st1 | not (lsTabWarned st), Just i <- T.findIndex (== '\t') ws =
+              let p = advanceText (T.take i ws) (lsPos st)
+              in (addDiag (mkWarning "lex/tab" (Span p (advanceChar '\t' p))
+                    "字符串之外出现了制表符；列号按 tab 跳到下一个 8k+1 列计算，建议改用空格（本文件只提示这一次）") st)
+                   { lsTabWarned = True }
+          | otherwise = st
+  in trivia TrWhitespace (T.length ws) st1
+
+-- ---------------------------------------------------------------------------
+-- Symbols and comments
+
+symbol :: LS -> LS
+symbol st
+  -- The stack top is an angle bracket: cut one '>' and relex the rest.
+  | topIsAngle st, T.head s == '>' =
+      let st1 | len > 1, lsWs st = addDiag (mkWarning "lex/gt-operator-in-type-args" (spanOfLen st len)
+                  ("类型实参表内的 `" <> s <> "` 被切成闭括号 `>` 加 `" <> T.drop 1 s
+                   <> "`；实参表内以 `>` 开头的类型运算符要加圆括号，例如 `F<(a " <> s <> " b)>`")) st
+              | otherwise = st
+      in emitTok TkCloseAngle 1 st1
+  -- Directly after '{', a symbol string starting with "..." yields the spread token.
+  | Just p <- lsPrev st, tokKind p == TkOpenBrace, "..." `T.isPrefixOf` s = emitTok TkSpread 3 st
+  -- comments
+  | len >= 2, T.all (== '/') s = lineComment (if len == 3 then TrDocLine else TrLineComment) st
+  | s == "//^" = lineComment TrDocAfter st
+  | "/*" `T.isPrefixOf` s = blockComment st
+  | "//" `T.isPrefixOf` s =
+      lineComment TrInvalid $ addDiag (mkError "lex/slash-operator" (spanOfLen st len)
+        ("以 `//` 开头的 `" <> s <> "` 不是注释也不是运算符：注释请在 `//` 后留一个空格；要使用运算符 `"
+         <> s <> "` 请写成 `` `" <> s <> "` ``")) st
+  -- A run of '-' of length >= 2
+  | len >= 2, T.all (== '-') s =
+      if lsWs st
+        then lineComment TrInvalid $ addDiag (mkError "lex/dash-comment" (spanOfLen st len)
+               "`--` 在 curly 里不是注释：注释用 `//`；双重取负写 `-(-x)`") st
+        else emitTok TkVarSym len $ addDiag (mkError "lex/dash-operator" (spanOfLen st len)
+               ("`" <> s <> "` 不是运算符（原样发射后会被 GHC 当成注释）；减去负数写 `a - -x`")) st
+  | s == "<", not (lsWs st), maybe False allowsTightLt (lsPrev st) = emitTok TkTightLt 1 st
+  | s `elem` reservedOps = emitTok TkReservedOp len st
+  | T.head s == ':' = emitTok TkConSym len st
+  | otherwise = emitTok TkVarSym len st
+  where
+    s = T.takeWhile isSymChar (lsInput st)
+    len = T.length s
+
+topIsAngle :: LS -> Bool
+topIsAngle st = case lsStack st of
+  (o : _) -> oKind o == TkTightLt
+  [] -> False
+
+lineComment :: TriviaKind -> LS -> LS
+lineComment kind st = trivia kind (T.length (T.takeWhile (/= '\n') (lsInput st))) st
+
+blockComment :: LS -> LS
+blockComment st =
+  let inp = lsInput st
+      (n, closed) = blockCommentLength inp
+      text = T.take n inp
+      kind | "/**" `T.isPrefixOf` text, T.take 1 (T.drop 3 text) /= "/" = TrDocBlock
+           | otherwise = TrBlockComment
+      st1 | closed = st
+          | otherwise = addDiag (mkError "lex/unterminated-comment" (spanOfLen st 2)
+                          "块注释 `/*` 没有配对的 `*/`") st
+      st2 = trivia kind n st1
+  in st2 { lsNl = lsNl st2 || T.any (== '\n') text }
+
+-- Length of a nested block comment starting at "/*", and whether it is closed.
+blockCommentLength :: Text -> (Int, Bool)
+blockCommentLength t0 = go (1 :: Int) 2 (T.drop 2 t0)
+  where
+    go 0 !n _ = (n, True)
+    go d !n t
+      | "*/" `T.isPrefixOf` t = go (d - 1) (n + 2) (T.drop 2 t)
+      | "/*" `T.isPrefixOf` t = go (d + 1) (n + 2) (T.drop 2 t)
+      | otherwise = case T.uncons t of
+          Nothing -> (n, False)
+          Just (_, r) -> go d (n + 1) r
+
+-- ---------------------------------------------------------------------------
+-- Pragmas and raw blocks
+
+pragma :: LS -> LS
+pragma st =
+  let inp = lsInput st
+      (body, rest) = T.breakOn "#-}" (T.drop 3 inp)
+  in if T.null rest
+       then emitTok TkPragma (T.length inp) $
+              addDiag (mkError "lex/unterminated-pragma" (spanOfLen st 3) "pragma `{-#` 没有配对的 `#-}`") st
+       else emitTok TkPragma (T.length body + 6) st
+
+-- @[hs|@ or @[hs:TAG|@: the length of the opening delimiter and the closer to look for.
+rawOpening :: Text -> Maybe (Int, Text)
+rawOpening t
+  | "[hs|" `T.isPrefixOf` t = Just (4, "|]")
+  | "[hs:" `T.isPrefixOf` t =
+      let tag = T.takeWhile isIdentChar (T.drop 4 t)
+      in if not (T.null tag) && T.take 1 (T.drop (4 + T.length tag) t) == "|"
+           then Just (5 + T.length tag, "|" <> tag <> "]")
+           else Nothing
+  | otherwise = Nothing
+
+rawBlockLength :: Text -> Maybe Int
+rawBlockLength t = fst <$> rawOpening t
+
+rawBlock :: Int -> LS -> LS
+rawBlock openLen st =
+  let inp = lsInput st
+      closer = maybe "|]" snd (rawOpening inp)
+      (body, rest) = T.breakOn closer (T.drop openLen inp)
+  in if T.null rest
+       then emitTok TkRawHs (T.length inp) $
+              addDiag (mkError "lex/unterminated-raw" (spanOfLen st openLen)
+                ("raw 块没有配对的 `" <> closer <> "`")) st
+       else emitTok TkRawHs (openLen + T.length body + T.length closer) st
+
+-- ---------------------------------------------------------------------------
+-- Identifiers, numbers, strings, characters, backticks
+
+identifier :: LS -> LS
+identifier st =
+  let (kind, n) = scanIdent (lsInput st)
+      text = T.take n (lsInput st)
+      st1 | kind == TkVarId, Just ds <- T.stripPrefix "__arg" text, not (T.null ds), T.all isDigit ds =
+              addDiag (mkError "lex/reserved-identifier" (spanOfLen st n)
+                ("形如 `__arg` 加数字的标识符保留给发射器使用，请换一个名字")) st
+          | otherwise = st
+  in emitTok kind n st1
+
+-- One identifier, possibly qualified (@M.foo@, @M.Con@, @M.+@ are single tokens).
+scanIdent :: Text -> (TokenKind, Int)
+scanIdent = go False 0
+  where
+    go qual !n t =
+      let comp = T.takeWhile isIdentChar t
+          rest = T.drop (T.length comp) t
+          n' = n + T.length comp
+          upper = maybe False (isUpper . fst) (T.uncons comp)
+      in case T.uncons rest of
+           Just ('.', afterDot) | upper, Just (d, _) <- T.uncons afterDot ->
+             if isIdentStart d then go True (n' + 1) afterDot
+             else if isSymChar d then
+               let op = T.takeWhile isSymChar afterDot
+               in (if T.head op == ':' then TkQConSym else TkQVarSym, n' + 1 + T.length op)
+             else final qual upper comp n'
+           _ -> final qual upper comp n'
+    final qual upper comp n
+      | upper = (if qual then TkQConId else TkConId, n)
+      | qual = (if comp == "do" then TkQDo else TkQVarId, n)
+      | comp == "_" = (TkUnderscore, n)
+      | comp `elem` hardKeywords = (TkKeyword, n)
+      | otherwise = (TkVarId, n)
+
+number :: LS -> LS
+number st = uncurry emitTok (scanNumber (lsInput st)) st
+
+scanNumber :: Text -> (TokenKind, Int)
+scanNumber t = case T.unpack (T.take 2 t) of
+  ['0', x] | x `elem` ("xX" :: String), hasDigit isHexDigit 2 -> hexNumber
+           | x `elem` ("oO" :: String), hasDigit isOctDigit 2 -> (TkInteger, 2 + digits isOctDigit (T.drop 2 t))
+           | x `elem` ("bB" :: String), hasDigit (`elem` ("01" :: String)) 2 ->
+               (TkInteger, 2 + digits (`elem` ("01" :: String)) (T.drop 2 t))
+  _ -> decimal
+  where
+    digits p = T.length . T.takeWhile (\c -> p c || c == '_')
+    hasDigit p k = maybe False (p . fst) (T.uncons (T.dropWhile (== '_') (T.drop k t)))
+    fraction p k = case T.unpack (T.take 2 (T.drop k t)) of
+      ['.', d] | p d -> Just (k + 1 + digits p (T.drop (k + 1) t))
+      _ -> Nothing
+    exponentAt marks k =
+      let r = T.drop k t
+      in case T.unpack (T.take 3 r) of
+           (e : d : _) | e `elem` marks, isDigit d -> Just (k + 1 + digits isDigit (T.drop 1 r))
+           (e : sg : d : _) | e `elem` marks, sg `elem` ("+-" :: String), isDigit d ->
+             Just (k + 2 + digits isDigit (T.drop 2 r))
+           _ -> Nothing
+    hexNumber =
+      let n1 = 2 + digits isHexDigit (T.drop 2 t)
+          n2 = fromMaybe n1 (fraction isHexDigit n1)
+      in case exponentAt ("pP" :: String) n2 of
+           Just n3 -> (TkFloat, n3)                     -- HexFloatLiterals
+           Nothing -> (TkInteger, n1)
+    decimal =
+      let n1 = digits isDigit t
+          n2 = fraction isDigit n1
+          n3 = exponentAt ("eE" :: String) (fromMaybe n1 n2)
+      in case (n2, n3) of
+           (_, Just n) -> (TkFloat, n)
+           (Just n, Nothing) -> (TkFloat, n)
+           _ -> (TkInteger, n1)
+
+stringLit :: LS -> LS
+stringLit st = go 1 (T.drop 1 (lsInput st))
+  where
+    unterminated n = emitTok TkString n $
+      addDiag (mkError "lex/unterminated-string" (spanOfLen st 1) "字符串字面量没有闭合的 `\"`") st
+    go !n t = case T.uncons t of
+      Nothing -> unterminated n
+      Just ('"', _) -> emitTok TkString (n + 1) st
+      Just ('\n', _) -> unterminated n
+      Just ('\\', r) -> case T.uncons r of
+        Just (c, r')
+          | isSpace c ->                                 -- string gap: \ whitespace \
+              let gap = T.takeWhile isSpace r
+                  after = T.drop (T.length gap) r
+              in if "\\" `T.isPrefixOf` after
+                   then go (n + 2 + T.length gap) (T.drop 1 after)
+                   else unterminated (n + 1)
+          | otherwise -> go (n + 2) r'
+        Nothing -> unterminated (n + 1)
+      Just (_, r) -> go (n + 1) r
+
+-- Try a character literal first, otherwise it is a tick.
+tickOrChar :: LS -> LS
+tickOrChar st = case charLiteralLength inp of
+  Just n ->
+    let body = T.take (n - 2) (T.drop 1 inp)
+        after = T.drop n inp
+        suspicious = topIsAngle st && T.length body == 1 && T.all isUpper body
+                     && (",'" `T.isPrefixOf` after || ">" `T.isPrefixOf` after)
+        st1 | suspicious = addDiag (mkWarning "lex/char-in-type-args" (spanOfLen st n)
+                ("这里的 `'" <> body <> "'` 被读成字符字面量而不是提升的构造器；逗号后留一个空格：`'"
+                 <> body <> ", '…`")) st
+            | otherwise = st
+    in emitTok TkChar n st1
+  Nothing
+    | "''" `T.isPrefixOf` inp -> emitTok TkTick 2 st
+    | otherwise -> emitTok TkTick 1 st
+  where inp = lsInput st
+
+charLiteralLength :: Text -> Maybe Int
+charLiteralLength t = case T.unpack (T.take 3 t) of
+  ['\'', '\\', c]
+    | c == '^' -> closeAt 4
+    | otherwise ->
+        let escLen = T.length (T.takeWhile isAlphaNum (T.take 8 (T.drop 3 t)))
+        in closeAt (3 + escLen)
+  ['\'', c, '\''] | c /= '\'', c /= '\n' -> Just 3
+  _ -> Nothing
+  where closeAt k = if T.take 1 (T.drop k t) == "'" then Just (k + 1) else Nothing
+
+backtick :: LS -> LS
+backtick st =
+  let body = T.takeWhile (\c -> c /= '`' && not (isSpace c)) (T.drop 1 (lsInput st))
+      n = T.length body + 2
+  in if not (T.null body) && T.take 1 (T.drop (n - 1) (lsInput st)) == "`"
+       then emitTok TkBacktick n st
+       else emitTok TkError 1 $ addDiag (mkError "lex/bad-backtick" (spanOfLen st 1)
+              "反引号 token 的形式是 `` `name` ``：内容到下一个反引号为止，不含空白") st
+
+-- ---------------------------------------------------------------------------
+-- Emitting a token: flags, classification, semicolons, bracket stack
+
+-- Give the pending trivia up to the first newline to the previous token; the
+-- rest is the leading trivia of the token being emitted.
+splitTrivia :: LS -> (LS, [Trivia])
+splitTrivia st = case lsToks st of
+  [] -> (st { lsTrivia = [] }, pending)
+  (p : ps) ->
+    let (sameLine, rest) = break ((== TrNewline) . triviaKind) pending
+        (trailing, leading) = case rest of
+          (nl : more) -> (sameLine ++ [nl], more)
+          [] -> (sameLine, [])
+    in (st { lsToks = p { tokTrailing = trailing } : ps, lsTrivia = [] }, leading)
+  where pending = reverse (lsTrivia st)
+
+mkToken :: TokenKind -> Text -> Span -> Int -> Token
+mkToken kind text sp idx = Token
+  { tokKind = kind, tokText = text, tokSpan = sp, tokLeading = [], tokTrailing = []
+  , tokIndex = idx, tokWsBefore = False, tokWsAfter = False, tokFirstOnLine = False
+  , tokOcc = OccNone, tokMatch = -1, tokLam = False, tokView = False, tokCond = False
+  , tokMismatched = False, tokAuto = False }
+
+-- Pop the angle brackets on top of the stack and mark them mismatched.
+popAngles :: LS -> LS
+popAngles st = case lsStack st of
+  (o : rest) | oKind o == TkTightLt ->
+    popAngles (setStack rest st) { lsMismatch = IS.insert (oIndex o) (lsMismatch st) }
+  _ -> st
+
+-- Replace the stack; forall binder lists of popped levels are abandoned.
+setStack :: [Open] -> LS -> LS
+setStack stack st = st { lsStack = stack, lsForall = IS.filter (<= length stack) (lsForall st) }
+
+-- N2: can the previous token end a statement?
+endsStatement :: LS -> Token -> Bool
+endsStatement st a = case tokKind a of
+  TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True; TkUnderscore -> True
+  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
+  TkCloseParen -> not (IS.member (tokIndex a) (lsCondClose st))
+  TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
+  TkRawHs -> True; TkPragma -> True
+  TkBacktick -> lsFixity st || lsPrevAfterDot st
+  TkVarSym -> lsFixity st; TkConSym -> lsFixity st
+  TkQVarSym -> lsFixity st; TkQConSym -> lsFixity st
+  _ -> False
+
+-- N3: does this token continue the statement of the previous line?
+continuesStatement :: TokenKind -> Text -> Occurrence -> Bool
+continuesStatement kind text occ = case kind of
+  TkVarSym -> not (occ == OccPrefix && text `elem` ["-", "!", "~"])
+  TkReservedOp -> not (occ == OccPrefix && text == "@")
+  TkConSym -> True; TkQVarSym -> True; TkQConSym -> True
+  TkComma -> True; TkSemi -> True; TkSpread -> True
+  TkBacktick -> True
+  TkCloseParen -> True; TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
+  TkKeyword -> text `elem` ["else", "where", "deriving"]
+  _ -> False
+
+emitTok :: TokenKind -> Int -> LS -> LS
+emitTok kind0 n stIn =
+  let (text, rest) = T.splitAt n (lsInput stIn)
+      start = lsPos stIn
+      end = advanceText text start
+      prev = lsPrev stIn
+      nl = lsNl stIn
+      tightBefore = not (lsWs stIn) && maybe False isClosingToken prev
+      occ | kind0 `elem` [TkVarSym, TkReservedOp], text `elem` sensitiveSymbols =
+              if opensOperand rest then (if tightBefore then OccTight else OccPrefix) else OccLoose
+          | otherwise = OccNone
+      (st0, leading) = splitTrivia stIn
+      -- N1: a declaration keyword at the start of a line closes open angle brackets.
+      st1 | nl, kind0 == TkKeyword, text `elem` declKeywords = popAngles st0
+          | otherwise = st0
+      -- An automatic semicolon between the previous token and this one?
+      outer = dropWhile ((== TkTightLt) . oKind) (lsStack st1)
+      n1 = case outer of
+        [] -> True
+        (o : _) -> oKind o == TkOpenBrace
+      wantSemi = nl && n1 && maybe False (endsStatement st1) prev
+                 && not (continuesStatement kind0 text occ)
+      st2 | wantSemi =
+              let stp = popAngles st1                  -- transparent angle brackets are mismatched
+                  at = maybe start (spanEnd . tokSpan) prev
+                  semi = (mkToken TkSemi "" (pointSpan at) (lsCount stp)) { tokAuto = True }
+              in stp { lsToks = semi : lsToks stp, lsCount = lsCount stp + 1
+                     , lsForall = IS.delete (length (lsStack stp)) (lsForall stp) }
+          | otherwise = st1
+      st3 = if nl then st2 { lsFixity = False } else st2
+      depth = length (lsStack st3)
+      -- The first '.' after 'forall' on the same bracket level ends the binder list.
+      forallDot = kind0 == TkVarSym && text == "." && IS.member depth (lsForall st3)
+      kind = if forallDot then TkReservedOp else kind0
+      idx = lsCount st3
+      prevIsCondKw = maybe False (\p -> tokIsKw "if" p || tokIsKw "match" p) prev
+      tok = (mkToken kind text (Span start end) idx)
+              { tokLeading = leading, tokWsBefore = lsWs stIn, tokFirstOnLine = nl, tokOcc = occ
+              , tokCond = kind == TkOpenParen && prevIsCondKw }
+      st4 = bracketEffects tok prevIsCondKw (if forallDot then st3 { lsForall = IS.delete depth (lsForall st3) } else st3)
+      isFieldDot = kind0 == TkVarSym && text == "." && occ `elem` [OccTight, OccPrefix] && not forallDot
+  in st4 { lsInput = rest, lsPos = end, lsToks = tok : lsToks st4, lsCount = idx + 1
+         , lsWs = False, lsNl = False, lsPrev = Just tok
+         , lsPrevFieldDot = isFieldDot, lsPrevAfterDot = lsPrevFieldDot stIn }
+
+-- What a token does to the bracket stack and the other prescan state.
+bracketEffects :: Token -> Bool -> LS -> LS
+bracketEffects tok prevIsCondKw st = case tokKind tok of
+  TkOpenParen -> push (Open TkOpenParen idx prevIsCondKw False (tokSpan tok))
+  TkOpenBracket -> push (Open TkOpenBracket idx False False (tokSpan tok))
+  TkOpenBrace -> push (Open TkOpenBrace idx False False (tokSpan tok))
+  TkTightLt -> push (Open TkTightLt idx False False (tokSpan tok))
+  TkCloseAngle -> case lsStack st of
+    (o : rest) -> pair o (setStack rest st)
+    [] -> st
+  TkCloseParen -> close TkOpenParen
+  TkCloseBracket -> close TkOpenBracket
+  TkCloseBrace -> close TkOpenBrace
+  TkSemi -> let st' = popAngles st
+            in st' { lsFixity = False, lsForall = IS.delete (length (lsStack st')) (lsForall st') }
+  TkKeyword
+    | tokText tok == "forall" -> st { lsForall = IS.insert depth (lsForall st) }
+    | tokText tok `elem` ["infix", "infixl", "infixr"] -> st { lsFixity = True }
+  TkReservedOp
+    | tokText tok == ":" -> case lsStack st of
+        (o : rest) -> st { lsStack = o { oSawColon = True } : rest }
+        [] -> st
+    | tokText tok == "->" ->
+        let st' = st { lsForall = IS.delete depth (lsForall st) }
+        in case lsStack st of
+             (o : _) | oKind o == TkOpenParen, not (oSawColon o) -> st' { lsView = IS.insert (oIndex o) (lsView st') }
+             _ -> st'
+  _ -> st
+  where
+    idx = tokIndex tok
+    depth = length (lsStack st)
+    push o = st { lsStack = o : lsStack st }
+    pair o s = s { lsMatch = IM.insert (oIndex o) idx (IM.insert idx (oIndex o) (lsMatch s))
+                 , lsCondClose = if oCond o then IS.insert idx (lsCondClose s) else lsCondClose s }
+    -- A closer first pops mismatched angle brackets.  A '}' may close through
+    -- unclosed '(' and '['; a ')' or ']' never crosses a '{'.
+    close want =
+      let st1 = popAngles st
+          (above, found) = break ((== want) . oKind) (lsStack st1)
+          crossable = want == TkOpenBrace || all ((/= TkOpenBrace) . oKind) above
+      in case found of
+           (o : rest) | crossable -> pair o (setStack rest (foldr unclosed st1 above))
+           _ -> addDiag (mkError "lex/unmatched-bracket" (tokSpan tok)
+                  ("`" <> tokText tok <> "` 没有与之配对的开括号")) st1
+    unclosed o s
+      | oKind o == TkTightLt = s { lsMismatch = IS.insert (oIndex o) (lsMismatch s) }
+      | otherwise = reportUnclosed o s
+
+reportUnclosed :: Open -> LS -> LS
+reportUnclosed o = addDiag (mkError "lex/unclosed-bracket" (oSpan o) ("`" <> opener <> "` 没有配对的闭括号"))
+  where
+    opener = case oKind o of
+      TkOpenParen -> "("
+      TkOpenBracket -> "["
+      _ -> "{" :: Text
+
+-- ---------------------------------------------------------------------------
+-- End of input and the post-pass (matching table, LAM, wsAfter)
+
+finish :: LS -> LexResult
+finish stIn =
+  let (st0, leading) = splitTrivia stIn
+      st1 = popAngles st0
+      st2 = foldr unclosedAtEof st1 (lsStack st1)
+      eof = (mkToken TkEOF "" (pointSpan (lsPos st2)) (lsCount st2))
+              { tokLeading = leading, tokWsBefore = True, tokFirstOnLine = lsNl st2 }
+      toks0 = reverse (eof : lsToks st2)
+      count = lsCount st2 + 1
+      arr0 = listArray (0, count - 1) toks0 :: Array Int Token
+      -- the text of the next real token, for LAM
+      nextReal = drop 1 (scanr (\t acc -> if tokAuto t then acc else Just t) Nothing toks0)
+      fill (t, nxt) =
+        let m = IM.findWithDefault (-1) (tokIndex t) (lsMatch st2)
+            afterClose = if m > tokIndex t then realAfter (m + 1) else Nothing
+        in t { tokMatch = m
+             , tokMismatched = IS.member (tokIndex t) (lsMismatch st2)
+             , tokCond = tokCond t || IS.member (tokIndex t) (lsCondClose st2)
+             , tokView = tokKind t == TkOpenParen && IS.member (tokIndex t) (lsView st2)
+             , tokLam = tokKind t == TkOpenParen && maybe False (tokIsSym "=>") afterClose
+             , tokWsAfter = if tokAuto t then False else maybe True tokWsBefore nxt }
+      realAfter i
+        | i >= count = Nothing
+        | tokAuto (arr0 ! i) = realAfter (i + 1)
+        | otherwise = Just (arr0 ! i)
+  in LexResult
+       { lexTokens = listArray (0, count - 1) (zipWith (curry fill) toks0 nextReal)
+       , lexDiagnostics = sortDiagnostics (reverse (lsDiags st2)) }
+  where
+    unclosedAtEof o s
+      | oKind o == TkTightLt = s
+      | otherwise = reportUnclosed o s

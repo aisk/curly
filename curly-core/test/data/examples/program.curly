@@ -1,0 +1,163 @@
+module Main (main)
+
+import Control.Monad (forM_, when)
+import Data.List (intercalate)
+import qualified Data.Map as M
+
+/// 算术表达式。
+data Expr
+  = Num(Double)
+  | Var(String)
+  | BinOp(Op, Expr, Expr)
+  | Let(String, Expr, Expr)
+  deriving (Show, Eq)
+
+data Op = Add | Sub | Mul | Div
+  deriving (Show, Eq, Enum, Bounded)
+
+data EvalError = Unbound(String) | DivByZero
+
+instance Show<EvalError> {
+  fn show(Unbound(x)) = "unbound variable " ++ x
+  fn show(DivByZero) = "division by zero"
+}
+
+type Env = M.Map<String, Double>
+
+/// 求值过程中的统计信息。
+data Stats { steps: Int, maxDepth: Int }
+  deriving (Show)
+
+/// 手写的 State + Either monad。
+newtype Eval<a> = Eval { runEval: Stats -> Either<EvalError, (a, Stats)> }
+
+instance Functor<Eval> {
+  fn fmap(f, Eval(g)) = Eval(s => match (g(s)) {
+    Left(e) -> Left(e)
+    Right((a, s1)) -> Right((f(a), s1))
+  })
+}
+
+instance Applicative<Eval> {
+  fn pure(a) = Eval(s => Right((a, s)))
+  fn (<*>)(mf, ma) {
+    let f <- mf
+    let a <- ma
+    pure(f(a))
+  }
+}
+
+instance Monad<Eval> {
+  fn (>>=)(Eval(g), k) = Eval(s => match (g(s)) {
+    Left(e) -> Left(e)
+    Right((a, s1)) -> runEval(k(a), s1)
+  })
+}
+
+class Show<a> => Pretty<a> {
+  pretty : a -> String
+  fn pretty(x) = show(x)
+
+  prettyList : [a] -> String
+  fn prettyList(xs) = "[" ++ intercalate(", ", map(pretty, xs)) ++ "]"
+}
+
+instance Pretty<Op> {
+  fn pretty(op) = match (op) {
+    Add -> "+"
+    Sub -> "-"
+    Mul -> "*"
+    Div -> "/"
+  }
+}
+
+instance Pretty<Expr> {
+  fn pretty(Num(n)) = show(n)
+  fn pretty(Var(x)) = x
+  fn pretty(BinOp(op, l, r)) = "(" ++ pretty(l) ++ " " ++ pretty(op) ++ " " ++ pretty(r) ++ ")"
+  fn pretty(Let(x, e, body)) = "let " ++ x ++ " = " ++ pretty(e) ++ " in " ++ pretty(body)
+}
+
+instance Pretty<EvalError> {}
+
+fn showAll<a>(xs: [a]): String where Pretty<a> = prettyList(xs)
+
+fn tick(): Eval<()> = Eval(s => Right(((), { ...s, steps = s.steps + 1 })))
+
+fn throwE<a>(e: EvalError): Eval<a> = Eval(_ => Left(e))
+
+fn withDepth<a>(d: Int, m: Eval<a>): Eval<a> {
+  Eval(s => Right(((), { ...s, maxDepth = max(d, s.maxDepth) })))
+  m
+}
+
+applyOp : Op -> Double -> Double -> Eval<Double>
+fn applyOp(Div, _, 0) = throwE(DivByZero)
+fn applyOp(op, x, y) = pure(f(x, y))
+  where {
+    let f = match (op) {
+      Add -> (+)
+      Sub -> (-)
+      Mul -> (*)
+      Div -> (/)
+    }
+  }
+
+eval : Env -> Int -> Expr -> Eval<Double>
+fn eval(_, _, Num(n)) = pure(n)
+fn eval(env, _, Var(x)) = match (M.lookup(x, env)) {
+  Just(v) -> pure(v)
+  Nothing -> throwE(Unbound(x))
+}
+fn eval(env, d, BinOp(op, l, r)) = withDepth(d) {
+  tick()
+  let x <- eval(env, d + 1, l)
+  let y <- eval(env, d + 1, r)
+  applyOp(op, x, y)
+}
+fn eval(env, d, Let(x, e, body)) {
+  let v <- eval(env, d + 1, e)
+  let env1 = M.insert(x, v, env)
+  eval(env1, d + 1, body)
+}
+
+simplify : Expr -> Expr
+fn simplify(BinOp(Mul, Num(0), _)) = Num(0)
+fn simplify(BinOp(Add, Num(0), e)) = simplify(e)
+fn simplify(e@BinOp(op, l, r))
+  | l1 == l && r1 == r = e
+  | otherwise = simplify(BinOp(op, l1, r1))
+  where {
+    let l1 = simplify(l)
+    let r1 = simplify(r)
+  }
+fn simplify(e) = e
+
+fn runExpr(env: Env, e: Expr): Either<EvalError, (Double, Stats)> =
+  runEval(eval(env, 0, simplify(e)), Stats { steps = 0, maxDepth = 0 })
+
+let examples: [Expr] = [
+  BinOp(Add, Num(1), BinOp(Mul, Num(2), Num(3))),
+  Let("x", Num(5), BinOp(Div, Var("x"), BinOp(Sub, Var("x"), Num(5)))),
+  BinOp(Add, Var("y"), Num(0.5)),
+  Var("z"),
+]
+
+fn report(e: Expr): String =
+  match (runExpr(M.fromList([("y", 41)]), e)) {
+    Left(err) -> pretty(e) ++ " => error: " ++ pretty(err)
+    Right((v, st))
+      | st.steps > 1 -> line ++ " (" ++ show(st.steps) ++ " steps, depth " ++ show(st.maxDepth) ++ ")"
+      | otherwise -> line
+      where { let line = pretty(e) ++ " => " ++ show(v) }
+  }
+
+fn main(): IO<()> {
+  forM_(examples, e => putStrLn(report(e)))
+  let results = map(runExpr(M.empty, _), examples)
+  let total = sum([s.steps | let Right((_, s)) <- results])
+  when(total > 0) {
+    putStrLn("total steps: " ++ show(total))
+  }
+  putStrLn(showAll(map(BinOp(_, Num(1), Num(2)), [minBound .. maxBound])))
+}

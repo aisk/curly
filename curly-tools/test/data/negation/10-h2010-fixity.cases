@@ -1,0 +1,146 @@
+#! Haskell 2010 下取负辖域由 fixity 决定：运算符定义在 lib/Ops.hs（fixity 来自另一个模块）
+#! 每个运算符三种写法：`- a op b`（H2010 的写法）、`-a op b`、`a op - b` / `a op -b`
+@@ h10-l7-lead | H10 LN | ops
+t = - a *. b
+@@ h10-l7-tight | H10 LN | ops
+t = -a *. b
+@@ h10-l7-rhs | H10 LN | ops
+t = a *. - b
+@@ h10-l7-rhs-tight | H10 LN | ops
+t = a *. -b
+@@ h10-l6-lead | H10 LN | ops
+t = - a +. b
+@@ h10-l6-tight | H10 LN | ops
+t = -a +. b
+@@ h10-l6-rhs | H10 LN | ops
+t = a +. - b
+@@ h10-l6-rhs-tight | H10 LN | ops
+t = a +. -b
+@@ h10-n6-lead | H10 LN | ops
+t = - a =. b
+@@ h10-n6-tight | H10 LN | ops
+t = -a =. b
+@@ h10-n6-rhs | H10 LN | ops
+t = a =. - b
+@@ h10-n6-rhs-tight | H10 LN | ops
+t = a =. -b
+@@ h10-r6-lead | H10 LN | ops
+t = - a +> b
+@@ h10-r6-tight | H10 LN | ops
+t = -a +> b
+@@ h10-r6-rhs | H10 LN | ops
+t = a +> - b
+@@ h10-r6-rhs-tight | H10 LN | ops
+t = a +> -b
+@@ h10-r5-lead | H10 LN | ops
+t = - a +++ b
+@@ h10-r5-tight | H10 LN | ops
+t = -a +++ b
+@@ h10-r5-rhs | H10 LN | ops
+t = a +++ - b
+@@ h10-r5-rhs-tight | H10 LN | ops
+t = a +++ -b
+@@ h10-l5-lead | H10 LN | ops
+t = - a <+. b
+@@ h10-l5-rhs | H10 LN | ops
+t = a <+. - b
+@@ h10-n4-lead | H10 LN | ops
+t = - a <. b
+@@ h10-n4-rhs | H10 LN | ops
+t = a <. - b
+@@ h10-n4-rhs-tight | H10 LN | ops
+t = a <. -b
+@@ h10-r8-lead | H10 LN | ops
+t = - a ^. b
+@@ h10-r8-tight | H10 LN | ops
+t = -a ^. b
+@@ h10-r8-rhs | H10 LN | ops
+t = a ^. - b
+@@ h10-r8-rhs-tight | H10 LN | ops
+t = a ^. -b
+@@ h10-r0-lead | H10 LN | ops
+t = - a $. b
+@@ h10-r0-rhs | H10 LN | ops
+t = a $. - b
+@@ h10-bt9-lead | H10 LN | ops
+t = - a `op9` b
+@@ h10-bt9-tight | H10 LN | ops
+t = -a `op9` b
+@@ h10-bt9-rhs | H10 LN | ops
+t = a `op9` - b
+@@ h10-bt9-rhs-tight | H10 LN | ops
+t = a `op9` -b
+@@ h10-sym9-lead | H10 LN | ops
+t = - a |>| b
+@@ h10-sym9-tight | H10 LN | ops
+t = -a |>| b
+@@ h10-chain-l6-l7 | H10 LN | ops
+t = - a +. b *. c
+@@ h10-chain-l7-l6 | H10 LN | ops
+t = - a *. b +. c
+@@ h10-chain-l7-l7 | H10 LN | ops
+t = - a *. b *. c
+@@ h10-chain-l7-r8 | H10 LN | ops
+t = - a *. b ^. c
+@@ h10-chain-r5-l7 | H10 LN | ops
+t = - a +++ b *. c
+@@ h10-chain-mid-low | H10 LN | ops
+t = a <. - b *. c
+@@ h10-chain-mid-low-tight | H10 LN | ops
+t = a <. -b *. c
+@@ h10-chain-mid-r0 | H10 LN | ops
+t = a $. - b +. c
+@@ h10-chain-mid-r5 | H10 LN | ops
+t = a +++ - b +. c
+@@ h10-chain-mid-r5-tight | H10 LN | ops
+t = a +++ -b +. c
+@@ h10-chain-minus-minus | H10 LN | ops
+t = - a - b
+@@ h10-neg-neg | H10 LN | ops
+t = - (- a)
+@@ h10-local-fixity | H10 LN | raw
+module Main (main) where
+import Sym
+-- 模块内声明的 fixity；同名局部重声明会改变辖域
+infixl 7 #.
+(#.) :: E -> E -> E
+(#.) = Bin "#."
+t1, t2 :: E
+t1 = - a #. b
+t2 = let { infixl 5 #.; (#.) = Bin "local#." } in - a #. b
+main :: IO ()
+main = print t1 >> print t2
+@@ h10-app-args | H10 LN | ops
+t = - f a *. g b
+@@ h10-section-neg | H10 LN | ops
+t = (subtract a) (- b *. c)
+@@ h10-local-shadow-default-fixity | H10 | raw
+module Main (main) where
+import Sym
+import Ops
+-- 局部绑定遮蔽了导入的 +.（infixl 6），又没有局部 fixity 声明：局部的 +. 是默认的 infixl 9
+t1, t2 :: E
+t1 = - a +. b
+t2 = let { (+.) = Bin "local+." } in - a +. b
+main :: IO ()
+main = print t1 >> print t2
+@@ h10-param-operator | H10 | raw
+module Main (main) where
+import Sym
+-- 运算符是函数参数：没有 fixity 声明，默认 infixl 9
+t :: (E -> E -> E) -> E
+t (+.) = - a +. b
+u :: (E -> E -> E) -> E
+u op = - a `op` b
+main :: IO ()
+main = print (t (Bin "param+.")) >> print (u (Bin "`op`"))
+@@ h10-neg-pattern-fixity | H10 LN | raw
+module Main (main) where
+-- 模式里的取负只能直接作用于字面量
+data T = Int :* Int
+infixl 7 :*
+h :: T -> String
+h (-1 :* 2) = "matched"
+h _ = "other"
+main :: IO ()
+main = putStrLn (h ((-1) :* 2))

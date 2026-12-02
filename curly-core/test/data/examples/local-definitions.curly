@@ -1,0 +1,6 @@
+fn f(x) {
+  let a = g(x)
+  fn g(y) = y + b    // 同组，可互相引用
+  let b = 1
+  a * 2
+}

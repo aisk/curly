@@ -1,0 +1,57 @@
+// Raw Haskell blocks in declaration, expression, type and pattern position.
+{-# LANGUAGE TransformListComp #-}
+module Main (main)
+
+import GHC.Exts (groupWith, the)
+
+[hs|
+collatz :: Int -> IO Int
+collatz start = go start 0
+  where
+    go n steps
+      | n == 1 = do
+          putStrLn "done"
+          return steps
+      | even n = go (n `div` 2) (steps + 1)
+      | otherwise = do
+          let m = 3 * n + 1
+          go m (steps + 1)
+
+twice :: Int -> Int
+twice n = n * 2   -- a Haskell comment
+|]
+
+fn groups(kvs: [(Int, String)]): [(Int, [String])] =
+  [hs| [ (the k, v) | (k, v) <- kvs, then group by k using groupWith ] |]
+
+fn weird(f: [hs| forall a. a -> a |]): (Int, Bool) = (f(1), f(True))
+
+firstOf : [Int] -> Int
+fn firstOf([hs| (x : _) |]) = x
+fn firstOf(_) = (0 : Int)
+
+fn multi(n: Int): Int = [hs| case n of
+                               0 -> 1
+                               _ -> let m = n - 1
+                                        k = m * 2
+                                    in k + 1 |] + 1
+
+  [hs| indented :: Int
+       indented = helper 20
+         where
+           helper v = v + 1
+       other :: Int
+       other = 2 |]
+
+[hs| single :: Int; single = 3 |]
+
+fn main(): IO<()> {
+  let c <- collatz(6)
+  print(c)
+  print(twice(4))
+  print(groups([(1, "a"), (2, "b"), (1, "c")]))
+  print(weird(v => v))
+  print(firstOf([7, 8]) + firstOf([]))
+  print(map(multi, [0, 5]))
+  print(indented + other + single)
+}

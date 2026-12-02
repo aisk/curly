@@ -1,0 +1,56 @@
+#! 取负与标准运算符：树形（符号化的 ^ ** mod div，fixity 与 Prelude 相同）与真实数值
+@@ fx-mod | LN H10 | sym
+t = -x `mod` 3
+@@ fx-div | LN H10 | sym
+t = -x `div` y
+@@ fx-pow | LN H10 | sym
+t = -x ^ 2
+@@ fx-pow-lit | LN H10 NL LN+NL | sym
+t = -2 ^ 2
+@@ fx-starstar-lit | LN H10 NL LN+NL | sym
+t = -2 ** 2
+@@ fx-mul | LN H10 | sym
+t = -x * y
+@@ fx-div-frac | LN H10 | sym
+t = -x / y
+@@ fx-add | LN H10 | sym
+t = -x + y
+@@ fx-app-pow | LN H10 | sym
+t = -f x ^ 2
+@@ fx-paren-inner | LN H10 | sym
+t = -(x ^ 2)
+@@ fx-paren-outer | LN H10 | sym
+t = (-x) ^ 2
+@@ fx-index9 | LN H10 | sym
+t = -x !!! y
+@@ fx-mul-neg-pow | LN H10 | sym
+t = a * -x ^ 2
+@@ fx-pow-neg | LN H10 | sym
+t = x ^ -y
+@@ fx-pow-neg-lit | LN H10 NL LN+NL | sym
+t = x ^ -2
+@@ fx-values | LN H10 NL LN+NL | raw
+module Main (main) where
+main :: IO ()
+main = do
+  let { x = 7 :: Int; y = 2 :: Int }
+  putStrLn ("-x `mod` 3 = " ++ show (-x `mod` 3))
+  putStrLn ("-x `div` y = " ++ show (-x `div` y))
+  putStrLn ("-x ^ 2     = " ++ show (-x ^ 2))
+  putStrLn ("-2 ^ 2     = " ++ show (-2 ^ 2 :: Int))
+  putStrLn ("-2 ** 2    = " ++ show (-2 ** 2 :: Double))
+  putStrLn ("-x * y     = " ++ show (-x * y))
+  putStrLn ("-7 `mod` 3 = " ++ show (-7 `mod` 3 :: Int))
+  putStrLn ("-7 `div` 2 = " ++ show (-7 `div` 2 :: Int))
+  putStrLn ("-7 `rem` 2 = " ++ show (-7 `rem` 2 :: Int))
+  putStrLn ("-7 `quot` 2 = " ++ show (-7 `quot` 2 :: Int))
+@@ fx-values-explicit | H10 | raw
+module Main (main) where
+main :: IO ()
+main = do
+  let { x = 7 :: Int; y = 2 :: Int }
+  putStrLn ("(negate x) `mod` 3 = " ++ show ((negate x) `mod` 3) ++ " ; negate (x `mod` 3) = " ++ show (negate (x `mod` 3)))
+  putStrLn ("(negate x) `div` y = " ++ show ((negate x) `div` y) ++ " ; negate (x `div` y) = " ++ show (negate (x `div` y)))
+  putStrLn ("(negate x) ^ 2 = " ++ show ((negate x) ^ (2 :: Int)) ++ " ; negate (x ^ 2) = " ++ show (negate (x ^ (2 :: Int))))
+  putStrLn ("(negate 2) ** 2 = " ++ show ((negate 2) ** 2 :: Double) ++ " ; negate (2 ** 2) = " ++ show (negate (2 ** 2) :: Double))
+  putStrLn ("(negate x) * y = " ++ show ((negate x) * y) ++ " ; negate (x * y) = " ++ show (negate (x * y)))

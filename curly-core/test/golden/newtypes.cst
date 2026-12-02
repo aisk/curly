@@ -1,0 +1,129 @@
+KModule
+  KDNewtype
+    TkKeyword "newtype"
+    KTCon
+      TkConId "Age"
+    TkReservedOp "="
+    KConstr
+      KName
+        TkConId "Age"
+      KConFields
+        TkOpenParen "("
+        KTCon
+          TkConId "Int"
+        TkCloseParen ")"
+    KDeriving
+      TkKeyword "deriving"
+      TkKeyword "newtype"
+      TkOpenParen "("
+      KTCon
+        TkConId "Eq"
+      TkComma ","
+      KTCon
+        TkConId "Ord"
+      TkComma ","
+      KTCon
+        TkConId "Num"
+      TkCloseParen ")"
+  TkSemi auto
+  KDNewtype
+    TkKeyword "newtype"
+    KTApp
+      KTCon
+        TkConId "Parser"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KConstr
+      KName
+        TkConId "Parser"
+      KFieldDeclList
+        TkOpenBrace "{"
+        KFieldDecl
+          KName
+            TkVarId "runParser"
+          TkReservedOp ":"
+          KTFun
+            KTCon
+              TkConId "String"
+            TkReservedOp "->"
+            KTApp
+              KTCon
+                TkConId "Maybe"
+              KTypeArgs
+                TkTightLt "<"
+                KTTuple
+                  TkOpenParen "("
+                  KTVar
+                    TkVarId "a"
+                  TkComma ","
+                  KTCon
+                    TkConId "String"
+                  TkCloseParen ")"
+                TkCloseAngle ">"
+        TkCloseBrace "}"
+  TkSemi auto
+  KDTypeAlias
+    TkKeyword "type"
+    KTCon
+      TkConId "Name"
+    TkReservedOp "="
+    KTCon
+      TkConId "String"
+  TkSemi auto
+  KDTypeAlias
+    TkKeyword "type"
+    KTApp
+      KTCon
+        TkConId "Pair"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KTTuple
+      TkOpenParen "("
+      KTVar
+        TkVarId "a"
+      TkComma ","
+      KTVar
+        TkVarId "a"
+      TkCloseParen ")"
+  TkSemi auto
+  KDTypeAlias
+    TkKeyword "type"
+    KTInfix
+      KTVar
+        TkVarId "f"
+      TkVarSym "~>"
+      KTVar
+        TkVarId "g"
+    TkReservedOp "="
+    KTForall
+      TkKeyword "forall"
+      KTVar
+        TkVarId "x"
+      TkReservedOp "." loose
+      KTFun
+        KTApp
+          KTVar
+            TkVarId "f"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "x"
+            TkCloseAngle ">"
+        TkReservedOp "->"
+        KTApp
+          KTVar
+            TkVarId "g"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "x"
+            TkCloseAngle ">"
+  TkEOF

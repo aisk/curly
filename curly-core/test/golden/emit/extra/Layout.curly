@@ -1,0 +1,60 @@
+// Layout stress: tabs, wide characters, function heads over several lines, pragmas.
+{-# OPTIONS_GHC -Wno-unused-top-binds #-}
+module Main (main)
+
+import Data.Char (toUpper)
+
+/// Tabs before and inside the code.
+fn tabbed(x: Int): Int {
+	let	y = x + 1
+	let z	=	y * 2
+	z	+	1
+}
+
+/// Characters outside the BMP count as one column each, like GHC counts them.
+fn emoji(): String = "😀" ++ shout("𝔸b") ++ "中文"
+
+fn shout(s: String): String = map(toUpper, s) ++ "!"
+
+fn αβ(γ: Int): Int = γ + 1
+
+/// A function head over several lines: the signature is synthesized from
+/// tokens on different lines.
+fn longHead<a, b>(
+  first: a,
+  second: [b],
+  third: Int,
+): (a, Int)
+  where Show<a>,
+        Eq<b> {
+  let n = length(filter(b => [b] == take(1, second), second)) + length(show(first))
+  pure((first, n + third)) !! 0
+}
+
+fn
+  split(
+    a: Int
+  ): Int
+  = a + 1
+
+{-# INLINE inlined #-}
+fn inlined(x: Int): Int = x * 3
+
+{-# NOINLINE plain #-}
+plain : Int -> Int
+fn plain(x) = x - 1
+
+let answer: Int = 42
+fn deep(x: Int): Int = match (x) {
+  0 -> 1; 1 -> 2
+  _ -> { let a = x; let b = a * a; b - a }
+}
+
+fn main(): IO<()> {
+  print(tabbed(1)); putStrLn(emoji())
+  print(αβ(1))
+  print(longHead('x', [True, False, True], 10))
+  let (lo, hi): (Int, Int) = (1, 2)
+  print((split(1), inlined(2), plain(3), answer, lo + hi))
+  print(map(deep, [0, 1, 5]))
+}

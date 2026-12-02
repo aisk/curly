@@ -1,0 +1,56 @@
+KModule
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "greet"
+    KParamList
+      TkOpenParen "("
+      TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTApp
+        KTCon
+          TkConId "IO"
+        KTypeArgs
+          TkTightLt "<"
+          KTUnit
+            TkOpenParen "("
+            TkCloseParen ")"
+          TkCloseAngle ">"
+    KEBlock
+      TkOpenBrace "{"
+      KSBind
+        TkKeyword "let"
+        KPVar
+          TkVarId "name"
+        TkReservedOp "<-"
+        KECall
+          KEVar
+            TkVarId "getLine"
+          KArgList
+            TkOpenParen "("
+            TkCloseParen ")"
+      TkSemi auto
+      KDLet
+        TkKeyword "let"
+        KPVar
+          TkVarId "msg"
+        KEqRhs
+          TkReservedOp "="
+          KEOpSeq
+            KELit
+              TkString "\"hi, \""
+            TkVarSym "++"
+            KEVar
+              TkVarId "name"
+      TkSemi auto
+      KECall
+        KEVar
+          TkVarId "putStrLn"
+        KArgList
+          TkOpenParen "("
+          KEVar
+            TkVarId "msg"
+          TkCloseParen ")"
+      TkCloseBrace "}"
+  TkEOF

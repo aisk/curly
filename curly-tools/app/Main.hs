@@ -1,0 +1,152 @@
+-- |
+-- Module      : Main
+-- Description : curly-tools: from-hs and to-hs
+--
+-- > curly-tools from-hs [OPTIONS] FILE.hs...    Haskell to curly
+-- > curly-tools to-hs FILE.curly                curly to Haskell on stdout (no --pretty: needs ormolu)
+module Main (main) where
+
+import Control.Monad (forM, unless, when)
+import qualified Data.ByteString as BS
+import qualified Data.Map.Strict as M
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Encoding.Error as TE
+import qualified Data.Text.IO as TIO
+import System.Environment (getArgs)
+import System.Exit (exitFailure, exitWith, ExitCode (..))
+import System.FilePath (replaceExtension)
+import System.IO (hPutStr, hPutStrLn, hSetEncoding, stderr, stdout, utf8)
+
+import Curly.FromHs
+import Curly.FromHs.Corpus
+import Curly.FromHs.Fixity (parseFixityFile)
+
+usage :: String
+usage = unlines
+  [ "usage: curly-tools from-hs [OPTIONS] FILE.hs...   translate Haskell to curly"
+  , "       curly-tools to-hs FILE.curly               translate curly to Haskell, to stdout"
+  , ""
+  , "from-hs writes FILE.curly next to each FILE.hs."
+  , "  --stdout          write the curly text to stdout instead (one file)"
+  , "  -o FILE           write to FILE (one file)"
+  , "  -X EXT            an extension in force besides the file's own pragmas (repeatable)"
+  , "  --language LANG   Haskell98, Haskell2010 or GHC2021 (default: GHC2021, like ghc)"
+  , "  --no-cabal        do not read default-extensions from the nearest .cabal file"
+  , "  --fixities FILE   fixity declarations (`infixl 6 +.`) that take precedence over the built-in table"
+  , "  --verify          round trip: translate the result back and compare the syntax trees"
+  , ""
+  , "A declaration from-hs cannot translate is kept as a raw block [hs| ... |]."
+  , "A module is left alone (exit code 2) when it uses CPP, or when a negation's"
+  , "scope depends on an operator of unknown fixity (give it with --fixities)."
+  ]
+
+data Cfg = Cfg
+  { cStdout :: Bool, cOut :: Maybe FilePath, cExts :: [String], cLang :: Maybe String
+  , cCabal :: Bool, cFix :: Maybe FilePath, cVerify :: Bool, cFiles :: [FilePath] }
+
+main :: IO ()
+main = do
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
+  args <- getArgs
+  case args of
+    ("from-hs" : rest) -> parseArgs rest (Cfg False Nothing [] Nothing True Nothing False []) >>= fromHsCommand
+    ["to-hs", file] -> do
+      src <- readUtf8 file
+      case toHs file src of
+        Right t -> TIO.putStr t
+        Left diags -> mapM_ (TIO.hPutStr stderr . snd) diags >> exitFailure
+    ("corpus" : rest) -> corpusCommand rest
+    _ -> hPutStr stderr usage >> exitFailure
+
+-- | @curly-tools corpus [--details] [--keep DIR] PATH...@: from-hs and the
+-- round trip over every .hs file under the paths; prints the counts.
+corpusCommand :: [String] -> IO ()
+corpusCommand args = do
+  let details = "--details" `elem` args
+      paths = filter (/= "--details") args
+  files <- concat <$> mapM haskellFiles paths
+  reports <- forM files $ \f -> do
+    r <- runFile optionsForFile f
+    when (details && not (isPass (frOutcome r))) $ do
+      hPutStrLn stderr ("== " ++ f ++ ": " ++ T.unpack (outcomeCategory (frOutcome r)))
+      case frOutcome r of
+        NotConverted s -> hPutStrLn stderr (T.unpack (describeSkip s))
+        CurlyRejects ds -> mapM_ (TIO.hPutStr stderr . snd) (take 2 ds)
+        GhcRejects m -> hPutStrLn stderr m
+        Differs d -> hPutStrLn stderr d
+        Crashed m -> hPutStrLn stderr m
+        Pass -> pure ()
+    pure r
+  putStr (renderSummary "corpus" (summarize reports))
+
+optionsForFile :: FilePath -> IO Options
+optionsForFile file = do
+  (lang, exts) <- cabalSettings file
+  pure defaultOptions { optParse = defaultParseOptions { poLanguage = lang, poExtensions = exts } }
+
+parseArgs :: [String] -> Cfg -> IO Cfg
+parseArgs args c = case args of
+  [] -> pure c { cFiles = reverse (cFiles c), cExts = reverse (cExts c) }
+  ("--stdout" : r) -> parseArgs r c { cStdout = True }
+  ("-o" : f : r) -> parseArgs r c { cOut = Just f }
+  ("-X" : e : r) -> parseArgs r c { cExts = e : cExts c }
+  ("--language" : l : r) -> parseArgs r c { cLang = Just l }
+  ("--no-cabal" : r) -> parseArgs r c { cCabal = False }
+  ("--fixities" : f : r) -> parseArgs r c { cFix = Just f }
+  ("--verify" : r) -> parseArgs r c { cVerify = True }
+  (('-' : 'X' : e) : r) | not (null e) -> parseArgs r c { cExts = e : cExts c }
+  (o@('-' : _) : _) -> hPutStrLn stderr ("curly-tools: unknown option " ++ o) >> hPutStr stderr usage >> exitFailure
+  (f : r) -> parseArgs r c { cFiles = f : cFiles c }
+
+readUtf8 :: FilePath -> IO T.Text
+readUtf8 f = TE.decodeUtf8With TE.lenientDecode <$> BS.readFile f
+
+fromHsCommand :: Cfg -> IO ()
+fromHsCommand c = do
+  when (null (cFiles c)) (hPutStr stderr usage >> exitFailure)
+  when ((cStdout c || cOut c /= Nothing) && length (cFiles c) /= 1) $
+    hPutStrLn stderr "curly-tools: --stdout and -o take exactly one input file" >> exitFailure
+  fixities <- case cFix c of
+    Nothing -> pure M.empty
+    Just f -> do
+      t <- readUtf8 f
+      case parseFixityFile t of
+        Right db -> pure db
+        Left err -> hPutStrLn stderr ("curly-tools: " ++ f ++ ": " ++ err) >> exitFailure
+  lang <- case cLang c of
+    Nothing -> pure Nothing
+    Just "Haskell98" -> pure (Just Haskell98)
+    Just "Haskell2010" -> pure (Just Haskell2010)
+    Just "GHC2021" -> pure (Just GHC2021)
+    Just l -> hPutStrLn stderr ("curly-tools: unknown language " ++ l) >> exitFailure
+  oks <- forM (cFiles c) $ \file -> do
+    (cabalLang, cabalExts) <- if cCabal c then cabalSettings file else pure (Nothing, [])
+    let opts = defaultOptions
+          { optParse = defaultParseOptions
+              { poLanguage = maybe cabalLang Just lang, poExtensions = cabalExts ++ cExts c }
+          , optConvert = defaultConvertOptions { coFixities = fixities } }
+    src <- readUtf8 file
+    case fromHs opts file src of
+      Left skip -> do
+        hPutStrLn stderr (file ++ ": not converted: " ++ T.unpack (describeSkip skip))
+        pure False
+      Right r -> do
+        let cv = rsConverted r
+            out = cvText cv
+        if cStdout c then TIO.putStr out
+          else TIO.writeFile (maybe (replaceExtension file "curly") id (cOut c)) out
+        unless (null (cvRaw cv)) $
+          hPutStrLn stderr (file ++ ": " ++ show (length (cvRaw cv)) ++ " of " ++ show (cvDecls cv)
+                            ++ " declarations kept as raw Haskell: "
+                            ++ T.unpack (T.intercalate "; " [T.pack (show l) <> ": " <> w | (l, w) <- cvRaw cv]))
+        if not (cVerify c) then pure True else case roundTrip opts file r of
+          RoundTripOk -> pure True
+          CurlyRejected ds -> do
+            hPutStrLn stderr (file ++ ": curly does not accept the result:")
+            mapM_ (TIO.hPutStr stderr . snd) ds
+            pure False
+          GeneratedRejected msg -> hPutStrLn stderr (file ++ ": GHC does not parse the round trip: " ++ msg) >> pure False
+          AstDiffers d -> hPutStrLn stderr (file ++ ": the round trip differs:\n" ++ d) >> pure False
+  unless (and oks) (exitWith (ExitFailure 2))

@@ -1,0 +1,9 @@
+data Person = Person {
+  name: String,
+  age: !Int,
+  x, y: Double,
+} deriving (Show, Eq)
+
+data Stats { steps: Int, maxDepth: Int }
+  deriving (Show)
+newtype Age { unAge: Int }

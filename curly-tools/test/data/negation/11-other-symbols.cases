@@ -1,0 +1,207 @@
+#! `-` 以外的空白敏感符号（! ~ @ . 等）：prefix / tight / loose 每种出现方式一个例子（都在 LexicalNegation 下，curly 的输出总是开着它）
+@@ sym-bang-prefix | LN | raw | BangPatterns
+module M where
+h !v = v
+@@ sym-bang-tight | LN | raw | BangPatterns
+module M where
+h!v = v
+@@ sym-bang-loose | LN | raw | BangPatterns
+module M where
+h ! v = v
+@@ sym-bang-suffix | LN | raw | BangPatterns
+module M where
+h! v = v
+@@ sym-bang-expr-prefix | LN | raw | BangPatterns
+module M where
+(!) :: [a] -> Int -> a
+(!) = (!!)
+t :: [Int] -> Int
+t xs = xs !0
+@@ sym-bang-expr-tight | LN | raw | BangPatterns
+module M where
+(!) :: [a] -> Int -> a
+(!) = (!!)
+t :: [Int] -> Int
+t xs = xs!0
+@@ sym-bang-field | LN | raw
+module M where
+data T = T !Int ! Int
+@@ sym-tilde-prefix | LN | raw
+module M where
+h ~v = v
+@@ sym-tilde-tight | LN | raw
+module M where
+h~v = v
+@@ sym-tilde-loose | LN | raw
+module M where
+h ~ v = v
+@@ sym-tilde-type-loose | LN | raw | GADTs
+module M where
+h :: (a ~ Int) => a -> Int
+h v = v
+@@ sym-tilde-type-tight | LN | raw | GADTs
+module M where
+h :: (a~Int) => a -> Int
+h v = v
+@@ sym-tilde-type-prefix | LN | raw | GADTs
+module M where
+h :: (a ~Int) => a -> Int
+h v = v
+@@ sym-at-tight-pat | LN | raw
+module M where
+h v@(Just _) = v
+h v = v
+@@ sym-at-loose-pat | LN | raw
+module M where
+h v @ (Just _) = v
+h v = v
+@@ sym-at-prefix-pat | LN | raw
+module M where
+h v @(Just _) = v
+h v = v
+@@ sym-at-prefix-expr | LN | raw | TypeApplications
+module M where
+t = show @Int 1
+@@ sym-at-tight-expr | LN | raw | TypeApplications
+module M where
+t = show@Int 1
+@@ sym-at-loose-expr | LN | raw | TypeApplications
+module M where
+t = show @ Int 1
+@@ sym-at-prefix-conpat | LN | raw | TypeApplications, ScopedTypeVariables
+module M where
+h (Just @b v) = (v :: b)
+h Nothing = undefined
+@@ sym-dollar-prefix | LN | raw | TemplateHaskell
+module M where
+t f v = f $v
+@@ sym-dollar-tight | LN | raw | TemplateHaskell
+module M where
+t f v = f$v
+@@ sym-dollar-loose | LN | raw | TemplateHaskell
+module M where
+t f v = f $ v
+@@ sym-dollar-paren-prefix | LN | raw | TemplateHaskell
+module M where
+t f v = f $(v)
+@@ sym-dollar-off-prefix | LN | raw
+module M where
+t f v = f $v
+@@ sym-dollardollar-prefix | LN | raw | TemplateHaskell
+module M where
+t f v = f $$v
+@@ sym-dot-tight | LN | raw | OverloadedRecordDot
+module M where
+data P = P { fld :: Int }
+t :: P -> Int
+t p = p.fld
+@@ sym-dot-prefix-section | LN | raw | OverloadedRecordDot
+module M where
+data P = P { fld :: Int }
+t :: P -> Int
+t = (.fld)
+@@ sym-dot-prefix-nosection | LN | raw | OverloadedRecordDot
+module M where
+t f g = f .g
+@@ sym-dot-loose | LN | raw | OverloadedRecordDot
+module M where
+t f g = f . g
+@@ sym-dot-suffix | LN | raw | OverloadedRecordDot
+module M where
+t f g = f. g
+@@ sym-dot-tight-compose | LN | raw | OverloadedRecordDot
+module M where
+t f g = (f).g
+@@ sym-dot-line-start | LN | raw | OverloadedRecordDot
+module M where
+data P = P { fld :: Int }
+t :: P -> Int
+t p = p
+  .fld
+@@ sym-question-prefix | LN | raw | ImplicitParams
+module M where
+t :: (?v :: Int) => Int
+t = ?v
+@@ sym-question-tight | LN | raw | ImplicitParams
+module M where
+(?) :: Int -> Int -> Int
+(?) = (+)
+t :: Int -> Int -> Int
+t a v = a?v
+@@ sym-question-prefix-after-operand | LN | raw | ImplicitParams
+module M where
+(?) :: Int -> Int -> Int
+(?) = (+)
+t :: Int -> Int -> Int
+t a v = a ?v
+@@ sym-question-loose | LN | raw | ImplicitParams
+module M where
+(?) :: Int -> Int -> Int
+(?) = (+)
+t :: Int -> Int -> Int
+t a v = a ? v
+@@ sym-hash-prefix | LN | raw | OverloadedLabels
+module M where
+t f = f #foo
+@@ sym-hash-tight | LN | raw | OverloadedLabels
+module M where
+(#) :: Int -> Int -> Int
+(#) = (+)
+t :: Int -> Int -> Int
+t a foo = a#foo
+@@ sym-hash-loose | LN | raw | OverloadedLabels
+module M where
+(#) :: Int -> Int -> Int
+(#) = (+)
+t :: Int -> Int -> Int
+t a foo = a # foo
+@@ sym-percent-prefix-type | LN | raw | LinearTypes
+module M where
+h :: a %1 -> a
+h v = v
+@@ sym-percent-loose-type | LN | raw | LinearTypes
+module M where
+h :: a % 1 -> a
+h v = v
+@@ sym-percent-tight-type | LN | raw | LinearTypes
+module M where
+h :: a%1 -> a
+h v = v
+@@ sym-percent-expr-loose | LN | raw | LinearTypes
+module M where
+import Data.Ratio
+t :: Rational
+t = 1 % 2
+@@ sym-percent-expr-tight | LN | raw | LinearTypes
+module M where
+import Data.Ratio
+t :: Rational
+t = 1%2
+@@ sym-percent-expr-prefix | LN | raw | LinearTypes
+module M where
+import Data.Ratio
+t :: Rational
+t = 1 %2
+@@ sym-percent-expr-prefix-off | LN | raw
+module M where
+import Data.Ratio
+t :: Rational
+t = 1 %2
+@@ sym-question-off-tight | LN | raw
+module M where
+(?) :: Int -> Int -> Int
+(?) = (+)
+t :: Int -> Int -> Int
+t a v = a?v
+@@ sym-hash-off-tight | LN | raw
+module M where
+(#) :: Int -> Int -> Int
+(#) = (+)
+t :: Int -> Int -> Int
+t a foo = a#foo
+@@ sym-hash-magichash-tight | LN | raw | MagicHash
+module M where
+(#) :: Int -> Int -> Int
+(#) = (+)
+t :: Int -> Int -> Int
+t a foo = a#foo

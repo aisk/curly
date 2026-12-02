@@ -1,0 +1,2 @@
+lookupOr : forall k v. Ord<k> => v -> k -> Map<k, v> -> v
+fn lookupOr(def, k, m) = fromMaybe(def, M.lookup(k, m))

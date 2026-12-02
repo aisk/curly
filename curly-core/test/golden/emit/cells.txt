@@ -1,0 +1,868 @@
+==== calls: f(a, b)
+let v = f(a, b)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f a  b
+}
+==== calls: f(a)(b)
+let v = f(a)(b)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f a  b
+}
+==== calls: f()
+let v = f()
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f
+}
+==== calls: f(())
+let v = f(())
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f ()
+}
+==== calls: f((a, b))
+let v = f((a, b))
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f (a, b)
+}
+==== calls: (a, b)
+let v = (a, b)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (a, b)
+}
+==== calls: map(f)
+let v = map(f)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = map f
+}
+==== calls: foldr(_, 0, xs)
+let v = foldr(_, 0, xs)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (\__arg1 ->{-# COLUMN 9 #-}foldr __arg1{-# COLUMN 18 #-}0  xs)
+}
+==== calls: Just(x)
+let v = Just(x)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Just x
+}
+==== calls: Nothing
+let v = Nothing
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Nothing
+}
+==== lambdas: x => x + 1
+let v = x => x + 1
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = \{-# COLUMN 9 #-}x -> x + 1
+}
+==== lambdas: (x, y) => x + y
+let v = (x, y) => x + y
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = \x  y  -> x + y
+}
+==== lambdas: ((a, b)) => a
+let v = ((a, b)) => a
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = \(a, b)  -> a
+}
+==== lambdas: (x: Int) => x
+let v = (x: Int) => x
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = \({-# COLUMN 10 #-}x::Int) -> x
+}
+==== lambdas: () => e
+let v = () => e
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v =       e
+}
+==== braces: { let y = f(x); y + 1 }
+let v = { let y = f(x); y + 1 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = ( let{y = f x } in{-# COLUMN 25 #-}y + 1 )
+}
+==== braces: Person { name = "a", age = 1 }
+let v = Person { name = "a", age = 1 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Person { name = "a", age = 1 }
+}
+==== braces: { ...p, age = 2 }
+let v = { ...p, age = 2 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v =      p{ age = 2 }
+}
+==== braces: { ...f(x), age = 2, name = "b" }
+let v = { ...f(x), age = 2, name = "b" }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (    f x){ age = 2, name = "b" }
+}
+==== braces: { ...p.addr, city = "x" }
+let v = { ...p.addr, city = "x" }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v =      p.addr{ city = "x" }
+}
+==== braces: when(n > 0) { step(); loop(n - 1) }
+let v = when(n > 0) { step(); loop(n - 1) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = when(n > 0) (do {{-# COLUMN 23 #-}step  ; loop(n - 1) })
+}
+==== braces: forM_(xs, x => { print(x) })
+let v = forM_(xs, x => { print(x) })
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = forM_ xs(\x -> do {{-# COLUMN 26 #-}print x  })
+}
+==== braces: atomically { let v <- readTVar(t); writeTVar(t, v + 1) }
+let v = atomically { let v <- readTVar(t); writeTVar(t, v + 1) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = atomically (do { v <- readTVar t ; writeTVar t (v + 1) })
+}
+==== comments: // text
+// text
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}
+{{-# COLUMN 1 #-}}
+==== comments: /* text */
+/* text */
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}
+{{-# COLUMN 1 #-}}
+==== comments: /// text
+/// text
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}-- | text
+}
+==== comments: //^ text
+//^ text
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}-- ^ text
+}
+==== comments: /** text */
+/** text */
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}{-| text -}
+}
+==== bindings: name : Type
+name : Type
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}name ::Type
+}
+==== bindings: let pat = expr
+let pat = expr
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}pat = expr
+}
+==== bindings: fn name(p1, p2) = expr
+fn name(p1, p2) = expr
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 4 #-}name p1  p2  = expr
+}
+==== functions: map(x => x + 1, xs)
+let v = map(x => x + 1, xs)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = map (\{-# COLUMN 13 #-}x -> x + 1) xs
+}
+==== functions: zipWith((a, b) => a * b, xs, ys)
+let v = zipWith((a, b) => a * b, xs, ys)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = zipWith(\a  b  -> a * b) xs  ys
+}
+==== functions: filter((> 3), xs)
+let v = filter((> 3), xs)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = filter (> 3)  xs
+}
+==== functions: foldr((+), 0, xs)
+let v = foldr((+), 0, xs)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = foldr (+)  0  xs
+}
+==== functions: compose(f, g)(x)
+let v = compose(f, g)(x)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = compose f  g  x
+}
+==== functions: f $ g(x)
+let v = f $ g(x)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f $ g x
+}
+==== functions: f . g
+let v = f . g
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f . g
+}
+==== functions: xs & map(f)
+let v = xs & map(f)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = xs & map f
+}
+==== functions: x `elem` xs
+let v = x `elem` xs
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = x `elem` xs
+}
+==== functions: flip(div)(2)
+let v = flip(div)(2)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = flip div  2
+}
+==== functions: div(_, 2)
+let v = div(_, 2)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (\__arg1 ->{-# COLUMN 9 #-}div __arg1{-# COLUMN 16 #-}2)
+}
+==== functions: fn (<+>)(a, b) = add(a, b)
+fn (<+>)(a, b) = add(a, b)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 4 #-}(<+>) a  b  = add a  b
+}
+==== functions: infixl 6 <+>
+infixl 6 <+>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}infixl 6 <+>
+}
+==== functions: match { Just(x) -> x; Nothing -> 0 }
+let v = match { Just(x) -> x; Nothing -> 0 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LambdaCase, LexicalNegation #-}{{-# COLUMN 5 #-}v = \case { Just x  -> x; Nothing -> 0 }
+}
+==== functions: fn { (0, _) -> 0; (n, m) -> n + m }
+let v = fn { (0, _) -> 0; (n, m) -> n + m }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LambdaCase, LexicalNegation #-}{{-# COLUMN 5 #-}v = \cases {{-# COLUMN 15 #-}0  _  -> 0;  n  m  -> n + m }
+}
+==== functions: read@Int(s)
+let v = read@Int(s)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeApplications #-}{{-# COLUMN 5 #-}v = read{-# COLUMN 13 #-}@Int s
+}
+==== functions: show@(Maybe<Int>)(x)
+let v = show@(Maybe<Int>)(x)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeApplications #-}{{-# COLUMN 5 #-}v = show{-# COLUMN 13 #-}@(Maybe Int ) x
+}
+==== expressions: if (c) a else b
+let v = if (c) a else b
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = if (c) then{-# COLUMN 16 #-}a else b
+}
+==== expressions: if { | c1 -> a | c2 -> b }
+let v = if { | c1 -> a | c2 -> b }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, MultiWayIf #-}{{-# COLUMN 5 #-}v = if { | c1 -> a | c2 -> b }
+}
+==== expressions: (e : T)
+let v = (e : T)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (e ::T)
+}
+==== expressions: [1, 2, 3]
+let v = [1, 2, 3]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [1, 2, 3]
+}
+==== expressions: []
+let v = []
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = []
+}
+==== expressions: x :: xs
+let v = x :: xs
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = x :  xs
+}
+==== expressions: [1 .. 10]
+let v = [1 .. 10]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [1 .. 10]
+}
+==== expressions: [1, 3 .. 9]
+let v = [1, 3 .. 9]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [1, 3 .. 9]
+}
+==== expressions: [1 ..]
+let v = [1 ..]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [1 ..]
+}
+==== expressions: [x * 2 | let x <- xs, even(x), let y = x + 1]
+let v = [x * 2 | let x <- xs, even(x), let y = x + 1]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [x * 2 |     x <- xs, even x , let{y = x + 1 }{-# COLUMN 53 #-}]
+}
+==== expressions: (a, b, c)
+let v = (a, b, c)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (a, b, c)
+}
+==== expressions: ()
+let v = ()
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = ()
+}
+==== expressions: (, 1)
+let v = (, 1)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TupleSections #-}{{-# COLUMN 5 #-}v = (, 1)
+}
+==== expressions: -x
+let v = -x
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = -x
+}
+==== expressions: a * -b
+let v = a * -b
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = a * -b
+}
+==== expressions: -f(x)
+let v = -f(x)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = -({-# COLUMN 10 #-}f x)
+}
+==== expressions: _
+let v = _
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = _
+}
+==== expressions: _name
+let v = _name
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = _name
+}
+==== expressions: ?x
+(not emitted: implicit parameters: not supported)
+==== expressions: f <$> a <*> b
+let v = f <$> a <*> b
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f <$> a <*> b
+}
+==== expressions: pure(x)
+let v = pure(x)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = pure x
+}
+==== patterns: x
+let x = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}x = v
+}
+==== patterns: 42
+let 42 = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}42 = v
+}
+==== patterns: -1
+let -1 = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{ ({-# COLUMN 5 #-}-1)= v
+}
+==== patterns: "s"
+let "s" = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}"s" = v
+}
+==== patterns: 'c'
+let 'c' = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}'c' = v
+}
+==== patterns: Node(l, v, r)
+let Node(l, v, r) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}Node l  v  r  = v
+}
+==== patterns: [a, b]
+let [a, b] = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}[a, b] = v
+}
+==== patterns: a :| as
+let a :| as = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}a :| as = v
+}
+==== patterns: a `Cons` b
+let a `Cons` b = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}a `Cons` b = v
+}
+==== patterns: Person { name = n, age }
+let Person { name = n, age } = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, NamedFieldPuns #-}{{-# COLUMN 5 #-}Person { name = n, age } = v
+}
+==== patterns: Person { .. }
+let Person { .. } = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, RecordWildCards #-}{{-# COLUMN 5 #-}Person { .. } = v
+}
+==== patterns: Person { name, .. }
+let Person { name, .. } = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, NamedFieldPuns, RecordWildCards #-}{{-# COLUMN 5 #-}Person { name, .. } = v
+}
+==== patterns: whole@Just(x)
+let whole@Just(x) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}whole@({-# COLUMN 11 #-}Just x) = v
+}
+==== patterns: xs@(_ :: _)
+let xs@(_ :: _) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}xs@(_ :  _) = v
+}
+==== patterns: !x
+let !x = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE BangPatterns, LexicalNegation #-}{{-# COLUMN 5 #-}!x = v
+}
+==== patterns: ~(a, b)
+let ~(a, b) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}~(a, b) = v
+}
+==== patterns: (length -> 0)
+let (length -> 0) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, ViewPatterns #-}{{-# COLUMN 5 #-}(length -> 0) = v
+}
+==== patterns: (M.lookup(k) -> Just(v))
+let (M.lookup(k) -> Just(v)) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, ViewPatterns #-}{{-# COLUMN 5 #-}(M.lookup k  -> Just v ) = v
+}
+==== patterns: (x : Int)
+let (x : Int) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}(x ::Int) = v
+}
+==== patterns: Just@Int(x)
+let Just@Int(x) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeApplications #-}{{-# COLUMN 5 #-}Just{-# COLUMN 9 #-}@Int x  = v
+}
+==== patterns: @a
+let @a = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}@a = v
+}
+==== patterns: $(p)
+(not emitted: Template Haskell: not supported)
+==== patterns: [re|...|]
+(not emitted: quasi-quotes: not supported)
+==== monads: mdo { let x <- f(y); let y <- g(x); pure(x) }
+let v = mdo { let x <- f(y); let y <- g(x); pure(x) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, RecursiveDo #-}{{-# COLUMN 5 #-}v = mdo {     x <- f y ;     y <- g x ; pure x  }
+}
+==== monads: { rec { let a <- f(b); let b <- g(a) }; pure(a) }
+let v = { rec { let a <- f(b); let b <- g(a) }; pure(a) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, RecursiveDo #-}{{-# COLUMN 5 #-}v = do {{-# COLUMN 11 #-}rec {     a <- f b ;     b <- g a  }; pure a  }
+}
+==== monads: L.do { let x <- a; b(x) }
+let v = L.do { let x <- a; b(x) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, QualifiedDo #-}{{-# COLUMN 5 #-}v = L.do {     x <- a; b x  }
+}
+==== monads: forM_(xs, x => { print(x); log(x) })
+let v = forM_(xs, x => { print(x); log(x) })
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = forM_ xs(\x -> do {{-# COLUMN 26 #-}print x ; log x  })
+}
+==== records: Person { name = "a", age = 1, x = 0, y = 0 }
+let v = Person { name = "a", age = 1, x = 0, y = 0 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Person { name = "a", age = 1, x = 0, y = 0 }
+}
+==== records: Person("a", 1, 0, 0)
+let v = Person("a", 1, 0, 0)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Person "a"  1  0  0
+}
+==== records: p.name
+let v = p.name
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v = p.name
+}
+==== records: p.addr.city
+let v = p.addr.city
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v = p.addr.city
+}
+==== records: name(p)
+let v = name(p)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = name p
+}
+==== records: (.name)
+let v = (.name)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v = (.name)
+}
+==== records: map((.name), ps)
+let v = map((.name), ps)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v = map (.name)  ps
+}
+==== records: { ...f(x), age = 2 }
+let v = { ...f(x), age = 2 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (    f x){ age = 2 }
+}
+==== records: Person { name, age, .. }
+let v = Person { name, age, .. }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, NamedFieldPuns, RecordWildCards #-}{{-# COLUMN 5 #-}v = Person { name, age, .. }
+}
+==== records: { ...p, name }
+let v = { ...p, name }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, NamedFieldPuns #-}{{-# COLUMN 5 #-}v =      p{ name }
+}
+==== types: a -> b -> c
+v : a -> b -> c
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::a -> b -> c
+}
+==== types: Map<k, [v]>
+v : Map<k, [v]>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::Map k  [v]
+}
+==== types: Either<e>
+v : Either<e>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::Either e
+}
+==== types: m<a>
+v : m<a>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::m a
+}
+==== types: f<g<a>>
+v : f<g<a>>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::f(g a)
+}
+==== types: (->)<r>
+v : (->)<r>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::(->) r
+}
+==== types: (,)<a>
+v : (,)<a>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::(,) a
+}
+==== types: forall a b. a -> b -> a
+v : forall a b. a -> b -> a
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::forall a b. a -> b -> a
+}
+==== types: forall (f : Type -> Type) a. f<a> -> f<a>
+v : forall (f : Type -> Type) a. f<a> -> f<a>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE ExplicitForAll, KindSignatures, LexicalNegation #-}{{-# COLUMN 1 #-}v ::forall (f ::Type -> Type) a. f a  -> f a
+}
+==== types: (forall s. ST<s, a>) -> a
+v : (forall s. ST<s, a>) -> a
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::(forall s. ST s  a ) -> a
+}
+==== types: (Show<a>, Eq<a>) => a -> String
+v : (Show<a>, Eq<a>) => a -> String
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::(Show a , Eq a ) => a -> String
+}
+==== types: (forall x. Show<x> => Show<f<x>>) => T
+v : (forall x. Show<x> => Show<f<x>>) => T
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::(forall x. Show x  => Show(f x) ) => T
+}
+==== types: a ~ b
+v : a ~ b
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::a ~ b
+}
+==== types: Coercible<a, b>
+v : Coercible<a, b>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::Coercible a  b
+}
+==== types: (?x : Int) => T
+(not emitted: implicit parameters: not supported)
+==== types: (a : Type)
+v : (a : Type)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE KindSignatures, LexicalNegation #-}{{-# COLUMN 1 #-}v ::(a ::Type)
+}
+==== types: type T : Type -> Type
+(not emitted: standalone kind signatures: not supported)
+==== types: 'Just<'True>
+v : 'Just<'True>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::'Just 'True
+}
+==== types: '[Int, Bool]
+v : '[Int, Bool]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::'[Int, Bool]
+}
+==== types: '(a, b)
+v : '(a, b)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::'(a, b)
+}
+==== types: x ':: xs
+v : x ':: xs
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::x ':  xs
+}
+==== types: "sym"
+v : "sym"
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::"sym"
+}
+==== types: n + 1
+v : n + 1
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::n + 1
+}
+==== types: n <= m
+v : n <= m
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::n <= m
+}
+==== types: f :+: g
+v : f :+: g
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::f :+: g
+}
+==== types: a `Either` b
+v : a `Either` b
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::a `Either` b
+}
+==== types: Proxy@k<a>
+v : Proxy@k<a>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeApplications #-}{{-# COLUMN 1 #-}v ::Proxy{-# COLUMN 10 #-}@k a
+}
+==== types: _a
+v : _a
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::_a
+}
+==== types: a %1 -> b
+v : a %1 -> b
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::a %1 -> b
+}
+==== types: a %m -> b
+v : a %m -> b
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::a %m -> b
+}
+==== types: forall a -> T
+v : forall a -> T
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::forall a -> T
+}
+==== types: type role T nominal representational
+(not emitted: role annotations: not supported)
+==== strictness: fn sum'(!acc, x :: xs) = ...
+(not emitted: the right-hand side is an elision)
+==== strictness: let !n = length(xs)
+let !n = length(xs)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE BangPatterns, LexicalNegation #-}{{-# COLUMN 5 #-}!n = length xs
+}
+==== strictness: data P = P(!Int, ~T)
+data P = P(!Int, ~T)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}data P = P !Int  ~T
+}
+==== strictness: { x: !Int }
+(not emitted: a fragment: the field list of a constructor)
+==== strictness: {-# UNPACK #-} !Int
+(not emitted: a fragment: one constructor field)
+==== strictness: seq(a, b)
+let v = seq(a, b)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = seq a  b
+}
+==== strictness: f $! x
+let v = f $! x
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f $! x
+}
+==== strictness: force(x)
+let v = force(x)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = force x
+}
+==== strictness: {-# LANGUAGE Strict, StrictData #-}
+{-# LANGUAGE Strict, StrictData #-}
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{-# COLUMN 1 #-}{-# LANGUAGE Strict, StrictData #-}
+{{-# COLUMN 1 #-}}
+==== template-haskell: $(mkLenses(''Person))
+(not emitted: Template Haskell: not supported)
+==== template-haskell: $x
+(not emitted: Template Haskell: not supported)
+==== template-haskell: $$(typed)
+(not emitted: Template Haskell: not supported)
+==== template-haskell: [| f(x) + 1 |]
+(not emitted: Template Haskell: not supported)
+==== template-haskell: [e| ... |]
+(not emitted: Template Haskell: not supported)
+==== template-haskell: [|| e ||]
+(not emitted: Template Haskell: not supported)
+==== template-haskell: [d| fn id'(x) = x |]
+(not emitted: Template Haskell: not supported)
+==== template-haskell: [t| Maybe<Int> |]
+(not emitted: Template Haskell: not supported)
+==== template-haskell: [p| Just(x) |]
+(not emitted: Template Haskell: not supported)
+==== template-haskell: 'map
+(not emitted: Template Haskell: not supported)
+==== template-haskell: ''Maybe
+(not emitted: Template Haskell: not supported)

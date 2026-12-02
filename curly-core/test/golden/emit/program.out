@@ -1,0 +1,6 @@
+(1.0 + (2.0 * 3.0)) => 7.0 (2 steps, depth 1)
+let x = 5.0 in (x / (x - 5.0)) => error: division by zero
+(y + 0.5) => 41.5
+z => error: unbound variable z
+total steps: 2
+[(1.0 + 2.0), (1.0 - 2.0), (1.0 * 2.0), (1.0 / 2.0)]

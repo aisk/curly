@@ -1,0 +1,36 @@
+KModule
+  KDRaw
+    TkRawHs "[hs|\naddA :: Arrow a => a b Int -> a b Int -> a b Int\naddA f g = proc x -> do\n  y <- f -< x\n  z <- g -< x\n  returnA -< y + z\n|]"
+  TkSemi auto
+  KDLet
+    TkKeyword "let"
+    KPVar
+      TkVarId "groups"
+    KEqRhs
+      TkReservedOp "="
+      KERaw
+        TkRawHs "[hs| [ (the k, v) | (k, v) <- kvs, then group by k using groupWith ] |]"
+  TkSemi auto
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "weird"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "x"
+        KTypeAnn
+          TkReservedOp ":"
+          KTRaw
+            TkRawHs "[hs| forall a. a -> a |]"
+      TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTCon
+        TkConId "Int"
+    KEqRhs
+      TkReservedOp "="
+      KELit
+        TkInteger "0"
+  TkEOF

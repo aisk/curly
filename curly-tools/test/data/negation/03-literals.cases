@@ -1,0 +1,96 @@
+#! 负数字面量的词法化与脱糖：fromInteger (-5) 还是 negate (fromInteger 5)
+@@ lit-int | LN H10 NL LN+NL | sym
+t = -5
+@@ lit-frac | LN H10 NL LN+NL | sym
+t = -5.0
+@@ lit-negzero-frac | LN H10 NL LN+NL | sym
+t = -0.0
+@@ lit-zero | LN H10 NL LN+NL | sym
+t = -0
+@@ lit-loose | LN H10 NL LN+NL | sym
+t = - 5
+@@ lit-paren | LN H10 NL LN+NL | sym
+t = (-5)
+@@ lit-paren-loose | LN H10 NL LN+NL | sym
+t = f (- 5)
+@@ lit-hex | LN H10 NL LN+NL | sym
+t = -0x10
+@@ lit-exp | LN H10 NL LN+NL | sym
+t = -1e3
+@@ lit-after-op | LN H10 NL LN+NL | sym
+t = a + -5
+@@ lit-neg-paren-lit | LN H10 NL LN+NL | sym
+t = -(5)
+@@ lit-dbl-neg | LN H10 NL LN+NL | sym
+t = -(-5)
+@@ lit-int8-tight | LN H10 NL LN+NL | raw
+module Main (main) where
+import Data.Int (Int8)
+main :: IO ()
+main = print (-128 :: Int8)
+@@ lit-int8-loose | LN H10 NL LN+NL | raw
+module Main (main) where
+import Data.Int (Int8)
+main :: IO ()
+main = print (- 128 :: Int8)
+@@ lit-int8-negate | LN H10 | raw
+module Main (main) where
+import Data.Int (Int8)
+main :: IO ()
+main = print (negate 128 :: Int8)
+@@ lit-int8-129 | LN H10 NL LN+NL | raw
+module Main (main) where
+import Data.Int (Int8)
+main :: IO ()
+main = print (-129 :: Int8)
+@@ lit-int8-paren-expr | LN H10 NL LN+NL | raw
+module Main (main) where
+import Data.Int (Int8)
+main :: IO ()
+main = print (-(128) :: Int8)
+@@ lit-minint | LN H10 NL LN+NL | raw
+module Main (main) where
+main :: IO ()
+main = print (-9223372036854775808 :: Int)
+@@ lit-word | LN H10 NL LN+NL | raw
+module Main (main) where
+main :: IO ()
+main = print (-1 :: Word)
+@@ lit-negzero-double | LN H10 NL LN+NL | raw
+module Main (main) where
+main :: IO ()
+main = do
+  putStrLn ("-0.0 = " ++ show (-0.0 :: Double) ++ ", isNegativeZero: " ++ show (isNegativeZero (-0.0 :: Double)))
+  putStrLn ("-0 :: Double = " ++ show (-0 :: Double) ++ ", isNegativeZero: " ++ show (isNegativeZero (-0 :: Double)))
+  putStrLn ("-0.0 :: Float = " ++ show (-0.0 :: Float) ++ ", isNegativeZero: " ++ show (isNegativeZero (-0.0 :: Float)))
+  putStrLn ("-0e0 = " ++ show (-0e0 :: Double) ++ ", isNegativeZero: " ++ show (isNegativeZero (-0e0 :: Double)))
+@@ lit-negzero-double-ds | LN H10 NL LN+NL | raw
+module M (z) where
+z :: Double
+z = -0.0
+@@ lit-rebindable | LN H10 NL LN+NL | raw | RebindableSyntax
+module Main (main) where
+import Prelude hiding (fromInteger, negate)
+fromInteger :: Integer -> String
+fromInteger n = "fromInteger(" ++ show n ++ ")"
+negate :: String -> String
+negate s = "negate(" ++ s ++ ")"
+main :: IO ()
+main = putStrLn (-5) >> putStrLn (-0)
+@@ lit-rebindable-loose | LN H10 NL LN+NL | raw | RebindableSyntax
+module Main (main) where
+import Prelude hiding (fromInteger, negate)
+fromInteger :: Integer -> String
+fromInteger n = "fromInteger(" ++ show n ++ ")"
+negate :: String -> String
+negate s = "negate(" ++ s ++ ")"
+main :: IO ()
+main = putStrLn (- 5)
+@@ lit-negzero-double-loose | LN H10 NL LN+NL | raw
+module Main (main) where
+main :: IO ()
+main = putStrLn ("- 0.0 = " ++ show (- 0.0 :: Double))
+@@ lit-negzero-other | LN H10 NL LN+NL | sym
+t = -0x0 + -0e0 + -00 + -0.00
+@@ lit-underscore | LN H10 NL LN+NL | sym | NumericUnderscores
+t = -1_000

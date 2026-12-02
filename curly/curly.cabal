@@ -1,0 +1,87 @@
+cabal-version:      2.4
+name:               curly
+version:            0.1.0.0
+synopsis:           Command line interface of curly
+build-type:         Simple
+
+-- `curly build --watch` always exists.  With this flag it is driven by file
+-- system notifications (the fsnotify package); without it, by polling
+-- modification times.  Off by default: curly as a
+-- build-tool-depends should need boot libraries only.
+flag fsnotify
+    description: use fsnotify for `curly build --watch` instead of polling
+    default:     False
+    manual:      True
+
+executable curly
+    default-language: Haskell2010
+    ghc-options:      -Wall -Wcompat
+    default-extensions: OverloadedStrings
+    hs-source-dirs:   app
+    main-is:          Main.hs
+    other-modules:
+        Curly.Cli.Build
+        Curly.Cli.Check
+        Curly.Cli.Common
+        Curly.Cli.PgmF
+        Curly.Cli.Watch
+        Paths_curly
+    autogen-modules:  Paths_curly
+    build-depends:
+        base        >=4.17 && <5,
+        text,
+        bytestring,
+        array,
+        containers,
+        directory,
+        filepath,
+        time,
+        curly-core
+    if flag(fsnotify)
+        build-depends: fsnotify >=0.4 && <0.5
+        cpp-options:   -DCURLY_FSNOTIFY
+
+-- The command line tool as a process; no compiler needed.
+test-suite cli
+    default-language: Haskell2010
+    ghc-options:      -Wall -Wcompat
+    type:             exitcode-stdio-1.0
+    hs-source-dirs:   test/cli
+    main-is:          Main.hs
+    build-tool-depends: curly:curly
+    build-depends:
+        base,
+        directory,
+        filepath,
+        process,
+        tasty         >=1.4 && <1.6,
+        tasty-hunit   >=0.10 && <0.11
+    ghc-options:      -threaded
+
+-- Runs GHC: slow, and needs the compilers on the PATH (see test/compile/Main.hs).
+test-suite compile
+    default-language: Haskell2010
+    ghc-options:      -Wall -Wcompat -threaded
+    default-extensions: OverloadedStrings
+    type:             exitcode-stdio-1.0
+    hs-source-dirs:   test/compile
+    main-is:          Main.hs
+    other-modules:
+        ExampleStubs
+        GhcSyntax
+        Negative
+    build-tool-depends: curly:curly
+    build-depends:
+        base,
+        text,
+        bytestring,
+        array,
+        containers,
+        directory,
+        filepath,
+        process,
+        ghc           ==9.6.*,
+        ghc-boot,
+        curly-core,
+        tasty         >=1.4 && <1.6,
+        tasty-hunit   >=0.10 && <0.11

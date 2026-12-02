@@ -1,0 +1,134 @@
+#! `-` 左邻是否算「闭合」、右邻是否算「开放」：逐字符试
+@@ cl-paren-tight | LN H10 | sym
+t = (f x)-y
+@@ cl-paren-prefix | LN H10 | sym
+t = (f x) -y
+@@ cl-index | LN H10 | sym
+t = xs!!0-1
+  where xs = [a, b]
+@@ cl-bracket | LN H10 | sym
+t = [a]-1
+@@ cl-string | LN H10 | sym
+t = "s"-1
+@@ cl-char | LN H10 | sym
+t = 'c'-1
+@@ cl-prime-ident | LN H10 | sym
+t = x'-1
+  where x' = x
+@@ cl-digit | LN H10 | sym
+t = 2-1
+@@ cl-frac-digit | LN H10 | sym
+t = 2.5-1
+@@ cl-record-brace | LN H10 | raw
+module Main (main) where
+data P = P { fld :: Int }
+p :: P
+p = P 1
+t = p{fld = 2}-1
+main :: IO ()
+main = putStrLn "x"
+@@ cl-backtick-tight | LN H10 | sym
+t = a `plus`-b
+  where plus = (+)
+@@ cl-backtick-prefix | LN H10 | sym
+t = a `plus` -b
+  where plus = (+)
+@@ cl-opchars-star | LN H10 | sym
+t = a*-b
+@@ cl-opchars-plus | LN H10 | sym
+t = a+-b
+@@ cl-opchars-star-spaced | LN H10 | sym
+t = a* -b
+@@ cl-comma | LN H10 | sym
+t = fst (a,-b)
+@@ cl-list-comma | LN H10 | sym
+t = sum [a,-b]
+@@ cl-open-bracket | LN H10 | sym
+t = head [-a]
+@@ cl-equals-tight | LN H10 | sym
+t =-x
+@@ cl-arrow-tight | LN H10 | sym
+t = (\v ->-v) x
+@@ cl-qualified | LN H10 | raw
+module Main (main) where
+import qualified Sym as S
+import Sym (E)
+t :: E
+t = S.x-S.y
+main :: IO ()
+main = print t
+@@ cl-qualified-prefix | LN H10 | raw
+module Main (main) where
+import qualified Sym as S
+import Sym (E)
+t :: E
+t = S.f -S.y
+main :: IO ()
+main = print t
+@@ cl-unboxed-tuple-close | LN H10 | raw | UnboxedTuples
+module M where
+t g v = g (# v #)-1
+@@ cl-th-quote-close | LN H10 | raw | TemplateHaskellQuotes
+module M where
+t = [| 1 |]-1
+@@ cl-th-typed-quote-close | LN H10 | raw | TemplateHaskellQuotes
+module M where
+t = [|| 1 ||]-1
+@@ cl-quasiquote-close | LN H10 | raw | QuasiQuotes
+module M where
+t q = [q|body|]-1
+@@ cl-typeapp-close | LN H10 | raw | TypeApplications
+module Main (main) where
+main :: IO ()
+main = print (read @Int "5"-1)
+@@ op-paren | LN H10 | sym
+t = a * -(b)
+@@ op-string | LN H10 | sym
+t = -"s"
+@@ op-char | LN H10 | sym
+t = -'c'
+@@ op-list | LN H10 | sym
+t = -[a]
+@@ op-digit | LN H10 | sym
+t = a * -2
+@@ op-underscore-ident | LN H10 | sym
+t = a * -_v
+  where _v = x
+@@ op-upper | LN H10 | sym
+t = a * -V "q"
+@@ op-bang-opchar | LN H10 | sym
+t = a * -!b
+@@ op-backtick | LN H10 | sym
+t = a -`seq` b
+@@ op-neg-neg-tight | LN H10 | sym
+t = a * --b
+  + c
+@@ op-th-quote-tick | LN H10 | raw | TemplateHaskellQuotes
+module M where
+t = -'t
+@@ op-unicode-letter | LN H10 | sym
+t = a * -é
+  where é = x
+@@ cl-unicode-letter | LN H10 | sym
+t = é-1
+  where é = x
+@@ op-implicit-param | LN H10 | raw | ImplicitParams
+module M where
+t :: (?v :: Int) => Int
+t = -?v
+@@ op-label | LN H10 | raw | OverloadedLabels
+module M where
+t = -#foo
+@@ op-splice | LN H10 | raw | TemplateHaskell
+module M where
+t v = -$v
+@@ op-splice-paren | LN H10 | raw | TemplateHaskell
+module M where
+t v = -$(v)
+@@ op-quasiquote | LN H10 | raw | QuasiQuotes
+module M where
+t q = -[q|body|]
+@@ op-brace-comment | LN H10 | sym
+t = do {-x}
+@@ op-brace-space | LN H10 | sym
+t = do { -x}

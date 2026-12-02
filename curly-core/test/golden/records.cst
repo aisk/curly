@@ -1,0 +1,89 @@
+KModule
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "Person"
+    TkReservedOp "="
+    KConstr
+      KName
+        TkConId "Person"
+      KFieldDeclList
+        TkOpenBrace "{"
+        KFieldDecl
+          KName
+            TkVarId "name"
+          TkReservedOp ":"
+          KTCon
+            TkConId "String"
+        TkComma ","
+        KFieldDecl
+          KName
+            TkVarId "age"
+          TkReservedOp ":"
+          KStrictField
+            TkVarSym "!" prefix
+            KTCon
+              TkConId "Int"
+        TkComma ","
+        KFieldDecl
+          KName
+            TkVarId "x"
+          TkComma ","
+          KName
+            TkVarId "y"
+          TkReservedOp ":"
+          KTCon
+            TkConId "Double"
+        TkComma ","
+        TkCloseBrace "}"
+    KDeriving
+      TkKeyword "deriving"
+      TkOpenParen "("
+      KTCon
+        TkConId "Show"
+      TkComma ","
+      KTCon
+        TkConId "Eq"
+      TkCloseParen ")"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "Stats"
+    KFieldDeclList
+      TkOpenBrace "{"
+      KFieldDecl
+        KName
+          TkVarId "steps"
+        TkReservedOp ":"
+        KTCon
+          TkConId "Int"
+      TkComma ","
+      KFieldDecl
+        KName
+          TkVarId "maxDepth"
+        TkReservedOp ":"
+        KTCon
+          TkConId "Int"
+      TkCloseBrace "}"
+    KDeriving
+      TkKeyword "deriving"
+      TkOpenParen "("
+      KTCon
+        TkConId "Show"
+      TkCloseParen ")"
+  TkSemi auto
+  KDNewtype
+    TkKeyword "newtype"
+    KTCon
+      TkConId "Age"
+    KFieldDeclList
+      TkOpenBrace "{"
+      KFieldDecl
+        KName
+          TkVarId "unAge"
+        TkReservedOp ":"
+        KTCon
+          TkConId "Int"
+      TkCloseBrace "}"
+  TkEOF

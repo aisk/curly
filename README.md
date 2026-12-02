@@ -1,0 +1,153 @@
+# curly
+
+curly is a surface syntax for Haskell that looks like the languages with
+braces: `fn`, `f(x, y)` calls, `x => e` lambdas, `Map<k, v>` type arguments,
+blocks instead of layout. A `.curly` file is translated to ordinary Haskell
+source text, which GHC compiles; the semantics, the type system and the
+libraries are Haskell's. The translation keeps every token on its line and
+column, so GHC's errors point into the `.curly` file.
+
+```curly
+module Shapes (Shape(..), area, describe, totalArea)
+
+import Data.List (sortOn)
+
+data Shape
+  = Circle(Double)
+  | Rect { width: Double, height: Double }
+  deriving (Show, Eq)
+
+fn area(s: Shape): Double = match (s) {
+  Circle(r) -> pi * r * r
+  Rect { width, height } -> width * height
+}
+
+fn describe<a>(label: String, x: a): String where Show<a> =
+  label ++ ": " ++ show(x)
+
+fn totalArea(shapes: [Shape]): IO<Double> {
+  let sorted = sortOn(area, shapes)
+  mapM_(s => putStrLn(describe("shape", s)), sorted)
+  pure(sum(map(area, sorted)))
+}
+```
+
+is translated to the equivalent of
+
+```haskell
+{-# LANGUAGE ExplicitForAll, LexicalNegation, NamedFieldPuns #-}
+module Shapes (Shape(..), area, describe, totalArea) where
+
+import Data.List (sortOn)
+
+data Shape
+  = Circle Double
+  | Rect { width :: Double, height :: Double }
+  deriving (Show, Eq)
+
+area :: Shape -> Double
+area s = case s of
+  Circle r -> pi * r * r
+  Rect { width, height } -> width * height
+
+describe :: forall a. Show a => String -> a -> String
+describe label x =
+  label ++ ": " ++ show x
+
+totalArea :: [Shape] -> IO Double
+totalArea shapes = do
+  let sorted = sortOn area shapes
+  mapM_ (\s -> putStrLn (describe "shape" s)) sorted
+  pure (sum (map area sorted))
+```
+
+(The real output uses explicit braces and semicolons and has `LINE` and
+`COLUMN` pragmas in it; it is meant for GHC, not for reading.)
+
+## Status
+
+Early. The translator, the command line tool, a small language server and a
+converter from Haskell exist and are tested against GHC 9.6.6, but the
+language covers only part of Haskell and nothing is released.
+
+Supported: modules, imports and exports; `let` and `fn` bindings, type
+signatures, inline annotations and `where` constraints, local definitions;
+calls, placeholders, lambdas, blocks (`do`), `match`, `if`, list
+comprehensions, operators, sections and fixity declarations, type
+applications; patterns including records, views, bang and lazy patterns;
+`data` (plain, record, strict fields, `deriving` clauses), `newtype`, type
+synonyms; classes and instances with methods; types with `forall`, contexts
+and promoted constructors; pragmas; Haddock comments; raw Haskell blocks.
+
+Not supported, and reported as such by the parser: GADTs, kind signatures,
+type and data families, associated types, functional dependencies, default
+signatures, standalone deriving, pattern synonyms, `foreign` and `default`
+declarations, role annotations, Template Haskell and quasi-quotes, implicit
+parameters, CPP. Most of them can be written in Haskell inside a raw block
+`[hs| ... |]`; [docs/language.md](docs/language.md) has the list and the way
+around each.
+
+curly's own diagnostics (syntax errors and lint findings) have messages in
+Chinese at present; the rule identifier in brackets, such as
+`[syntax/expected-declaration]`, is stable.
+
+## Documentation
+
+- [docs/language.md](docs/language.md): the language, construct by construct,
+  next to the Haskell it stands for.
+- [docs/tooling.md](docs/tooling.md): `curly check` and `curly build`, using
+  curly in a cabal package, how positions are mapped, the lint, the language
+  server, `curly-tools from-hs`.
+- [editors/](editors/README.md): attaching `curly-lsp` to an editor.
+- [examples/gen-dir](examples/gen-dir) and [examples/pgmf](examples/pgmf):
+  two small packages, one for each way of building with curly.
+
+## Building
+
+GHC 9.6.6 and cabal 3.12 are the tested toolchain. curly-tools uses the
+`ghc` library and builds with GHC 9.6 only. The Haskell that `curly` writes
+can be tested with other compilers (see below).
+
+    cabal build all
+    cabal run curly -- check path/to/File.curly
+    cabal install curly curly-lsp
+
+`curly build --watch` polls the modification times of the sources by default,
+so that the tool depends on GHC's boot libraries only. With the cabal flag
+`fsnotify` it uses file system notifications instead:
+
+    cabal build curly --constraint='curly +fsnotify'
+
+## Tests
+
+    cabal test all
+
+| Suite | Package | What it does |
+|---|---|---|
+| `fast` | curly-core | lexer, parser, emitter golden files, invariant checker, lint, property tests, and the code blocks of `docs/`; no compiler involved |
+| `cli` | curly | runs the `curly` executable: `build`, `check`, the `-pgmF` entry point |
+| `compile` | curly | runs GHC on the emitter's output: programs are compiled with `-Wall -Werror` and run, positions are compared with GHC's lexer, planted errors must be reported at the curly token, the two example packages are built |
+| `lsp` | curly-lsp | the protocol, the position conversion, the server as a process |
+| `heavy` | curly-tools | `from-hs` round trips over a hand-written corpus, the sources of this repository, the packages in cabal's download cache if there is one, and a set of negation cases that are compiled and run |
+
+`compile` needs `ghc-9.6.6` (or the compiler named by `CURLY_TEST_GHC`) and
+`cabal` on the PATH, `heavy` needs `ghc`. With
+
+    CURLY_TEST_OTHER_GHCS="ghc-9.4.8 ghc-9.12.4" cabal test curly:test:compile
+
+the test programs are also built and run with those compilers.
+
+Golden files live in `curly-core/test/golden`; run the suite with
+`--test-options=--accept` to update them after an intended change.
+
+## Layout
+
+    curly-core/   library: lexer, syntax tree, parser, emitter, invariant
+                  checker, lint; test-suite `fast`
+    curly/        the `curly` executable; test-suites `cli` and `compile`
+    curly-lsp/    the `curly-lsp` language server; test-suite `lsp`
+    curly-tools/  `curly-tools`: tools that need GHC's parser (`from-hs`);
+                  test-suite `heavy`
+    editors/      editor configuration for curly-lsp
+    examples/     two minimal packages built with curly
+    docs/         language guide and tooling guide

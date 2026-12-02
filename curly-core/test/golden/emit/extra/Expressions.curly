@@ -1,0 +1,127 @@
+/// Expressions: calls, placeholders, lambdas, blocks, operators.
+module Main (main)
+
+import Data.Function ((&))
+import Data.List (sortBy)
+import qualified Data.Map.Strict as M
+import Data.Ord (comparing)
+
+infixl 6 <+>
+
+/// An operator defined with `fn`.
+fn (<+>)(a: Int, b: Int): Int = a + b
+
+fn add3(a: Int, b: Int, c: Int): Int = a + b + c
+
+/// Curried application and partial application.
+fn calls(): [Int] = [
+  add3(1, 2, 3),
+  add3(1)(2)(3),
+  add3(1, 2)(3),
+  map(add3(1, 2), [3])  !! 0,
+  (add3)(1, 2, 3),
+]
+
+/// Placeholders: one lambda parameter per `_`, left to right.
+fn placeholders(): [Int] =
+  map(add3(_, 10, 100), [1, 2]) ++ zipWith(add3(_, 0, _), [1, 2], [3, 4]) ++ [foldr(_, 0, [1, 2, 3])((+))]
+
+fn lambdas(): [Int] = [
+  (x => x + 1)(1),
+  ((x, y) => x * y)(2, 3),
+  (((a, b)) => a - b)((5, 3)),
+  ((x: Int) => x)(7),
+  (() => 9),
+  (cases => cases + 1)(1),
+  foldl((acc, x) => acc + x, 0, [1, 2, 3]),
+]
+
+/// A pure block is `let ... in`.
+fn pureBlock(x: Int): Int {
+  let a = g(x)
+  fn g(y) = y + b
+  let b = 1
+  a * 2
+}
+
+fn negation(x: Int): [Int] = [-x, 1 - -x, -abs(x), negate(x) - 1, (minus(1))(x), (x -)(1), -(x + 1)]
+  where { fn minus(n) = (m => m - n) }
+
+fn sections(): [Int] = [(+ 1)(1), (2 *)(3), (`div` 2)(9), (10 `div`)(3), (-1 +)(1), (<+> 1)(1)]
+
+fn conses(xs: [Int]): [Int] = 0 :: 1 :: xs
+
+fn `match`(`fn`: Int): Int = (`fn`) + 1
+fn escaped(): Int = (`match`)(1) + (`match`)(2)
+
+fn ifs(n: Int): String =
+  if (n < 0) "neg" else if (n == 0) "zero" else "pos"
+
+fn multi(n: Int): String = if {
+  | n < 0 -> "neg"
+  | n == 0 -> "zero"
+  | let m = n * 2, m > 10 -> "big"
+  | otherwise -> "small"
+}
+
+fn matches(m: Maybe<Int>): Int = match (m) {
+  Just(n) | n > 0 -> n
+          | otherwise -> 0
+  Nothing -> def
+    where { let def = -1 }
+}
+
+fn lambdaCase(): Maybe<Int> -> Int = match {
+  Just(x) -> x
+  Nothing -> 0
+}
+
+fn lambdaCases(): Int -> Int -> Int = fn {
+  (0, _) -> 0
+  (n, m) -> n + m
+}
+
+fn comprehension(xs: [Int]): [Int] = [y | let x <- xs, even(x), let y = x * x]
+
+fn ranges(): [Int] = [1 .. 3] ++ [1, 3 .. 7] ++ take(2, [5 ..])
+
+fn tuples(): [(Int, Int)] = [(1, 2), (, 2)(3), (4,)(5)]
+
+fn typed(): Int = (3 : Int) + read@Int("4") + fromIntegral(maxBound@Word - maxBound)
+
+fn pipeline(xs: [Int]): [Int] =
+  xs & filter(even) & map((* 2)) & sortBy(comparing(negate))
+
+fn composed(): Int -> Int = (+ 1) . (* 2) . negate
+
+fn guards(n: Int): Int
+  | n > 100 = 100
+  | let half = n `div` 2, half > 10 = half
+  | let Just(v) <- M.lookup(n, table) = v
+  | otherwise = n
+  where {
+    let table = M.fromList([(1, 10), (2, 20)])
+  }
+
+fn main(): IO<()> {
+  print(calls())
+  print(placeholders())
+  print(lambdas())
+  print(pureBlock(3))
+  print(negation(5))
+  print(sections())
+  print(conses([2]))
+  print(escaped())
+  mapM_(n => putStrLn(ifs(n) ++ " " ++ multi(n)), [-1, 0, 3, 8])
+  print(map(matches, [Just(3), Just(-3), Nothing]))
+  print(map(lambdaCase(), [Just(1), Nothing]))
+  print(lambdaCases()(0, 5) + lambdaCases()(2, 5))
+  print(comprehension([1, 2, 3, 4]))
+  print(ranges())
+  print(tuples())
+  print(typed())
+  print(pipeline([3, 1, 4, 1, 5, 9, 2, 6]))
+  print(composed()(5))
+  print(map(guards, [200, 30, 2, 5]))
+  print(1 <+> 2 <+> 3)
+}

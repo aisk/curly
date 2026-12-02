@@ -1,0 +1,180 @@
+#! 表达式位置：prefix / tight / loose 三种出现方式的解析。a b c x y z :: E，f g :: E -> E（见 lib/Sym.hs）
+@@ neg-f-x | LN H10 | sym
+t = -f x
+@@ neg-f-paren | LN H10 | sym
+t = -f (x)
+@@ neg-f-paren-tight | LN H10 | sym
+t = -f(x)
+@@ neg-paren-f-x | LN H10 | sym
+t = -(f x)
+@@ neg-f-x-y | LN H10 | sym
+t = -f x + y
+@@ mul-neg | LN H10 | sym
+t = a * -b
+@@ mul-neg-lit | LN H10 NL LN+NL | sym
+t = a * -1
+@@ add-neg | LN H10 | sym
+t = a + -b
+@@ sub-neg | LN H10 | sym
+t = a - -b
+@@ sub-neg-lit | LN H10 NL LN+NL | sym
+t = a - -1
+@@ cmp-neg | LN H10 | sym
+t = if a == -b then x else y
+@@ sec-loose-lit | LN H10 NL LN+NL | sym
+t = (- 1) x
+@@ sec-tight-lit | LN H10 NL LN+NL | sym
+t = (-1) x
+@@ sec-loose-var | LN H10 | sym
+t = (- x) y
+@@ sec-tight-var | LN H10 | sym
+t = (-x) y
+@@ sec-subtract | LN H10 | sym
+t = (subtract 1) x
+@@ sec-space-then-tight | LN H10 | sym
+t = ( -1) x
+@@ sec-loose-var-map | LN H10 | sym
+t = head (map (- x) [y])
+@@ sec-left | LN H10 | sym
+t = (x -) y
+@@ sec-left-tight | LN H10 | sym
+t = (x-) y
+@@ sec-minus-only | LN H10 | sym
+t = (-) x y
+@@ loose-start | LN H10 | sym
+t = - x
+@@ loose-start-app | LN H10 | sym
+t = - f x
+@@ loose-start-pow | LN H10 | sym
+t = - x ^ 2
+@@ loose-start-mod | LN H10 | sym
+t = - x `mod` 3
+@@ loose-start-add | LN H10 | sym
+t = - x + y
+@@ loose-in-list | LN H10 | sym
+t = head [ - x, y ]
+@@ loose-in-tuple | LN H10 | sym
+t = fst (- x, y)
+@@ loose-arg-paren | LN H10 | sym
+t = f (- x)
+@@ loose-after-op | LN H10 | sym
+t = a + - b
+@@ loose-after-cmp | LN H10 | sym
+t = if a == - b then x else y
+@@ loose-after-dollar | LN H10 | sym
+t = f $ - x
+@@ loose-do-braces | LN H10 | sym
+t = do { - x }
+@@ loose-do-layout | LN H10 | sym
+t = do
+  - x
+@@ loose-do-second-stmt | LN H10 | raw
+module Main (main) where
+main :: IO ()
+main = do
+  print (1 :: Int)
+  - return ()
+@@ loose-let | LN H10 | sym
+t = let { v = - x } in v
+@@ loose-case-alt | LN H10 | sym
+t = case a of { _ -> - x }
+@@ loose-if | LN H10 | sym
+t = if a == b then - x else - y
+@@ loose-guard | LN H10 | sym
+t | a == b = - x
+  | otherwise = y
+@@ loose-continuation-line | LN H10 | sym
+t = a
+  - b
+@@ prefix-continuation-line | LN H10 | sym
+t = a
+  -b
+@@ dbl-loose-tight | LN H10 | sym
+t = - -x
+@@ dbl-paren-loose-tight | LN H10 | sym
+t = (- -x) y
+@@ dbl-nested | LN H10 | sym
+t = -(-x)
+@@ dbl-loose-loose | LN H10 | sym
+t = - - x
+@@ dbl-tight-paren-loose | LN H10 | sym
+t = -(- x)
+@@ dbl-sub-loose-loose | LN H10 | sym
+t = a - - b
+@@ dbl-dashes-tight | LN H10 | sym
+t = a --b
+  + c
+@@ sp-x-1-prefix | LN H10 NL LN+NL | sym
+t = x -1
+@@ sp-x-1-loose | LN H10 NL LN+NL | sym
+t = x - 1
+@@ sp-x-1-tight | LN H10 NL LN+NL | sym
+t = x-1
+@@ sp-x-1-suffix | LN H10 NL LN+NL | sym
+t = x- 1
+@@ sp-f-1 | LN H10 NL LN+NL | sym
+t = f -1
+@@ sp-f-x | LN H10 NL LN+NL | sym
+t = f -x
+@@ sp-a-b | LN H10 | sym
+t = a -b
+@@ sp-pure | LN H10 NL LN+NL | sym
+t :: Maybe E
+t = pure -1
+@@ sp-max | LN H10 NL LN+NL | sym
+t = max -1 -2
+@@ sp-f-negparen | LN H10 | sym
+t = f -(x)
+@@ sp-newline-in-parens | LN H10 | sym
+t = (a
+  -b)
+@@ sp-a-neg-neg | LN H10 | sym
+t = a -(-b)
+@@ secneg-minus-negvar | LN H10 | sym
+t = (- -x) y
+@@ secneg-plus-negvar | LN H10 | sym
+t = (+ -x) y
+@@ secneg-mul-negvar | LN H10 | sym
+t = (* -x) y
+@@ secneg-eq-negvar | LN H10 | sym
+t = if (== -x) y then a else b
+@@ secneg-mul-neglit | LN H10 NL | sym
+t = (* -1) y
+@@ secneg-minus-neglit | LN H10 NL | sym
+t = (- -1) y
+@@ secneg-mul-parennegvar | LN H10 | sym
+t = (* (-x)) y
+@@ secneg-left-negvar-mul | LN H10 | sym
+t = (-x *) y
+@@ secneg-left-negvar-plus | LN H10 | sym
+t = (-x +) y
+@@ secneg-left-negvar-pow | LN H10 | sym
+t = (-x ^) y
+@@ secneg-left-neglit-pow | LN H10 NL | sym
+t = (-2 ^) y
+@@ secneg-backtick-negvar | LN H10 | sym
+t = (`div` -x) y
+@@ loose-do-braces-second-stmt | LN H10 | raw
+module Main (main) where
+main :: IO ()
+main = do { print (1 :: Int); - return () }
+@@ loose-do-layout-num-monad | LN H10 | raw
+module Main (main) where
+import Sym
+-- 一个带 Num 实例的 monad：看 do 块里行首的 loose `- x` 会不会被静默读成「整个 do 块减 x」
+newtype W a = W a
+instance Show a => Show (W a) where show (W v) = "W(" ++ show v ++ ")"
+instance Functor W where fmap g (W v) = W (g v)
+instance Applicative W where { pure = W; W g <*> W v = W (g v) }
+instance Monad W where W v >>= g = g v
+instance Num a => Num (W a) where
+  fromInteger = W . fromInteger
+  negate (W v) = W (negate v)
+  W l - W r = W (l - r)
+  (+) = undefined; (*) = undefined; abs = undefined; signum = undefined
+t :: W E
+t = do
+  W a
+  - W b
+main :: IO ()
+main = print t

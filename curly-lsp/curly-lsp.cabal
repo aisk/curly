@@ -1,0 +1,73 @@
+cabal-version:      2.4
+name:               curly-lsp
+version:            0.1.0.0
+synopsis:           Language server for curly: syntax and lint diagnostics
+description:
+  A minimal language server: the diagnostics of
+  curly's own parser and lint for @.curly@ files and for @.hs@ files that
+  select curly as their preprocessor.  It depends on GHC's boot libraries and
+  curly-core only; the JSON and the LSP framing are implemented here.
+build-type:         Simple
+
+common shared
+    default-language: Haskell2010
+    ghc-options:      -Wall -Wcompat -Wincomplete-uni-patterns -Wincomplete-record-updates
+    default-extensions:
+        BangPatterns
+        LambdaCase
+        OverloadedStrings
+
+library
+    import:           shared
+    hs-source-dirs:   src
+    exposed-modules:
+        Curly.Lsp.Json
+        Curly.Lsp.Framing
+        Curly.Lsp.Position
+        Curly.Lsp.Header
+        Curly.Lsp.Server
+    build-depends:
+        base        >=4.17 && <5,
+        text        >=2.0 && <2.2,
+        containers  >=0.6 && <0.8,
+        bytestring  >=0.11 && <0.13,
+        curly-core
+
+executable curly-lsp
+    import:           shared
+    hs-source-dirs:   app
+    main-is:          Main.hs
+    other-modules:    Paths_curly_lsp
+    autogen-modules:  Paths_curly_lsp
+    build-depends:
+        base,
+        text,
+        curly-core,
+        curly-lsp
+
+-- The JSON module, the position conversion, the protocol driven as a pure
+-- function, and the executable as a process (cabal puts it on the PATH).
+test-suite lsp
+    import:           shared
+    type:             exitcode-stdio-1.0
+    hs-source-dirs:   test
+    main-is:          Main.hs
+    other-modules:
+        JsonTests
+        PositionTests
+        ProtocolTests
+        ProcessTests
+        TestUtil
+    build-tool-depends: curly-lsp:curly-lsp
+    build-depends:
+        base,
+        text,
+        bytestring,
+        containers,
+        process,
+        curly-core,
+        curly-lsp,
+        tasty             >=1.4 && <1.6,
+        tasty-hunit       >=0.10 && <0.11,
+        tasty-quickcheck  >=0.10 && <0.12
+    ghc-options:      -threaded

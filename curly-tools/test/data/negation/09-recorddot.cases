@@ -1,0 +1,63 @@
+#! 取负与 OverloadedRecordDot 的字段访问
+@@ rd-neg-field | LN H10 | raw | OverloadedRecordDot
+module Main (main) where
+import Prelude hiding ((^), (**), mod, div)
+import Sym
+data Q = Q { inner :: E }
+data P = P { field :: E, q :: Q, fun :: E -> E }
+p :: P
+p = P (V "p.field") (Q (V "p.q.inner")) (App "p.fun")
+t1, t2, t3, t4, t5, t6 :: E
+t1 = -p.field
+t2 = -p.q.inner
+t3 = a * -p.field
+t4 = -f p.field
+t5 = -p.fun x
+t6 = -p.field ^ 2
+main :: IO ()
+main = mapM_ print [t1, t2, t3, t4, t5, t6]
+@@ rd-neg-paren-field | LN H10 | raw | OverloadedRecordDot
+module Main (main) where
+import Sym
+data P = P { field :: E }
+p :: P
+p = P (V "p.field")
+t1, t2 :: E
+t1 = -(p).field
+t2 = -(f p.field)
+main :: IO ()
+main = mapM_ print [t1, t2]
+@@ rd-tight-minus-field | LN H10 | raw | OverloadedRecordDot
+module Main (main) where
+import Sym
+data P = P { field :: E }
+p :: P
+p = P (V "p.field")
+t1, t2 :: E
+t1 = p.field-x
+t2 = x-p.field
+main :: IO ()
+main = mapM_ print [t1, t2]
+@@ rd-app-neg-field | LN H10 | raw | OverloadedRecordDot
+module Main (main) where
+import Sym
+data P = P { field :: E }
+p :: P
+p = P (V "p.field")
+t1 :: E
+t1 = f -p.field
+main :: IO ()
+main = print t1
+@@ rd-neg-record-update | LN H10 | raw
+module Main (main) where
+import Sym
+data P = P { field :: E }
+instance Num P where { negate (P e) = P (App "negateP" e); fromInteger = undefined; (+) = undefined; (*) = undefined; abs = undefined; signum = undefined }
+p :: P
+p = P (V "p.field")
+main :: IO ()
+main = print (field (-p{field = a}))
+@@ rd-neg-typeapp | LN H10 | raw | TypeApplications
+module Main (main) where
+main :: IO ()
+main = print (-read @Int "5")

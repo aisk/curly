@@ -1,0 +1,7 @@
+packages:
+  curly-core
+  curly
+  curly-tools
+  curly-lsp
+
+tests: True

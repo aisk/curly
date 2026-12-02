@@ -1,0 +1,105 @@
+KModule
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "double"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "x"
+      TkCloseParen ")"
+    KEqRhs
+      TkReservedOp "="
+      KEOpSeq
+        KEVar
+          TkVarId "x"
+        TkVarSym "*"
+        KELit
+          TkInteger "2"
+  TkSemi auto
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "greet"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "name"
+      TkCloseParen ")"
+    KEBlock
+      TkOpenBrace "{"
+      KECall
+        KEVar
+          TkVarId "putStrLn"
+        KArgList
+          TkOpenParen "("
+          KEOpSeq
+            KELit
+              TkString "\"hi \""
+            TkVarSym "++"
+            KEVar
+              TkVarId "name"
+          TkCloseParen ")"
+      TkSemi auto
+      KECall
+        KEVar
+          TkVarId "putStrLn"
+        KArgList
+          TkOpenParen "("
+          KELit
+            TkString "\"bye\""
+          TkCloseParen ")"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "sign"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "n"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Int"
+      TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTCon
+        TkConId "Int"
+    KGuardRhs
+      TkReservedOp "|"
+      KEOpSeq
+        KEVar
+          TkVarId "n"
+        TkVarSym ">"
+        KELit
+          TkInteger "0"
+      TkReservedOp "="
+      KELit
+        TkInteger "1"
+    KGuardRhs
+      TkReservedOp "|"
+      KEOpSeq
+        KEVar
+          TkVarId "n"
+        TkVarSym "<"
+        KELit
+          TkInteger "0"
+      TkReservedOp "="
+      KENeg
+        TkVarSym "-" prefix
+        KELit
+          TkInteger "1"
+    KGuardRhs
+      TkReservedOp "|"
+      KEVar
+        TkVarId "otherwise"
+      TkReservedOp "="
+      KELit
+        TkInteger "0"
+  TkEOF

@@ -1,0 +1,79 @@
+KModule
+  KDLet
+    TkKeyword "let"
+    KPVar
+      TkVarId "it"
+    KEqRhs
+      TkReservedOp "="
+      KEMatch
+        TkKeyword "match"
+        TkOpenParen "("
+        KECall
+          KEVar
+            TkVarId "lookup"
+          KArgList
+            TkOpenParen "("
+            KEVar
+              TkVarId "k"
+            TkComma ","
+            KEVar
+              TkVarId "env"
+            TkCloseParen ")"
+        TkCloseParen ")"
+        TkOpenBrace "{"
+        KAlt
+          KPConApp
+            KPCon
+              TkConId "Just"
+            KPatList
+              TkOpenParen "("
+              KPVar
+                TkVarId "v"
+              TkCloseParen ")"
+          KGuardAlt
+            TkReservedOp "|"
+            KEOpSeq
+              KEVar
+                TkVarId "v"
+              TkVarSym ">"
+              KELit
+                TkInteger "0"
+            TkReservedOp "->"
+            KEVar
+              TkVarId "v"
+          KGuardAlt
+            TkReservedOp "|"
+            KEVar
+              TkVarId "otherwise"
+            TkReservedOp "->"
+            KELit
+              TkInteger "0"
+        TkSemi auto
+        KAlt
+          KPCon
+            TkConId "Nothing"
+          KArrowRhs
+            TkReservedOp "->"
+            KEVar
+              TkVarId "def"
+          KWhereClause
+            TkKeyword "where"
+            KDeclBody
+              TkOpenBrace "{"
+              KDLet
+                TkKeyword "let"
+                KPVar
+                  TkVarId "def"
+                KEqRhs
+                  TkReservedOp "="
+                  KECall
+                    KEVar
+                      TkVarId "fallback"
+                    KArgList
+                      TkOpenParen "("
+                      KEVar
+                        TkVarId "k"
+                      TkCloseParen ")"
+              TkCloseBrace "}"
+        TkCloseBrace "}"
+  TkEOF

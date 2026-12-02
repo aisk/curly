@@ -1,0 +1,56 @@
+KModule
+  KDSig
+    KName
+      TkVarId "fact"
+    TkReservedOp ":"
+    KTFun
+      KTCon
+        TkConId "Integer"
+      TkReservedOp "->"
+      KTCon
+        TkConId "Integer"
+  TkSemi auto
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "fact"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPLit
+          TkInteger "0"
+      TkCloseParen ")"
+    KEqRhs
+      TkReservedOp "="
+      KELit
+        TkInteger "1"
+  TkSemi auto
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "fact"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "n"
+      TkCloseParen ")"
+    KEqRhs
+      TkReservedOp "="
+      KEOpSeq
+        KEVar
+          TkVarId "n"
+        TkVarSym "*"
+        KECall
+          KEVar
+            TkVarId "fact"
+          KArgList
+            TkOpenParen "("
+            KEOpSeq
+              KEVar
+                TkVarId "n"
+              TkVarSym "-" loose
+              KELit
+                TkInteger "1"
+            TkCloseParen ")"
+  TkEOF

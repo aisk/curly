@@ -1,0 +1,113 @@
+#! MagicHash：带 # 的负字面量
+@@ mh-tight | LN H10 NL | raw | MagicHash
+module M where
+import GHC.Exts
+t :: Int# -> Int
+t v = I# (v-1#)
+@@ mh-loose | LN H10 NL | raw | MagicHash
+module M where
+import GHC.Exts
+t :: Int# -> Int
+t v = I# (v - 1#)
+@@ mh-tight-op | LN H10 NL | raw | MagicHash
+module M where
+import GHC.Exts
+t :: Int# -> Int
+t v = I# (v-#1#)
+@@ mh-prefix | LN H10 NL | raw | MagicHash
+module Main (main) where
+import GHC.Exts
+main :: IO ()
+main = print (I# -1#)
+@@ mh-paren | LN H10 NL | raw | MagicHash
+module Main (main) where
+import GHC.Exts
+main :: IO ()
+main = print (I# (-1#))
+@@ mh-paren-loose | LN H10 NL | raw | MagicHash
+module Main (main) where
+import GHC.Exts
+main :: IO ()
+main = print (I# (- 1#))
+@@ mh-double | LN H10 NL | raw | MagicHash
+module Main (main) where
+import GHC.Exts
+main :: IO ()
+main = print (D# -1.5##) >> print (F# -1.5#)
+@@ mh-double-tight | LN H10 NL | raw | MagicHash
+module M where
+import GHC.Exts
+t :: Double# -> Double
+t v = D# (v-1.5##)
+@@ mh-word | LN H10 NL | raw | MagicHash
+module M where
+import GHC.Exts
+t = W# -1##
+@@ mh-hash-ident-tight | LN H10 NL | raw | MagicHash
+module M where
+import GHC.Exts
+t :: Int# -> Int
+t v# = I# (v#-1#)
+@@ mh-hash-ident-tight-boxed | LN H10 NL | raw | MagicHash
+module M where
+t :: Int -> Int
+t v# = v#-1
+@@ mh-hash-ident-tight-var | LN H10 NL | raw | MagicHash
+module M where
+t :: Int -> Int -> Int
+t v# w = v#-w
+@@ mh-hash-lit-then-minus | LN H10 NL | raw | MagicHash
+module M where
+import GHC.Exts
+t :: Int -> Int
+t w = I# (1#-w)
+@@ mh-pattern | LN H10 NL | raw | MagicHash
+module Main (main) where
+import GHC.Exts
+h :: Int# -> String
+h -1# = "minus one"
+h _ = "other"
+main :: IO ()
+main = putStrLn (h -1#)
+@@ mh-off-tight | LN H10 | raw
+module M where
+t v = v-1#
+@@ mh-hash-ident-prefix-in-app | LN H10 NL | raw | MagicHash
+module M where
+t :: (Int -> Int) -> Int -> Int
+t g# w = g# -w
+@@ mh-hash-ident-loose | LN H10 NL | raw | MagicHash
+module M where
+t :: Int -> Int -> Int
+t v# w = v# - w
+@@ mh-hash-char-lit-tight | LN H10 NL | raw | MagicHash
+module M where
+t w = 'c'#-w
+@@ mh-hash-string-lit-tight | LN H10 NL | raw | MagicHash
+module M where
+t w = "s"#-w
+@@ mh-hash-ident-dot | LN | raw | MagicHash, OverloadedRecordDot
+module M where
+data P = P { fld :: Int }
+t :: P -> Int
+t p# = p#.fld
+@@ mh-hash-ident-at | LN | raw | MagicHash
+module M where
+t :: Maybe Int -> Maybe Int
+t v#@(Just _) = v#
+t v# = v#
+@@ mh-hash-ident-bang | LN | raw | MagicHash
+module M where
+(!) :: Int -> Int -> Int
+(!) = (+)
+t :: Int -> Int -> Int
+t v# w = v#!w
+@@ mh-hash-ident-paren-dot | LN | raw | MagicHash, OverloadedRecordDot
+module M where
+data P = P { fld :: Int }
+t :: P -> Int
+t p# = (p#).fld
+@@ mh-hash-ident-paren-minus | LN | raw | MagicHash
+module M where
+t :: Int -> Int -> Int
+t v# w = (v#)-w

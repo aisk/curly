@@ -1,0 +1,134 @@
+-- |
+-- Golden tests of the emitter.
+--
+-- * The example files (@test/data/examples/*.curly@) that parse without a
+--   diagnostic, each next to the expected Haskell
+--   (@test/golden/emit/NAME.hs@).
+-- * The cells of @test/data/cells.txt@, each in the first wrapping that
+--   makes it a complete file ("ExampleTests"), all in one golden file.
+-- * Larger programs (@test/golden/emit/extra/*.curly@) for what the examples
+--   do not show: tabs, characters outside the BMP, function heads over
+--   several lines, raw blocks, and so on.
+--
+-- Every output also goes through the invariant checker ("Curly.Check") and
+-- must come out without a violation.
+module EmitTests
+  ( emitTests
+  , emitText
+  , extraInputs
+  ) where
+
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as BL
+import Data.List (sort)
+import Data.Text (Text)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import System.Directory (listDirectory)
+import System.FilePath (takeExtension, (-<.>), (</>))
+import Test.Tasty
+import Test.Tasty.Golden (goldenVsString)
+import Test.Tasty.HUnit
+
+import Curly.Check
+import Curly.Diagnostic
+import Curly.Emit
+import Examples
+import ExampleTests (cellExceptions, cellWrappings, emittedExamples)
+
+goldenDir :: FilePath
+goldenDir = "test/golden/emit"
+
+-- | Emit a source; a failure is rendered as text so that it shows up in the
+-- golden diff.
+emitText :: Positions -> FilePath -> Text -> Text
+emitText positions name src =
+  case emitSource (defaultEmitOptions (T.pack name)) { eoPositions = positions } src of
+    (_, Just r) -> erText r
+    (diags, Nothing) -> "EMISSION FAILED\n" <> renderDiagnostics name src diags
+
+violations :: Positions -> FilePath -> Text -> [Text]
+violations positions name src =
+  map (renderViolation name) (checkOutput (CheckOptions (T.pack name) positions) src (emitText positions name src))
+
+assertChecked :: Positions -> FilePath -> Text -> Assertion
+assertChecked positions name src = case violations positions name src of
+  [] -> pure ()
+  vs -> assertFailure (T.unpack (T.unlines vs))
+
+bytes :: Text -> BL.ByteString
+bytes = BL.fromStrict . TE.encodeUtf8
+
+-- | The programs of @test/golden/emit/extra@, sorted by name.
+extraInputs :: IO [(FilePath, Text)]
+extraInputs = do
+  names <- sort . filter ((== ".curly") . takeExtension) <$> listDirectory (goldenDir </> "extra")
+  mapM (\n -> (,) n . TE.decodeUtf8 <$> BS.readFile (goldenDir </> "extra" </> n)) names
+
+-- The first wrapping of a cell that parses.  The cells under "patterns" are
+-- patterns and those under "types" types, so there the cell is tried as one
+-- first.
+cellSource :: Text -> Text -> Maybe Text
+cellSource topic code = case [w | w <- order (cellWrappings code), (_, Just _) <- [emitSource (defaultEmitOptions "cell.curly") w]] of
+  (w : _) -> Just w
+  [] -> Nothing
+  where
+    order ws = case (topic, ws) of
+      ("patterns", [d, e, s, t, p]) -> [p, d, e, s, t]
+      ("types", [d, e, s, t, p]) -> [t, d, e, s, p]
+      _ -> ws
+
+emitTests :: [(String, Text)] -> [Cell] -> [(FilePath, Text)] -> TestTree
+emitTests examples cellList extras = testGroup "emitter"
+  [ testGroup "examples: output (golden)"
+      [ goldenVsString name (goldenDir </> (name ++ ".hs")) (pure (bytes (emitText PositionsFull (file name) src)))
+      | (name, src) <- blocks ]
+  , testGroup "examples: invariants"
+      [ testCase name (assertChecked PositionsFull (file name) src) | (name, src) <- blocks ]
+  , goldenVsString "cells (golden)" (goldenDir </> "cells.txt") (pure (bytes cellReport))
+  , testGroup "cells: invariants"
+      [ testCase (T.unpack code) (assertChecked PositionsFull "cell.curly" src) | (_, code, Just src) <- cells ]
+  , testCase "cells: every cell outside the listed exceptions is emitted" $
+      [code | (_, code, Nothing) <- cells, code `notElem` map fst cellExceptions] @?= []
+  , testGroup "programs: output (golden)"
+      [ goldenVsString name (goldenDir </> "extra" </> (name -<.> "hs")) (pure (bytes (emitText PositionsFull name src)))
+      | (name, src) <- extras ]
+  , testGroup "programs: invariants"
+      [ testCase name (assertChecked PositionsFull name src) | (name, src) <- extras ]
+  , testGroup "diagnostics of the emitter"
+      [ testCase (T.unpack rule) $ case emitSource (defaultEmitOptions file') src of
+          (diags, Nothing) -> assertBool (show (map diagRule diags)) (rule `elem` map diagRule diags)
+          (_, Just _) -> assertFailure "emitted"
+      | (rule, file', src) <-
+          [ ("emit/escaped-keyword", "a.curly", "fn `type`(x) = x\n")
+          , ("emit/line-path", "a\"b.curly", "let x = 1\n")
+          , ("raw/dedent", "a.curly", "[hs|\n  f :: Int\n  f = 1\n g :: Int\n  g = 2\n|]\n")
+          , ("raw/code-after-block", "a.curly", "[hs| f x = case x of\n       _ -> 1 |]; let y = 2\n")
+          ] ]
+  , testCase "a file with a syntax error is not emitted" $
+      case emitSource (defaultEmitOptions "a.curly") "let x = (1 +\n" of
+        (diags, Nothing) -> assertBool "no error reported" (any isError diags)
+        (_, Just _) -> assertFailure "emitted"
+  , testGroup "--positions=header: output (golden)"
+      [ goldenVsString name (goldenDir </> "header" </> (name -<.> "hs")) (pure (bytes (emitText PositionsHeader name src)))
+      | (name, src) <- headerInputs ]
+  , testGroup "--positions=header: invariants"
+      [ testCase name (assertChecked PositionsHeader name src) | (name, src) <- headerInputs ]
+  ]
+  where
+    blocks = emittedExamples examples
+    file name = name ++ ".curly"
+    cells = [(c, cellCode c, cellSource (cellTopic c) (cellCode c)) | c <- cellList]
+    cellReport = T.concat
+      [ "==== " <> cellTopic c <> ": " <> code <> "\n" <> case src of
+          Just s -> s <> "---- haskell\n" <> emitText PositionsFull "cell.curly" s
+          Nothing -> "(not emitted: " <> maybe "no reason listed" T.pack (lookup code cellExceptions) <> ")\n"
+      | (c, code, src) <- dedup cells ]
+    -- a cell that occurs under several topics is reported once
+    dedup = go []
+      where
+        go _ [] = []
+        go seen (x@(_, code, _) : rest)
+          | code `elem` seen = go seen rest
+          | otherwise = x : go (code : seen) rest
+    headerInputs = [(file name, src) | (name, src) <- blocks, name == "program"] ++ extras

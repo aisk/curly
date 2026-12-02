@@ -1,0 +1,29 @@
+/// Counting words.
+module WordFreq.Count (
+  Count(..),
+  countWords,
+  top,
+)
+
+import Data.Char (isAlpha, toLower)
+import Data.List (sortBy)
+import qualified Data.Map.Strict as M
+import Data.Ord (comparing, Down(..))
+
+/// A word and how often it occurs.
+data Count { word: String, times: Int }
+  deriving (Show, Eq)
+
+/// The words of a text, lower-cased, with their frequencies.
+fn countWords(text: String): M.Map<String, Int> =
+  foldr(w => M.insertWith((+), w, 1), M.empty, tokens(text))
+
+fn tokens(text: String): [String] =
+  words(map(c => if (isAlpha(c)) toLower(c) else ' ', text))
+
+/// The `n` most frequent words; ties in alphabetical order.
+fn top(n: Int, counts: M.Map<String, Int>): [Count] {
+  let ranked = sortBy(comparing(c => (Down(c.times), c.word)), all)
+  let all = [Count { word, times } | let (word, times) <- M.toList(counts)]
+  take(n, ranked)
+}

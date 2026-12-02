@@ -1,0 +1,166 @@
+KModule
+  KDData
+    TkKeyword "data"
+    KTApp
+      KTCon
+        TkConId "Maybe"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KConstr
+      KName
+        TkConId "Nothing"
+    TkReservedOp "|"
+    KConstr
+      KName
+        TkConId "Just"
+      KConFields
+        TkOpenParen "("
+        KTVar
+          TkVarId "a"
+        TkCloseParen ")"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTApp
+      KTCon
+        TkConId "Tree"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KConstr
+      KName
+        TkConId "Leaf"
+    TkReservedOp "|"
+    KConstr
+      KName
+        TkConId "Node"
+      KConFields
+        TkOpenParen "("
+        KTApp
+          KTCon
+            TkConId "Tree"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkCloseAngle ">"
+        TkComma ","
+        KTVar
+          TkVarId "a"
+        TkComma ","
+        KTApp
+          KTCon
+            TkConId "Tree"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkCloseAngle ">"
+        TkCloseParen ")"
+    KDeriving
+      TkKeyword "deriving"
+      TkOpenParen "("
+      KTCon
+        TkConId "Show"
+      TkComma ","
+      KTCon
+        TkConId "Functor"
+      TkCloseParen ")"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "P"
+    TkReservedOp "="
+    KConstr
+      KName
+        TkConId "P"
+      KConFields
+        TkOpenParen "("
+        KStrictField
+          TkVarSym "!" prefix
+          KTCon
+            TkConId "Int"
+        TkComma ","
+        KStrictField
+          TkPragma "{-# UNPACK #-}"
+          TkVarSym "!" prefix
+          KTCon
+            TkConId "Double"
+        TkCloseParen ")"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "Complex"
+    TkReservedOp "="
+    KConstr
+      KStrictField
+        TkVarSym "!" prefix
+        KTCon
+          TkConId "Double"
+      TkConSym ":+"
+      KStrictField
+        TkVarSym "!" prefix
+        KTCon
+          TkConId "Double"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "Void"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTApp
+      KTCon
+        TkConId "Proxy"
+      KTypeArgs
+        TkTightLt "<"
+        KTypeArg
+          KTVar
+            TkVarId "a"
+          TkReservedOp ":"
+          KTVar
+            TkVarId "k"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KConstr
+      KName
+        TkConId "Proxy"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "Some"
+    TkReservedOp "="
+    KConstr
+      TkKeyword "forall"
+      KTVar
+        TkVarId "a"
+      TkReservedOp "." loose
+      KContext
+        KTApp
+          KTCon
+            TkConId "Show"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkCloseAngle ">"
+        TkReservedOp "=>"
+      KName
+        TkConId "Some"
+      KConFields
+        TkOpenParen "("
+        KTVar
+          TkVarId "a"
+        TkCloseParen ")"
+  TkEOF

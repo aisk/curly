@@ -1,0 +1,5 @@
+fn greet(): IO<()> {
+  let name <- getLine()
+  let msg = "hi, " ++ name
+  putStrLn(msg)
+}

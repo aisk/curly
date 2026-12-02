@@ -1,0 +1,158 @@
+KModule
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "copyAll"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "src"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Handle"
+      TkComma ","
+      KParam
+        KPVar
+          TkVarId "dst"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Handle"
+      TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTApp
+        KTCon
+          TkConId "IO"
+        KTypeArgs
+          TkTightLt "<"
+          KTCon
+            TkConId "Int"
+          TkCloseAngle ">"
+    KEBlock
+      TkOpenBrace "{"
+      KSBind
+        TkKeyword "let"
+        KPVar
+          TkVarId "ref"
+        TkReservedOp "<-"
+        KECall
+          KEVar
+            TkVarId "newIORef"
+          KArgList
+            TkOpenParen "("
+            KELit
+              TkInteger "0"
+            TkCloseParen ")"
+      TkSemi auto
+      KDFn
+        TkKeyword "fn"
+        KName
+          TkVarId "loop"
+        KParamList
+          TkOpenParen "("
+          TkCloseParen ")"
+        KEBlock
+          TkOpenBrace "{"
+          KSBind
+            TkKeyword "let"
+            KPVar
+              TkVarId "eof"
+            TkReservedOp "<-"
+            KECall
+              KEVar
+                TkVarId "hIsEOF"
+              KArgList
+                TkOpenParen "("
+                KEVar
+                  TkVarId "src"
+                TkCloseParen ")"
+          TkSemi auto
+          KEIf
+            TkKeyword "if"
+            TkOpenParen "("
+            KEVar
+              TkVarId "eof"
+            TkCloseParen ")"
+            KECall
+              KEVar
+                TkVarId "pure"
+              KArgList
+                TkOpenParen "("
+                KEUnit
+                  TkOpenParen "("
+                  TkCloseParen ")"
+                TkCloseParen ")"
+            TkKeyword "else"
+            KEBlock
+              TkOpenBrace "{"
+              KSBind
+                TkKeyword "let"
+                KPVar
+                  TkVarId "line"
+                TkReservedOp "<-"
+                KECall
+                  KEVar
+                    TkVarId "hGetLine"
+                  KArgList
+                    TkOpenParen "("
+                    KEVar
+                      TkVarId "src"
+                    TkCloseParen ")"
+              TkSemi auto
+              KECall
+                KEVar
+                  TkVarId "hPutStrLn"
+                KArgList
+                  TkOpenParen "("
+                  KEVar
+                    TkVarId "dst"
+                  TkComma ","
+                  KEVar
+                    TkVarId "line"
+                  TkCloseParen ")"
+              TkSemi auto
+              KECall
+                KEVar
+                  TkVarId "modifyIORef'"
+                KArgList
+                  TkOpenParen "("
+                  KEVar
+                    TkVarId "ref"
+                  TkComma ","
+                  KERightSection
+                    TkOpenParen "("
+                    TkVarSym "+"
+                    KELit
+                      TkInteger "1"
+                    TkCloseParen ")"
+                  TkCloseParen ")"
+              TkSemi auto
+              KECall
+                KEVar
+                  TkVarId "loop"
+                KArgList
+                  TkOpenParen "("
+                  TkCloseParen ")"
+              TkCloseBrace "}"
+          TkCloseBrace "}"
+      TkSemi auto
+      KECall
+        KEVar
+          TkVarId "loop"
+        KArgList
+          TkOpenParen "("
+          TkCloseParen ")"
+      TkSemi auto
+      KECall
+        KEVar
+          TkVarId "readIORef"
+        KArgList
+          TkOpenParen "("
+          KEVar
+            TkVarId "ref"
+          TkCloseParen ")"
+      TkCloseBrace "}"
+  TkEOF

@@ -1,0 +1,14 @@
+module Main (main)
+
+import Control.Monad (forM_)
+import WordFreq.Count
+
+fn sample(): String =
+  "the quick brown fox jumps over the lazy dog; the dog sleeps, the fox runs"
+
+fn main(): IO<()> {
+  let counts = countWords(sample())
+  forM_(top(3, counts)) { c =>
+    putStrLn(c.word ++ ": " ++ show(c.times))
+  }
+}

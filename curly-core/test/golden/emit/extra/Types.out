@@ -1,0 +1,16 @@
+[3.0,6.0,1.0]
+circle 1.0, unit
+just thing; nothing
+Person {name = "ann", age = 31, x = 1.0, y = 2.0}
+Person {name = "ann", age = 31, x = 1.5, y = 2.0}
+[31,5]
+ann 30 3.0
+Stats {steps = 1, maxDepth = 2}
+(3,4,Pair 'a' "b")
+1
+"c"
+32
+proxy
+10.0
+[Some 1,Some "s"]
+[Just Unit]

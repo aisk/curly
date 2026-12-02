@@ -1,0 +1,20 @@
+cabal-version:      2.4
+name:               wordfreq
+version:            0.1.0.0
+synopsis:           curly example: the generated-directory workflow
+build-type:         Simple
+-- The .curly files are the sources; `curly build` writes gen/*.hs from them.
+-- An sdist carries both, so the package builds without curly.
+extra-source-files:
+    src/Main.curly
+    src/WordFreq/Count.curly
+
+executable wordfreq
+    default-language: Haskell2010
+    ghc-options:      -Wall
+    -- gen/ holds the generated Haskell; its LINE pragmas name the .curly files
+    -- under src/ relative to this directory, where cabal runs GHC
+    hs-source-dirs:   gen
+    main-is:          Main.hs
+    other-modules:    WordFreq.Count
+    build-depends:    base >=4.17 && <5, containers

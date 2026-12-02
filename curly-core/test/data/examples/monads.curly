@@ -1,0 +1,14 @@
+fn copyAll(src: Handle, dst: Handle): IO<Int> {
+  let ref <- newIORef(0)
+  fn loop() {
+    let eof <- hIsEOF(src)
+    if (eof) pure(()) else {
+      let line <- hGetLine(src)
+      hPutStrLn(dst, line)
+      modifyIORef'(ref, (+ 1))
+      loop()
+    }
+  }
+  loop()
+  readIORef(ref)
+}

@@ -1,0 +1,160 @@
+-- |
+-- Module      : Curly.Cli.Check
+-- Description : @curly check@: parse and lint files, print their diagnostics
+--
+-- With @--gen-dir DIR@ the command also verifies, for every file it checks,
+-- that the generated directory holds an output made from this very content
+-- (a stale @gen/@ is otherwise silent).  It looks the file up
+-- in the manifest of the directory and compares the source hash recorded in
+-- the last line of the output; nothing is translated.  Rule identifiers:
+--
+-- [@gen/no-manifest@]  the directory has no manifest
+-- [@gen/missing@]      the manifest does not list the file, or its output does not exist
+-- [@gen/stale@]        the output was generated from other content
+module Curly.Cli.Check
+  ( checkCommand
+  ) where
+
+import Control.Exception (IOException, try)
+import Control.Monad (forM, unless, when)
+import Data.Array (elems)
+import qualified Data.ByteString as BS
+import Data.List (isPrefixOf)
+import Data.Text (Text)
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
+import System.Directory (makeAbsolute)
+import System.Exit (ExitCode (..), exitWith)
+import System.FilePath (normalise, (</>))
+import System.IO (hPutStrLn, stderr)
+
+import Curly.Check (sourceHashPrefix)
+import Curly.Cli.Build
+import Curly.Cli.Common
+import Curly.Cst
+import Curly.Diagnostic
+import Curly.Lint
+import Curly.Parser
+import Curly.Position
+import Curly.Token
+
+data Options = Options
+  { optDumpTokens :: Bool
+  , optDumpCst    :: Bool
+  , optGenDir     :: Maybe FilePath
+  , optLint       :: LintConfig
+  , optFiles      :: [FilePath]
+  }
+
+usage :: String
+usage = unlines $
+  [ "usage: curly check [OPTIONS] FILE..."
+  , ""
+  , "Parse and lint the files and print the diagnostics as file:line:col.  The exit"
+  , "code is 1 if there is an error; warnings do not change it."
+  , ""
+  , "      --gen-dir DIR        also fail if DIR (the output directory of `curly build`)"
+  , "                           has no output generated from the current content of a file"
+  , "      --dump-tokens        print the token stream"
+  , "      --dump-cst           print the syntax tree"
+  ] ++ lintOptionsHelp
+
+checkCommand :: [String] -> IO ()
+checkCommand args
+  | any (`elem` ["--help", "-h"]) args = putStr usage
+  | otherwise = case parseOptions args (Options False False Nothing defaultLintConfig []) of
+      Right opts | not (null (optFiles opts)) -> do
+        manifest <- traverse loadManifest (optGenDir opts)
+        failed <- forM (optFiles opts) (check opts manifest)
+        when (or failed || manifest == Just Nothing) (exitWith (ExitFailure 1))
+      Right _ -> die' "check: no input files (usage: curly check [OPTIONS] FILE...; see curly check --help)"
+      Left bad -> die' ("check: " ++ bad)
+
+parseOptions :: [String] -> Options -> Either String Options
+parseOptions [] o = Right o { optFiles = reverse (optFiles o) }
+parseOptions ("--dump-tokens" : r) o = parseOptions r o { optDumpTokens = True }
+parseOptions ("--dump-cst" : r) o = parseOptions r o { optDumpCst = True }
+parseOptions ["--gen-dir"] _ = Left "--gen-dir needs a directory"
+parseOptions ("--gen-dir" : d : r) o = parseOptions r o { optGenDir = Just d }
+parseOptions (a : r) o
+  | "--gen-dir=" `isPrefixOf` a = parseOptions r o { optGenDir = Just (drop (length ("--gen-dir=" :: String)) a) }
+  | Just result <- lintOption a (optLint o) = case result of
+      Right lint -> parseOptions r o { optLint = lint }
+      Left msg -> Left msg
+  | "-" `isPrefixOf` a = Left ("unknown option " ++ a)
+  | otherwise = parseOptions r o { optFiles = a : optFiles o }
+
+-- | The entries of the manifest of a generated directory as (absolute source
+-- path, output path, hash); Nothing (after a message) if there is no manifest.
+loadManifest :: FilePath -> IO (Maybe [(FilePath, FilePath, Text)])
+loadManifest dir = do
+  present <- either (const False) (const True) <$> tryRead (manifestPath dir)
+  if not present
+    then do
+      hPutStrLn stderr (dir ++ ": error: [gen/no-manifest]\n    生成目录里没有清单（`.curly-manifest`）：它不是 `curly build` 的输出目录，或者还没有生成过；先运行 `curly build`")
+      pure Nothing
+    else do
+      m <- readManifest dir
+      fmap Just $ forM (oldEntries m) $ \(h, out, src) -> do
+        absolute <- normalise <$> makeAbsolute src
+        pure (absolute, dir </> out, h)
+
+tryRead :: FilePath -> IO (Either IOException BS.ByteString)
+tryRead f = try (BS.readFile f)
+
+-- | Check one file; returns True if it has errors.
+check :: Options -> Maybe (Maybe [(FilePath, FilePath, Text)]) -> FilePath -> IO Bool
+check opts manifest file = do
+  (bytes, src, valid) <- readSource file
+  -- still show what the lexer makes of it, with U+FFFD in place of the bad bytes
+  unless valid $ hPutStrLn stderr (file ++ ":1:1: error: [io/invalid-utf8]\n    源文件不是合法的 UTF-8")
+  let result = parseModule src
+      diags = parseDiagnostics result ++ lintModule (optLint opts) result
+  when (optDumpTokens opts) $ mapM_ (TIO.putStrLn . showToken) (elems (parseTokenArray result))
+  when (optDumpCst opts) $ TIO.putStr (dumpNode defaultDumpOptions { dumpPositions = True } (parseTree result))
+  printDiagnostics file src diags
+  stale <- case manifest of
+    Just (Just entries) -> outputProblem entries file bytes
+    _ -> pure False
+  pure (not valid || any isError diags || stale)
+
+-- | Report the file if the generated directory has no output made from
+-- these bytes.
+outputProblem :: [(FilePath, FilePath, Text)] -> FilePath -> BS.ByteString -> IO Bool
+outputProblem entries file bytes = do
+  absolute <- normalise <$> makeAbsolute file
+  case [(out, h) | (src, out, h) <- entries, src == absolute] of
+    [] -> problem "gen/missing" "生成目录的清单里没有这个文件：还没有为它生成过 Haskell。运行 `curly build`"
+    ((out, _) : _) -> do
+      content <- tryRead out
+      case content of
+        Left _ -> problem "gen/missing" ("生成的文件 `" ++ out ++ "` 不存在。运行 `curly build`")
+        Right hs
+          | recordedHash hs == Just (sourceHash bytes) -> pure False
+          | otherwise -> problem "gen/stale"
+              ("`" ++ out ++ "` 是由这个文件的另一个版本生成的（源哈希不一致），GHC 编译的是旧代码。运行 `curly build`（开发时用 `curly build --watch`）")
+  where
+    problem rule msg = do
+      hPutStrLn stderr (file ++ ":1:1: error: [" ++ rule ++ "]\n    " ++ msg)
+      pure True
+    -- the hash in the last line of a generated file
+    recordedHash hs = case reverse (T.lines (fst (decodeSource hs))) of
+      (l : _) -> T.stripPrefix sourceHashPrefix l
+      [] -> Nothing
+
+showToken :: Token -> Text
+showToken t = T.intercalate " " $ filter (not . T.null)
+  [ T.pack (show (tokIndex t))
+  , pos (spanStart (tokSpan t)) <> "-" <> pos (spanEnd (tokSpan t))
+  , T.pack (show (tokKind t))
+  , if tokAuto t then "auto" else T.pack (show (tokText t))
+  , case tokOcc t of
+      OccNone -> ""
+      o -> T.toLower (T.drop 3 (T.pack (show o)))
+  , flag "ws-before" (tokWsBefore t), flag "ws-after" (tokWsAfter t), flag "first-on-line" (tokFirstOnLine t)
+  , if tokMatch t >= 0 then "match=" <> T.pack (show (tokMatch t)) else ""
+  , flag "LAM" (tokLam t), flag "VIEW" (tokView t), flag "COND" (tokCond t), flag "MISMATCHED" (tokMismatched t)
+  ]
+  where
+    pos p = T.pack (show (posLine p)) <> ":" <> T.pack (show (posCol p))
+    flag name b = if b then name else ""

@@ -1,0 +1,35 @@
+class Show<a> => Pretty<a> {
+  pretty : a -> String
+  fn pretty(x) = show(x)        // 默认方法
+  prettyList : [a] -> String
+  {-# MINIMAL pretty | prettyList #-}
+}
+
+class Monad<m> => MonadState<s, m> | m -> s {
+  get : m<s>
+  put : s -> m<()>
+}
+
+class Collection<c> {
+  type Elem<c> : Type
+  data Cursor<c>
+  cinsert : Elem<c> -> c -> c
+  default cinsert : Monoid<c> => Elem<c> -> c -> c
+  fn cinsert(_, c) = c <> mempty
+}
+
+instance Collection<[a]> {
+  type Elem<[a]> = a
+  data Cursor<[a]> = ListCursor(Int)
+  fn cinsert(x, xs) = x :: xs
+}
+
+instance Show<a> => Show<Tree<a>> {
+  fn show(Leaf) = "."
+  fn show(Node(l, v, r)) = show(l) ++ show(v) ++ show(r)
+}
+
+instance {-# OVERLAPPING #-} Pretty<String> {
+  fn pretty(s) = s
+}
+instance Pretty<Bool> {}

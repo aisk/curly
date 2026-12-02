@@ -1,0 +1,69 @@
+#! 关键字与 `_` 两侧的 prefix/tight 判定
+@@ kw-neg-case | LN H10 | sym
+t = -case a of { _ -> x }
+@@ kw-neg-case-op | LN H10 | sym
+t = -case a of { _ -> x } + y
+@@ kw-neg-if | LN H10 | sym
+t = -if a == b then x else y
+@@ kw-neg-do | LN H10 | sym
+t = -do { x }
+@@ kw-neg-do-op | LN H10 | sym
+t = -do { x } ^ 2
+@@ kw-neg-let | LN H10 | sym
+t = -let { v = x } in v
+@@ kw-neg-lambda | LN H10 | sym
+t = -(\v -> v) x
+@@ kw-neg-lambda-bare | LN H10 | sym
+t = (-\v -> v) x
+@@ kw-loose-neg-case | LN H10 | sym
+t = - case a of { _ -> x }
+@@ kw-arg-neg-case | LN H10 | sym
+t = f -case a of { _ -> x }
+@@ kw-mul-neg-if | LN H10 | sym
+t = a * -if a == b then x else y
+@@ kw-else-tight | LN H10 | sym
+t = if a == b then a else-b
+@@ kw-else-prefix | LN H10 | sym
+t = if a == b then a else -b
+@@ kw-else-loose | LN H10 | sym
+t = if a == b then a else - b
+@@ kw-then-tight | LN H10 | sym
+t = if a == b then-a else b
+@@ kw-in-tight | LN H10 | sym
+t = let { v = x } in-v
+@@ kw-in-prefix | LN H10 | sym
+t = let { v = x } in -v
+@@ kw-case-tight | LN H10 | sym
+t = case-x of { _ -> y }
+@@ kw-of-tight | LN H10 | sym
+t = case x of-1 -> y
+@@ kw-do-tight | LN H10 | sym
+t = do-x
+@@ kw-hole-tight | LN H10 | sym
+t = _-1
+@@ kw-hole-prefix | LN H10 | sym
+t = _ -1
+@@ kw-hole-loose | LN H10 | sym
+t = _ - 1
+@@ kw-neg-hole | LN H10 | sym
+t = -_
+@@ kw-mul-neg-hole | LN H10 | sym
+t = a * -_
+@@ kw-named-hole-tight | LN H10 | sym
+t = _h-1
+@@ kw-ident-underscore-tight | LN H10 | sym
+t = x_-1
+  where x_ = x
+@@ kw-wildcard-pat-then-neg | LN H10 | raw
+module Main (main) where
+h :: Int -> Int -> String
+h _ -1 = "wildcard, minus one"
+h _ _ = "other"
+main :: IO ()
+main = putStrLn (h 0 (-1))
+@@ kw-neg-if-extent | LN H10 | sym
+t = -if a == b then x else y + z
+@@ kw-neg-case-layout-extent | LN H10 | sym
+t = -case a of
+  _ -> x
+  + y

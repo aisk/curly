@@ -1,0 +1,12 @@
+fn double(x) = x * 2
+
+fn greet(name) {
+  putStrLn("hi " ++ name)
+  putStrLn("bye")
+}
+
+fn sign(n: Int): Int
+  | n > 0 = 1
+  | n < 0 = -1
+  | otherwise = 0
+

@@ -1,0 +1,13 @@
+cabal-version:      2.4
+name:               hello-pgmf
+version:            0.1.0.0
+synopsis:           curly example: the -pgmF preprocessor workflow
+build-type:         Simple
+
+-- `curly` must be on the PATH of whatever runs GHC (cabal, ghci, HLS).
+executable hello-pgmf
+    default-language: Haskell2010
+    ghc-options:      -Wall
+    hs-source-dirs:   app
+    main-is:          Main.hs
+    build-depends:    base >=4.17 && <5

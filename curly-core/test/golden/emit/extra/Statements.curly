@@ -1,0 +1,85 @@
+// Blocks: statements, `let` groups, trailing blocks, mdo and rec.
+module Main (main)
+
+import Control.Monad (forM_, when, unless)
+import Control.Monad.Fix (MonadFix)
+import Data.IORef
+
+fn counter(): IO<Int> {
+  let ref <- newIORef((0 : Int))
+  forM_([1 .. 10]) { i =>
+    modifyIORef'(ref, (+ i))
+  }
+  forM_([(1 : Int), 2, 3], i => {
+    when(even(i)) {
+      modifyIORef'(ref, (+ 100))
+    }
+    unless(even(i)) { modifyIORef'(ref, (+ 1000)) }
+  })
+  readIORef(ref)
+}
+
+/// Consecutive declarations form one group and may refer to each other.
+fn groups(n: Int): IO<Int> {
+  let a = b + 1
+  let b = n * 2
+  print(a)
+  isEven : Int -> Bool
+  fn isEven(0) = True
+  fn isEven(k) = isOdd(k - 1)
+  fn isOdd(0) = False
+  fn isOdd(k) = isEven(k - 1)
+  print(isEven(a))
+  let (q, r) = a `divMod` 3
+  let total: Int = q + r
+  pure(total)
+}
+
+fn loop(n: Int): IO<()> {
+  fn go(i) {
+    if (i > n) pure(()) else {
+      putStr(show(i) ++ " ")
+      go(i + 1)
+    }
+  }
+  go(1)
+  putStrLn("")
+}
+
+fn knot<m>(): m<[Int]> where MonadFix<m> = mdo {
+  let xs <- pure(1 :: map((* 2), take(4, xs)))
+  pure(xs)
+}
+
+fn recBlock(): IO<[Int]> {
+  rec {
+    let ys <- pure(1 :: map((+ 1), take(3, ys)))
+  }
+  pure(ys)
+}
+
+fn annotatedBind(): IO<Int> {
+  let n: Int <- pure(41)
+  let Just(m) : Maybe<Int> = Just(n + 1)
+  pure(m)
+}
+
+fn main(): IO<()> {
+  let c <- counter()
+  print(c)
+  let g <- groups(4)
+  print(g)
+  loop(5)
+  let k <- knot()
+  print(k)
+  let r <- recBlock()
+  print(r)
+  let a <- annotatedBind()
+  print(a)
+  let result = {
+    let x = 20
+    let y = 22
+    x + y
+  }
+  print((result : Int))
+}

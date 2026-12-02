@@ -1,0 +1,127 @@
+KModule
+  KModuleHeader
+    TkKeyword "module"
+    KName
+      TkQConId "Data.Queue"
+    KEntityList
+      TkOpenParen "("
+      KEntity
+        KName
+          TkConId "Queue"
+      TkComma ","
+      KEntity
+        KName
+          TkVarId "empty"
+      TkComma ","
+      KEntity
+        KName
+          TkVarId "push"
+      TkComma ","
+      KEntity
+        KName
+          TkConId "Shape"
+        KSubList
+          TkOpenParen "("
+          TkReservedOp ".."
+          TkCloseParen ")"
+      TkComma ","
+      KEntity
+        KName
+          TkConId "Color"
+        KSubList
+          TkOpenParen "("
+          KName
+            TkConId "Red"
+          TkComma ","
+          KName
+            TkConId "Green"
+          TkCloseParen ")"
+      TkComma ","
+      KEntityModule
+        TkKeyword "module"
+        KName
+          TkQConId "Data.Foldable"
+      TkComma ","
+      KEntity
+        TkKeyword "pattern"
+        KName
+          TkConId "Empty"
+      TkComma ","
+      KEntity
+        TkKeyword "type"
+        KParenOp
+          TkOpenParen "("
+          TkVarSym "+++"
+          TkCloseParen ")"
+      TkComma ","
+      TkCloseParen ")"
+  TkSemi auto
+  KImport
+    TkKeyword "import"
+    KName
+      TkQConId "Data.List"
+    KEntityList
+      TkOpenParen "("
+      KEntity
+        KName
+          TkVarId "sortBy"
+      TkComma ","
+      KEntity
+        KName
+          TkVarId "nub"
+      TkCloseParen ")"
+  TkSemi auto
+  KImport
+    TkKeyword "import"
+    TkVarId "qualified"
+    KName
+      TkQConId "Data.Map.Strict"
+    TkVarId "as"
+    KName
+      TkConId "M"
+  TkSemi auto
+  KImport
+    TkKeyword "import"
+    KName
+      TkQConId "Data.Maybe"
+    TkVarId "hiding"
+    KEntityList
+      TkOpenParen "("
+      KEntity
+        KName
+          TkVarId "fromJust"
+      TkCloseParen ")"
+  TkSemi auto
+  KImport
+    TkKeyword "import"
+    TkString "\"containers\""
+    KName
+      TkQConId "Data.Set"
+    KEntityList
+      TkOpenParen "("
+      KEntity
+        KName
+          TkConId "Set"
+      TkCloseParen ")"
+  TkSemi auto
+  KImport
+    TkKeyword "import"
+    TkPragma "{-# SOURCE #-}"
+    KName
+      TkQConId "Foo.Types"
+    KEntityList
+      TkOpenParen "("
+      KEntity
+        KName
+          TkConId "T"
+      TkCloseParen ")"
+  TkSemi auto
+  KImport
+    TkKeyword "import"
+    TkVarId "safe"
+    KName
+      TkConId "Foo"
+    TkVarId "as"
+    KName
+      TkConId "F"
+  TkEOF

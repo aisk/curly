@@ -1,0 +1,87 @@
+KModule
+  KDSig
+    KName
+      TkVarId "lookupOr"
+    TkReservedOp ":"
+    KTForall
+      TkKeyword "forall"
+      KTVar
+        TkVarId "k"
+      KTVar
+        TkVarId "v"
+      TkReservedOp "." loose
+      KTQual
+        KTApp
+          KTCon
+            TkConId "Ord"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "k"
+            TkCloseAngle ">"
+        TkReservedOp "=>"
+        KTFun
+          KTVar
+            TkVarId "v"
+          TkReservedOp "->"
+          KTFun
+            KTVar
+              TkVarId "k"
+            TkReservedOp "->"
+            KTFun
+              KTApp
+                KTCon
+                  TkConId "Map"
+                KTypeArgs
+                  TkTightLt "<"
+                  KTVar
+                    TkVarId "k"
+                  TkComma ","
+                  KTVar
+                    TkVarId "v"
+                  TkCloseAngle ">"
+              TkReservedOp "->"
+              KTVar
+                TkVarId "v"
+  TkSemi auto
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "lookupOr"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "def"
+      TkComma ","
+      KParam
+        KPVar
+          TkVarId "k"
+      TkComma ","
+      KParam
+        KPVar
+          TkVarId "m"
+      TkCloseParen ")"
+    KEqRhs
+      TkReservedOp "="
+      KECall
+        KEVar
+          TkVarId "fromMaybe"
+        KArgList
+          TkOpenParen "("
+          KEVar
+            TkVarId "def"
+          TkComma ","
+          KECall
+            KEVar
+              TkQVarId "M.lookup"
+            KArgList
+              TkOpenParen "("
+              KEVar
+                TkVarId "k"
+              TkComma ","
+              KEVar
+                TkVarId "m"
+              TkCloseParen ")"
+          TkCloseParen ")"
+  TkEOF

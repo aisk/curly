@@ -1,0 +1,23 @@
+let total = a          // 下一行以运算符开头：延续
+  + b
+foo(x)                 // A = ')'，B = 标识符：结束
+  . bar                // 运算符开头：延续上一行（即 foo(x) . bar）
+let y = f(             // 圆括号内：换行无意义
+  1,
+  2
+)
+type Big = Either<     // 尖括号内：换行无意义
+  Map<k, v>,
+  Int
+>                      // 闭括号在 END 中，下一行另起
+if (x > 0)             // 'if (' 配对的 ')' 不是 END：延续
+  foo
+else                   // else 在 CONT 中
+  bar
+data Shape
+  = Circle(Double)     // '=' 与 '|' 在 CONT 中
+  | Rect(Double, Double)
+  deriving (Show)      // deriving 在 CONT 中
+user
+  .profile             // 行首的 .field：字段访问续行
+  .name

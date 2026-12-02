@@ -1,0 +1,32 @@
+#! 注释、pragma 紧邻 `-`
+@@ cm-tight-after-ident | LN H10 NL | sym
+t = x{- c -}-1
+@@ cm-tight-after-ident-var | LN H10 | sym
+t = x{- c -}-y
+@@ cm-start | LN H10 NL | sym
+t = {- c -}-1
+@@ cm-start-var | LN H10 | sym
+t = {- c -}-x
+@@ cm-spaced | LN H10 NL | sym
+t = x {- c -} -1
+@@ cm-comment-then-loose | LN H10 | sym
+t = x{- c -} - 1
+@@ cm-minus-then-comment | LN H10 NL | sym
+t = x -{- c -}1
+@@ cm-neg-then-comment | LN H10 | sym
+t = -{- c -}x
+@@ cm-tight-then-comment | LN H10 | sym
+t = x-{- c -}y
+@@ cm-both | LN H10 | sym
+t = x{- c -}-{- c -}y
+@@ cm-paren-comment-minus | LN H10 | sym
+t = (f x){- c -}-y
+@@ cm-column-pragma | LN H10 | sym
+t = (f x){-# COLUMN 30 #-}-y
+@@ cm-column-pragma-ident | LN H10 | sym
+t = x{-# COLUMN 30 #-}-y
+@@ cm-scc-pragma | LN H10 | sym
+t = {-# SCC "foo" #-}-x
+@@ cm-line-comment | LN H10 | sym
+t = x -- c
+  -1

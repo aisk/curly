@@ -1,0 +1,64 @@
+KModule
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "f"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "x"
+      TkCloseParen ")"
+    KEBlock
+      TkOpenBrace "{"
+      KDLet
+        TkKeyword "let"
+        KPVar
+          TkVarId "a"
+        KEqRhs
+          TkReservedOp "="
+          KECall
+            KEVar
+              TkVarId "g"
+            KArgList
+              TkOpenParen "("
+              KEVar
+                TkVarId "x"
+              TkCloseParen ")"
+      TkSemi auto
+      KDFn
+        TkKeyword "fn"
+        KName
+          TkVarId "g"
+        KParamList
+          TkOpenParen "("
+          KParam
+            KPVar
+              TkVarId "y"
+          TkCloseParen ")"
+        KEqRhs
+          TkReservedOp "="
+          KEOpSeq
+            KEVar
+              TkVarId "y"
+            TkVarSym "+"
+            KEVar
+              TkVarId "b"
+      TkSemi auto
+      KDLet
+        TkKeyword "let"
+        KPVar
+          TkVarId "b"
+        KEqRhs
+          TkReservedOp "="
+          KELit
+            TkInteger "1"
+      TkSemi auto
+      KEOpSeq
+        KEVar
+          TkVarId "a"
+        TkVarSym "*"
+        KELit
+          TkInteger "2"
+      TkCloseBrace "}"
+  TkEOF

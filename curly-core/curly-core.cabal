@@ -1,0 +1,81 @@
+cabal-version:      2.4
+name:               curly-core
+version:            0.1.0.0
+synopsis:           Lexer, lossless syntax tree and parser for the curly surface syntax
+description:
+  The core library of curly, a JS-like surface syntax for Haskell: lexer,
+  parser, emitter, invariant checker and lint.  It depends on boot libraries
+  only.
+build-type:         Simple
+extra-doc-files:    README.md
+
+common shared
+    default-language: Haskell2010
+    ghc-options:      -Wall -Wcompat -Wincomplete-uni-patterns -Wincomplete-record-updates
+    default-extensions:
+        BangPatterns
+        LambdaCase
+        OverloadedStrings
+
+library
+    import:           shared
+    hs-source-dirs:   src
+    exposed-modules:
+        Curly.Position
+        Curly.Diagnostic
+        Curly.Token
+        Curly.Lexer
+        Curly.Cst
+        Curly.Parser
+        Curly.Parser.Monad
+        Curly.Syntax
+        Curly.HsLex
+        Curly.Emit
+        Curly.Emit.Piece
+        Curly.Emit.Layout
+        Curly.Emit.Monad
+        Curly.Emit.Raw
+        Curly.Emit.Extensions
+        Curly.Emit.Type
+        Curly.Emit.Tree
+        Curly.Check
+        Curly.Lint
+    build-depends:
+        base        >=4.17 && <5,
+        text        >=2.0 && <2.2,
+        containers  >=0.6 && <0.8,
+        bytestring  >=0.11 && <0.13,
+        array       >=0.5 && <0.6
+
+test-suite fast
+    import:           shared
+    type:             exitcode-stdio-1.0
+    hs-source-dirs:   test
+    main-is:          Main.hs
+    other-modules:
+        Examples
+        TestUtil
+        LexerTests
+        ParserTests
+        NegativeTests
+        LosslessTests
+        ExampleTests
+        GuideTests
+        EmitTests
+        CheckTests
+        LintTests
+        PropertyTests
+    build-depends:
+        base,
+        text,
+        containers,
+        bytestring,
+        array,
+        directory,
+        filepath,
+        curly-core,
+        tasty             >=1.4 && <1.6,
+        tasty-hunit       >=0.10 && <0.11,
+        tasty-golden      >=2.3 && <2.4,
+        tasty-quickcheck  >=0.10 && <0.12
+    ghc-options:      -threaded -rtsopts "-with-rtsopts=-N2"

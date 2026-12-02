@@ -1,0 +1,1492 @@
+# The curly language
+
+curly is a surface syntax for GHC Haskell. A `.curly` file is translated, one
+file at a time and without type information, to a Haskell module; everything
+after that (name resolution, operator fixity, type checking, code generation)
+is GHC's work. The semantics are Haskell's. This guide describes the syntax by
+comparing it with the Haskell it becomes, and assumes you can read a little
+Haskell.
+
+The command line tools, the build integration and the diagnostics are
+described in [tooling.md](tooling.md).
+
+## Reading the examples
+
+A block marked `curly` is a complete source file. The Haskell block after it
+shows what the translator writes for that file, with the white space tidied
+and three things left out: the position pragmas (`LINE`, `COLUMN`), the
+automatic `LANGUAGE` pragma at the top, and, for a file without a module
+header, the braces around the whole module.
+
+The translator always writes explicit braces and semicolons, never layout.
+That is why the Haskell in this guide reads `do { a; b }` and
+`case (e) of { ... }`.
+
+## At a glance
+
+| curly | Haskell |
+|---|---|
+| `f(a, b)` | `f a b` |
+| `f()` | `f` |
+| `x => x + 1` | `\x -> x + 1` |
+| `{ s1; s2; e }` | `do { s1; s2; e }` |
+| `let p <- e` (statement) | `p <- e` |
+| `match (e) { p -> a }` | `case (e) of { p -> a }` |
+| `if (c) a else b` | `if (c) then a else b` |
+| `x : Int` | `x :: Int` |
+| `x :: xs` | `x : xs` |
+| `Map<k, v>` | `Map k v` |
+| `fn add(x: Int, y: Int): Int = x + y` | `add :: Int -> Int -> Int; add x y = x + y` |
+| `data T = A(Int) \| B` | `data T = A Int \| B` |
+| `{ ...p, age = 2 }` | `p { age = 2 }` |
+| `/// text` | `-- \| text` |
+| `[hs\| ... \|]` | the Haskell text between the delimiters |
+
+## Comments
+
+| curly | Haskell | |
+|---|---|---|
+| `// text` | (dropped) | line comment |
+| `/* text */` | (dropped) | block comment; nests |
+| `/// text` | `-- \| text` | documentation for the declaration that follows; consecutive `///` lines form one comment |
+| `//^ text` | `-- ^ text` | documentation for the item before it |
+| `/** text */` | `{-\| text -}` | documentation block |
+
+Ordinary comments are not copied to the generated Haskell; documentation
+comments are.
+
+```curly
+/// The answer.
+let answer = 42 //^ always
+
+/** A longer
+    description. */
+let question = "?"
+
+// not copied
+/* neither /* is */ this */
+let other = 0
+```
+
+```haskell
+-- | The answer.
+answer = 42; -- ^ always
+
+{-| A longer
+    description. -}
+question = "?";
+
+other = 0
+```
+
+The exact rules:
+
+- A run of two or more `/` (`//`, `///`, `////`) starts a line comment; exactly
+  `///` is a documentation comment, and so is exactly `//^`.
+- A symbol sequence that starts with `/*` starts a block comment. `/**/` is an
+  empty comment; `/**` followed by anything but `/` is a documentation block.
+- Any other symbol sequence that starts with `//`, such as `//~` or `//=`, is
+  a lexical error (`lex/slash-operator`), not a comment. Leave a space after
+  `//` in a comment, and write a Haskell operator of that shape in backticks:
+  ``arr `//` updates``.
+- `//` in the middle of a symbol sequence does not count: `<//>` is an
+  ordinary operator.
+- `--` is not a comment. A run of two or more `-` is a lexical error
+  (`lex/dash-comment`, or `lex/dash-operator` for `x--1`), because GHC would
+  read it as a comment in the generated file. Write `a - -x` or `-(-x)`.
+- Inside a function head with inline annotations, documentation comments are
+  dropped (there is no place for them in the generated signature). Use a
+  standalone signature to document parameters.
+
+## Names, keywords and literals
+
+Identifiers follow Haskell: variables and type variables start with a lower
+case letter or `_`, constructors, types, classes and modules with an upper
+case letter. `x'` and `foldl'` are identifiers. `M.x`, `M.Con` and `M.+` are
+qualified names and each is a single token.
+
+The keywords are
+
+```text
+case class data default deriving do else fn forall foreign if import in infix infixl infixr
+instance let match mdo module newtype of pattern rec then type where
+```
+
+`fn` and `match` are curly's own. `case`, `of`, `then`, `in` and `do` are
+reserved although curly has no use for them (`do` appears only in `M.do`), so
+that no curly identifier collides with a Haskell keyword. `as`, `qualified`,
+`hiding`, `safe`, `via`, `stock`, `anyclass`, `family` and `role` are special
+only in their own positions and are ordinary identifiers elsewhere; `family`
+and `role` cannot be type variable names. Identifiers of the form `__arg1`,
+`__arg2`, ... are reserved for the translator.
+
+Literals are Haskell's and are copied unchanged: decimal, hexadecimal, octal
+and binary integers, `1_000_000`, floating point and hexadecimal floating
+point numbers, characters, strings with Haskell's escapes. `BinaryLiterals`,
+`NumericUnderscores` and `HexFloatLiterals` are switched on when a file uses
+them.
+
+### Escaping names with backticks
+
+A Haskell name that curly cannot write directly goes between backticks. There
+are two such kinds of name: identifiers that are curly keywords but not Haskell keywords
+(`fn`, `match`, `rec`, `mdo`) and operators that start with
+`//`.
+
+| Position | curly | Haskell |
+|---|---|---|
+| infix operator | ``a `div` b``, ``arr `//` us`` | ``a `div` b``, `arr // us` |
+| expression operand | ``(`match`)(re, s)``, ``(`//`)`` | `(match) re s`, `(//)` |
+| any other name position: the name of a `fn` or signature, a parameter or pattern variable, a record field, a field access, an import or export item | ``fn `match`(a) = a``, ``r.`match` ``, ``R { `match` = 1 }``, ``import M (`match`)`` | the bare name |
+| operator in an import, export or fixity declaration | ``import Data.Array ((`//`))``, ``infixl 9 `//` `` | `import Data.Array ((//))`, `infixl 9 //` |
+
+In an expression the escaped name needs parentheses, because a bare backtick
+name there is an infix operator.
+
+```curly
+import Text.Regex (`match`)
+
+fn firstMatch(re, lines) = map((`match`)(re), lines)
+
+fn applyTo(`fn`, x) = (`fn`)(x)
+```
+
+```haskell
+import Text.Regex (match);
+
+firstMatch re lines = map ((match) re) lines;
+
+applyTo fn x = (fn) x
+```
+
+Escaping a word that Haskell itself reserves (`` `type` ``, `` `where` ``)
+cannot give valid Haskell; the translator reports `emit/escaped-keyword`.
+
+## `:` and `::`
+
+The two are swapped relative to Haskell. `:` means "has type" (or "has kind")
+everywhere: in signatures, parameter annotations, field declarations and
+annotated expressions. `::` is list cons, in expressions, patterns and (as
+`'::`) promoted types. Other constructor operators that start with a colon
+(`:|`, `:+:`) are unchanged.
+
+```curly
+fn prepend(x: Int, xs: [Int]): [Int] = x :: xs
+
+fn firstOr(def, list) = match (list) {
+  x :: _ -> x
+  [] -> def
+}
+
+let one = (1 : Integer)
+```
+
+```haskell
+prepend :: Int -> [Int] -> [Int]; prepend x xs = x : xs;
+
+firstOr def list = case (list) of {
+  x : _ -> x;
+  [] -> def
+};
+
+one = (1 :: Integer)
+```
+
+A type annotation on an expression or a pattern needs its parentheses:
+`(e : T)`, `(x : Int)`. In a pattern, `(x : xs)` therefore means "`x` has the
+type `xs`", which matches everything; the lint rule `cons-as-annotation`
+reports it as an error.
+
+## Whitespace-sensitive symbols
+
+A few symbols mean different things depending on the white space around
+them. The rule is GHC's (the one behind `LexicalNegation` and
+`OverloadedRecordDot`), applied the same way to all of them.
+
+A *closing token* is an identifier, a keyword, `_`, a literal, `)`, `]`, `}`,
+the `>` that closes type arguments, or a raw block. A symbol is *followed by
+an operand* when the next character is a letter, a digit, `_`, a quote (`"` or
+`'`), `(`, `[`, `{` or a backtick. A comment or a pragma on either side counts
+as white space. Each occurrence of a sensitive symbol is then one of:
+
+- **prefix**: not directly after a closing token, and directly followed by an
+  operand (`-x`, `f(!x)`, `(.name)`);
+- **tight**: directly after a closing token and directly followed by an
+  operand (`a-b`, `r.name`, `xs@ys`);
+- **loose**: every other occurrence (`a - b`, `a- b`, `f . g`).
+
+| Symbol | prefix | tight | loose |
+|---|---|---|---|
+| `-` | negation | the operator `-` | the operator `-` |
+| `!` | bang pattern, strict field | operator | operator |
+| `~` | lazy pattern, lazy field | operator | operator; in a type, the equality constraint |
+| `@` | type abstraction in a pattern (`@a`) | as-pattern in a pattern; type application in an expression or a type | error |
+| `.` | selector section `(.x)`; at the start of a line, the continuation of a field access | field access `e.x`, or the dot of a qualified name `M.x` | the operator `.` |
+
+Combinations that would be read differently by a casual reader are errors
+instead of being resolved one way:
+
+| Written | Diagnostic | Write instead |
+|---|---|---|
+| `a -b`, `pure -1` | `syntax/prefix-minus-after-operand` | `a - b` for subtraction, `f(-b)` to pass a negative argument |
+| `- x` at the start of an operand | `syntax/loose-minus-operand` | `-x` |
+| `if (c)-1 else 1` | `syntax/tight-minus-operand` | `if (c) -1 else 1` |
+| `xs !0`, `f .g`, `a ~b` | `syntax/operator-spacing` | space on both sides, or on neither |
+| `x @Int`, `x@ Int` | `syntax/unexpected-token` | `x@Int` |
+| `a<b`, `f(x)<3` | `syntax/angle-in-expression` | `a < b` |
+
+`$`, `$$`, `?`, `#` and `%` are classified in the same way, but at present
+they are ordinary operators in every position, except that a prefix `$x` or
+`?x` at the start of an operand is reported as an unsupported Template Haskell
+splice or implicit parameter.
+
+`<` has a rule of its own, which looks only at the left side: a `<` that
+directly follows an identifier, a literal, a backtick name, `)`, `]` or a
+closing `>` opens type arguments. Every other `<` is the comparison operator.
+See [Types](#types).
+
+Symbols are read by maximal munch, as in Haskell, so a symbol and the symbol
+characters next to it form one operator: `x=>-x` contains the operator `=>-`,
+and `x:!Int` contains `:!`. Put a space between them.
+
+## Automatic semicolons
+
+Statements and declarations are separated by `;`. A line break inserts the
+`;` for you when three conditions hold. The rule is purely lexical and does
+not depend on what the parser expects.
+
+Let A and B be two adjacent tokens (comments ignored) with at least one line
+break between them; a line break inside a block comment counts. A `;` is
+inserted between A and B exactly when N1, N2 and N3 all hold.
+
+- **N1** (position). The innermost bracket that is still open at this point
+  is a `{`, or no bracket is open. Line breaks inside `( )` and `[ ]` never
+  insert a semicolon. Type argument brackets `< >` are looked through: what
+  counts is the bracket around them.
+- **N2** (A can end a statement). A is one of:
+  - an identifier (qualified or not), `_`, or a literal;
+  - `)`, `]`, `}` or the `>` that closes type arguments, except the `)` that
+    closes the condition of `if (` or the scrutinee of `match (`;
+  - a raw block or a pragma;
+  - a backtick name directly after the dot of a field access
+    (``r.`match` ``);
+  - on the line of a fixity declaration, an operator or a backtick name
+    (`infixl 6 <+>`).
+- **N3** (B cannot continue a statement). B is *not* one of:
+  - an operator or reserved symbol (`+`, `.`, `=`, `:`, `::`, `|`, `<-`,
+    `->`, `=>`, `..`, ...), with the exception of a prefix `-`, `!`, `~` or
+    `@`, which start a new operand and therefore do not continue;
+  - `,` or an explicit `;`;
+  - a backtick name;
+  - `)`, `]`, `}` or a closing `>`;
+  - the keywords `else`, `where` and `deriving`.
+
+No semicolon is inserted after the last token of the file. Empty statements
+and repeated or trailing semicolons are allowed wherever semicolons separate
+things.
+
+If N1, N2 and N3 hold while type argument brackets are still open, the
+semicolon is inserted and the open `<` is reported as unclosed
+(`syntax/unclosed-type-args`). The same happens when a line starts with one of
+the keywords `fn`, `let`, `data`, `newtype`, `type`, `class`, `instance` or
+`import` while a `<` is open. A forgotten `>` therefore affects one statement,
+not the rest of the file.
+
+```curly
+let total = a
+  + b
+
+let composed = foo(x)
+  . bar
+
+let y = f(
+  1,
+  2
+)
+
+type Big = Either<
+  Map<k, v>,
+  Int
+>
+
+let z = if (x > 0)
+  foo
+else
+  bar
+
+data Shape
+  = Circle(Double)
+  | Rect(Double, Double)
+  deriving (Show)
+
+let city = user
+  .address
+  .city
+```
+
+Consequences worth knowing:
+
+1. **An operator at the start of a line continues the previous line.** No
+   statement starts with a binary operator, so this is never ambiguous.
+   Operator chains can be broken before the operator.
+2. **An opening bracket on a new line starts a new statement.** The `(` of a
+   call and the `{` of a function body, class body, trailing block or record
+   construction must be on the same line as what they belong to.
+   - A function, class or instance body whose `{` is on the next line is an
+     error (`syntax/brace-on-new-line`). So is a `{` at the start of a line
+     after an expression statement: `when(c)` followed by `{ ... }` on the
+     next line would otherwise be two statements. Write an explicit `;`
+     between the two if a separate block is what you mean.
+   - A statement that starts with `(` on a new line after an expression is
+     accepted as a new statement; the lint rule `newline-open-paren` warns.
+   - Inside parentheses or square brackets, where no semicolon is inserted, a
+     `(` or `{` at the start of a line still does not continue the operand
+     before it; it is reported as `syntax/missing-comma-or-operator`.
+   - After `if (c)` and `match (e)` a line break is fine, by the exception in
+     N2.
+3. **A binary minus at the start of a line needs a space after it.** `a`
+   followed by `- b` on the next line is a subtraction; followed by `-b` it
+   is a second statement that negates `b` (lint rule
+   `newline-prefix-operator`). `!x` and `~x` at the start of a line behave the
+   same way.
+4. **A field access can be continued on the next line**: a line that starts
+   with `.name` after an operand continues it, as in the example above.
+5. **A pragma ends a statement.** A pragma that modifies what follows it
+   (`{-# UNPACK #-}`, `{-# SCC "x" #-}`, `{-# OVERLAPPING #-}`,
+   `{-# SOURCE #-}`) must be on the same line as the thing it modifies (lint
+   rule `newline-pragma`).
+6. **No line break before a contextual keyword.** These words are identifiers
+   to the lexer, so `via`, `as`, `hiding`, `qualified` and the import list of
+   an `import` must stay on the line of what precedes them
+   (`syntax/newline-before-context-keyword`). A `deriving` clause may start a
+   line.
+7. **A backtick name at the start of a line is an infix operator** that
+   continues the previous line (lint rule `newline-backtick` when it looks
+   like the start of a statement).
+8. An explicit `;` is always available, for example to put two statements on
+   one line.
+
+## Modules, imports and exports
+
+The module header has no `where`; the rest of the file is the module body.
+Without a header the file is the module `Main`, as in Haskell. Imports and
+export lists are Haskell's, token for token, except that names which need it
+are escaped with backticks. Imports come before all other declarations.
+
+```curly
+module Data.Queue (
+  Queue, empty, push,
+  Shape(..), Color(Red, Green),
+  module Data.Foldable,
+  type (+++),
+)
+
+import Data.List (sortBy, nub)
+import qualified Data.Map.Strict as M
+import Data.Maybe hiding (fromJust)
+import "containers" Data.Set (Set)
+import {-# SOURCE #-} Foo.Types (T)
+import safe Foo as F
+```
+
+The output is the same text, with `where {` after the header and a `;`
+after each import.
+
+- Only the prefix form `import qualified M` is accepted, not
+  `import M qualified`.
+- A trailing comma is allowed in import and export lists, list literals,
+  argument lists, record fields, field declarations and `deriving` lists; it
+  is dropped. In a tuple a trailing comma is not dropped: `(a, b,)` is a tuple
+  section.
+- File names follow GHC: `src/Data/Queue.curly` holds `Data.Queue`.
+- An import that curly's syntax does not cover can be written as a raw block
+  among the imports.
+
+## Bindings and signatures
+
+There are three forms of declaration, and they are the same at the top level,
+in a `where { }`, in a block and in a class or instance body:
+
+| curly | Haskell | |
+|---|---|---|
+| `name : Type` | `name :: Type` | signature; also `a, b : T` and `(<+>) : T` |
+| `let pat = expr` | `pat = expr` | value or pattern binding |
+| `fn name(p1, p2) = expr` | `name p1 p2 = expr` | function clause |
+
+A `fn` with an empty parameter list defines a plain value: `fn main() { ... }`
+is `main = do { ... }`. By convention a zero-parameter `fn` is used for
+actions, which are then also written with empty parentheses where they are
+used (`main()`, `getLine()`), and `let` for pure values.
+
+A function body is `= expr`, a block, or guards; each can be followed by
+`where { declarations }`. A function with several clauses repeats `fn` with
+patterns as parameters.
+
+```curly
+fact : Integer -> Integer
+fn fact(0) = 1
+fn fact(n) = n * fact(n - 1)
+
+fn greet(name) {
+  putStrLn("hi " ++ name)
+  putStrLn("bye")
+}
+
+fn sign(n)
+  | n > 0 = 1
+  | n < 0 = -1
+  | otherwise = 0
+
+fn hypot(a, b) = sqrt(aa + bb) where {
+  let aa = a * a
+  let bb = b * b
+}
+
+let limit
+  | debug = 10
+  | otherwise = 1000
+```
+
+```haskell
+fact :: Integer -> Integer;
+fact 0 = 1;
+fact n = n * fact (n - 1);
+
+greet name = do {
+  putStrLn ("hi " ++ name);
+  putStrLn "bye"
+};
+
+sign n
+  | n > 0 = 1
+  | n < 0 = -1
+  | otherwise = 0;
+
+hypot a b = sqrt (aa + bb) where {
+  aa = a * a;
+  bb = b * b
+};
+
+limit
+  | debug = 10
+  | otherwise = 1000
+```
+
+`fn f(x) { ... }` and `fn f(x) = { ... }` translate to the same thing. They
+differ in one case: a body that starts with `{` is always a block, so a
+record update as a function body needs the `=`
+(`fn bump(s) = { ...s, n = s.n + 1 }`).
+
+All declaration groups are mutually recursive and independent of order, as in
+Haskell. In particular `let x = x + 1` defines `x` in terms of itself; it is
+not an assignment. Defining the same variable twice in one group is an error
+(`syntax/duplicate-let`), and the lint rule `shadowing-let` reports a `let x`
+whose right hand side mentions an `x` that was bound earlier in the same
+function.
+
+### Inline annotations
+
+A function with a single clause can carry its types in the head. The
+translator generates the signature.
+
+```curly
+fn add(x: Int, y: Int): Int = x + y
+
+fn lookupOr<k, v>(def: v, key: k, m: Map<k, v>): v where Ord<k> =
+  fromMaybe(def, M.lookup(key, m))
+
+fn dump<a>(x: a): IO<()> where Show<a>, Pretty<a> {
+  putStrLn(pretty(x))
+  print(x)
+}
+
+let tau: Double = 6.283185307179586
+```
+
+```haskell
+add :: Int -> Int -> Int; add x y = x + y;
+
+lookupOr :: forall k v. Ord k => v -> k -> Map k v -> v; lookupOr def key m =
+  fromMaybe def (M.lookup key m);
+
+dump :: forall a. (Show a, Pretty a) => a -> IO (); dump x = do {
+  putStrLn (pretty x);
+  print x
+};
+
+tau :: Double; tau = 6.283185307179586
+```
+
+- Either every parameter and the result are annotated, or none is. Writing
+  only the binder list (`fn f<a>(x) = x`) also counts as starting to annotate.
+  A missing annotation is the error `syntax/partial-annotation`.
+- An annotated `fn` must be the only clause of its name and must not have a
+  standalone signature as well. Functions with several clauses use a
+  standalone signature.
+- `<a, b>` after the name binds type variables; an entry is `a` or
+  `a: kind`. With a binder list the signature gets an explicit `forall` in
+  that order; without one it has no `forall`.
+- Class constraints go in a `where` clause after the result type:
+  `where C1, C2`. It ends at the `=`, `{` or `|` of the body. A constraint
+  arrow written in the result type instead is reported by the lint rule
+  `constraint-in-return-type`.
+- A parameter whose type is a function type, a `forall` type or a constrained
+  type is parenthesised in the signature.
+- `let x: T = e` becomes a signature and a binding. When the left side is not
+  a single variable, as in `let (a, b): (Int, Int) = e`, it becomes a binding
+  with a pattern signature, `((a, b) :: (Int, Int)) = e`. At the top level
+  that leaves `a` and `b` without signatures of their own (GHC's
+  `-Wmissing-signatures` will say so); write standalone signatures there.
+
+## Calls, currying and tuples
+
+Application is written `f(a, b)` and is curried: an argument list with n
+arguments is n applications. Juxtaposition is not application; `f x` is a
+syntax error (`syntax/juxtaposition`).
+
+| curly | Haskell |
+|---|---|
+| `f(a, b)` | `f a b` |
+| `f(a)(b)` | `f a b` |
+| `f()` | `f` |
+| `f(())` | `f ()` |
+| `f((a, b))` | `f (a, b)` |
+| `(a, b)` | `(a, b)` |
+| `map(f)` | `map f` |
+| `Just(x)`, `Nothing` | `Just x`, `Nothing` |
+| `compose(f, g)(x)` | `compose f g x` |
+| `read@Int(s)`, `show@(Maybe<Int>)(x)` | `read @Int s`, `show @(Maybe Int) x` |
+
+- n = 0 follows the same rule: `f()` is zero applications, that is, `f`.
+  `getLine()` is `getLine`. Empty parentheses do not "run" anything; to pass
+  unit, write `f(())`. The lint has rules for the mistakes this invites:
+  `pure()` (rule `unit-call-pure`), `let x = action()` in a block where
+  `let x <- action()` was meant (`let-call-unit`), and parentheses that do
+  nothing such as `e()()` or `Nothing()` (`empty-parens`).
+- A `(` after a complete operand is a call; a `(` where an operand is expected
+  starts a parenthesised expression, a tuple, a section or a lambda's
+  parameter list. White space does not matter (`f (a, b)` is a call) but a
+  line break does: a `(` at the start of a line is not a call.
+- A tuple passed as one argument needs its own parentheses: `f((a, b))`.
+- Partial application is giving fewer arguments: `map(f)`.
+- Visible type application uses `@`, tight on both sides: `read@Int(s)`.
+  Angle brackets are for types only.
+
+### The `_` placeholder
+
+An argument that is exactly `_` makes the call a function of that argument.
+The placeholder belongs to the call whose argument it is, and several
+placeholders become several parameters, left to right.
+
+```curly
+let sumFrom = foldr(_, 0, xs)
+let between = clamp(_, 10, _)
+let nested = f(g(_), 1)
+```
+
+```haskell
+sumFrom = (\__arg1 -> foldr __arg1 0 xs);
+between = (\__arg2 __arg3 -> clamp __arg2 10 __arg3);
+nested = f (\__arg4 -> g __arg4) 1
+```
+
+- `_` is a placeholder only as a whole argument. Anywhere else it is a typed
+  hole, as is any `_name`. `map(_ + 1, xs)` passes a hole, not a function; the
+  lint rule `hole-in-operator-arg` warns and suggests `(+ 1)` or
+  `x => x + 1`.
+- A placeholder turns the call into a lambda, so the other arguments are
+  evaluated on every call of it.
+- A call with a placeholder cannot take a trailing block
+  (`syntax/placeholder-trailing-block`).
+
+## Lambdas
+
+A lambda is written with `=>`. `->` keeps its Haskell uses: `match`
+alternatives, view patterns and function types.
+
+| curly | Haskell |
+|---|---|
+| `x => x + 1` | `\x -> x + 1` |
+| `(x, y) => x + y` | `\x y -> x + y` |
+| `((a, b)) => a` | `\(a, b) -> a` |
+| `(x: Int) => x` | `\(x :: Int) -> x` |
+| `x => y => x + y` | `\x -> \y -> x + y` |
+| `map(x => x + 1, xs)` | `map (\x -> x + 1) xs` |
+| `zipWith((a, b) => a * b, xs, ys)` | `zipWith (\a b -> a * b) xs ys` |
+
+- The parameter list in parentheses is a list of patterns, one per parameter.
+  `(a, b) => e` takes two arguments; a function of one pair is
+  `((a, b)) => e`.
+- The body extends as far to the right as possible. A lambda can therefore be
+  only the last operand of an operator chain unless it is parenthesised;
+  inside an argument list it ends at the `,` or `)`.
+- Leave white space around `=>` (see maximal munch above).
+- `() => e` is just `e` (lint rule `nullary-lambda`).
+- In a `match` alternative `=>` is an error (`syntax/fat-arrow-in-alt`), and
+  `x -> e` as a lambda is an error (`syntax/thin-arrow-lambda`).
+- A lambda parameter annotation and a pattern signature need
+  `ScopedTypeVariables` (part of `GHC2021`).
+
+## Blocks
+
+A block `{ s1; s2; e }` is Haskell's `do { s1; s2; e }`. There is no `do`
+keyword. A statement is one of:
+
+| Statement | Haskell |
+|---|---|
+| `let pat <- expr` | `pat <- expr` |
+| a declaration: `let pat = expr`, `fn ...`, a signature, a fixity declaration, a pragma, a raw block | part of a `let { ... }` statement |
+| an expression | the expression |
+| `rec { statements }` | `rec { ... }` (`RecursiveDo`) |
+
+The last statement of a block must be an expression; it is the value of the
+block.
+
+Adjacent declarations form one `let` group. Within a group the declarations
+are mutually recursive and their order does not matter, so a local function
+can have several clauses and a signature. Any other statement ends the group.
+
+A block that consists of declarations and a final expression needs no monad:
+it becomes `let { ... } in e`.
+
+```curly
+fn greet(): IO<()> {
+  let name <- getLine()
+  let msg = "hi, " ++ name
+  putStrLn(msg)
+}
+
+fn area(w, h) {
+  let a = scale(w)
+  fn scale(x) = x * factor
+  let factor = 2
+  a * scale(h)
+}
+```
+
+```haskell
+greet :: IO (); greet = do {
+  name <- getLine;
+  let { msg = "hi, " ++ name };
+  putStrLn msg
+};
+
+area w h = (
+  let { a = scale w;
+  scale x = x * factor;
+  factor = 2 } in
+  a * scale h
+)
+```
+
+There is no `return` keyword. `return` and `pure` are the ordinary functions:
+`return(x)` does not leave the function early (lint rule `return-not-last`
+warns when it is not the last statement), and `return x` is a juxtaposition
+error.
+
+`mdo { ... }` is `mdo`, and `M.do { ... }` is the qualified `M.do`
+(`QualifiedDo`).
+
+### Trailing blocks
+
+A `{` directly after an operand, on the same line, passes the block as one
+more argument:
+
+```curly
+fn run(n, xs) {
+  when(n > 0) {
+    step()
+    run(n - 1, xs)
+  }
+  forM_(xs, x => {
+    print(x)
+    record(x)
+  })
+  atomically {
+    let v <- readTVar(counter)
+    writeTVar(counter, v + 1)
+  }
+}
+```
+
+```haskell
+run n xs = do {
+  when (n > 0) (do {
+    step;
+    run (n - 1) xs
+  });
+  forM_ xs (\x -> do {
+    print x;
+    record x
+  });
+  atomically (do {
+    v <- readTVar counter;
+    writeTVar counter (v + 1)
+  })
+}
+```
+
+- A call takes at most one trailing block, and nothing may follow it:
+  `f(a) { x } { y }`, `f { x }(b)` and `f(a) { x }.field` are errors
+  (`syntax/trailing-block-not-last`). Parenthesise the call to go on:
+  `(f(a) { x }).field`.
+- After a bare constructor name, `{` is record construction, not a block. To
+  pass a block to a constructor write `Just({ ... })`.
+- A trailing block cannot be `mdo { }` or `M.do { }`; pass those as ordinary
+  arguments.
+- A trailing block cannot be a record update; pass the update as an ordinary
+  argument: `setState(k, { ...s, n = 1 })`.
+- A lambda as the first statement of a trailing block
+  (`forM_(xs) { x => print(x) }`) has only that one statement as its body. If
+  more statements follow they are not part of the lambda (lint rule
+  `trailing-lambda-scope`); write `forM_(xs, x => { ... })`.
+
+## Conditionals
+
+`if` is an expression, its condition is parenthesised, and `else` is
+required. For an action that runs only when a condition holds, use `when`
+with a trailing block. The multi-way form is `if { | guard -> e ... }`.
+
+```curly
+fn classify(n: Int): String =
+  if (n < 0) "negative"
+  else if (n == 0) "zero"
+  else "positive"
+
+fn grade(n) = if {
+  | n >= 90 -> "A"
+  | let Just(bonus) <- lookup(n, table), bonus > 0 -> "B"
+  | otherwise -> "C"
+}
+
+fn report(ok) {
+  if (ok) {
+    putStrLn("fine")
+  } else {
+    putStrLn("failed")
+    exitFailure()
+  }
+}
+```
+
+```haskell
+classify :: Int -> String; classify n =
+  if (n < 0) then "negative"
+  else if (n == 0) then "zero"
+  else "positive";
+
+grade n = if {
+  | n >= 90 -> "A"
+  | Just bonus <- lookup n table, bonus > 0 -> "B"
+  | otherwise -> "C"
+};
+
+report ok = do {
+  if (ok) then do {
+    putStrLn "fine"
+  } else do {
+    putStrLn "failed";
+    exitFailure
+  }
+}
+```
+
+The `else` branch extends as far to the right as possible, like a lambda
+body: `if (a) b else c + 1` is `if (a) b else (c + 1)`.
+
+Guards, in `if { }`, in function clauses, in `match` alternatives and in list
+comprehensions, are made of three kinds of qualifier: a boolean expression,
+`let pat <- expr` (a pattern guard or generator) and `let pat = expr` (a local
+binding).
+
+## Pattern matching
+
+`match (e) { alternatives }` is `case`. The scrutinee is parenthesised.
+Alternatives are separated by line breaks or `;`; each is `pat -> expr` or a
+pattern with guards, and can have a `where { }`.
+
+```curly
+fn price(k, env) = match (lookup(k, env)) {
+  Just(v) | v > 0 -> v
+          | otherwise -> 0
+  Nothing -> def
+    where { let def = fallback(k) }
+}
+
+let orZero = match { Just(x) -> x; Nothing -> 0 }
+
+let add2 = fn { (0, m) -> m; (n, m) -> n + m }
+
+fn absurd(v) = match (v) { }
+```
+
+```haskell
+price k env = case (lookup k env) of {
+  Just v | v > 0 -> v
+         | otherwise -> 0;
+  Nothing -> def
+    where { def = fallback k }
+};
+
+orZero = \case { Just x -> x; Nothing -> 0 };
+
+add2 = \cases { 0 m -> m; n m -> n + m };
+
+absurd v = case (v) of { }
+```
+
+- `match { ... }` without a scrutinee is `\case`.
+- `fn { ... }` is `\cases`: each alternative starts with a parenthesised list
+  of patterns, one per argument.
+- `match (e) { }` without alternatives is an empty `case` (`EmptyCase`).
+
+Patterns:
+
+| curly | Haskell | |
+|---|---|---|
+| `x`, `_`, `42`, `-1`, `"s"`, `'c'` | the same; `-1` is written `(-1)` | |
+| `Just(x)`, `Nothing`, `Node(l, v, r)` | `Just x`, `Nothing`, `Node l v r` | constructor application, as in expressions |
+| `(a, b)`, `[a, b]`, `x :: xs` | `(a, b)`, `[a, b]`, `x : xs` | |
+| `a :\| as`, ``a `Cons` b`` | the same | infix constructors |
+| `Person { name = n, age }`, `Person { .. }` | the same | record patterns, puns, wildcards |
+| `whole@Just(x)`, `xs@(_ :: _)` | `whole@(Just x)`, `xs@(_ : _)` | as-pattern; `@` must be tight |
+| `!x`, `~(a, b)` | the same | bang and lazy patterns |
+| `(length -> 0)`, `(M.lookup(k) -> Just(v))` | `(length -> 0)`, `(M.lookup k -> Just v)` | view pattern; needs the parentheses |
+| `(x : Int)` | `(x :: Int)` | pattern signature; needs the parentheses |
+| `Just@Int(x)`, `@a` | `Just @Int x`, `@a` | type application and type abstraction |
+
+Patterns appear as `fn` parameters, lambda parameters, after `let`, and at
+the start of `match` alternatives.
+
+## Operators
+
+Operators are Haskell's: the same symbol characters, maximal munch, operators
+that start with `:` are constructors. curly does not know fixities. An infix
+expression is passed to GHC as the flat sequence it is, and GHC resolves it
+with the fixities in scope.
+
+| curly | Haskell |
+|---|---|
+| `f $ g(x)`, `f . g`, `xs & map(f)` | `f $ g x`, `f . g`, `xs & map f` |
+| ``x `elem` xs`` | ``x `elem` xs`` |
+| `(+ 1)`, `(1 +)`, `(+)`, ``(`div` 2)`` | the same |
+| `filter((> 3), xs)`, `foldr((+), 0, xs)` | `filter (> 3) xs`, `foldr (+) 0 xs` |
+| `(, 1)`, `(a, , c)` | the same (tuple sections) |
+| `f <$> a <*> b` | the same |
+
+An operator is defined in prefix form, and fixity declarations are Haskell's:
+
+```curly
+infixl 6 <+>
+infixr 5 +++, `append`
+
+(<+>) : V -> V -> V
+fn (<+>)(a, b) = add(a, b)
+
+fn (+++)(xs: [a], ys: [a]): [a] = xs ++ ys
+```
+
+`fn (<+>)(a, b) = e` becomes `(<+>) a b = e`. The infix definition form of
+Haskell (`a <+> b = ...`) is not available.
+
+The reserved symbols are `=`, `:`, `|`, `<-`, `->`, `=>`, `@`, `~`, `\`,
+`..`, and `...` directly after a `{`. `\` is reserved and unused (lambdas use
+`=>`). Operators that JavaScript users reach for and Haskell does not have
+(`!=`, `===`, a prefix `!` for negation) are reported by the lint rule
+`js-operator`; the Haskell spellings are `/=`, `==` and `not(x)`.
+
+### Negation
+
+Negation has the semantics of GHC's `LexicalNegation`, and that extension is
+on in every generated file. A prefix `-` (see
+[Whitespace-sensitive symbols](#whitespace-sensitive-symbols)) negates the
+operand that follows it, including that operand's calls and field accesses,
+and binds tighter than every infix operator. Every other `-` is the binary
+operator.
+
+| curly | Meaning | Haskell |
+|---|---|---|
+| `-x`, `-p.x` | negation | `-x`, `-p.x` |
+| `-f(x)` | negation of the call | `-(f x)` |
+| `a + -b`, `a * -1` | allowed | the same |
+| ``-x `mod` 3`` | ``(-x) `mod` 3`` | the same |
+| `-x ^ 2` | `(-x) ^ 2` | the same; Haskell 2010 reads this spelling as `-(x ^ 2)` |
+| `(-1)` | minus one | `(-1)` |
+| `(- 1)` | the section, `subtract(1)` | `(- 1)` |
+| `a - b`, `a-b` | subtraction | the same |
+| `a - -b`, `-(-x)` | subtract a negative; negate twice | the same |
+| `(* -x)`, `(-x *)` | sections with a negated operand | `(* (-x))`, `((-x) *)` |
+| `f(-1, -x)` | negative arguments | `f (-1) (-x)` |
+| `a -b` | error | |
+| `- x` | error | |
+
+`-x ^ 2` and ``-x `div` y`` are the one place where an expression copied from
+Haskell 2010 documentation is accepted and means something else. The lint
+rule `negation-precedence` warns about a negation directly followed by `^`,
+`^^`, `**` or a backtick operator; write `(-x) ^ 2` or `-(x ^ 2)`.
+
+A negative literal such as `-1` is the literal `fromInteger (-1)`, not
+`negate (fromInteger 1)`. The standard numeric types cannot tell the
+difference.
+
+## Field access and the dot
+
+The three uses of `.` are told apart by white space, with the rule of GHC's
+`OverloadedRecordDot`:
+
+| Written | Meaning | Haskell |
+|---|---|---|
+| `M.foo`, `M.Con`, `M.+` | qualified name (upper case name, dot and name with nothing between) | the same |
+| `e.x`, `p.pos.x`, `cfg.handler(req)` | field access | `e.x`, `p.pos.x`, `cfg.handler req` |
+| `(.x)`, `(.x.y)`, `map((.name), ps)` | selector section | `(.x)`, `(.x.y)`, `map (.name) ps` |
+| `f . g` | the composition operator | `f . g` |
+
+`OverloadedRecordDot` is switched on in a file that uses field access or a
+selector section. The field selector function is still there: `name(p)`.
+
+`.` is only record field access. There are no method calls: `xs.map(f)` is
+the field `map` of `xs` applied to `f`, and GHC will report a missing
+`HasField` instance. Use `map(f, xs)`, or `xs & map(f)` with `&` from
+`Data.Function`.
+
+When the left operand of a field access is a call, the translator
+parenthesises it: `f(x).y` becomes `(f x).y`.
+
+## Types
+
+Type syntax is Haskell's with three changes: application is written
+`T<a, b>`, `::` becomes `:`, and the promoted cons `':` becomes `'::`.
+
+| curly | Haskell |
+|---|---|
+| `a -> b -> c` | the same |
+| `Map<k, [v]>`, `Either<e>`, `m<a>`, `f<g<a>>` | `Map k [v]`, `Either e`, `m a`, `f (g a)` |
+| `(->)<r>`, `[]`, `(,)<a>`, `()` | `(->) r`, `[]`, `(,) a`, `()` |
+| `forall a b. a -> b -> a` | the same |
+| `forall (f : Type -> Type) a. f<a> -> f<a>` | `forall (f :: Type -> Type) a. f a -> f a` |
+| `(forall s. ST<s, a>) -> a` | `(forall s. ST s a) -> a` |
+| `(Show<a>, Eq<a>) => a -> String` | `(Show a, Eq a) => a -> String` |
+| `(a ~ b) => a -> b` | the same |
+| `(a : Type)` | `(a :: Type)` |
+| `'Just<'True>`, `'[Int, Bool]`, `x ':: xs` | `'Just 'True`, `'[Int, Bool]`, `x ': xs` |
+| `f :+: g`, ``a `Either` b`` | the same |
+| `Proxy@k<a>` | `Proxy @k a` |
+| `_` | `_` (partial type signature) |
+
+Type application is curried like value application: `Either<e>` is a partial
+application, and a type variable can be applied (`m<a>`). Juxtaposition is an
+error in types too (`syntax/type-juxtaposition`). Type operators are passed to
+GHC as a flat sequence, like value operators.
+
+### When `<` is a bracket
+
+Whether a `<` opens type arguments is decided by the lexer alone, from the
+token to its left:
+
+- a `<` that directly follows (no white space) an identifier, a literal, a
+  backtick name, `)`, `]` or a closing `>` is a **type bracket**;
+- every other `<` is an operator.
+
+What follows the `<` plays no part, so type arguments can start on the next
+line. While a type bracket is open, a symbol sequence that starts with `>` is
+cut after the first `>`, which closes the bracket; the rest is read again.
+`Map<k, Maybe<v>>` therefore closes two brackets, and `Ord<k>= e` is a closing
+bracket followed by `=`.
+
+Consequences:
+
+- Angle brackets exist only in types. A type bracket in an expression is the
+  error `syntax/angle-in-expression`: a comparison needs white space on its
+  left, `a < b`. Operators such as `<=`, `<>` and `<$>` are different tokens
+  and are not affected.
+- `<` glues to symbol characters after it: `Proxy<*>` contains the operator
+  `<*>`. Write the kind `*` as `Type` (`syntax/star-kind` says so).
+- A type operator that starts with `>` inside type arguments is cut apart.
+  Parenthesise it: `F<(a >= b)>`.
+- `T<'Z','S>` reads `'Z'` as a character literal, as GHC would. Put a space
+  after the comma (`lex/char-in-type-args` warns).
+
+## Data types
+
+Constructor fields are written in parentheses, the way the constructor is
+applied.
+
+```curly
+data Maybe<a> = Nothing | Just(a)
+
+data Tree<a>
+  = Leaf
+  | Node(Tree<a>, a, Tree<a>)
+  deriving (Show, Functor)
+
+data P = P(!Int, {-# UNPACK #-} !Double)
+data Complex = !Double :+ !Double
+data Void
+data Proxy<a: k> = Proxy
+data Some = forall a. Show<a> => Some(a)
+
+newtype Age = Age(Int)
+  deriving newtype (Eq, Ord, Num)
+
+type Name = String
+type Pair<a> = (a, a)
+type f ~> g = forall x. f<x> -> g<x>
+```
+
+```haskell
+data Maybe a = Nothing | Just a;
+
+data Tree a
+  = Leaf
+  | Node (Tree a) a (Tree a)
+  deriving (Show, Functor);
+
+data P = P !Int {-# UNPACK #-} !Double;
+data Complex = !Double :+ !Double;
+data Void;
+data Proxy (a :: k) = Proxy;
+data Some = forall a. Show a => Some a;
+
+newtype Age = Age Int
+  deriving newtype (Eq, Ord, Num);
+
+type Name = String;
+type Pair a = (a, a);
+type f ~> g = forall x. f x -> g x
+```
+
+The `<...>` in a declaration head binds type variables; an entry is `a` or
+`a: kind`. Existential constructors use Haskell's `forall ... =>` prefix.
+
+### Records
+
+Field declarations use `:`. Construction, update and patterns use `=`.
+
+```curly
+data Person = Person {
+  name: String,
+  age: !Int,
+  x, y: Double,
+} deriving (Show, Eq)
+
+data Stats { steps: Int, maxDepth: Int }
+  deriving (Show)
+
+newtype Parser<a> { runParser: String -> Maybe<(a, String)> }
+
+let ann = Person { name = "ann", age = 1, x = 0, y = 0 }
+let bob = Person("bob", 2, 0, 0)
+
+fn birthday(p) = { ...p, age = p.age + 1 }
+fn rename(name, p) = { ...p, name }
+fn moved(dx, s) = { ...origin(s), x = dx }
+
+fn label(Person { name, age = n }) = name ++ show(n)
+fn total(Stats { .. }) = steps + maxDepth
+fn rebuild(name, age) = Person { name, age, x = 0, y = 0 }
+```
+
+```haskell
+data Person = Person {
+  name :: String,
+  age :: !Int,
+  x, y :: Double
+} deriving (Show, Eq);
+
+data Stats = Stats { steps :: Int, maxDepth :: Int }
+  deriving (Show);
+
+newtype Parser a = Parser { runParser :: String -> Maybe (a, String) };
+
+ann = Person { name = "ann", age = 1, x = 0, y = 0 };
+bob = Person "bob" 2 0 0;
+
+birthday p = p { age = p.age + 1 };
+rename name p = p { name };
+moved dx s = (origin s) { x = dx };
+
+label Person { name, age = n } = name ++ show n;
+total Stats { .. } = steps + maxDepth;
+rebuild name age = Person { name, age, x = 0, y = 0 }
+```
+
+**Shorthand.** `data T<..> { fields }` declares a type with a single record
+constructor of the same name: it is `data T<..> = T { fields }`. `newtype`
+has the same shorthand, with exactly one field. The shorthand needs at least
+one field (`data T {}` is an error: write `data T` for a type without
+constructors or `data T = T` for one constant constructor), and its head must
+be a plain name with an optional binder list.
+
+**Construction** is `Con { field = value, ... }`; the `{` must follow a bare
+(possibly qualified) constructor name on the same line. Nothing can be
+applied to or selected from a construction directly; parenthesise it first.
+
+**Update** is written as a spread: `{ ...e, field = value }` is Haskell's
+`e { field = value }`.
+
+- The spread comes first, there is exactly one, and at least one field
+  follows.
+- The source can be any expression. It is parenthesised in the output unless
+  it is a variable or a chain of field accesses on a variable.
+- The source cannot be a bare constructor name (that would be a
+  construction); write the construction.
+- Haskell's own spelling `p { age = 2 }` is a trailing block and is rejected
+  with a pointer to the spread form (`syntax/record-update-haskell-style`).
+  The punned form `p { age }` cannot be rejected, because it is a valid
+  trailing block that passes `age` to `p`; the lint rule
+  `pun-in-trailing-block` warns.
+- A `{` where an operand is expected is a block, unless the token after it is
+  `...`. A function body `{` is always a block.
+
+**Puns and wildcards.** `Person { name, age }` and `Person { .. }` work in
+construction and in patterns, and a pun works in an update. `NamedFieldPuns`
+and `RecordWildCards` are switched on when they are used.
+
+There are no anonymous records and no object literals; `{ name: "a" }` is
+reported as `syntax/object-literal`, and a colon in a construction as
+`syntax/record-colon`.
+
+### Strictness
+
+Strictness and laziness annotations are Haskell's.
+
+| curly | Haskell |
+|---|---|
+| `data P = P(!Int, ~T)` | `data P = P !Int ~T` |
+| `data R = R { x: !Int }` | `data R = R { x :: !Int }` |
+| `{-# UNPACK #-} !Int` | the same |
+| `fn go(!acc, x :: xs) = ...` | `go !acc (x : xs) = ...` |
+| `let !n = length(xs)` | `!n = length xs` in the enclosing `let` |
+| `~(a, b)` | `~(a, b)` |
+| `seq(a, b)`, `f $! x` | `seq a b`, `f $! x` |
+
+Write a strict field as `x: !Int`, with a space after the colon; `x:!Int`
+contains the operator `:!`. `BangPatterns` is switched on when a bang pattern
+is used.
+
+### Deriving
+
+`deriving` clauses are Haskell's, with strategies and `via`:
+
+```curly
+newtype Score = Score(Int)
+  deriving (Show, Eq)
+  deriving stock (Generic)
+  deriving anyclass (ToJSON)
+  deriving (Semigroup, Monoid) via Sum<Int>
+```
+
+The output is the same except that the `via` type is parenthesised:
+`via (Sum Int)`. A `deriving` clause may start a new line; `via` may not. `DerivingStrategies`
+and `DerivingVia` are switched on when used.
+
+## Classes and instances
+
+Class and instance bodies are in braces, without `where`. A body contains
+signatures, `fn` and `let` definitions, fixity declarations and pragmas.
+
+```curly
+class Show<a> => Pretty<a> {
+  pretty : a -> String
+  fn pretty(x) = show(x)
+  prettyList : [a] -> String
+  {-# MINIMAL pretty | prettyList #-}
+}
+
+class Convert<a, b> {
+  convert : a -> b
+}
+
+class Marker<a>
+
+instance Show<a> => Pretty<Tree<a>> {
+  fn pretty(Leaf) = "."
+  fn pretty(Node(l, v, r)) = pretty(l) ++ show(v) ++ pretty(r)
+}
+
+instance {-# OVERLAPPING #-} Pretty<String> {
+  fn pretty(s) = s
+}
+
+instance Eq<Age> {
+  fn (==)(a: Age, b: Age): Bool = unAge(a) == unAge(b)
+}
+
+instance Marker<Bool> {}
+```
+
+```haskell
+class Show a => Pretty a where {
+  pretty :: a -> String;
+  pretty x = show x;
+  prettyList :: [a] -> String;
+  {-# MINIMAL pretty | prettyList #-}
+};
+
+class Convert a b where {
+  convert :: a -> b
+};
+
+class Marker a;
+
+instance Show a => Pretty (Tree a) where {
+  pretty Leaf = ".";
+  pretty (Node l v r) = pretty l ++ show v ++ pretty r
+};
+
+instance {-# OVERLAPPING #-} Pretty String where {
+  pretty s = s
+};
+
+instance Eq Age where {
+  (==) :: Age -> Age -> Bool; (==) a b = unAge a == unAge b
+};
+
+instance Marker Bool where { }
+```
+
+- Superclasses and instance contexts are written `ctx =>`, with several
+  constraints as a tuple: `(Eq<a>, Show<a>) => ...`.
+- A class or instance without members can omit the braces.
+- A method with inline annotations, or a signature in an instance body,
+  becomes an instance signature (`InstanceSigs` is switched on).
+- Multi-parameter classes parse as shown; the extensions they need
+  (`MultiParamTypeClasses`, `FlexibleInstances`, ...) are yours to enable.
+- Functional dependencies, associated types, default signatures and
+  standalone deriving are not supported at present; see
+  [Unsupported Haskell features](#unsupported-haskell-features).
+
+## Lists and other expressions
+
+| curly | Haskell | |
+|---|---|---|
+| `[1, 2, 3]`, `[]`, `x :: xs` | `[1, 2, 3]`, `[]`, `x : xs` | |
+| `[1 .. 10]`, `[1, 3 .. 9]`, `[1 ..]` | the same | |
+| `[x * 2 \| let x <- xs, even(x), let y = x + 1]` | `[x * 2 \| x <- xs, even x, let { y = x + 1 }]` | generators are `let p <- e` |
+| `[a \| let a <- xs \| let b <- ys]` | `[a \| a <- xs \| b <- ys]` | `ParallelListComp` is switched on |
+| `(a, b, c)`, `()` | the same | |
+| `(e : T)` | `(e :: T)` | annotation; needs the parentheses |
+| `{ let y = f(x); y + 1 }` | `(let { y = f x } in y + 1)` | there is no `let ... in`; use a block |
+| `_`, `_name` | the same | typed holes (but see the `_` placeholder) |
+| `{-# SCC "x" #-} f(x)` | `{-# SCC "x" #-} f x` | |
+
+In a list comprehension leave a space before the `|` when the element
+expression is the variable `hs`: `[hs| ` starts a raw block.
+
+## Pragmas and language extensions
+
+Pragmas are written as in Haskell, `{-# ... #-}`, and are copied unchanged in
+the position where they stand: file header pragmas (`LANGUAGE`, `OPTIONS_GHC`,
+`OPTIONS_HADDOCK`), declaration pragmas (`INLINE`, `NOINLINE`, `INLINABLE`,
+`SPECIALIZE`, `RULES`, `ANN`, `COMPLETE`, `MINIMAL`, `DEPRECATED`, `WARNING`),
+and the ones that precede a type, an instance head, an import or an
+expression (`UNPACK`, `OVERLAPPING`, `SOURCE`, `SCC`, ...). The content of a
+pragma is not translated: a pragma that contains a type or an expression is
+written in Haskell notation.
+
+```curly
+{-# LANGUAGE ScopedTypeVariables #-}
+module Fast (double)
+
+{-# INLINE double #-}
+{-# SPECIALIZE double :: Int -> Int #-}
+fn double<a>(x: a): a where Num<a> = x + x
+```
+
+### The automatic `LANGUAGE` pragma
+
+Every generated file starts with a `LANGUAGE` pragma written by the
+translator. It always contains `LexicalNegation`. The other extensions in it
+are those whose only effect is to allow a piece of syntax that the file
+actually uses:
+
+`BangPatterns`, `BinaryLiterals`, `DerivingStrategies`, `DerivingVia`,
+`EmptyCase`, `EmptyDataDecls`, `ExistentialQuantification`, `ExplicitForAll`,
+`ExplicitNamespaces`, `HexFloatLiterals`, `InstanceSigs`, `KindSignatures`,
+`LambdaCase`, `MultiWayIf`, `NamedFieldPuns`, `NumericUnderscores`,
+`OverloadedRecordDot`, `PackageImports`, `ParallelListComp`,
+`PatternSynonyms` (for `pattern P` in an export list), `QualifiedDo`,
+`RecordWildCards`, `RecursiveDo`, `TupleSections`, `TypeApplications`,
+`TypeOperators`, `ViewPatterns`.
+
+Everything else is yours to enable, in the file header or in the cabal file:
+extensions that affect type checking (`GADTs`, `TypeFamilies`, `RankNTypes`,
+`DataKinds`, `ScopedTypeVariables`, `MultiParamTypeClasses`,
+`FlexibleInstances`, `OverloadedStrings`, `StrictData`, ...). `GHC2021` as
+the default language is a good base.
+
+Two restrictions on the file header:
+
+- `NoLexicalNegation` is an error (`syntax/no-lexical-negation`).
+- A `LANGUAGE` pragma that names an extension which changes how source text
+  is tokenised is rejected (`unsupported/lexical-extension`), because curly's
+  lexer does not implement these modes: `CPP`, `TemplateHaskell`,
+  `TemplateHaskellQuotes`, `QuasiQuotes`, `MagicHash`, `UnboxedTuples`,
+  `UnboxedSums`, `OverloadedLabels`, `ImplicitParams`, `LinearTypes`,
+  `MultilineStrings`, `Arrows`, `StaticPointers`.
+
+## Raw blocks
+
+A raw block is the escape hatch: Haskell text that is copied into the output
+as it is.
+
+```text
+[hs| haskell text |]
+[hs:TAG| haskell text that may contain |] |TAG]
+```
+
+The short form ends at the first `|]`. The long form takes any identifier as
+its tag and ends at `|` followed by the tag and `]`.
+
+The position of the block decides what its content has to be. curly does not
+parse the content.
+
+| Position | Content | Written to the output as |
+|---|---|---|
+| declaration: top level, `where { }`, class and instance bodies, among the declarations of a block | one or more Haskell declarations | the text, with separators added |
+| among the imports | import declarations | the text |
+| expression | one expression | `( text )` |
+| type | one type | `( text )` |
+| pattern | one pattern | `( text )` |
+
+A raw block that is the last statement of a block is read as an expression;
+anywhere else in a block it is a declaration. There is no raw form for a
+single `match` alternative, constructor declaration or export item; put the
+whole enclosing declaration in a raw block.
+
+```curly
+{-# LANGUAGE GADTs, StandaloneDeriving, TypeFamilies #-}
+module Raw (Expr(..), eval, pairs)
+
+import Data.List (sortOn)
+[hs| import Data.Map qualified as M |]
+
+[hs|
+data Expr a where
+  IntE  :: Int -> Expr Int
+  BoolE :: Bool -> Expr Bool
+
+deriving instance Show (Expr a)
+|]
+
+class Container<f> {
+  [hs| type Elem f |]
+  cmap : (Elem<f> -> Elem<f>) -> f -> f
+}
+
+fn eval<a>(e: Expr<a>): a = match (e) {
+  IntE(n) -> n
+  BoolE(b) -> b
+}
+
+fn apply(f: [hs| forall x. x -> x |], n: Int): Int = f(n)
+
+fn pairs(m) = sortOn(fst, [hs| M.toList m |])
+
+let bars = [hs:END| [c | c <- "|]", c == '|'] |END]
+```
+
+```haskell
+{-# LANGUAGE GADTs, StandaloneDeriving, TypeFamilies #-}
+module Raw (Expr(..), eval, pairs) where {
+
+import Data.List (sortOn);
+import Data.Map qualified as M;
+
+data Expr a where
+  IntE  :: Int -> Expr Int
+  BoolE :: Bool -> Expr Bool
+
+; deriving instance Show (Expr a)
+;
+
+class Container f where {
+  type Elem f;
+  cmap :: (Elem f -> Elem f) -> f -> f
+};
+
+eval :: forall a. Expr a -> a; eval e = case (e) of {
+  IntE n -> n;
+  BoolE b -> b
+};
+
+apply :: (forall x. x -> x) -> Int -> Int; apply f n = f n;
+
+pairs m = sortOn fst (M.toList m);
+
+bars = ([c | c <- "|]", c == '|'])
+}
+```
+
+Rules:
+
+- **The text stays where it is.** Raw text keeps its lines and columns in the
+  output; the delimiters are replaced by white space or parentheses of the
+  same width. Errors that GHC reports inside a raw block therefore point at
+  the right place, and layout inside the block works as written.
+- **A declaration block is laid out by its first line.** The generated module
+  uses explicit braces, in which GHC inserts no semicolons, so the translator
+  adds them: the column of the first token of the block is the base column,
+  and every later line that starts in that column outside of brackets starts
+  a new declaration. Lines indented further continue the declaration, and
+  `where`, `do`, `of` blocks inside it are laid out by GHC as usual. A line
+  that starts to the left of the base column is an error (`raw/dedent`).
+- A declaration block that ends inside an open layout block must be the last
+  thing on its line (`raw/code-after-block`).
+- **Extensions are shared with the rest of the file.** A raw block is compiled
+  under the same `LANGUAGE` set as the curly code around it, including
+  `LexicalNegation` always and `OverloadedRecordDot` when the file uses field
+  access. Inside a raw block write composition with spaces (`f . g`),
+  parenthesise negations (`(-x) ^ 2` or `-(x ^ 2)`), and do not start a line
+  of a `do` block with `- x`.
+- Extensions that the raw text needs are yours to enable. One that a
+  `LANGUAGE` pragma may not name (see above) can be enabled in the cabal
+  file, or with `{-# OPTIONS_GHC -XArrows #-}` in the file header.
+- `[hs|` always starts a raw block, whatever extensions are on.
+
+Two more escape routes need no syntax: a `.curly` module is an ordinary
+module, so a component can mix it freely with hand-written `.hs` modules; and
+pragmas are passed through unchanged, so a new pragma needs no support from
+curly.
+
+## Unsupported Haskell features
+
+The constructs below are not supported at present. Most are recognised and
+reported with an `unsupported/...` diagnostic instead of a generic syntax
+error. The usual way around is a raw declaration block, as in the previous
+section; where that does not work, the table says so.
+
+| Haskell feature | Reported as | What to do |
+|---|---|---|
+| GADT syntax (`data T where`) | `unsupported/gadt` | raw declaration block |
+| Kind signatures on declarations, standalone kind signatures | `unsupported/kind-signature` | raw declaration block |
+| Type families, data families and their instances | `unsupported/type-family`, `data-family`, `type-instance`, `data-instance` | raw declaration block |
+| Associated types and associated data in classes and instances | `unsupported/associated-types` | a raw block for that member inside the class or instance body |
+| Functional dependencies | `unsupported/functional-dependencies` | the whole class in a raw declaration block |
+| Default signatures | `unsupported/default-signatures` | a raw block for that member inside the class body |
+| Standalone deriving | `unsupported/standalone-deriving` | raw declaration block: `[hs\| deriving instance Show T \|]` |
+| Role annotations | `unsupported/role-annotation` | raw declaration block |
+| Pattern synonym declarations | `unsupported/pattern-synonym` | raw declaration block; `pattern P` in an export list works |
+| `foreign import`, `foreign export` | `unsupported/foreign` | raw declaration block |
+| `default (...)` declarations | `unsupported/default-declaration` | raw declaration block |
+| Template Haskell: splices, quotation brackets, name quotes | `unsupported/template-haskell` | raw block, with the extension enabled outside a `LANGUAGE` pragma; or a `.hs` module |
+| Quasi-quotes `[name\| ... \|]` | `unsupported/template-haskell` | raw expression block in the tagged form, `[hs:Q\| [sql\| ... \|] \|Q]`, with `QuasiQuotes` enabled outside a `LANGUAGE` pragma |
+| Implicit parameters | `unsupported/implicit-params` | raw block |
+| `MagicHash` names and literals, unboxed tuples and sums, overloaded labels | syntax error | raw block, or a `.hs` module |
+| Arrow notation, `TransformListComp`, `static` | not parsed | raw expression block |
+| Multiline strings (`"""`) | syntax error | an ordinary string literal |
+| `import M qualified` | syntax error | `import qualified M`, or a raw block among the imports |
+| Infix definitions (`a <+> b = ...`) | syntax error | `fn (<+>)(a, b) = ...` |
+| Record construction or patterns with an operator constructor (`(:+:) { l = 1 }`) | syntax error | positional form, or a raw block |
+| Nested field update (`OverloadedRecordUpdate`) | not parsed | raw expression block |
+| `SPECIALIZE`, `RULES`, `ANN` in curly notation | none: copied unchanged | write the pragma content in Haskell notation |
+| Haddock section headings and named chunks in an export list | none: there is no syntax | not available |
+| CPP | `unsupported/lexical-extension` for the pragma | no workaround inside a `.curly` file: keep the module as `.hs` |
+| Literate Haskell, `.hs-boot` files | | write them in Haskell |
+
+When an extension from the list of rejected `LANGUAGE` names is enabled from
+the cabal file or `OPTIONS_GHC` for the sake of a raw block, GHC applies it to
+the whole generated file while curly's lexer knows nothing of it. Keep the
+curly code of such a file clear of the spellings the extension changes (for
+example `x#` under `MagicHash`, or `[x|` under `QuasiQuotes`), or move the
+code that needs the extension into a `.hs` module.

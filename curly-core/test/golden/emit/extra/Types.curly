@@ -1,0 +1,128 @@
+/** Data declarations, records, classes and instances.
+
+    A block doc comment with a {- nested comment opener -} in it.
+*/
+module Main (main)
+
+import Data.Kind (Type)
+import Data.List (intercalate)
+
+/// A sum type.
+data Shape
+  = Circle(Double)            //^ radius
+  | Rect(Double, Double)      //^ width, height
+  | Unit
+  deriving (Show, Eq)
+
+data Pair<a, b> = Pair(a, b) deriving (Show)
+
+data Person = Person {
+  name: String,
+  age: !Int,
+  x, y: Double,
+} deriving (Show, Eq)
+
+/// Record shorthand: the constructor has the name of the type.
+data Stats { steps: Int, maxDepth: Int }
+  deriving (Show)
+
+newtype Age { unAge: Int }
+newtype Wrapper<a> = Wrapper(a)
+  deriving newtype (Show, Eq, Ord)
+
+data Strict = Strict(!Int, {-# UNPACK #-} !Double) deriving (Show)
+data Complex = !Double :+ !Double deriving (Show)
+data Void
+data Proxy<a: k> = Proxy
+data Some = forall a. Show<a> => Some(a)
+data Tagged<f: Type -> Type, a> = Tagged(f<a>)
+
+type Name = String
+type Table<v> = [(Name, v)]
+type f ~> g = forall x. f<x> -> g<x>
+
+class Describe<a> {
+  describe : a -> String
+  fn describe(_) = "thing"
+
+  describeAll : [a] -> String
+  fn describeAll(xs) = intercalate(", ", map(describe, xs))
+}
+
+instance Describe<Shape> {
+  fn describe(Circle(r)) = "circle " ++ show(r)
+  fn describe(Rect(w, h)) = "rect " ++ show(w) ++ "x" ++ show(h)
+  fn describe(Unit) = "unit"
+}
+
+instance Describe<Bool>
+
+instance Describe<a> => Describe<Maybe<a>> {
+  fn describe(m) = match (m) {
+    Just(v) -> "just " ++ describe(v)
+    Nothing -> "nothing"
+  }
+}
+
+instance Show<Some> {
+  fn showsPrec(d, Some(v)) = showParen(d > 10, showString("Some ") . showsPrec(11, v))
+}
+
+fn area(s: Shape): Double = match (s) {
+  Circle(r) -> 3 * r * r
+  Rect(w, h) -> w * h
+  Unit -> 1
+}
+
+fn older(p: Person): Person = { ...p, age = p.age + 1 }
+
+fn moved(p: Person, dx: Double): Person = { ...older(p), x = p.x + dx, y = p.y }
+
+fn birthday(ps: [Person]): [Int] = map((.age), map(older, ps))
+
+fn punned(name: String, age: Int): Person = Person { name, age, x = 0, y = 0 }
+
+wild : Person -> String
+fn wild(Person { name, .. }) = name ++ " " ++ show(age) ++ " " ++ show(x + y)
+
+fn headOr<a>(def: a, xs: Table<a>): a = match (xs) {
+  [] -> def
+  (_, v) :: _ -> v
+}
+
+fn nat(): Maybe ~> [] = match {
+  Just(v) -> [v]
+  Nothing -> []
+}
+
+fn chain(p: Person): Int =
+  older(older(p))
+    .age
+
+fn proxyName<a: Type>(_p: Proxy<a>): Name = "proxy"
+
+strictSum : Strict -> Complex -> Double
+fn strictSum(Strict(a, b), re :+ im) = fromIntegral(a) + b + re + im
+
+fn absurd<a>(v: Void): a = match (v) {}
+
+fn main(): IO<()> {
+  let p = Person { name = "ann", age = 30, x = 1, y = 2 }
+  print(map(area, [Circle(1), Rect(2, 3), Unit]))
+  putStrLn(describeAll([Circle(1), Unit]))
+  putStrLn(describe(Just(True)) ++ "; " ++ describe((Nothing : Maybe<Shape>)))
+  print(older(p))
+  print(moved(p, 0.5))
+  print(birthday([p, punned("bob", 4)]))
+  putStrLn(wild(p))
+  print(Stats { steps = 1, maxDepth = 2 })
+  print((unAge(Age(3)), Wrapper((4 : Int)), Pair('a', "b")))
+  print(headOr((0 : Int), [("a", 1)]))
+  print(nat()(Just('c')))
+  print(chain(p))
+  putStrLn(proxyName((Proxy : Proxy<Int>)))
+  print(strictSum(Strict(1, 2), 3 :+ 4))
+  print([Some((1 : Int)), Some("s")])
+  let Tagged(t) = Tagged(Just(Unit))
+  print(fmap(absurd, ([] : [Void])) ++ [t])
+}

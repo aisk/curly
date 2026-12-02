@@ -1,0 +1,74 @@
+cabal-version:      2.4
+name:               curly-tools
+version:            0.1.0.0
+synopsis:           Developer tools of curly: from-hs (Haskell to curly), to-hs
+description:
+  The tools of curly that need GHC's parser.
+  They use the @ghc@ library that ships with the compiler; the modules that
+  touch the GHC API are Curly.FromHs.Parse, Curly.FromHs.Convert and
+  Curly.FromHs.Compare.
+build-type:         Simple
+
+common shared
+    default-language: Haskell2010
+    ghc-options:      -Wall -Wcompat -Wno-name-shadowing
+    default-extensions:
+        LambdaCase
+        OverloadedStrings
+
+library
+    import:           shared
+    hs-source-dirs:   src
+    exposed-modules:
+        Curly.FromHs
+        Curly.FromHs.Fixity
+        Curly.FromHs.Doc
+        Curly.FromHs.Parse
+        Curly.FromHs.Convert
+        Curly.FromHs.Compare
+        Curly.FromHs.Corpus
+    build-depends:
+        base        >=4.17 && <5,
+        text,
+        bytestring,
+        containers,
+        directory,
+        filepath,
+        mtl,
+        ghc         ==9.6.*,
+        ghc-boot,
+        curly-core
+
+executable curly-tools
+    import:           shared
+    hs-source-dirs:   app
+    main-is:          Main.hs
+    build-depends:
+        base,
+        text,
+        bytestring,
+        containers,
+        directory,
+        filepath,
+        curly-core,
+        curly-tools
+
+-- Round trips and end-to-end runs: slow, and needs ghc-9.6.6 on the PATH.
+test-suite heavy
+    import:           shared
+    ghc-options:      -threaded -rtsopts
+    type:             exitcode-stdio-1.0
+    hs-source-dirs:   test
+    main-is:          Main.hs
+    build-depends:
+        base,
+        text,
+        bytestring,
+        containers,
+        directory,
+        filepath,
+        process,
+        curly-core,
+        curly-tools,
+        tasty         >=1.4 && <1.6,
+        tasty-hunit   >=0.10 && <0.11

@@ -1,0 +1,285 @@
+-- |
+-- The test-suite that runs GHC.  It is separate from the fast suite because every case starts a compiler.
+--
+-- * __programs__: the test programs and the example program are
+--   translated, compiled with @-Wall -Werror@ and run; the output must be
+--   the recorded one, and for the example program it must equal, byte for
+--   byte, the output of a translation written by hand
+--   (@program-reference.hs@).
+-- * __parses__: GHC's parser accepts every golden output.
+-- * __positions__: every identifier and literal of the source is reported
+--   by GHC's lexer at its @.curly@ line and column.
+-- * __diagnostics__: a type error planted in a @.curly@ file is reported by
+--   GHC at the line and column of the offending curly token.
+-- * __examples__: the two example packages build and run with cabal.
+--
+-- The inputs are the example files and golden files of the fast suite
+-- (@curly-core\/test\/data@, @curly-core\/test\/golden\/emit@).
+--
+-- Environment:
+--
+-- [@CURLY_TEST_GHC@]          the compiler (default @ghc-9.6.6@)
+-- [@CURLY_TEST_OTHER_GHCS@]   more compilers to build and run the programs with,
+--                             separated by blanks (e.g. @"ghc-9.4.8 ghc-9.12.4"@)
+module Main (main) where
+
+import Control.Monad (forM, forM_, unless, when)
+import Data.Array (elems)
+import qualified Data.ByteString as BS
+import Data.List (isInfixOf, sort)
+import qualified Data.Map.Strict as M
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import System.Directory
+import System.Environment (getEnvironment, lookupEnv)
+import System.Exit (ExitCode (..))
+import System.FilePath
+import System.Process
+import Test.Tasty
+import Test.Tasty.HUnit
+
+import Curly.Emit
+import ExampleStubs
+import Curly.Parser
+import Curly.Position
+import Curly.Token
+import GhcSyntax
+import Negative
+
+goldenDir, examplesDir :: FilePath
+goldenDir = ".." </> "curly-core" </> "test" </> "golden" </> "emit"
+examplesDir = ".." </> "curly-core" </> "test" </> "data" </> "examples"
+
+-- Scratch space: inside dist-newstyle, removed at the start of every run.
+workDir :: FilePath
+workDir = ".." </> "dist-newstyle" </> "curly-compile-tests"
+
+readText :: FilePath -> IO Text
+readText f = TE.decodeUtf8 <$> BS.readFile f
+
+writeText :: FilePath -> Text -> IO ()
+writeText f t = createDirectoryIfMissing True (takeDirectory f) >> BS.writeFile f (TE.encodeUtf8 t)
+
+emit :: FilePath -> Text -> Either String Text
+emit path src = case emitSource (defaultEmitOptions (T.pack path)) src of
+  (_, Just r) -> Right (erText r)
+  (diags, Nothing) -> Left (unlines (map show diags))
+
+-- | Run a program in a directory; exit code, stdout, stderr.
+run :: FilePath -> FilePath -> [String] -> IO (ExitCode, String, String)
+run dir exe args = readCreateProcessWithExitCode (proc exe args) { cwd = Just dir } ""
+
+-- | Translate @src@ as @Main.curly@ in a fresh directory and compile it.
+compile :: String -> FilePath -> Text -> [String] -> IO (FilePath, ExitCode, String)
+compile ghc name src flags = do
+  let dir = workDir </> name
+  createDirectoryIfMissing True dir
+  writeText (dir </> "Main.curly") src
+  case emit "Main.curly" src of
+    Left err -> assertFailure ("emission failed:\n" ++ err)
+    Right hs -> do
+      writeText (dir </> "Main.hs") hs
+      (code, out, err) <- run dir ghc (["-v0", "-outputdir", "build", "Main.hs"] ++ flags)
+      pure (dir, code, out ++ err)
+
+compileAndRun :: String -> FilePath -> Text -> IO String
+compileAndRun ghc name src = do
+  (dir, code, msgs) <- compile ghc name src ["-Wall", "-Werror", "-o", "main"]
+  when (code /= ExitSuccess || not (null msgs)) $ assertFailure ("GHC:\n" ++ msgs)
+  (rc, out, err) <- run dir ("." </> "main") []
+  when (rc /= ExitSuccess) $ assertFailure ("the program failed:\n" ++ err)
+  pure out
+
+-- ---------------------------------------------------------------------------
+-- Positions
+
+data Fidelity = Fidelity { fTotal :: !Int, fMissed :: [String] }
+
+-- | Compare the identifiers and literals of a source with what GHC's lexer
+-- reports for the translation.
+fidelity :: FilePath -> Text -> Either String Fidelity
+fidelity name src = do
+  hs <- emit name src
+  toks <- ghcTokens name hs
+  let at = M.fromListWith (++) [((gtLine t, gtCol t), [t]) | t <- toks]
+      here pos = M.findWithDefault [] pos at
+      wanted = [t | t <- elems (parseTokenArray (parseModule src)), relevant (tokKind t)]
+      relevant k = isIdentKind k || isLiteralKind k || k == TkBacktick
+      found t =
+        let p = spanStart (tokSpan t)
+            (l, c) = (posLine p, posCol p)
+            text = T.unpack (if tokKind t == TkBacktick then backtickBody t else tokText t)
+            same g = (gtKind g `elem` ["id", "lit", "sym"] && gtText g == text)
+                     -- words GHC lexes as keywords in some positions: `as`, `qualified`, `forall`, ...
+                     || (gtKind g == "other" && gtText g == "IT" ++ text)
+            -- under LexicalNegation `-1` is one literal that starts at the minus
+            negative g = gtKind g == "lit" && gtText g == '-' : text
+        in any same (here (l, c))
+           || (tokKind t == TkBacktick && any same (here (l, c + 1)))
+           || (isLiteralKind (tokKind t) && any negative (here (l, c - 1)))
+      describe t = let p = spanStart (tokSpan t)
+                   in name ++ ":" ++ show (posLine p) ++ ":" ++ show (posCol p) ++ " " ++ T.unpack (tokText t)
+  pure (Fidelity (length wanted) [describe t | t <- wanted, not (found t)])
+
+-- ---------------------------------------------------------------------------
+
+-- The cells of the golden report: (title, curly source).
+cellSources :: Text -> [(String, Text)]
+cellSources report =
+  [ (T.unpack (T.takeWhile (/= '\n') chunk), T.drop 1 (T.dropWhile (/= '\n') src))
+  | chunk <- drop 1 (T.splitOn "==== " report)
+  , let (src, rest) = T.breakOn "---- haskell\n" chunk
+  , not (T.null rest) ]
+
+main :: IO ()
+main = do
+  ghc <- fromMaybe "ghc-9.6.6" <$> lookupEnv "CURLY_TEST_GHC"
+  others <- maybe [] words <$> lookupEnv "CURLY_TEST_OTHER_GHCS"
+  exists <- doesDirectoryExist workDir
+  when exists (removeDirectoryRecursive workDir)
+  createDirectoryIfMissing True workDir
+
+  -- the examples the emitter translates: those with a golden output
+  names <- sort <$> listDirectory goldenDir
+  docs <- forM [n -<.> "curly" | n <- names, takeExtension n == ".hs", n /= "program-reference.hs"] $ \n ->
+    (,) n <$> readText (examplesDir </> n)
+  extraNames <- sort . filter ((== ".curly") . takeExtension) <$> listDirectory (goldenDir </> "extra")
+  extras <- forM extraNames $ \n -> do
+    src <- readText (goldenDir </> "extra" </> n)
+    out <- readText (goldenDir </> "extra" </> n -<.> "out")
+    pure (dropExtension n, src, out)
+  cells <- cellSources <$> readText (goldenDir </> "cells.txt")
+  nine <- readText (examplesDir </> "program.curly")
+  reference <- readText (goldenDir </> "program-reference.hs")
+  nineOut <- readText (goldenDir </> "program.out")
+  let programs = ("Example", nine, nineOut) : extras
+      corpus = docs ++ [(n ++ ".curly", s) | (n, s, _) <- extras]
+
+  defaultMain $ testGroup "curly with GHC"
+    [ testGroup ("programs: " ++ ghc ++ " -Wall -Werror, run, compare the output")
+        [ testCase name $ do
+            out <- compileAndRun ghc ("program-" ++ name) src
+            T.pack out @?= expected
+        | (name, src, expected) <- programs ]
+    , testGroup ("examples: completed to programs, " ++ ghc ++ " -Wall -Werror")
+        [ testCase (stubBlock stub) $ do
+            block <- maybe (assertFailure "no such example file") pure (lookup (stubBlock stub) docs)
+            let src = T.unlines (stubBefore stub) <> block <> "\n" <> T.unlines (stubAfter stub)
+            (_, code, msgs) <- compile ghc ("example-" ++ dropExtension (stubBlock stub)) src
+                                 (["-Wall", "-Werror", "-fno-code"] ++ stubFlags stub)
+            when (code /= ExitSuccess || not (null msgs)) $ assertFailure ("GHC:\n" ++ msgs)
+        | stub <- stubs ]
+    , testCase "examples: every one is compiled or listed with a reason" $
+        sort (map stubBlock stubs ++ map fst unstubbed) @?= sort (map fst docs)
+    , testCase "example program: the output equals the output of the reference translation" $ do
+        let dir = workDir </> "reference"
+        writeText (dir </> "Main.hs") reference
+        (code, out, err) <- run dir ghc ["-v0", "-outputdir", "build", "Main.hs", "-o", "main"]
+        when (code /= ExitSuccess) $ assertFailure ("GHC on the reference translation:\n" ++ out ++ err)
+        (_, expected, _) <- run dir ("." </> "main") []
+        (_, actual, _) <- run (workDir </> "program-Example") ("." </> "main") []
+        assertBool "the reference program printed nothing" (not (null expected))
+        actual @?= expected
+    , testGroup "other compilers (CURLY_TEST_OTHER_GHCS)"
+        [ testCase (other ++ ": " ++ name) $ do
+            out <- compileAndRun other ("program-" ++ name ++ "-" ++ other) src
+            T.pack out @?= expected
+        | other <- others, (name, src, expected) <- programs ]
+    , testGroup "GHC's parser accepts the emitted files"
+        [ testCase name $ case emit (fileOf name) src of
+            Left err -> assertFailure err
+            Right hs -> maybe (pure ()) assertFailure (ghcParses (fileOf name) hs)
+        | (name, src) <- corpus ++ cells, name `notElem` map fst parseExceptions ]
+    , testCase "GHC's parser: every listed exception still fails" $
+        [ name | (name, src) <- corpus ++ cells, name `elem` map fst parseExceptions
+        , Right hs <- [emit (fileOf name) src], Nothing <- [ghcParses (fileOf name) hs] ] @?= []
+    , testCaseInfo "positions: every identifier and literal at its curly line and column" $ do
+        results <- forM (corpus ++ cells) $ \(name, src) -> case fidelity (fileOf name) src of
+          Left err | name `elem` map fst parseExceptions -> pure (Fidelity 0 [])
+                   | otherwise -> assertFailure (name ++ ": " ++ err)
+          Right f -> pure f
+        let total = sum (map fTotal results)
+            missed = concatMap fMissed results
+        unless (null missed) $ assertFailure (unlines (take 40 missed))
+        pure (show (total - length missed) ++ " of " ++ show total ++ " tokens in "
+              ++ show (length results) ++ " files at their source position")
+    , testGroup ("diagnostics: " ++ ghc ++ " reports a planted error at the curly token")
+        [ testCase (negName c ++ ": " ++ negWhat c) $ do
+            base <- maybe (assertFailure ("no program " ++ negProgram c)) pure
+                      (lookup (negProgram c) [(n, s) | (n, s, _) <- programs])
+            (mutated, expected) <- either assertFailure pure (plant c base)
+            (_, code, msgs) <- compile ghc ("negative-" ++ negName c) mutated ["-fno-code"]
+            assertBool "GHC accepted the program" (code /= ExitSuccess)
+            case firstErrorPosition "Main.curly" msgs of
+              Nothing -> assertFailure ("no position in:\n" ++ msgs)
+              Just pos -> assertEqual msgs expected pos
+        | c <- negativeCases ]
+    , testGroup "examples"
+        [ testCase "generated directory: curly build, cabal build, run" (exampleGenDir ghc)
+        , testCase "preprocessor: cabal build with -pgmF curly, run" (examplePgmF ghc)
+        ]
+    ]
+
+-- The file name for the LINE pragma: cells are named by their code.
+fileOf :: String -> FilePath
+fileOf name = if takeExtension name == ".curly" then name else "cell.curly"
+
+-- Emitted files GHC's parser cannot accept, with the reason.
+parseExceptions :: [(String, String)]
+parseExceptions =
+  [ ("raw-blocks.curly", "the raw block uses arrow notation; a file cannot turn Arrows on yet")
+  , ("patterns: @a", "a type abstraction is not a pattern of its own")
+  , ("types: a %1 -> b", "needs LinearTypes, which a file cannot turn on yet")
+  , ("types: a %m -> b", "needs LinearTypes, which a file cannot turn on yet")
+  ]
+
+-- ---------------------------------------------------------------------------
+-- Examples
+
+copyTree :: FilePath -> FilePath -> IO ()
+copyTree from to = do
+  createDirectoryIfMissing True to
+  names <- listDirectory from
+  forM_ names $ \n -> do
+    isDir <- doesDirectoryExist (from </> n)
+    if isDir
+      then unless (n `elem` ["dist-newstyle", "gen"]) (copyTree (from </> n) (to </> n))
+      else copyFile (from </> n) (to </> n)
+
+cabalRun :: String -> FilePath -> String -> IO String
+cabalRun ghc dir target = do
+  environment <- getEnvironment
+  let p = (proc "cabal" ["run", "-v0", "-w", ghc, "--offline", target]) { cwd = Just dir, env = Just environment }
+  (code, out, err) <- readCreateProcessWithExitCode p ""
+  when (code /= ExitSuccess) $ assertFailure ("cabal run " ++ target ++ ":\n" ++ out ++ err)
+  pure out
+
+exampleGenDir :: String -> Assertion
+exampleGenDir ghc = do
+  let dir = workDir </> "example-gen-dir"
+  copyTree (".." </> "examples" </> "gen-dir") dir
+  (code, out, err) <- run dir "curly" ["build", "--check-output"]
+  when (code /= ExitSuccess) $ assertFailure ("curly build:\n" ++ out ++ err)
+  (checked, _, checkErr) <- run dir "curly" ["build", "--check"]
+  when (checked /= ExitSuccess) $ assertFailure ("curly build --check after a build:\n" ++ checkErr)
+  expected <- readFile (dir </> "expected-output.txt")
+  actual <- cabalRun ghc dir "wordfreq"
+  actual @?= expected
+
+examplePgmF :: String -> Assertion
+examplePgmF ghc = do
+  let dir = workDir </> "example-pgmf"
+  copyTree (".." </> "examples" </> "pgmf") dir
+  expected <- readFile (dir </> "expected-output.txt")
+  actual <- cabalRun ghc dir "hello-pgmf"
+  actual @?= expected
+  -- the error of a broken file is reported in the file GHC was given
+  src <- readText (dir </> "app" </> "Main.hs")
+  writeText (dir </> "app" </> "Main.hs") (T.replace "greeting(name)" "greeting(nam)" src)
+  environment <- getEnvironment
+  (code, out, err) <- readCreateProcessWithExitCode
+    (proc "cabal" ["build", "-v1", "-w", ghc, "--offline", "hello-pgmf"]) { cwd = Just dir, env = Just environment } ""
+  assertBool "cabal built the broken program" (code /= ExitSuccess)
+  assertBool ("no error at app/Main.hs in:\n" ++ out ++ err) ("app/Main.hs:" `isInfixOf` (out ++ err))
