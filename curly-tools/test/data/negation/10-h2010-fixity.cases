@@ -1,5 +1,5 @@
-#! Haskell 2010 下取负辖域由 fixity 决定：运算符定义在 lib/Ops.hs（fixity 来自另一个模块）
-#! 每个运算符三种写法：`- a op b`（H2010 的写法）、`-a op b`、`a op - b` / `a op -b`
+#! under Haskell 2010 the scope of negation is decided by fixity: the operators are defined in lib/Ops.hs (the fixities come from another module)
+#! three spellings per operator: `- a op b` (the H2010 spelling), `-a op b`, `a op - b` / `a op -b`
 @@ h10-l7-lead | H10 LN | ops
 t = - a *. b
 @@ h10-l7-tight | H10 LN | ops
@@ -101,7 +101,7 @@ t = - (- a)
 @@ h10-local-fixity | H10 LN | raw
 module Main (main) where
 import Sym
--- 模块内声明的 fixity；同名局部重声明会改变辖域
+-- fixity declared inside the module; a local redeclaration of the same name changes the scope
 infixl 7 #.
 (#.) :: E -> E -> E
 (#.) = Bin "#."
@@ -118,7 +118,7 @@ t = (subtract a) (- b *. c)
 module Main (main) where
 import Sym
 import Ops
--- 局部绑定遮蔽了导入的 +.（infixl 6），又没有局部 fixity 声明：局部的 +. 是默认的 infixl 9
+-- the local binding shadows the imported +. (infixl 6) and has no local fixity declaration: the local +. is the default infixl 9
 t1, t2 :: E
 t1 = - a +. b
 t2 = let { (+.) = Bin "local+." } in - a +. b
@@ -127,7 +127,7 @@ main = print t1 >> print t2
 @@ h10-param-operator | H10 | raw
 module Main (main) where
 import Sym
--- 运算符是函数参数：没有 fixity 声明，默认 infixl 9
+-- the operator is a function parameter: no fixity declaration, default infixl 9
 t :: (E -> E -> E) -> E
 t (+.) = - a +. b
 u :: (E -> E -> E) -> E
@@ -136,7 +136,7 @@ main :: IO ()
 main = print (t (Bin "param+.")) >> print (u (Bin "`op`"))
 @@ h10-neg-pattern-fixity | H10 LN | raw
 module Main (main) where
--- 模式里的取负只能直接作用于字面量
+-- negation in a pattern can only apply directly to a literal
 data T = Int :* Int
 infixl 7 :*
 h :: T -> String

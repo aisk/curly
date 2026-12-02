@@ -39,7 +39,7 @@ pgmfCommand original input output extra = do
   (_, src, valid) <- readSource input
   if afterCpp src
     then do
-      hPutStrLn stderr (original ++ ":1:1: error: [pgmf/cpp]\n    `-pgmF` 方式不支持 CPP：cpp 在预处理器之前运行，会破坏 curly 源码（注释、字符串）。请改用生成目录方式（`curly build`）")
+      hPutStrLn stderr (original ++ ":1:1: error: [pgmf/cpp]\n    `-pgmF` mode does not support CPP: cpp runs before the preprocessor and would corrupt curly source (comments, strings); use the generated-directory mode instead (`curly build`)")
       exitWith (ExitFailure 1)
     else do
       let opts = (defaultEmitOptions (T.pack original)) { eoPositions = positions, eoPreprocessor = True }

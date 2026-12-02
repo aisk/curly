@@ -1,4 +1,4 @@
-#! 负数字面量的词法化与脱糖：fromInteger (-5) 还是 negate (fromInteger 5)
+#! lexing and desugaring of negative literals: fromInteger (-5) or negate (fromInteger 5)
 @@ lit-int | LN H10 NL LN+NL | sym
 t = -5
 @@ lit-frac | LN H10 NL LN+NL | sym

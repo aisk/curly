@@ -1,4 +1,4 @@
-#! 关键字与 `_` 两侧的 prefix/tight 判定
+#! prefix/tight classification next to keywords and `_`
 @@ kw-neg-case | LN H10 | sym
 t = -case a of { _ -> x }
 @@ kw-neg-case-op | LN H10 | sym

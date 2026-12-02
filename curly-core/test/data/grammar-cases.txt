@@ -8,35 +8,35 @@
 #              P pattern (`let <source> = v`), D declarations (as written)
 
 
-# ---- 调用、尾随块、record 构造（postfix ::= primary {suffix} [trailing]）----
+# ---- calls, trailing blocks, record construction (postfix ::= primary {suffix} [trailing]) ----
 ok E f ( a , b )
 ok E f ( ) ( a ).x ( b )
-no E f x                                                     // 并置不是应用
+no E f x                                                     // juxtaposition is not application
 ok E when ( c ) { step ( ) ; loop ( n - 1 ) }
 ok E forever { tick ( ) }
 ok E C { x = 1 , y = 2 }
 ok E M.C { x = 1 , }
 ok E C { }
-ok E C { x }                                                 // 裸 qcon 之后：record 构造（pun），不是尾随块
+ok E C { x }                                                 // after a bare qcon: record construction (pun), not a trailing block
 ok E C { x , .. }
-ok E f { x }                                                 // 非 qcon 之后：尾随块
-no E f { x = 1 }                                             // 非 qcon 之后不是 record 构造
-no E f { x , y }                                             // 同上：块里 "x , y" 不是语句
-ok E f { x , y : Int ; x }                                   // 尾随块以多名字签名开头
-no E C { x , y : Int ; x }                                   // 裸 qcon 之后一定是 record 构造，不能是块
-ok E C ( a ) { x }                                           // C(a) 不是裸 qcon：尾随块
-no E C { x = 1 } { y }                                       // record 构造之后不得再接尾随块
-no E C { x = 1 }.x                                            // record 构造之后不得再接 suffix
-no E f ( a ) { x } { y }                                     // 最多一个尾随块
-no E f { x } ( b )                                           // 尾随块必须是链的最后一项
+ok E f { x }                                                 // after a non-qcon: trailing block
+no E f { x = 1 }                                             // after a non-qcon it is not record construction
+no E f { x , y }                                             // likewise: "x , y" in a block is not a statement
+ok E f { x , y : Int ; x }                                   // trailing block that starts with a multi-name signature
+no E C { x , y : Int ; x }                                   // after a bare qcon it is always record construction, never a block
+ok E C ( a ) { x }                                           // C(a) is not a bare qcon: trailing block
+no E C { x = 1 } { y }                                       // no trailing block after a record construction
+no E C { x = 1 }.x                                            // no suffix after a record construction
+no E f ( a ) { x } { y }                                     // at most one trailing block
+no E f { x } ( b )                                           // the trailing block must be the last item of the chain
 no E f ( a ) { x }.y
 no E f ( a ) { x }@Int
 ok E ( f ( a ) { x } ).y
-no E f ( k ) { ... s , n = 1 }                               // 尾随位置不能是 record 更新
+no E f ( k ) { ... s , n = 1 }                               // a record update cannot be in trailing position
 ok E f ( k , { ... s , n = 1 } )
 ok E Just ( { a ; b } )
 
-# ---- primary 位置的 '{'：块 vs record 更新 ----
+# ---- '{' in primary position: block vs record update ----
 ok E { let y = f ( x ) ; y + 1 }
 ok E { ... p , age = 2 }
 ok E { ... f ( x ) , age = 2 , name = "b" , }
@@ -51,43 +51,43 @@ ok E mdo { a ; b }
 ok E M.do { a ; b }
 no E mdo { ... p , a = 1 }
 
-# ---- if / lambda 的贪心体（expr ::= {closed op} (closed | open)）----
+# ---- greedy bodies of if / lambda (expr ::= {closed op} (closed | open)) ----
 ok E if ( c ) a else b
-no E if ( c ) a                                              // 必须有 else
-ok E if ( c ) f ( x ) { a } else { b }                       // then 分支 = f(x) 带尾随块 { a }
+no E if ( c ) a                                              // else is required
+ok E if ( c ) f ( x ) { a } else { b }                       // then branch = f(x) with the trailing block { a }
 ok E if ( c ) { a } else { b }
 ok E if ( c ) a else b + c
 ok E a + if ( c ) x else y
 no E if ( c ) x else y if ( d ) x else y
 ok E if ( c ) if ( d ) a else b else e
-ok E if ( c ) x => a else b                                  // then 分支是 lambda，体到 else 为止
+ok E if ( c ) x => a else b                                  // the then branch is a lambda whose body runs up to else
 ok E x => a + b
 ok E a + x => b + c
 ok E x => y => x + y
-ok E `rec` => 1                                              // 转义名作 lambda 参数
+ok E `rec` => 1                                              // escaped name as a lambda parameter
 ok E a `f` `x` => 1
 ok E ( x => a ) + b
 ok E ( x , y ) => x + y
 ok E ( ) => e
 ok E ( ( a , b ) ) => a
 ok E ( x : Int , !y ) => x
-ok E ( ( f -> p ) ) => p                                     // 外层括号同时带 LAM 与 VIEW：表达式上下文只读 LAM
-ok E ( x , y ) => x                                          // 源码级：配对 `)` 后是 `=>`，词法器必然打 LAM 标记（token 级用例里是「无标记」的反例）
+ok E ( ( f -> p ) ) => p                                     // the outer parentheses carry both LAM and VIEW: an expression context reads only LAM
+ok E ( x , y ) => x                                          // source level: `=>` follows the matching `)`, so the lexer always sets the LAM mark (the token-level cases have the "unmarked" counterexample)
 ok E if { | c -> a | let p <- e , d -> b }
 ok E match ( e ) { C ( x ) -> x ; _ -> 0 }
 ok E match ( e ) { p | c -> a | d -> b where { y : T } ; q -> z }
 ok E match { p -> a ; q -> b } ( x )
 ok E match ( e ) { -1 -> a ; ( f -> Just ( y ) ) -> y ; ( x : a -> b ) -> x }
 ok E fn { ( x , y ) -> x ; ( _ , _ ) | c -> 1 }
-no E match e { p -> a }                                      // 被检表达式必须带括号
+no E match e { p -> a }                                      // the scrutinee needs parentheses
 
-# ---- '_' 实参 ----
+# ---- '_' arguments ----
 ok E foldr ( _ , 0 , xs )
 ok E f ( _ => 1 , _ )
 ok E _ => 1
 ok E _
 
-# ---- 括号组分流 ----
+# ---- dispatch of parenthesised groups ----
 ok E ( )
 ok E ( , )
 ok E ( , , )
@@ -104,17 +104,17 @@ ok E ( a + )
 ok E ( a + b * )
 ok E ( `div` 2 )
 ok E ( `match` ) ( re , s )
-ok E ( `x` => 1 )                                            // 第二个 token 是 BACKTICK、第三个是 '=>'：lambda
+ok E ( `x` => 1 )                                            // the second token is a BACKTICK and the third is '=>': lambda
 ok E ( .x.y )
-ok E ( -1 )                                                  // 负一
-ok E ( - 1 )                                                 // 右 section
+ok E ( -1 )                                                  // minus one
+ok E ( - 1 )                                                 // right section
 ok E ( - -x )
 ok E ( a - )
 no E ( a b )
 no E ( + + )
 no E ( a + : T )
 
-# ---- 取负 ----
+# ---- negation ----
 ok E -x
 ok E -f ( x )
 ok E -p.x
@@ -123,15 +123,15 @@ ok E a - -b
 ok E -( -x )
 ok E -x `mod` 3
 ok E -match ( x ) { _ -> 1 }
-no E a -b                                                    // 刚读完操作数时遇到 PREFIX_MINUS
-no E - x                                                     // 操作数开头的 loose '-'
+no E a -b                                                    // PREFIX_MINUS right after an operand has been read
+no E - x                                                     // loose '-' at the start of an operand
 no E --x
 
-# ---- 类型应用、列表、其它 primary ----
+# ---- type application, lists, other primaries ----
 ok E read@Int ( "3" )
 ok E f@( Maybe<Int> ) ( x )
-no E f@Maybe<Int> ( x )                                      // '@' 之后只接一个 atype
-no E f<Int> ( x )                                            // 表达式里的 TIGHT_LT
+no E f@Maybe<Int> ( x )                                      // only a single atype follows '@'
+no E f<Int> ( x )                                            // TIGHT_LT in an expression
 ok E [ ]
 ok E [ a ]
 ok E [ a , ]
@@ -147,7 +147,7 @@ un E [| f ( x ) + 1 |]
 un E [t| Maybe<Int> |]
 ok E [hs| raw |] ( x ) + [hs| raw |]
 
-# ---- 块与语句 ----
+# ---- blocks and statements ----
 ok E { let v <- g ( t ) ; h ( t , v + 1 ) }
 ok E { x : Int ; x }
 ok E { x , `y` : Int ; x }
@@ -158,16 +158,16 @@ ok E { fn { ( y ) -> y } }
 ok E { rec { let a <- b } ; c }
 un E { let ?x = 1 ; y }
 ok E { ; ; a ; ; b ; }
-ok E { {-# PRAGMA x #-} ; x }                                // 声明级 pragma
-ok E { {-# SCC "s" #-} x }                                  // 表达式前缀 pragma
-ok E { [hs| raw |] ; x }                                     // [D2]：读作声明
+ok E { {-# PRAGMA x #-} ; x }                                // declaration-level pragma
+ok E { {-# SCC "s" #-} x }                                  // expression prefix pragma
+ok E { [hs| raw |] ; x }                                     // [D2]: read as a declaration
 ok E { [hs| raw |] }
 ok E { [hs| raw |] ( y ) ; x }
-ok E { f ( x ) ; { g ( y ) } }                               // 语法上是两条语句；「行首 '{' 报错」是 firstOnLine 检查，不在文法里
+ok E { f ( x ) ; { g ( y ) } }                               // syntactically two statements; the "'{' at the start of a line" error is a firstOnLine check, not part of the grammar
 no E { x = 1 }
 no E { let x }
 
-# ---- 类型 ----
+# ---- types ----
 ok T Map<k , Maybe<v>>
 no T Map k v
 ok T m<a>@k
@@ -175,7 +175,7 @@ ok T Show<a> => a -> String
 ok T ( Show<a> , Eq<a> ) => a -> a
 ok T ( a -> b ) => c
 ok T ( a -> b ) -> [ a ] -> [ b ]
-ok T a -> b => c                                             // EBNF 允许箭头右边再出现约束（见 RESULTS G10）
+ok T a -> b => c                                             // the EBNF allows a constraint to the right of an arrow (see RESULTS G10)
 no T a => b c
 ok T forall a b . a -> b
 ok T forall a -> T<a>
@@ -183,7 +183,7 @@ ok T forall { a } ( b : Type ) . Proxy<a> -> b
 ok T forall . T
 ok T ( a : Type -> Type )
 ok T T<a : Type , f : Type -> Type>
-no T T<a ,>                                                  // targ 表不允许尾随逗号（generics 允许，见 RESULTS G9）
+no T T<a ,>                                                  // a targ list allows no trailing comma (generics do, see RESULTS G9)
 ok T a ~ b
 ok T ( ~ )<a , b>
 ok T ( -> )<a>
@@ -194,19 +194,19 @@ ok T '[ a , b ]
 ok T '( a , b )
 ok T a ':+ b ':: c
 ok T 'Just<a>
-ok T a %1 -> b                                               // 未开 LinearTypes 时 `%` 是普通类型运算符（扩展开关不在本阶段）
+ok T a %1 -> b                                               // without LinearTypes `%` is an ordinary type operator (extension switches are not part of this stage)
 un T ( ?x : Int ) => Int
 ok T a `Either` b
-ok T ( `a` )                                                 // [D4]：只剩「括号里的类型变量」一种读法
+ok T ( `a` )                                                 // [D4]: the only reading left is "a type variable in parentheses"
 ok T `rec` -> `rec`
 ok T [ a ] -> [hs| raw |] -> 3 -> "s" -> _
 
-# ---- 声明：fn、泛型表、where 约束、签名 ----
+# ---- declarations: fn, generics lists, where constraints, signatures ----
 ok D fn f<a , b : Type> ( x : a , y : b ) : b where Show<a> , Eq<b> { x }
 ok D fn f ( x : A ) : T where C<a> = e where { y : T ; let y = 1 }
 ok D fn f ( x : A ) : T = e where { y : T }
-no D fn f ( x : A ) : T where { y : T }                      // 返回类型后的 where 是约束子句，不是 where 块
-no D fn f ( x ) where C<a> = e                               // 约束子句只能跟在返回类型后
+no D fn f ( x : A ) : T where { y : T }                      // a where after the return type is a constraint clause, not a where block
+no D fn f ( x ) where C<a> = e                               // a constraint clause can only follow the return type
 ok D fn f ( x ) | c = a | let p <- e , d = b where { }
 ok D fn f ( x ) { a } where { let a = 1 }
 ok D fn ( <+> ) ( a , b ) = a
@@ -217,10 +217,10 @@ ok D let ( a , b ) : T = e ; infixl 6 <+> , `f` ; {-# PRAGMA x #-} ; [hs| raw |]
 ok D let x : a -> b = y => z where { }
 no D fn f ( x ) = a where { } where { }
 
-# ---- 模式 ----
+# ---- patterns ----
 ok P C ( a , b )
 ok P C@Int@( Maybe<a> ) ( x )
-no P C@Int                                                   // 带类型应用的构造器模式必须有实参表
+no P C@Int                                                   // a constructor pattern with a type application must have an argument list
 ok P C { x = p , y , .. }
 ok P x@C ( a )
 ok P x@y@_
@@ -236,5 +236,5 @@ ok P ( )
 ok P ( a , b )
 ok P ( a : T )
 ok P ( f ( 1 ) -> Just ( y ) )
-ok P ( f -> y )                                              // 源码级：第 0 层有 `->`，词法器必然打 VIEW 标记（token 级用例里是「无标记」的反例）
+ok P ( f -> y )                                              // source level: there is a `->` at depth 0, so the lexer always sets the VIEW mark (the token-level cases have the "unmarked" counterexample)
 no P C a

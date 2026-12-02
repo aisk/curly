@@ -1,4 +1,4 @@
-#! 表达式位置：prefix / tight / loose 三种出现方式的解析。a b c x y z :: E，f g :: E -> E（见 lib/Sym.hs）
+#! expression position: how the three kinds of occurrence, prefix / tight / loose, parse. a b c x y z :: E, f g :: E -> E (see lib/Sym.hs)
 @@ neg-f-x | LN H10 | sym
 t = -f x
 @@ neg-f-paren | LN H10 | sym
@@ -161,7 +161,7 @@ main = do { print (1 :: Int); - return () }
 @@ loose-do-layout-num-monad | LN H10 | raw
 module Main (main) where
 import Sym
--- 一个带 Num 实例的 monad：看 do 块里行首的 loose `- x` 会不会被静默读成「整个 do 块减 x」
+-- a monad with a Num instance: see whether a loose `- x` at the start of a line in a do block is silently read as "the whole do block minus x"
 newtype W a = W a
 instance Show a => Show (W a) where show (W v) = "W(" ++ show v ++ ")"
 instance Functor W where fmap g (W v) = W (g v)

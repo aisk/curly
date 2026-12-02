@@ -212,7 +212,7 @@ step st = case T.uncons inp of
     | otherwise ->
         emitTok TkError 1 $ addDiag
           (mkError "lex/unexpected-character" (spanOfLen st 1)
-             ("这里不能出现字符 " <> T.pack (show c))) st
+             ("this character cannot appear here: " <> T.pack (show c))) st
   where inp = lsInput st
 
 -- Record @n@ characters as trivia.
@@ -229,7 +229,7 @@ whitespace st =
       st1 | not (lsTabWarned st), Just i <- T.findIndex (== '\t') ws =
               let p = advanceText (T.take i ws) (lsPos st)
               in (addDiag (mkWarning "lex/tab" (Span p (advanceChar '\t' p))
-                    "字符串之外出现了制表符；列号按 tab 跳到下一个 8k+1 列计算，建议改用空格（本文件只提示这一次）") st)
+                    "tab character outside a string; columns are computed with a tab advancing to the next 8k+1 column, so spaces are recommended instead (reported only once per file)") st)
                    { lsTabWarned = True }
           | otherwise = st
   in trivia TrWhitespace (T.length ws) st1
@@ -242,8 +242,8 @@ symbol st
   -- The stack top is an angle bracket: cut one '>' and relex the rest.
   | topIsAngle st, T.head s == '>' =
       let st1 | len > 1, lsWs st = addDiag (mkWarning "lex/gt-operator-in-type-args" (spanOfLen st len)
-                  ("类型实参表内的 `" <> s <> "` 被切成闭括号 `>` 加 `" <> T.drop 1 s
-                   <> "`；实参表内以 `>` 开头的类型运算符要加圆括号，例如 `F<(a " <> s <> " b)>`")) st
+                  ("`" <> s <> "` inside a type argument list is split into the closing bracket `>` and `" <> T.drop 1 s
+                   <> "`; a type operator starting with `>` inside an argument list needs parentheses, e.g. `F<(a " <> s <> " b)>`")) st
               | otherwise = st
       in emitTok TkCloseAngle 1 st1
   -- Directly after '{', a symbol string starting with "..." yields the spread token.
@@ -254,15 +254,15 @@ symbol st
   | "/*" `T.isPrefixOf` s = blockComment st
   | "//" `T.isPrefixOf` s =
       lineComment TrInvalid $ addDiag (mkError "lex/slash-operator" (spanOfLen st len)
-        ("以 `//` 开头的 `" <> s <> "` 不是注释也不是运算符：注释请在 `//` 后留一个空格；要使用运算符 `"
-         <> s <> "` 请写成 `` `" <> s <> "` ``")) st
+        ("`" <> s <> "`, which starts with `//`, is neither a comment nor an operator: for a comment leave a space after `//`; to use the operator `"
+         <> s <> "` write `` `" <> s <> "` ``")) st
   -- A run of '-' of length >= 2
   | len >= 2, T.all (== '-') s =
       if lsWs st
         then lineComment TrInvalid $ addDiag (mkError "lex/dash-comment" (spanOfLen st len)
-               "`--` 在 curly 里不是注释：注释用 `//`；双重取负写 `-(-x)`") st
+               "`--` is not a comment in curly: comments use `//`; write double negation as `-(-x)`") st
         else emitTok TkVarSym len $ addDiag (mkError "lex/dash-operator" (spanOfLen st len)
-               ("`" <> s <> "` 不是运算符（原样发射后会被 GHC 当成注释）；减去负数写 `a - -x`")) st
+               ("`" <> s <> "` is not an operator (emitted as is, GHC would take it for a comment); to subtract a negative number write `a - -x`")) st
   | s == "<", not (lsWs st), maybe False allowsTightLt (lsPrev st) = emitTok TkTightLt 1 st
   | s `elem` reservedOps = emitTok TkReservedOp len st
   | T.head s == ':' = emitTok TkConSym len st
@@ -288,7 +288,7 @@ blockComment st =
            | otherwise = TrBlockComment
       st1 | closed = st
           | otherwise = addDiag (mkError "lex/unterminated-comment" (spanOfLen st 2)
-                          "块注释 `/*` 没有配对的 `*/`") st
+                          "block comment `/*` has no matching `*/`") st
       st2 = trivia kind n st1
   in st2 { lsNl = lsNl st2 || T.any (== '\n') text }
 
@@ -313,7 +313,7 @@ pragma st =
       (body, rest) = T.breakOn "#-}" (T.drop 3 inp)
   in if T.null rest
        then emitTok TkPragma (T.length inp) $
-              addDiag (mkError "lex/unterminated-pragma" (spanOfLen st 3) "pragma `{-#` 没有配对的 `#-}`") st
+              addDiag (mkError "lex/unterminated-pragma" (spanOfLen st 3) "pragma `{-#` has no matching `#-}`") st
        else emitTok TkPragma (T.length body + 6) st
 
 -- @[hs|@ or @[hs:TAG|@: the length of the opening delimiter and the closer to look for.
@@ -338,7 +338,7 @@ rawBlock openLen st =
   in if T.null rest
        then emitTok TkRawHs (T.length inp) $
               addDiag (mkError "lex/unterminated-raw" (spanOfLen st openLen)
-                ("raw 块没有配对的 `" <> closer <> "`")) st
+                ("raw block has no matching `" <> closer <> "`")) st
        else emitTok TkRawHs (openLen + T.length body + T.length closer) st
 
 -- ---------------------------------------------------------------------------
@@ -350,7 +350,7 @@ identifier st =
       text = T.take n (lsInput st)
       st1 | kind == TkVarId, Just ds <- T.stripPrefix "__arg" text, not (T.null ds), T.all isDigit ds =
               addDiag (mkError "lex/reserved-identifier" (spanOfLen st n)
-                ("形如 `__arg` 加数字的标识符保留给发射器使用，请换一个名字")) st
+                ("identifiers of the form `__arg` followed by digits are reserved for the emitter; choose another name")) st
           | otherwise = st
   in emitTok kind n st1
 
@@ -420,7 +420,7 @@ stringLit :: LS -> LS
 stringLit st = go 1 (T.drop 1 (lsInput st))
   where
     unterminated n = emitTok TkString n $
-      addDiag (mkError "lex/unterminated-string" (spanOfLen st 1) "字符串字面量没有闭合的 `\"`") st
+      addDiag (mkError "lex/unterminated-string" (spanOfLen st 1) "string literal has no closing `\"`") st
     go !n t = case T.uncons t of
       Nothing -> unterminated n
       Just ('"', _) -> emitTok TkString (n + 1) st
@@ -446,7 +446,7 @@ tickOrChar st = case charLiteralLength inp of
         suspicious = topIsAngle st && T.length body == 1 && T.all isUpper body
                      && (",'" `T.isPrefixOf` after || ">" `T.isPrefixOf` after)
         st1 | suspicious = addDiag (mkWarning "lex/char-in-type-args" (spanOfLen st n)
-                ("这里的 `'" <> body <> "'` 被读成字符字面量而不是提升的构造器；逗号后留一个空格：`'"
+                ("`'" <> body <> "'` here is read as a character literal, not a promoted constructor; leave a space after the comma: `'"
                  <> body <> ", '…`")) st
             | otherwise = st
     in emitTok TkChar n st1
@@ -473,7 +473,7 @@ backtick st =
   in if not (T.null body) && T.take 1 (T.drop (n - 1) (lsInput st)) == "`"
        then emitTok TkBacktick n st
        else emitTok TkError 1 $ addDiag (mkError "lex/bad-backtick" (spanOfLen st 1)
-              "反引号 token 的形式是 `` `name` ``：内容到下一个反引号为止，不含空白") st
+              "a backtick token has the form `` `name` ``: its content runs to the next backtick and contains no whitespace") st
 
 -- ---------------------------------------------------------------------------
 -- Emitting a token: flags, classification, semicolons, bracket stack
@@ -622,13 +622,13 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
       in case found of
            (o : rest) | crossable -> pair o (setStack rest (foldr unclosed st1 above))
            _ -> addDiag (mkError "lex/unmatched-bracket" (tokSpan tok)
-                  ("`" <> tokText tok <> "` 没有与之配对的开括号")) st1
+                  ("`" <> tokText tok <> "` has no matching opening bracket")) st1
     unclosed o s
       | oKind o == TkTightLt = s { lsMismatch = IS.insert (oIndex o) (lsMismatch s) }
       | otherwise = reportUnclosed o s
 
 reportUnclosed :: Open -> LS -> LS
-reportUnclosed o = addDiag (mkError "lex/unclosed-bracket" (oSpan o) ("`" <> opener <> "` 没有配对的闭括号"))
+reportUnclosed o = addDiag (mkError "lex/unclosed-bracket" (oSpan o) ("`" <> opener <> "` has no matching closing bracket"))
   where
     opener = case oKind o of
       TkOpenParen -> "("

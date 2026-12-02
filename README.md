@@ -88,7 +88,7 @@ parameters, CPP. Most of them can be written in Haskell inside a raw block
 around each.
 
 curly's own diagnostics (syntax errors and lint findings) have messages in
-Chinese at present; the rule identifier in brackets, such as
+English; the rule identifier in brackets, such as
 `[syntax/expected-declaration]`, is stable.
 
 ## Documentation

@@ -285,11 +285,11 @@ lintTests examples programs = testGroup "lint"
       [ testCase "the advice is written with the names of the source" $ do
           let msgs src = map diagMessage (lintSource defaultLintConfig src)
           msgs (block ["let line = getLine()", "pure(line)"]) @?=
-            ["若 `getLine` 是动作并想取其结果，写 `let line <- getLine()`；`=` 只是给动作本身起别名"]
-          msgs "let v = map(_ + 1, xs)\n" @?= ["占位符只能是整个实参；这里写 `(+ 1)` 或 `x => x + 1`"]
+            ["if `getLine` is an action and you want its result, write `let line <- getLine()`; `=` only gives the action itself another name"]
+          msgs "let v = map(_ + 1, xs)\n" @?= ["a placeholder can only be a whole argument; here write `(+ 1)` or `x => x + 1`"]
           msgs "let v = -x ^ 2\n" @?=
-            ["curly 的取负比任何中缀运算符都紧，这是 `(-x) ^ 2`，与 Haskell 2010 的 `-(x ^ 2)` 不同；请加括号写明"]
-          msgs "let v = p { age }\n" @?= ["这是把 `age` 传给 `p`；record 更新写 `{ ...p, age }`"]
+            ["curly's negation binds tighter than any infix operator, so this is `(-x) ^ 2`, unlike Haskell 2010's `-(x ^ 2)`; add parentheses to make it explicit"]
+          msgs "let v = p { age }\n" @?= ["this passes `age` to `p`; a record update is written `{ ...p, age }`"]
       ]
   , testGroup "curly-ignore comments"
       [ testCase "at the end of the line" $

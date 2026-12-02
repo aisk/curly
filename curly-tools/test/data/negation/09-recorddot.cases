@@ -1,4 +1,4 @@
-#! 取负与 OverloadedRecordDot 的字段访问
+#! negation and the field access of OverloadedRecordDot
 @@ rd-neg-field | LN H10 | raw | OverloadedRecordDot
 module Main (main) where
 import Prelude hiding ((^), (**), mod, div)

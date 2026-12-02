@@ -68,7 +68,7 @@ translate :: LintConfig -> Bool -> FilePath -> EmitOptions -> (Text, Bool) -> IO
 translate lint checkResult display opts (src, validUtf8) = do
   if not validUtf8
     then do
-      hPutStrLn stderr (display ++ ":1:1: error: [io/invalid-utf8]\n    源文件不是合法的 UTF-8")
+      hPutStrLn stderr (display ++ ":1:1: error: [io/invalid-utf8]\n    the source file is not valid UTF-8")
       pure Failed
     else do
       let parsed = parseModule src
@@ -85,6 +85,6 @@ translate lint checkResult display opts (src, validUtf8) = do
           | checkResult
           , vs@(_ : _) <- checkOutput (CheckOptions (eoLinePath opts) (eoPositions opts)) src (erText r) -> do
               mapM_ (TIO.hPutStrLn stderr . renderViolation (display ++ " (output)")) vs
-              hPutStrLn stderr (display ++ ": error: [internal/invariant]\n    生成的 Haskell 违反了发射不变量（" ++ T.unpack (T.intercalate ", " (map vRule vs)) ++ "）；这是 curly 的错误，请报告")
+              hPutStrLn stderr (display ++ ": error: [internal/invariant]\n    the generated Haskell violates the emit invariants (" ++ T.unpack (T.intercalate ", " (map vRule vs)) ++ "); this is a bug in curly, please report it")
               pure Failed
           | otherwise -> pure (Translated (erText r))

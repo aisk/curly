@@ -1,4 +1,4 @@
-#! MagicHash：带 # 的负字面量
+#! MagicHash: negative literals with #
 @@ mh-tight | LN H10 NL | raw | MagicHash
 module M where
 import GHC.Exts

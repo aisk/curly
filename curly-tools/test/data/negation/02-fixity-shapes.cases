@@ -1,4 +1,4 @@
-#! 取负与标准运算符：树形（符号化的 ^ ** mod div，fixity 与 Prelude 相同）与真实数值
+#! negation and the standard operators: tree shapes (symbolic ^ ** mod div, with the fixities of the Prelude) and real numeric values
 @@ fx-mod | LN H10 | sym
 t = -x `mod` 3
 @@ fx-div | LN H10 | sym

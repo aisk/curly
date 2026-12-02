@@ -131,9 +131,9 @@ startsOperand t = case tokKind t of
 
 describe :: Token -> Text
 describe t = case tokKind t of
-  TkEOF -> "文件结尾"
-  TkSemi | tokAuto t -> "换行（语句在这里结束）"
-  TkKeyword -> "关键字 `" <> tokText t <> "`"
+  TkEOF -> "end of file"
+  TkSemi | tokAuto t -> "line break (the statement ends here)"
+  TkKeyword -> "keyword `" <> tokText t <> "`"
   _ -> "`" <> T.take 40 (tokText t) <> "`"
 
 filePragmas, exprPragmas :: [Text]
@@ -152,17 +152,17 @@ unexpected what = do
   let glued = [r | tokKind t `elem` [TkVarSym, TkConSym], r <- ["=>", "->", "<-", "="], r `T.isPrefixOf` tokText t]
   case () of
     _ | isKw "else" t -> syntaxError "syntax/else-without-if"
-          "这里的 `else` 没有对应的 `if`：`when(c) { … }` 没有 `else`；两个分支写 `if (c) { … } else { … }`"
+          "this `else` has no matching `if`: `when(c) { … }` takes no `else`; for two branches write `if (c) { … } else { … }`"
       | l == LExpr, isSym "->" t -> syntaxError "syntax/thin-arrow-lambda"
-          "lambda 用 `=>`：`x => e`；`->` 只用于 `match` 分支和函数类型"
+          "a lambda uses `=>`: `x => e`; `->` is only for `match` alternatives and function types"
       | l == LExpr, isSym ":" t -> syntaxError "syntax/annotation-needs-parens"
-          "表达式上的类型标注必须带括号：`(e : T)`"
+          "a type annotation on an expression needs parentheses: `(e : T)`"
       | l == LExpr, isSym "=>" t -> syntaxError "syntax/lambda-params"
-          "`=>` 的左边必须是 lambda 的参数：`x => e` 或 `(x, y) => e`"
+          "the left side of `=>` must be lambda parameters: `x => e` or `(x, y) => e`"
       | (r : _) <- glued -> syntaxError "syntax/glued-operator"
-          ("`" <> tokText t <> "` 被读成一个运算符；是否在 `" <> r <> "` 后面漏了空格？")
+          ("`" <> tokText t <> "` is read as a single operator; is a space missing after `" <> r <> "`?")
       | otherwise -> syntaxError "syntax/unexpected-token"
-          ("意外的" <> describe t <> "；此处需要" <> what)
+          ("unexpected " <> describe t <> "; expected " <> what)
 
 expectSym :: Text -> P Bool
 expectSym s = do
@@ -170,7 +170,7 @@ expectSym s = do
   if isSym s t then bump >> pure True else unexpected ("`" <> s <> "`") >> pure False
 
 leftoverIn :: Text -> P ()
-leftoverIn closer = unexpected ("`,` 或 `" <> closer <> "`")
+leftoverIn closer = unexpected ("`,` or `" <> closer <> "`")
 
 -- | Report a construct that is recognised but not translated and skip the rest of the
 -- declaration into a 'KUnsupported' node.
@@ -178,7 +178,7 @@ unsupported :: Text -> Text -> P ()
 unsupported feature what = do
   t <- cur
   softError ("unsupported/" <> feature) (tokSpan t)
-    (what <> "尚不支持（不在当前实现范围内）；可以先把整个声明写进 raw 块 `[hs| … |]`")
+    (what <> " are not supported yet (outside the scope of the current implementation); for now, put the whole declaration in a raw block `[hs| … |]`")
   p0 <- position
   skipToSync
   p1 <- position
@@ -198,7 +198,7 @@ pModule = do
   t <- cur
   when (isKw "module" t) pModuleHeader
   let start = if isKw "module" t then Just KModuleHeader else Nothing
-  void (pSeqWith (unexpected "`;` 或换行") pTopItem (TopState False start))
+  void (pSeqWith (unexpected "`;` or a line break") pTopItem (TopState False start))
   -- a stray closer or anything else the sequence could not place
   rest <- atLimit
   unless rest skipToSync
@@ -226,9 +226,9 @@ checkLanguagePragma t = mapM_ check exts
               , "Arrows", "StaticPointers", "CPP" ]
     check e
       | e == "NoLexicalNegation" = softError "syntax/no-lexical-negation" (tokSpan t)
-          "curly 的取负语义由 `LexicalNegation` 定义，每个文件都无条件开启，不能写 `NoLexicalNegation`"
+          "curly's negation semantics are defined by `LexicalNegation`, which is unconditionally on in every file; `NoLexicalNegation` is not allowed"
       | e `elem` lexical = softError "unsupported/lexical-extension" (tokSpan t)
-          ("扩展 `" <> e <> "` 会改变 curly 的词法，当前实现尚不支持它的词法模式")
+          ("extension `" <> e <> "` changes curly's lexical syntax; the current implementation does not support its lexical mode yet")
       | otherwise = pure ()
 
 pModuleHeader :: P ()
@@ -249,10 +249,10 @@ pModId = do
     then do
       -- a context keyword does not continue the previous line; the name on the next line is still read as the module name
       softError "syntax/newline-before-context-keyword" (tokSpan t)
-        "这里不能换行：模块名要与前面的关键字写在同一行"
+        "no line break allowed here: the module name must be on the same line as the preceding keyword"
       bump
       bumpAs KName
-    else unexpected "模块名"
+    else unexpected "a module name"
 
 pEntityList :: P ()
 pEntityList = node KEntityList $ group (leftoverIn ")") (commaList (isK TkCloseParen) pEntity)
@@ -289,13 +289,13 @@ pEntityName = do
   case tokKind t of
     k | k `elem` [TkVarId, TkQVarId, TkConId, TkQConId, TkBacktick] -> bumpAs KName >> pure True
     TkOpenParen -> pParenOp >> pure True
-    _ -> unexpected "名字" >> pure False
+    _ -> unexpected "a name" >> pure False
 
 -- @( op )@ as a name.
 pParenOp :: P ()
 pParenOp = node KParenOp $ group (unexpected "`)`") $ do
   t <- cur
-  if isOpTok t || isK TkVarSym t || isSym "~" t then bump else unexpected "运算符"
+  if isOpTok t || isK TkVarSym t || isSym "~" t then bump else unexpected "an operator"
 
 pImport :: P ()
 pImport = node KImport $ do
@@ -322,11 +322,11 @@ pTopItem st = do
     TkKeyword
       | isKw "import" t -> do
           when (tsSeenDecl st) $ softError "syntax/import-after-declaration" (tokSpan t)
-            "`import` 必须写在所有声明之前（raw 块除外）"
+            "`import` must come before all declarations (raw blocks excepted)"
           pImport
           pure st { tsPrev = Just KImport }
       | isKw "module" t -> do
-          syntaxError "syntax/misplaced-module-header" "模块头 `module M (…)` 只能出现在文件开头（文件头 pragma 之后）"
+          syntaxError "syntax/misplaced-module-header" "the module header `module M (…)` may only appear at the start of the file (after the file-header pragmas)"
           pure st
       | isKw "data" t -> pData >> decl KDData
       | isKw "newtype" t -> pNewtype >> decl KDNewtype
@@ -334,30 +334,30 @@ pTopItem st = do
       | isKw "class" t -> pClass >> decl KDClass
       | isKw "instance" t -> pInstance >> decl KDInstance
       | isKw "pattern" t -> unsupported "pattern-synonym" "pattern synonym" >> decl KUnsupported
-      | isKw "foreign" t -> unsupported "foreign" "FFI 声明" >> decl KUnsupported
-      | isKw "default" t -> unsupported "default-declaration" "`default` 声明" >> decl KUnsupported
+      | isKw "foreign" t -> unsupported "foreign" "FFI declarations" >> decl KUnsupported
+      | isKw "default" t -> unsupported "default-declaration" "`default` declarations" >> decl KUnsupported
       | isKw "deriving" t -> do
-          syntaxError "syntax/standalone-deriving" "standalone deriving 写作 `instance deriving …`（以 `deriving` 开头的行会延续上一条声明）"
+          syntaxError "syntax/standalone-deriving" "standalone deriving is written `instance deriving …` (a line starting with `deriving` continues the previous declaration)"
           pure st
     TkRawHs -> bumpAs KDRaw >> pure st { tsPrev = Just KDRaw }
     TkOpenParen | afterImport, tokFirstOnLine t -> do
       syntaxError "syntax/newline-before-context-keyword"
-        "导入列表的 `(` 不能另起一行：把它与 `import M` 写在同一行"
+        "the `(` of an import list cannot start a new line: put it on the same line as `import M`"
       pure st
     TkOpenParen | tsPrev st == Just KModuleHeader, tokFirstOnLine t -> do
       syntaxError "syntax/newline-before-context-keyword"
-        "导出列表的 `(` 不能另起一行：把它与 `module M` 写在同一行"
+        "the `(` of an export list cannot start a new line: put it on the same line as `module M`"
       pure st
     TkVarId | tokFirstOnLine t, afterImport, tokText t `elem` ["as", "hiding"], isCon t1 || isK TkOpenParen t1 -> do
       syntaxError "syntax/newline-before-context-keyword"
-        ("`" <> tokText t <> "` 前不能换行：把它与 `import M` 写在同一行")
+        ("`" <> tokText t <> "` cannot be preceded by a line break: put it on the same line as `import M`")
       pure st
     TkVarId | tokText t == "via", tsPrev st `elem` [Just KDData, Just KDNewtype] -> do
-      syntaxError "syntax/newline-before-context-keyword" "`via` 前不能换行：把它与 `deriving (…)` 写在同一行"
+      syntaxError "syntax/newline-before-context-keyword" "no line break allowed before `via`: put it on the same line as `deriving (…)`"
       pure st
     TkOpenBrace | tokFirstOnLine t -> do
       syntaxError "syntax/brace-on-new-line"
-        "`{` 不能另起一行：函数体、类体、实例体的 `{` 要与前面的内容写在同一行"
+        "`{` cannot start a new line: the `{` of a function, class or instance body must be on the same line as what precedes it"
       pure st
     _ -> do
       handled <- pCommonDecl
@@ -374,12 +374,12 @@ topLevelGarbage = do
       hasEq = any (isSym "=") untilSemi
   case () of
     _ | isPrefixSym "$" t || isPrefixSym "$$" t ->
-          syntaxError "unsupported/template-haskell" "Template Haskell 的 splice 尚不支持（不在当前实现范围内）"
+          syntaxError "unsupported/template-haskell" "Template Haskell splices are not supported yet (outside the scope of the current implementation)"
       | isQVName t && hasEq -> syntaxError "syntax/missing-let"
-          "定义要由关键字引导：值写 `let x = …`，函数写 `fn f(x) = …`"
+          "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
       | isKw "let" t || isKw "fn" t -> pure ()
       | otherwise -> syntaxError "syntax/expected-declaration"
-          ("这里需要一条声明（`let`、`fn`、签名、`data`、`class`、`instance` 等），却遇到" <> describe t)
+          ("expected a declaration (`let`, `fn`, a signature, `data`, `class`, `instance`, …), found " <> describe t)
 
 -- ---------------------------------------------------------------------------
 -- Declarations shared by all declaration contexts
@@ -419,7 +419,7 @@ pBinderName = do
   t <- cur
   if isVName t then bumpAs KName
   else if isK TkOpenParen t then pParenOp
-  else unexpected "名字"
+  else unexpected "a name"
 
 pFixity :: P ()
 pFixity = node KDFixity $ do
@@ -435,7 +435,7 @@ pFixity = node KDFixity $ do
           bump
           t' <- cur
           when (isK TkComma t') (bump >> ops)
-        else unexpected "运算符"
+        else unexpected "an operator"
 
 -- | @let pat [: type] ...@.  In a block (@inBlock@) the continuation may be
 -- @<-@ (a bind statement); returns True in that case.
@@ -446,7 +446,7 @@ pLet inBlock = do
   t <- cur
   if isPrefixSym "?" t || isSym "?" t
     then do
-      syntaxError "unsupported/implicit-params" "隐式参数绑定 `let ?x = e` 尚不支持（不在当前实现范围内）"
+      syntaxError "unsupported/implicit-params" "implicit-parameter bindings (`let ?x = e`) are not supported yet (outside the scope of the current implementation)"
       wrapFrom m KDLet
       pure False
     else do
@@ -458,12 +458,12 @@ pLet inBlock = do
               if inBlock
                 then bump >> pExpr >> wrapFrom m KSBind >> pure True
                 else do
-                  syntaxError "syntax/bind-outside-block" "`let p <- e` 只能出现在块 `{ … }` 里；这里的定义用 `=`"
+                  syntaxError "syntax/bind-outside-block" "`let p <- e` may only appear in a block `{ … }`; a definition here uses `=`"
                   wrapFrom m KDLet
                   pure False
           | isSym "=" t' || isSym "|" t' -> pRhs >> wrapFrom m KDLet >> pure False
           | otherwise -> do
-              unexpected (if inBlock then "`=` 或 `<-`" else "`=`")
+              unexpected (if inBlock then "`=` or `<-`" else "`=`")
               wrapFrom m KDLet
               pure False
 
@@ -492,11 +492,11 @@ pOptWhere = do
     bump
     t' <- cur
     if isK TkOpenBrace t' then pDeclBody pWhereDecl
-    else unexpected "`{`（声明组写作 `where { … }`）"
+    else unexpected "`{` (a declaration group is written `where { … }`)"
 
 pDeclBody :: P () -> P ()
-pDeclBody item = node KDeclBody $ group (unexpected "`;`、换行或 `}`") $
-  pSeqWith (unexpected "`;` 或换行") (\() -> item) ()
+pDeclBody item = node KDeclBody $ group (unexpected "`;`, a line break or `}`") $
+  pSeqWith (unexpected "`;` or a line break") (\() -> item) ()
 
 pWhereDecl :: P ()
 pWhereDecl = do
@@ -505,9 +505,9 @@ pWhereDecl = do
     t <- cur
     ahead <- lookahead
     if isQVName t && any (isSym "=") (takeWhile (not . isK TkSemi) ahead)
-      then syntaxError "syntax/missing-let" "定义要由关键字引导：值写 `let x = …`，函数写 `fn f(x) = …`"
+      then syntaxError "syntax/missing-let" "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
       else syntaxError "syntax/expected-declaration"
-             ("这里需要一条声明（`let`、`fn`、签名、fixity、pragma），却遇到" <> describe t)
+             ("expected a declaration (`let`, `fn`, a signature, fixity, pragma), found " <> describe t)
 
 -- @fndecl ::= 'fn' fname [generics] '(' list(param) ')' [':' type ['where' ctxlist]] fnrhs@
 pFn :: P ()
@@ -519,16 +519,16 @@ pFn = do
       _ | isVName t -> bumpAs KName
         | isK TkConId t -> do
             softError "syntax/fn-constructor-name" (tokSpan t)
-              "`fn` 后面的名字必须小写开头；大写名字只能在 `pattern … where { }` 里定义"
+              "the name after `fn` must start with a lower-case letter; upper-case names can only be defined in `pattern … where { }`"
             bumpAs KName
         | isK TkOpenParen t -> pParenOp
-        | otherwise -> unexpected "函数名"
+        | otherwise -> unexpected "a function name"
     g <- cur
     when (isK TkTightLt g) pGenerics
     p <- cur
     if isK TkOpenParen p && not (tokFirstOnLine p)
       then pParamList
-      else unexpected "参数表 `(`"
+      else unexpected "a parameter list `(`"
     r <- cur
     r1 <- peek 1
     if isSym ":" r
@@ -540,7 +540,7 @@ pFn = do
           constraints
       else when (isKw "where" r && not (isK TkOpenBrace r1)) $
         syntaxError "syntax/where-constraints-without-return-type"
-          "`where` 约束子句只能跟在返回类型之后；没有内联标注的函数请用分离签名写约束"
+          "a `where` constraint clause can only follow the return type; for a function without inline annotations, put the constraints in a separate signature"
     body
     pOptWhere
   checkFnAnnotations
@@ -559,15 +559,15 @@ pFn = do
               if isK TkSpread t1
                 then do
                   syntaxError "syntax/body-spread"
-                    "函数体的 `{` 永远是块；record 更新作函数体要加 `=`：`fn f(s) = { ...s, n = 1 }`"
+                    "the `{` of a function body is always a block; a record update as the body needs `=`: `fn f(s) = { ...s, n = 1 }`"
                   pRecordUpdate
                 else pBlock BlockBody
           | isK TkSemi t, tokAuto t, isK TkOpenBrace t1 -> do
               softError "syntax/brace-on-new-line" (tokSpan t1)
-                "函数体的 `{` 不能另起一行：把它与函数头写在同一行"
+                "the `{` of a function body cannot start a new line: put it on the same line as the function head"
               bump
               pBlock BlockBody
-          | otherwise -> unexpected "函数体（`=`、`{` 或守卫 `|`）"
+          | otherwise -> unexpected "a function body (`=`, `{` or a guard `|`)"
     guards = do
       t <- cur
       when (isSym "|" t) $ do
@@ -591,20 +591,20 @@ pTvBind = node KTvBind $ do
       bumpAs KName
       t' <- cur
       when (isSym ":" t') (bump >> pType)
-    else unexpected "类型变量"
+    else unexpected "a type variable"
 
 checkTyVarName :: Token -> P ()
 checkTyVarName t = when (tokText t `elem` ["family", "role"]) $
   softError "syntax/reserved-type-variable" (tokSpan t)
-    ("`" <> tokText t <> "` 不能作类型变量名（GHC 在任何模式下都拒绝），请换一个名字")
+    ("`" <> tokText t <> "` cannot be used as a type variable name (GHC rejects it in every mode); choose another name")
 
 -- A @< ... >@ group whose opener is the current TIGHT_LT.
 angleGroup :: P () -> P ()
 angleGroup body = do
   open <- cur
   when (tokMismatched open || tokMatch open < 0) $
-    syntaxErrorAt "syntax/unclosed-type-args" (tokSpan open) "类型实参表缺少闭合的 `>`"
-  group (unexpected "`,` 或 `>`") body
+    syntaxErrorAt "syntax/unclosed-type-args" (tokSpan open) "the type argument list is missing its closing `>`"
+  group (unexpected "`,` or `>`") body
 
 pParamList :: P ()
 pParamList = node KParamList $ group (leftoverIn ")") $
@@ -631,11 +631,11 @@ checkFnAnnotations = do
       in when (complete && anyAnn && (not hasRet || not (null missing))) $
            case (missing, nameSpan) of
              (p : _, _) | Just sp <- nodeSpan p -> softError "syntax/partial-annotation" sp
-               ("内联标注要么全有要么全无：这个参数缺少类型标注"
-                <> (if hasRet then "" else "，返回类型也没有标注")
-                <> "；只想标一部分时改用分离签名")
+               ("inline annotations are all or nothing: this parameter has no type annotation"
+                <> (if hasRet then "" else ", and the return type is not annotated either")
+                <> "; to annotate only some, use a separate signature")
              (_, Just sp) -> softError "syntax/partial-annotation" sp
-               "内联标注要么全有要么全无：缺少返回类型标注（`fn f(x: A): R`）；只想标一部分时改用分离签名"
+               "inline annotations are all or nothing: the return type annotation is missing (`fn f(x: A): R`); to annotate only some, use a separate signature"
              _ -> pure ()
     _ -> pure ()
 
@@ -656,8 +656,8 @@ pData = do
             t' <- peek 1
             case () of
               _ | isSym "=" t -> bump >> pConstrs
-                | isKw "where" t -> unsupported "gadt" "GADT 形式的 `data … where { }`"
-                | isSym ":" t -> unsupported "kind-signature" "带 kind 签名的 `data` 声明"
+                | isKw "where" t -> unsupported "gadt" "GADT-style `data … where { }` declarations"
+                | isSym ":" t -> unsupported "kind-signature" "`data` declarations with a kind signature"
                 | isK TkOpenBrace t, not (tokFirstOnLine t) -> pShorthand False t'
                 | otherwise -> pure ()
             pDerivings
@@ -674,9 +674,9 @@ pNewtype = do
       t' <- peek 1
       case () of
         _ | isSym "=" t -> bump >> pConstr
-          | isKw "where" t -> unsupported "gadt" "GADT 形式的 `newtype … where { }`"
+          | isKw "where" t -> unsupported "gadt" "GADT-style `newtype … where { }` declarations"
           | isK TkOpenBrace t, not (tokFirstOnLine t) -> pShorthand True t'
-          | otherwise -> unexpected "`=` 或 `{`"
+          | otherwise -> unexpected "`=` or `{`"
       pDerivings
     checkDataDecl
 
@@ -689,9 +689,9 @@ pShorthand isNewtype next = do
     t1 <- peek 1
     case () of
       _ | isK TkCloseBrace t -> softError "syntax/empty-data-shorthand" (tokSpan open)
-            "record 简写至少要有一个字段；没有构造器的空类型写 `data T`，零元构造器写 `data T = T`"
+            "the record shorthand needs at least one field; write an empty type with no constructors as `data T` and a nullary constructor as `data T = T`"
         | isK TkConId t, isSym ":" t1 || isK TkComma t1 -> syntaxError "syntax/gadt-old-syntax"
-            "`data T { … }` 是同名单构造器的 record 简写，字段名小写开头；GADT 写作 `data T where { Con : … }`"
+            "`data T { … }` is the record shorthand for a single constructor of the same name, and field names start with a lower-case letter; a GADT is written `data T where { Con : … }`"
         | otherwise -> commaList (isK TkCloseBrace) pFieldDecl
   when (isNewtype && not (isK TkCloseBrace next)) $ do
     c <- lastChild
@@ -701,7 +701,7 @@ pShorthand isNewtype next = do
             names = concat [[n | n <- childNodes f, nodeKind n == KName] | f <- fields]
         in when (length names /= 1 && not (null names)) $
              softError "syntax/newtype-shorthand-fields" (tokSpan open)
-               "`newtype` 的 record 简写恰好一个字段、一个名字"
+               "the `newtype` record shorthand takes exactly one field with one name"
       _ -> pure ()
 
 pConstrs :: P ()
@@ -730,7 +730,7 @@ pConstr = node KConstr $ do
         case () of
           _ | isSym "=>" t' ->
                 if ctxAllowed then bump >> wrapFrom m KContext >> body False
-                else unexpected "构造器"
+                else unexpected "a constructor"
             | isConOp t' -> bump >> pField True
             | otherwise -> do
                 c <- lastChild
@@ -740,11 +740,11 @@ pConstr = node KConstr $ do
                     fields
                   Just (CNode n) | Just sp <- nodeSpan n, nodeKind n /= KError ->
                     softError "syntax/expected-constructor" sp
-                      "这里需要一个构造器声明：`Con`、`Con(字段, …)`、`Con { 字段: 类型 }` 或中缀形式 `a :+: b`"
+                      "expected a constructor declaration: `Con`, `Con(field, …)`, `Con { field: Type }` or the infix form `a :+: b`"
                   _ -> pure ()
     conop = do
       t <- cur
-      if isConOp t then bump else unexpected "构造器运算符"
+      if isConOp t then bump else unexpected "a constructor operator"
     fields = do
       t <- cur
       case tokKind t of
@@ -752,7 +752,7 @@ pConstr = node KConstr $ do
         TkOpenBrace -> node KFieldDeclList $ group (leftoverIn "}") $ commaList (isK TkCloseBrace) pFieldDecl
         _ | isCon t || isK TkVarId t && not (tokFirstOnLine t) && not (isCtxKw "via" t) ->
               syntaxError "syntax/constructor-juxtaposition"
-                "构造器的字段写在圆括号里、用逗号分隔：`Node(Tree<a>, a)`，不是并置"
+                "constructor fields go in parentheses, separated by commas: `Node(Tree<a>, a)`, not juxtaposition"
           | otherwise -> pure ()
 
 -- @field ::= [pragma] [! | ~] type@; with @small@, the type is a @tapp@.
@@ -783,7 +783,7 @@ pFieldDecl = node KFieldDecl $ do
           bumpAs KName
           t' <- cur
           when (isK TkComma t') (bump >> names)
-        else unexpected "字段名"
+        else unexpected "a field name"
 
 pDerivings :: P ()
 pDerivings = do
@@ -798,8 +798,8 @@ pDerivings = do
         _ | isCon c -> bumpAs KTCon
           | isK TkOpenParen c -> group (leftoverIn ")") (commaList (isK TkCloseParen) pType)
           | isKw "instance" c -> syntaxError "syntax/standalone-deriving"
-              "standalone deriving 写作 `instance deriving …`（以 `deriving` 开头的行会延续上一条声明）"
-          | otherwise -> unexpected "类名或 `(`"
+              "standalone deriving is written `instance deriving …` (a line starting with `deriving` continues the previous declaration)"
+          | otherwise -> unexpected "a class name or `(`"
       v <- cur
       when (isCtxKw "via" v) (bump >> pTApp)
     pDerivings
@@ -818,7 +818,7 @@ checkDataDecl = do
           checkHead hd
           when (shorthand && nodeKind hd == KTInfix) $ case nodeSpan hd of
             Just sp -> softError "syntax/shorthand-infix-head" sp
-              "record 简写的头部必须是前缀形式（`data T<a> { … }`）；中缀头请写完整形式 `data a :+: b = Con { … }`"
+              "the head of the record shorthand must be in prefix form (`data T<a> { … }`); for an infix head write the full form `data a :+: b = Con { … }`"
             Nothing -> pure ()
         _ -> pure ()
     _ -> pure ()
@@ -848,7 +848,7 @@ checkHead hd = case nodeKind hd of
       _ -> bad a
     bad n = case nodeSpan n of
       Just sp -> softError "syntax/declaration-head" sp
-        "声明头部的形式是 `T<a, b: Kind>`：实参只能是类型变量（可带 kind 标注）"
+        "a declaration head has the form `T<a, b: Kind>`: the arguments can only be type variables (optionally with a kind annotation)"
       Nothing -> pure ()
 
 pTypeDecl :: P ()
@@ -857,7 +857,7 @@ pTypeDecl = do
   case () of
     _ | isCtxKw "family" t1 -> unsupported "type-family" "type family"
       | isKw "instance" t1 -> unsupported "type-instance" "type instance"
-      | isCtxKw "role" t1 -> unsupported "role-annotation" "role 标注"
+      | isCtxKw "role" t1 -> unsupported "role-annotation" "role annotations"
       | otherwise -> do
           node KDTypeAlias $ do
             bump
@@ -865,7 +865,7 @@ pTypeDecl = do
             t <- cur
             case () of
               _ | isSym "=" t -> bump >> pType
-                | isSym ":" t -> unsupported "kind-signature" "独立的 kind 签名 `type T : K`"
+                | isSym ":" t -> unsupported "kind-signature" "standalone kind signatures (`type T : K`)"
                 | otherwise -> unexpected "`=`"
           checkDataDecl
 
@@ -882,8 +882,8 @@ pClass = do
       when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody $ do
         d <- cur
         case () of
-          _ | isKw "default" d -> unsupported "default-signatures" "默认签名 `default name : T`"
-            | isKw "type" d || isKw "data" d -> unsupported "associated-types" "关联类型与关联数据族"
+          _ | isKw "default" d -> unsupported "default-signatures" "default signatures (`default name : T`)"
+            | isKw "type" d || isKw "data" d -> unsupported "associated-types" "associated types and associated data families"
             | otherwise -> pWhereDecl
   checkClassHead
   where
@@ -898,7 +898,7 @@ pClass = do
 pInstance :: P ()
 pInstance = do
   t1 <- peek 1
-  if isKw "deriving" t1 then unsupported "standalone-deriving" "standalone deriving（`instance deriving …`）" else
+  if isKw "deriving" t1 then unsupported "standalone-deriving" "standalone deriving declarations (`instance deriving …`)" else
     node KDInstance $ do
       bump
       p <- cur
@@ -916,7 +916,7 @@ pInstance = do
       when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody $ do
         d <- cur
         if isKw "type" d || isKw "data" d || isKw "newtype" d
-          then unsupported "associated-types" "关联类型与关联数据族的实例"
+          then unsupported "associated-types" "instances of associated types and associated data families"
           else pWhereDecl
 
 -- ---------------------------------------------------------------------------
@@ -933,18 +933,18 @@ pBlock :: BlockCtx -> P ()
 pBlock ctx = node KEBlock $ do
   open <- cur
   n0 <- diagnosticCount
-  (count, lastTag) <- group (unexpected "`;`、换行或 `}`") $
-    pSeqWith (unexpected "`;` 或换行") (stmtItem ctx) (0 :: Int, StOther)
+  (count, lastTag) <- group (unexpected "`;`, a line break or `}`") $
+    pSeqWith (unexpected "`;` or a line break") (stmtItem ctx) (0 :: Int, StOther)
   n1 <- diagnosticCount
   closer <- prevToken
   let sp = maybe (tokSpan open) tokSpan closer
   when (n1 == n0 && lastTag /= StExpr && tokMatch open >= 0) $
     if count == 1 && lastTag == StSig
       then softError "syntax/object-literal" (tokSpan open)
-             "curly 没有匿名对象字面量：record 构造要带构造器名，字段用 `=`：`Person { name = \"a\" }`"
+             "curly has no anonymous object literals: record construction needs the constructor name, and fields use `=`: `Person { name = \"a\" }`"
       else softError "syntax/block-must-end-with-expression" sp
-             (if count == 0 then "块不能为空：块的最后一条语句必须是表达式，它就是块的值（什么都不做写 `pure(())`）"
-              else "块的最后一条语句必须是表达式，它就是块的值")
+             (if count == 0 then "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (to do nothing, write `pure(())`)"
+              else "the last statement of a block must be an expression, which is the block's value")
 
 stmtItem :: BlockCtx -> (Int, StmtTag) -> P (Int, StmtTag)
 stmtItem ctx (i, prevTag) = do
@@ -952,12 +952,12 @@ stmtItem ctx (i, prevTag) = do
   before <- prevToken
   when (isK TkOpenBrace t && tokFirstOnLine t && prevTag == StExpr && maybe False tokAuto before) $
     syntaxError "syntax/brace-on-new-line"
-      "行首的 `{` 不会成为上一行调用的尾随块：把 `{` 移到上一行；确实想写独立的块时在两者之间写显式的 `;`"
+      "a `{` at the start of a line does not become the trailing block of the call on the previous line: move the `{` up to the previous line; if a standalone block is really intended, put an explicit `;` between the two"
   tag <- pStmt ctx
   when (i == 0 && tag == StSig) $ do
     c <- cur
     when (isK TkComma c) $ syntaxError "syntax/object-literal"
-      "curly 没有匿名对象字面量：record 构造要带构造器名，字段用 `=`：`Person { name = \"a\" }`"
+      "curly has no anonymous object literals: record construction needs the constructor name, and fields use `=`: `Person { name = \"a\" }`"
   pure (i + 1, tag)
 
 pStmt :: BlockCtx -> P StmtTag
@@ -974,14 +974,14 @@ pStmt ctx = do
             bump
             b <- cur
             if isK TkOpenBrace b
-              then group (unexpected "`;`、换行或 `}`") $
-                     void (pSeqWith (unexpected "`;` 或换行") (\() -> void (pStmt BlockPlain)) ())
+              then group (unexpected "`;`, a line break or `}`") $
+                     void (pSeqWith (unexpected "`;` or a line break") (\() -> void (pStmt BlockPlain)) ())
               else unexpected "`{`"
           pure StOther
       | tokText t `elem` ["infix", "infixl", "infixr"] -> pFixity >> pure StOther
       | tokText t `elem` ["data", "newtype", "type", "class", "instance", "import", "module"] -> do
           syntaxError "syntax/declaration-in-block"
-            ("`" <> tokText t <> "` 声明只能出现在顶层，不能出现在块里")
+            ("`" <> tokText t <> "` declarations may only appear at the top level, not in a block")
           pure StOther
     TkPragma | pragmaName t `notElem` exprPragmas -> bumpAs KDPragma >> pure StOther
     -- a statement that is exactly one raw block is a declaration; as the
@@ -1003,11 +1003,11 @@ pStmt ctx = do
         let spreadLater = any (\x -> isK TkVarSym x && "..." `T.isPrefixOf` tokText x) ahead
         case () of
           _ | spreadLater -> syntaxError "syntax/spread-not-first"
-                "record 更新的 spread 必须是第一项且只能有一个：`{ ...p, a = 1 }`"
+                "the spread of a record update must be the first item and there can be only one: `{ ...p, a = 1 }`"
             | ctx == BlockTrailing -> syntaxError "syntax/record-update-haskell-style"
-                "这个 `{` 是尾随块，不是 record 更新；record 更新写作 `{ ...p, age = 2 }`"
+                "this `{` is a trailing block, not a record update; a record update is written `{ ...p, age = 2 }`"
             | otherwise -> syntaxError "syntax/missing-let"
-                "块里的定义要以 `let` 开头：`let x = …`；record 更新写作 `{ ...p, x = … }`"
+                "a definition in a block must start with `let`: `let x = …`; a record update is written `{ ...p, x = … }`"
       pure StExpr
 
 -- ---------------------------------------------------------------------------
@@ -1046,23 +1046,23 @@ checkAfterExpr = do
   let lineStartInBrackets = br && tokFirstOnLine t
   case () of
     _ | isPrefixSym "-" t -> syntaxError "syntax/prefix-minus-after-operand"
-          "操作数后面紧跟着取负：减法写 `a - b`（两侧留空白）；传负数实参写 `f(-b)`"
+          "a negation directly follows an operand: write subtraction as `a - b` (whitespace on both sides); to pass a negative argument write `f(-b)`"
       | isPrefixSym "!" t || isPrefixSym "~" t || isPrefixSym "." t -> syntaxError "syntax/operator-spacing"
-          ("`" <> tokText t <> "` 一侧有空白、一侧紧贴：运算符两侧都留空白，或让符号紧贴两边")
+          ("`" <> tokText t <> "` has whitespace on one side and none on the other: put whitespace on both sides of the operator, or on neither")
       | isSym "<-" t -> syntaxError "syntax/stray-bind-arrow"
-          "`<-` 只用于 `let p <- e`；与负数比较写 `a < -1`"
+          "`<-` is only for `let p <- e`; to compare with a negative number write `a < -1`"
       | (isK TkOpenParen t || isK TkOpenBrace t) && lineStartInBrackets ->
           syntaxError "syntax/missing-comma-or-operator"
-            "这里缺逗号或运算符：行首的开括号不是上一行的调用或尾随块"
+            "a comma or operator is missing here: an opening bracket at the start of a line is not a call or trailing block of the previous line"
       | startsOperand t && lineStartInBrackets -> syntaxError "syntax/missing-comma-or-operator"
-          "这里缺逗号或运算符：两个操作数之间不能只有换行"
+          "a comma or operator is missing here: two operands cannot be separated by a line break alone"
       | startsOperand t -> do
           c <- lastChild
           case c of
             Just (CNode (Node KEVar [CTok f])) | tokText f `elem` ["return", "pure"] ->
               syntaxError "syntax/juxtaposition"
-                ("调用写作 `" <> tokText f <> "(x)`；`" <> tokText f <> "` 是普通函数，不会提前退出")
-            _ -> syntaxError "syntax/juxtaposition" "并置不是函数应用：调用写作 `f(x)`，多个实参写 `f(a, b)`"
+                ("a call is written `" <> tokText f <> "(x)`; `" <> tokText f <> "` is an ordinary function and does not exit early")
+            _ -> syntaxError "syntax/juxtaposition" "juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`"
       | otherwise -> pure ()
 
 -- | One operand of an infix sequence.  Returns True for an /open/ operand
@@ -1088,8 +1088,8 @@ pOperand = do
       | isPrefixSym "-" t -> node KENeg (bump >> pPostfix) >> pure False
       | isSym "-" t -> do
           if tokOcc t == OccTight
-            then syntaxError "syntax/tight-minus-operand" "取负前留空格：`if (c) -1 else 1`（紧贴前一个 token 的 `-` 是二元减号）"
-            else syntaxError "syntax/loose-minus-operand" "取负要紧贴操作数：`-x`（后面有空白的 `-` 是二元减号，这里缺左操作数）"
+            then syntaxError "syntax/tight-minus-operand" "leave a space before the negation: `if (c) -1 else 1` (a `-` that touches the previous token is binary minus)"
+            else syntaxError "syntax/loose-minus-operand" "negation must touch its operand: `-x` (a `-` followed by whitespace is binary minus, and its left operand is missing here)"
           node KENeg (bump >> pPostfix)
           pure False
       | isK TkPragma t, pragmaName t `elem` exprPragmas -> node KEPragma (bump >> pOperand)
@@ -1101,14 +1101,14 @@ pIf = node KEIf $ do
   bump
   t <- cur
   if not (isK TkOpenParen t)
-    then syntaxError "syntax/condition-needs-parens" "`if` 的条件必须带括号：`if (c) a else b`"
+    then syntaxError "syntax/condition-needs-parens" "the condition of `if` needs parentheses: `if (c) a else b`"
     else do
       group (unexpected "`)`") pExpr
       pExpr
       e <- cur
       if isKw "else" e then bump >> pExpr
       else syntaxError "syntax/if-without-else"
-             "`if` 是表达式，必须有 `else`；只在条件成立时执行写 `when(c) { … }`"
+             "`if` is an expression and must have an `else`; to run something only when the condition holds, write `when(c) { … }`"
 
 -- @postfix@: a primary followed by suffixes and at most one trailing block.
 pPostfix :: P ()
@@ -1134,26 +1134,26 @@ suffixes m bare placeholder = do
         then do
           pRecordFields
           wrapFrom m KERecordCon
-          closed "syntax/suffix-after-record" "record 构造之后不能直接再接调用、字段访问或尾随块；先给它加圆括号"
+          closed "syntax/suffix-after-record" "a record construction cannot be directly followed by a call, field access or trailing block; parenthesise it first"
         else do
           case placeholder of
             Just sp -> softError "syntax/placeholder-trailing-block" sp
-              "含占位符 `_` 的调用后面不能接尾随块：把块写成普通实参 `f(_, x, { … })`，或给调用加括号 `(f(_, x))({ … })`"
+              "a call containing the placeholder `_` cannot be followed by a trailing block: pass the block as an ordinary argument `f(_, x, { … })`, or parenthesise the call `(f(_, x))({ … })`"
             Nothing -> pure ()
           if isK TkSpread t1
             then do
               syntaxError "syntax/trailing-spread"
-                "尾随位置的 `{` 永远是块；record 更新作实参写进实参表：`f(k, { ...s, n = 1 })`"
+                "a `{` in trailing position is always a block; pass a record update as an argument inside the argument list: `f(k, { ...s, n = 1 })`"
               pRecordUpdate
             else pBlock BlockTrailing
           wrapFrom m KETrailing
-          closed "syntax/trailing-block-not-last" "尾随块只能有一个，且必须是调用链的最后一项；要继续先给整体加圆括号：`(f(a) { … }).x`"
+          closed "syntax/trailing-block-not-last" "there can be only one trailing block, and it must be the last item of the call chain; to continue, parenthesise the whole thing first: `(f(a) { … }).x`"
     TkVarSym
       | isTightSym "." t || (isPrefixSym "." t && tokFirstOnLine t) ->
           if isVName t1
             then bump >> bumpAs KName >> wrapFrom m KEField >> suffixes m False Nothing
             else syntaxError "syntax/expected-field-name"
-                   "紧贴的 `.` 是字段访问，后面必须是字段名；函数组合两侧要留空白：`f . g`"
+                   "a tight `.` is field access and must be followed by a field name; function composition needs whitespace on both sides: `f . g`"
     TkReservedOp | isTightSym "@" t -> do
       bump
       pAType
@@ -1161,10 +1161,10 @@ suffixes m bare placeholder = do
       suffixes m False Nothing
     TkTightLt -> do
       syntaxError "syntax/angle-in-expression"
-        "尖括号只用于类型；比较请写 `a < b`（两侧留空白）；类型应用请写 `f@Int(x)`（复杂类型加括号：`f@(Maybe<Int>)(x)`）"
+        "angle brackets are only for types; write a comparison as `a < b` (whitespace on both sides) and a type application as `f@Int(x)` (parenthesise a complex type: `f@(Maybe<Int>)(x)`)"
       when (tokMatch t > tokIndex t) (skipGroupAsError >> suffixes m False Nothing)
     _ | isKw "mdo" t || isK TkQDo t -> do
-          syntaxError "syntax/trailing-mdo" "尾随块不能是 `mdo`/`M.do`；写成普通实参：`forever(mdo { … })`"
+          syntaxError "syntax/trailing-mdo" "a trailing block cannot be `mdo`/`M.do`; pass it as an ordinary argument: `forever(mdo { … })`"
           pPrimary
           wrapFrom m KETrailing
       | otherwise -> pure ()
@@ -1192,10 +1192,10 @@ pArgList = node KArgList $ group (leftoverIn ")") (go Nothing)
 
 -- @'{' recfields '}'@ after a bare constructor.
 pRecordFields :: P ()
-pRecordFields = group (unexpected "`,` 或 `}`") $ do
+pRecordFields = group (unexpected "`,` or `}`") $ do
   t <- cur
   if isK TkSpread t
-    then syntaxError "syntax/spread-with-constructor" "record 更新不带构造器名：`{ ...p, age = 2 }`"
+    then syntaxError "syntax/spread-with-constructor" "a record update takes no constructor name: `{ ...p, age = 2 }`"
     else fields
   where
     fields = do
@@ -1211,33 +1211,33 @@ pRecordFields = group (unexpected "`,` 或 `}`") $ do
               c <- cur
               when (isK TkComma c) (bump >> fields)
           | isQVName t, isSym ":" t1 -> syntaxError "syntax/record-colon"
-              "record 的构造和更新用 `=`：`Stats { steps = 0 }`；`:` 只用于声明字段的类型"
+              "record construction and update use `=`: `Stats { steps = 0 }`; `:` is only for declaring a field's type"
           | otherwise -> syntaxError "syntax/block-after-constructor"
-              "构造器后的 `{` 是 record 构造（`Con { field = e }`）；把块传给构造器写 `Just({ … })`"
+              "a `{` after a constructor is record construction (`Con { field = e }`); to pass a block to a constructor write `Just({ … })`"
 
 -- @'{' '...' expr ',' fbind {',' fbind} [','] '}'@; the cursor is on the @{@.
 pRecordUpdate :: P ()
 pRecordUpdate = do
   node KERecordUpdate $ do
     open <- cur
-    group (unexpected "`,` 或 `}`") $ do
+    group (unexpected "`,` or `}`") $ do
       bump                                   -- the spread token
       t <- cur
       if isK TkCloseBrace t || isK TkComma t
         then syntaxErrorAt "syntax/empty-record-update" (tokSpan open)
-               "`...` 后面要有被更新的值和至少一个字段：`{ ...p, age = 2 }`（`...` 不是省略号占位）"
+               "`...` must be followed by the value being updated and at least one field: `{ ...p, age = 2 }` (`...` is not an ellipsis placeholder)"
         else do
           pExpr
           c <- cur
           if not (isK TkComma c)
             then when (isK TkCloseBrace c) $ syntaxErrorAt "syntax/empty-record-update" (tokSpan open)
-                   "record 更新至少要有一个字段：`{ ...p, age = 2 }`"
+                   "a record update needs at least one field: `{ ...p, age = 2 }`"
             else do
               bump
               c' <- cur
               if isK TkCloseBrace c'
                 then syntaxErrorAt "syntax/empty-record-update" (tokSpan open)
-                       "record 更新至少要有一个字段：`{ ...p, age = 2 }`"
+                       "a record update needs at least one field: `{ ...p, age = 2 }`"
                 else fields
   checkSpreadSource
   where
@@ -1247,10 +1247,10 @@ pRecordUpdate = do
       case () of
         _ | isK TkCloseBrace t -> pure ()
           | isK TkVarSym t, "..." `T.isPrefixOf` tokText t -> syntaxError "syntax/spread-not-first"
-              "record 更新的 spread 必须是第一项且只能有一个：`{ ...p, a = 1 }`"
-          | isSym ".." t -> syntaxError "syntax/update-wildcard" "record 更新里不能用 `..`"
+              "the spread of a record update must be the first item and there can be only one: `{ ...p, a = 1 }`"
+          | isSym ".." t -> syntaxError "syntax/update-wildcard" "`..` cannot be used in a record update"
           | isQVName t, isSym ":" t1 -> syntaxError "syntax/record-colon"
-              "record 的构造和更新用 `=`：`{ ...p, steps = 0 }`；`:` 只用于声明字段的类型"
+              "record construction and update use `=`: `{ ...p, steps = 0 }`; `:` is only for declaring a field's type"
           | isQVName t -> do
               node KFieldBind $ do
                 bumpAs KName
@@ -1258,14 +1258,14 @@ pRecordUpdate = do
                 when (isSym "=" e) (bump >> pExpr)
               c <- cur
               when (isK TkComma c) (bump >> fields)
-          | otherwise -> unexpected "字段名"
+          | otherwise -> unexpected "a field name"
     -- post-parse check: a constructor is not a spread source
     checkSpreadSource = do
       c <- lastChild
       case c of
         Just (CNode u) | (src : _) <- childNodes u, nodeKind src == KECon, Just sp <- nodeSpan src ->
           softError "syntax/spread-constructor-source" sp
-            "spread 的源不能是构造器；从构造器出发请写 record 构造：`Config { port = 80, … }`"
+            "the source of a spread cannot be a constructor; to start from a constructor write a record construction: `Config { port = 80, … }`"
         _ -> pure ()
 
 pPrimary :: P ()
@@ -1284,14 +1284,14 @@ pPrimary = do
     TkOpenBracket
       | quoteBracket t1 -> do
           syntaxError "unsupported/template-haskell"
-            "Template Haskell 的引用括号与 quasi-quote（`[| … |]`、`[name| … |]`）尚不支持（不在当前实现范围内）"
+            "Template Haskell quotation brackets and quasi-quotes (`[| … |]`, `[name| … |]`) are not supported yet (outside the scope of the current implementation)"
           skipGroupAsError
       | otherwise -> do
           t2 <- peek 2
           if isK TkVarId t1 && not (tokWsBefore t1) && isSym "|" t2 && not (tokWsBefore t2)
             then do
               syntaxError "unsupported/template-haskell"
-                "Template Haskell 的引用括号与 quasi-quote（`[| … |]`、`[name| … |]`）尚不支持（不在当前实现范围内）"
+                "Template Haskell quotation brackets and quasi-quotes (`[| … |]`, `[name| … |]`) are not supported yet (outside the scope of the current implementation)"
               skipGroupAsError
             else pListExpr
     TkOpenBrace
@@ -1304,13 +1304,13 @@ pPrimary = do
       | isKw "if" t -> pMultiIf
       | isKw "fn" t, isK TkOpenBrace t1 -> node KEFnCases $ do
           bump
-          group (unexpected "`;`、换行或 `}`") $ void $ pSeqWith (unexpected "`;` 或换行") (\() -> pClause) ()
+          group (unexpected "`;`, a line break or `}`") $ void $ pSeqWith (unexpected "`;` or a line break") (\() -> pClause) ()
     TkTick -> syntaxError "unsupported/template-haskell"
-      "Template Haskell 的名字引用（`'f`、`''T`）尚不支持（不在当前实现范围内）"
+      "Template Haskell name quotes (`'f`, `''T`) are not supported yet (outside the scope of the current implementation)"
     _ | isPrefixSym "$" t || isPrefixSym "$$" t -> syntaxError "unsupported/template-haskell"
-          "Template Haskell 的 splice 尚不支持（不在当前实现范围内）"
-      | isPrefixSym "?" t -> syntaxError "unsupported/implicit-params" "隐式参数 `?x` 尚不支持（不在当前实现范围内）"
-      | otherwise -> syntaxError "syntax/expected-expression" ("这里需要一个表达式，却遇到" <> describe t)
+          "Template Haskell splices are not supported yet (outside the scope of the current implementation)"
+      | isPrefixSym "?" t -> syntaxError "unsupported/implicit-params" "implicit parameters (`?x`) are not supported yet (outside the scope of the current implementation)"
+      | otherwise -> syntaxError "syntax/expected-expression" ("expected an expression, found " <> describe t)
   where
     -- `[|` and `[||`: the bracket directly followed by a symbol starting with `|`
     quoteBracket x = not (tokWsBefore x) && (isSym "|" x || isK TkVarSym x && "||" `T.isPrefixOf` tokText x)
@@ -1320,7 +1320,7 @@ pPrimary = do
       b1 <- peek 1
       case () of
         _ | isK TkOpenBrace b, isK TkSpread b1 -> do
-              syntaxError "syntax/body-spread" "`mdo` 后面的 `{` 永远是块，不能是 record 更新"
+              syntaxError "syntax/body-spread" "the `{` after `mdo` is always a block and cannot be a record update"
               pRecordUpdate
           | isK TkOpenBrace b -> pBlock BlockBody
           | otherwise -> unexpected "`{`"
@@ -1339,10 +1339,10 @@ pMatch = do
       wrapFrom m KEMatch
     TkOpenBrace -> alts >> wrapFrom m KEMatchLambda
     _ -> do
-      syntaxError "syntax/condition-needs-parens" "`match` 的被检表达式必须带括号：`match (e) { … }`"
+      syntaxError "syntax/condition-needs-parens" "the scrutinee of `match` needs parentheses: `match (e) { … }`"
       wrapFrom m KEMatch
   where
-    alts = group (unexpected "`;`、换行或 `}`") $ void $ pSeqWith (unexpected "`;` 或换行") (\() -> pAlt) ()
+    alts = group (unexpected "`;`, a line break or `}`") $ void $ pSeqWith (unexpected "`;` or a line break") (\() -> pAlt) ()
 
 -- @alt ::= pat altrhs [wherec]@
 pAlt :: P ()
@@ -1350,7 +1350,7 @@ pAlt = node KAlt $ do
   pPat
   t <- cur
   if isSym "=>" t
-    then syntaxError "syntax/fat-arrow-in-alt" "`match` 的分支用 `->`：`pat -> e`；`=>` 只用于 lambda"
+    then syntaxError "syntax/fat-arrow-in-alt" "a `match` alternative uses `->`: `pat -> e`; `=>` is only for lambdas"
     else pAltRhs >> pOptWhere
 
 -- @altrhs ::= '->' expr | guardalt {guardalt}@
@@ -1360,7 +1360,7 @@ pAltRhs = do
   case () of
     _ | isSym "->" t -> node KArrowRhs (bump >> pExpr)
       | isSym "|" t -> guardAlts
-      | otherwise -> unexpected "`->` 或守卫 `|`"
+      | otherwise -> unexpected "`->` or a guard `|`"
 
 guardAlts :: P ()
 guardAlts = do
@@ -1371,7 +1371,7 @@ guardAlts = do
       pQuals
       a <- cur
       if isSym "=" a
-        then syntaxError "syntax/equals-in-alt" "分支和 multiway if 的守卫后面用 `->`，不是 `=`"
+        then syntaxError "syntax/equals-in-alt" "the guards of alternatives and of multiway if are followed by `->`, not `=`"
         else expectSym "->" >>= \ok -> when ok pExpr
     guardAlts
 
@@ -1384,7 +1384,7 @@ pClause = node KClause $ do
       node KPatList $ group (leftoverIn ")") (commaList (isK TkCloseParen) pPat)
       pAltRhs
       pOptWhere
-    else unexpected "参数模式表 `(`"
+    else unexpected "a parameter pattern list `(`"
 
 -- @'if' '{' guardalt {guardalt} '}'@; also the error case @if@ without @(@.
 pMultiIf :: P ()
@@ -1392,10 +1392,10 @@ pMultiIf = node KEMultiIf $ do
   bump
   t <- cur
   if isK TkOpenBrace t
-    then group (unexpected "守卫 `|` 或 `}`") $ do
+    then group (unexpected "a guard `|` or `}`") $ do
       skipSemis
       guardAltsSemi
-    else syntaxError "syntax/condition-needs-parens" "`if` 的条件必须带括号：`if (c) a else b`"
+    else syntaxError "syntax/condition-needs-parens" "the condition of `if` needs parentheses: `if (c) a else b`"
   where
     skipSemis = cur >>= \t -> when (isK TkSemi t) (bump >> skipSemis)
     -- lines of a multiway if are separated by automatic semicolons only when
@@ -1428,7 +1428,7 @@ pQual = do
     case () of
       _ | isSym "<-" a -> bump >> pExpr >> wrapFrom m KQBind
         | isSym "=" a -> bump >> pExpr >> wrapFrom m KQLet
-        | otherwise -> unexpected "`<-` 或 `=`" >> wrapFrom m KQLet
+        | otherwise -> unexpected "`<-` or `=`" >> wrapFrom m KQLet
 
 -- A parenthesised form in operand position.
 pParenExpr :: P ()
@@ -1465,19 +1465,19 @@ pParenExpr = do
     selector = do
       bump
       t <- cur
-      if isVName t then bumpAs KName >> more else unexpected "字段名"
+      if isVName t then bumpAs KName >> more else unexpected "a field name"
     more = do
       t <- cur
       when (isTightSym "." t) $ do
         bump
         t' <- cur
-        if isVName t' then bumpAs KName >> more else unexpected "字段名"
+        if isVName t' then bumpAs KName >> more else unexpected "a field name"
 
 -- @'[' ']' | '[' expr listrest ']'@
 pListExpr :: P ()
 pListExpr = do
   m <- mark
-  kind <- group (unexpected "`,`、`..`、`|` 或 `]`") $ do
+  kind <- group (unexpected "`,`, `..`, `|` or `]`") $ do
     t <- cur
     if isK TkCloseBracket t then pure KEList else do
       pExpr
@@ -1527,9 +1527,9 @@ pPat = do
   t <- cur
   case () of
     _ | isK TkTightLt t -> syntaxError "syntax/angle-in-expression"
-          "尖括号只用于类型；模式里的类型应用写 `Con@Type(x)`"
+          "angle brackets are only for types; a type application in a pattern is written `Con@Type(x)`"
       | tokKind t `elem` [TkVarId, TkConId, TkQConId, TkUnderscore] || isLiteral t ->
-          syntaxError "syntax/pattern-juxtaposition" "构造器模式的实参写在圆括号里：`Just(x)`、`Node(l, v, r)`"
+          syntaxError "syntax/pattern-juxtaposition" "the arguments of a constructor pattern go in parentheses: `Just(x)`, `Node(l, v, r)`"
       | otherwise -> pure ()
   setLast LPat
   where
@@ -1555,13 +1555,13 @@ pCPat = do
               node KPatList $ group (leftoverIn ")") (commaList (isK TkCloseParen) pPat)
               wrapFrom m KPConApp
             TkOpenBrace -> do
-              group (unexpected "`,` 或 `}`") fieldPats
+              group (unexpected "`,` or `}`") fieldPats
               wrapFrom m KPRecord
             _ ->
               -- a constructor pattern with type applications needs its argument list
               when (p1 > p0) $ do
                 syntaxErrorAt "syntax/pattern-type-application" (tokSpan t)
-                  "带类型应用的构造器模式必须有实参表：`Con@Type(x)`"
+                  "a constructor pattern with a type application must have an argument list: `Con@Type(x)`"
                 wrapFrom m KPConApp
       | otherwise -> pAPat
   where
@@ -1575,7 +1575,7 @@ pCPat = do
         _ | isK TkCloseBrace t -> pure ()
           | isSym ".." t -> bump
           | isQVName t, isSym ":" t1 -> syntaxError "syntax/record-colon"
-              "record 模式的字段用 `=`：`Person { name = n }`；`:` 只用于声明字段的类型"
+              "fields of a record pattern use `=`: `Person { name = n }`; `:` is only for declaring a field's type"
           | isQVName t -> do
               node KFieldPat $ do
                 bumpAs KName
@@ -1583,7 +1583,7 @@ pCPat = do
                 when (isSym "=" e) (bump >> pPat)
               c <- cur
               when (isK TkComma c) (bump >> fieldPats)
-          | otherwise -> unexpected "字段名"
+          | otherwise -> unexpected "a field name"
 
 pAPat :: P ()
 pAPat = do
@@ -1619,7 +1619,7 @@ pAPat = do
       | isPrefixSym "~" t -> node KPLazy (bump >> pAPat)
       | isPrefixSym "@" t -> node KPTypeAbs (bump >> pAType)
       | isCon t -> pCPat
-      | otherwise -> syntaxError "syntax/expected-pattern" ("这里需要一个模式，却遇到" <> describe t)
+      | otherwise -> syntaxError "syntax/expected-pattern" ("expected a pattern, found " <> describe t)
   where
     tupleRest = do
       c <- cur
@@ -1640,7 +1640,7 @@ pType = do
       case () of
         _ | isSym "." d || isSym "->" d -> bump >> pType
           | isK TkSemi d, tokAuto d -> syntaxError "syntax/newline-before-context-keyword"
-              "`forall` 的绑定表里不能换行：把变量和 `.` 写在同一行（下一行以标识符开头时，换行处会断句）"
+              "no line break allowed in the binder list of `forall`: put the variables and the `.` on one line (when the next line starts with an identifier, the line break ends the statement)"
           | otherwise -> unexpected "`.`"
     else do
       m <- mark
@@ -1661,14 +1661,14 @@ pForallBinders = do
     TkOpenParen -> do
       node KTvBinder $ group (unexpected "`)`") $ do
         v <- cur
-        if isVName v then checkTyVarName v >> bumpAs KTVar else unexpected "类型变量"
+        if isVName v then checkTyVarName v >> bumpAs KTVar else unexpected "a type variable"
         ok <- expectSym ":"
         when ok pType
       pForallBinders
     TkOpenBrace -> do
       node KTvBinder $ group (unexpected "`}`") $ do
         v <- cur
-        if isVName v then checkTyVarName v >> bumpAs KTVar else unexpected "类型变量"
+        if isVName v then checkTyVarName v >> bumpAs KTVar else unexpected "a type variable"
       pForallBinders
     _ -> pure ()
 
@@ -1682,10 +1682,10 @@ pBType = do
   t <- cur
   case () of
     _ | isPrefixSym "~" t || isPrefixSym "!" t -> syntaxError "syntax/operator-spacing"
-          ("`" <> tokText t <> "` 一侧有空白、一侧紧贴：运算符两侧都留空白，或让符号紧贴两边")
+          ("`" <> tokText t <> "` has whitespace on one side and none on the other: put whitespace on both sides of the operator, or on neither")
       | isCon t || (isK TkVarId t && not (isCtxKw "via" t)) || isLiteral t
           || ((isK TkOpenParen t || isK TkOpenBracket t) && not (tokFirstOnLine t)) ->
-          syntaxError "syntax/type-juxtaposition" "类型应用写作 `Map<k, v>`（实参在尖括号里、用逗号分隔），不是并置"
+          syntaxError "syntax/type-juxtaposition" "type application is written `Map<k, v>` (arguments in angle brackets, separated by commas), not juxtaposition"
       | otherwise -> pure ()
   where
     loop n = do
@@ -1695,7 +1695,7 @@ pBType = do
         _ | isK TkTick t, isK TkConSym t1 -> bump >> bump >> pTApp >> loop (n + 1)
           | isTySym t || isK TkBacktick t, not (tokOcc t == OccPrefix && tokText t `elem` ["~", "!"]) -> do
               when (tokText t `elem` ["<*>", "*>", "<*", "*"]) $ syntaxError "syntax/star-kind"
-                "kind `*` 请写 `Type`（`*` 与相邻的尖括号会粘成运算符 `<*>`、`*>`）"
+                "write the kind `*` as `Type` (`*` next to an angle bracket fuses into the operators `<*>`, `*>`)"
               bump
               pTApp
               loop (n + 1)
@@ -1739,10 +1739,10 @@ pAType = do
     TkRawHs -> bumpAs KTRaw
     TkTick
       | tokText t == "''" -> syntaxError "unsupported/template-haskell"
-          "Template Haskell 的名字引用（`''T`）尚不支持（不在当前实现范围内）"
+          "Template Haskell name quotes (`''T`) are not supported yet (outside the scope of the current implementation)"
       | isCon t1 -> node KTPromoted (bump >> bumpAs KTCon)
       | isK TkOpenBracket t1 || isK TkOpenParen t1 -> node KTPromoted (bump >> pAType)
-      | otherwise -> syntaxError "syntax/expected-type" "`'` 后面需要构造器名、`[` 或 `(`（DataKinds 的提升记号）"
+      | otherwise -> syntaxError "syntax/expected-type" "`'` must be followed by a constructor name, `[` or `(` (the DataKinds promotion tick)"
     TkOpenBracket -> node KTList $ group (leftoverIn "]") (commaList (isK TkCloseBracket) pType)
     TkOpenParen -> do
       m <- mark
@@ -1752,7 +1752,7 @@ pAType = do
           | (isTySym t1 || isSym "->" t1), isK TkCloseParen t2 -> bump >> pure KTOpRef
           | isK TkTick t1, isK TkConSym t2 -> bump >> bump >> pure KTOpRef
           | isPrefixSym "?" t1 -> do
-              syntaxError "unsupported/implicit-params" "隐式参数约束 `(?x : T)` 尚不支持（不在当前实现范围内）"
+              syntaxError "unsupported/implicit-params" "implicit-parameter constraints (`(?x : T)`) are not supported yet (outside the scope of the current implementation)"
               pure KTParen
           | otherwise -> do
               pType
@@ -1762,7 +1762,7 @@ pAType = do
                   | isSym ":" c -> bump >> pType >> pure KTKindSig
                   | otherwise -> pure KTParen
       wrapFrom m kind
-    _ -> syntaxError "syntax/expected-type" ("这里需要一个类型，却遇到" <> describe t)
+    _ -> syntaxError "syntax/expected-type" ("expected a type, found " <> describe t)
   where
     commas = cur >>= \c -> when (isK TkComma c) (bump >> commas)
     tupleRest = do
@@ -1794,7 +1794,7 @@ duplicateLets = go
             Nothing -> (M.insert (tokText t) t seen, out)
       in reverse (snd (foldl step (M.empty, []) binders))
     mk t = mkError "syntax/duplicate-let" (tokSpan t)
-      ("`" <> tokText t <> "` 在同一个 `let` 组里定义了两次：相邻的 `let` 是一组相互递归的定义，不能重复定义；遮蔽请换一个名字")
+      ("`" <> tokText t <> "` is defined twice in the same `let` group: adjacent `let`s form one group of mutually recursive definitions and cannot define a name twice; to shadow, choose another name")
     letBinders d = case [p | p <- childNodes d, isPatKind (nodeKind p), nodeKind p /= KError] of
       (p : _) -> patBinders p
       [] -> []

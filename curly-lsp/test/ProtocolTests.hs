@@ -159,7 +159,7 @@ diagnostics =
       let items = concat [is | out <- opened [didOpen a "curly" 1 broken], Just is <- [field "diagnostics" out >>= asArray]]
       map (field "source") items @?= replicate 2 (Just (JString "curly"))
       map (field "message") items @?= map (Just . JString . diagMessage) (parseDiagnostics (parseModule broken))
-      assertBool "in Chinese" (any (T.isInfixOf "没有配对的闭括号" . diagMessage) (parseDiagnostics (parseModule broken)))
+      assertBool "message text" (any (T.isInfixOf "has no matching closing bracket" . diagMessage) (parseDiagnostics (parseModule broken)))
   , testCase "a file without findings publishes an empty list" $
       map summaries (opened [didOpen a "curly" 1 fixed]) @?= [[]]
   , testCase "fixing the file clears its diagnostics; so does closing it" $ do

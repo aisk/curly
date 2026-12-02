@@ -111,8 +111,8 @@ runE env walk =
       internal what i =
         let t = envTokens env ! i
         in mkError "internal/token-coverage" (tokSpan t)
-             ("发射器内部错误：token " <> T.pack (show (tokText t)) <> " " <> what <> "；请报告这个问题")
-      coverage = map (internal "没有被处理") (take 3 missing) ++ map (internal "被处理了两次") (take 3 (reverse (stTwice st)))
+             ("emitter internal error: token " <> T.pack (show (tokText t)) <> " " <> what <> "; please report this issue")
+      coverage = map (internal "was not handled") (take 3 missing) ++ map (internal "was handled twice") (take 3 (reverse (stTwice st)))
   in (reverse (stPieces st), reverse (stDiags st) ++ coverage)
 
 report :: Diagnostic -> E ()
@@ -218,7 +218,7 @@ tokWith f t = visit t $ case tokKind t of
   _ -> do
     when (tokKind t == TkBacktick && backtickBody t `elem` haskellKeywords) $
       report (mkError "emit/escaped-keyword" (tokSpan t)
-        ("`" <> backtickBody t <> "` 在 Haskell 里也是保留字，转义之后仍然不能当名字用；请换一个名字"))
+        ("`" <> backtickBody t <> "` is a reserved word in Haskell too and still cannot be used as a name after escaping; choose another name"))
     clearRawSep
     emitPiece (f (tokenPiece t))
 
@@ -325,4 +325,4 @@ semicolon t = do
               emitPiece (piece ";" (nl, max 1 (min (rsBaseCol rs) (nc - 1)))) { pcForce = True, pcForceNext = True }
           | closes -> pure ()
           | otherwise -> report (mkError "raw/code-after-block" (rsSpan rs)
-              "raw 块的内容里有未闭合的 layout 块（`where`、`do`、`of`、`let` 之后没有显式花括号），它的 `|]` 之后同一行不能再有代码：把 `|]` 单独放在一行，或者在其后换行")
+              "the content of the raw block has an unclosed layout block (no explicit braces after `where`, `do`, `of` or `let`), so no code may follow its `|]` on the same line: put the `|]` on a line of its own, or break the line after it")

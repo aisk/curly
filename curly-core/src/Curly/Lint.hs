@@ -317,8 +317,8 @@ localRules ctx n = case nodeKind n of
 letCallUnit :: Node -> [Finding]
 letCallUnit block =
   [ Finding "let-call-unit" (spanOf call)
-      ("若 `" <> tokText f <> "` 是动作并想取其结果，写 `let " <> pat <> " <- " <> nodeText call
-        <> "`；`=` 只是给动作本身起别名")
+      ("if `" <> tokText f <> "` is an action and you want its result, write `let " <> pat <> " <- " <> nodeText call
+        <> "`; `=` only gives the action itself another name")
   | d <- childNodes block, nodeKind d == KDLet
   , Just rhs <- [firstOfKind KEqRhs d]
   , (call : _) <- [exprChildren rhs]
@@ -332,15 +332,15 @@ unitCallPure :: Node -> [Finding]
 unitCallPure n = case callParts n of
   Just (f, _, []) | Just t <- plainVar f, tokText t `elem` ["pure", "return"] ->
     [ Finding "unit-call-pure" (spanOf n)
-        ("返回 unit 写 `" <> tokText t <> "(())`；`" <> tokText t <> "()` 就是函数 `" <> tokText t <> "` 本身") ]
+        ("to return unit write `" <> tokText t <> "(())`; `" <> tokText t <> "()` is just the function `" <> tokText t <> "` itself") ]
   _ -> []
 
 -- L5: @return(...)@ / @pure(...)@ before the end of a block.
 returnNotLast :: Node -> [Finding]
 returnNotLast block =
   [ Finding "return-not-last" (spanOf s)
-      ("`" <> tokText t <> "(...)` 不是块的最后一条语句：它不会提前退出（`" <> tokText t
-        <> "` 是普通函数，后面的语句照常执行）")
+      ("`" <> tokText t <> "(...)` is not the last statement of the block: it does not exit early (`" <> tokText t
+        <> "` is an ordinary function, and the statements after it run as usual)")
   | s <- drop 1 (reverse (childNodes block))
   , Just (f, _, _ : _) <- [callParts s]
   , Just t <- [plainVar f], tokText t `elem` ["pure", "return"]
@@ -352,22 +352,22 @@ emptyParens n = case callParts n of
   Just (f, al, [])
     | nodeKind f `elem` [KECon, KELit] ->
         [ Finding "empty-parens" (spanOf al)
-            ("空括号不做任何事：`" <> nodeText f <> "()` 就是 `" <> nodeText f <> "`") ]
+            ("empty parentheses do nothing: `" <> nodeText f <> "()` is just `" <> nodeText f <> "`") ]
     | Just (_, _, []) <- callParts f ->
-        [ Finding "empty-parens" (spanOf al) "空括号不做任何事：`e()()` 就是 `e()`，也就是 `e`" ]
+        [ Finding "empty-parens" (spanOf al) "empty parentheses do nothing: `e()()` is just `e()`, which is `e`" ]
   _ -> []
 
 -- L7: @() => e@.
 nullaryLambda :: Node -> [Finding]
 nullaryLambda n = case childNodes n of
   (ps : _) | nodeKind ps == KParamList, null (childNodes ps) ->
-    [ Finding "nullary-lambda" (spanOf ps) "零参 lambda 就是 `e` 本身；要延迟执行不需要包一层" ]
+    [ Finding "nullary-lambda" (spanOf ps) "a nullary lambda is just `e` itself; delaying execution needs no wrapper" ]
   _ -> []
 
 -- L8: @_@ as an operand of an infix sequence that is an argument.
 holeInOperatorArg :: Node -> [Finding]
 holeInOperatorArg al =
-  [ Finding "hole-in-operator-arg" (spanOf w) ("占位符只能是整个实参；" <> advice sq)
+  [ Finding "hole-in-operator-arg" (spanOf w) ("a placeholder can only be a whole argument; " <> advice sq)
   | a <- childNodes al
   , let sq = unparen a
   , nodeKind sq `elem` [KEOpSeq, KELeftSection]
@@ -380,8 +380,8 @@ holeInOperatorArg al =
     advice sq = case nodeChildren sq of
       [CNode w, CTok op, CNode r] | nodeKind w == KEWild, nodeKind sq == KEOpSeq ->
         let rest = tokText op <> " " <> nodeText r
-        in "这里写 `(" <> rest <> ")` 或 `x => x " <> rest <> "`"
-      _ -> "这里写 section（如 `(+ 1)`）或 lambda（如 `x => x + 1`）"
+        in "here write `(" <> rest <> ")` or `x => x " <> rest <> "`"
+      _ -> "here write a section (e.g. `(+ 1)`) or a lambda (e.g. `x => x + 1`)"
 
 -- L10: the JavaScript spellings of comparison.
 jsOperators :: Ctx -> Node -> [Finding]
@@ -393,9 +393,9 @@ jsOperators ctx n =
   ]
   where
     table =
-      [ ("!=", "`!=` 不是 Haskell 的运算符：不等于写 `/=`")
-      , ("!==", "`!==` 不是 Haskell 的运算符：不等于写 `/=`")
-      , ("===", "`===` 不是 Haskell 的运算符：相等写 `==`")
+      [ ("!=", "`!=` is not a Haskell operator: write not-equal as `/=`")
+      , ("!==", "`!==` is not a Haskell operator: write not-equal as `/=`")
+      , ("===", "`===` is not a Haskell operator: write equality as `==`")
       ]
 
 -- L13: a negation followed by an operator that binds tighter in Haskell 2010.
@@ -410,8 +410,8 @@ negationPrecedence sq = go (nodeChildren sq)
                 _ -> "…"
               o = " " <> tokText op <> " "
           in Finding "negation-precedence" (spanOf a)
-               ("curly 的取负比任何中缀运算符都紧，这是 `(-" <> operand <> ")" <> o <> right
-                 <> "`，与 Haskell 2010 的 `-(" <> operand <> o <> right <> ")` 不同；请加括号写明")
+               ("curly's negation binds tighter than any infix operator, so this is `(-" <> operand <> ")" <> o <> right
+                 <> "`, unlike Haskell 2010's `-(" <> operand <> o <> right <> ")`; add parentheses to make it explicit")
              : go rest
     go (_ : rest) = go rest
     go [] = []
@@ -422,7 +422,7 @@ punInTrailingBlock n = case exprChildren n of
   [f, b] | lowerAtom f, nodeKind b == KEBlock, [s] <- childNodes b, Just field <- plainVar s
          , not (any (tokIs TkSemi) (childTokens b)) ->
     [ Finding "pun-in-trailing-block" (spanOf b)
-        ("这是把 `" <> tokText field <> "` 传给 `" <> nodeText f <> "`；record 更新写 `{ ..." <> nodeText f
+        ("this passes `" <> tokText field <> "` to `" <> nodeText f <> "`; a record update is written `{ ..." <> nodeText f
           <> ", " <> tokText field <> " }`") ]
   _ -> []
   where
@@ -439,14 +439,14 @@ trailingLambdaScope n = case exprChildren n of
         start = spanStart (spanOf l)
         sp = maybe (spanOf l) (\t -> Span start (spanEnd (tokSpan t))) arrow
     in [ Finding "trailing-lambda-scope" sp
-           "lambda 体只到第一条语句为止，后面的语句不在它里面；写 `forM_(xs, x => { … })`" ]
+           "the lambda body extends only to the first statement, and the statements after it are not inside it; write `forM_(xs, x => { … })`" ]
   _ -> []
 
 -- L16: @=>@ at the top of an inline return type.
 constraintInReturnType :: Node -> [Finding]
 constraintInReturnType fn =
   [ Finding "constraint-in-return-type" (maybe (spanOf q) tokSpan (listToMaybe [t | t <- childTokens q, tokIsSym "=>" t]))
-      "约束写进 `where` 子句：`fn f<a>(x: a): String where Show<a>`"
+      "constraints go in a `where` clause: `fn f<a>(x: a): String where Show<a>`"
   | Just ann <- [firstOfKind KTypeAnn fn]
   , (ty : _) <- [[c | c <- childNodes ann, isTypeKind (nodeKind c)]]
   , Just q <- [qual ty]
@@ -475,14 +475,14 @@ newlineStatements container = go Nothing False (nodeChildren container)
     check p n t
       | tokKind t == TkOpenParen, suspicious p t =
           [ Finding "newline-open-paren" (tokSpan t)
-              "行首的 `(` 开始了一条新语句，不是上一行的调用：调用的 `(` 要与函数写在同一行；确实是新语句时，在上一行末尾写 `;`" ]
+              "a `(` at the start of a line begins a new statement, not a call of the previous line: the `(` of a call must be on the same line as the function; if a new statement is really intended, end the previous line with `;`" ]
       | tokKind t == TkVarSym, tokOcc t == OccPrefix, tokText t == "-", suspicious p t =
           [ Finding "newline-prefix-operator" (tokSpan t)
-              "行首紧贴操作数的 `-` 开始了一条新语句（取负），不是上一行的减法：减号后留空格（`- b`），或把它写在上一行末尾；确实是新语句时，在上一行末尾写 `;`" ]
+              "a `-` at the start of a line that touches its operand begins a new statement (a negation), not a subtraction from the previous line: leave a space after the minus (`- b`), or put it at the end of the previous line; if a new statement is really intended, end the previous line with `;`" ]
       | tokKind t == TkVarSym, tokOcc t == OccPrefix, tokText t `elem` ["!", "~"], nodeKind n == KError =
           [ Finding "newline-prefix-operator" (tokSpan t)
-              ("行首紧贴操作数的 `" <> tokText t <> "` 开始了一条新语句，不是上一行的二元运算符：运算符后留空格（`"
-                <> tokText t <> " b`），或把它写在上一行末尾") ]
+              ("a `" <> tokText t <> "` at the start of a line that touches its operand begins a new statement, not a binary operator continuing the previous line: leave a space after the operator (`"
+                <> tokText t <> " b`), or put it at the end of the previous line") ]
       | otherwise = []
     suspicious p t
       | isExprKind (nodeKind p) && nodeKind p /= KError = True
@@ -494,8 +494,8 @@ newlineStatements container = go Nothing False (nodeChildren container)
 newlineBacktick :: Ctx -> Node -> [Finding]
 newlineBacktick ctx sq =
   [ Finding "newline-backtick" (tokSpan t)
-      ("行首的 " <> tokText t <> " 被读作中缀运算符，延续上一行；以转义名开头的语句写成 `(" <> tokText t
-        <> ")(…)`，或在上一行末尾写 `;`")
+      ("at the start of a line, " <> tokText t <> " is read as an infix operator that continues the previous line; write a statement starting with an escaped name as `(" <> tokText t
+        <> ")(…)`, or end the previous line with `;`")
   | t <- childTokens sq, tokKind t == TkBacktick, tokFirstOnLine t
   , backtickBody t `elem` hardKeywords || calledTight t
   ]
@@ -520,10 +520,10 @@ tokenRules ctx = concatMap one (elems (cxTokens ctx))
     one t
       | tokKind t == TkPragma, pragmaName t `elem` modifierPragmas, isAuto (next t) =
           [ Finding "newline-pragma" (tokSpan t)
-              ("`" <> pragmaName t <> "` pragma 修饰它后面的内容，要与被修饰的内容写在同一行（pragma 之后的换行会在这里断句）") ]
+              ("`" <> pragmaName t <> "` pragma applies to what follows it and must be on the same line as that (a line break after the pragma ends the statement here)") ]
       | tokKind t == TkVarSym, tokText t == "!", tokOcc t == OccPrefix
       , S.member (posOffset (spanStart (tokSpan t))) (cxExpected ctx), not (isAuto (prev t)) =
-          [ Finding "js-operator" (tokSpan t) "`!x` 不是逻辑非：写 `not(x)`" ]
+          [ Finding "js-operator" (tokSpan t) "`!x` is not logical negation: write `not(x)`" ]
       | otherwise = []
 
 modifierPragmas :: [Text]
@@ -544,7 +544,7 @@ consAsAnnotation env n = here ++ concat [consAsAnnotation (envFor c) c | c <- ch
       (KPSig, [_, ty])
         | nodeKind ty == KTVar, [v] <- childTokens ty, tokKind v == TkVarId, not (S.member (tokText v) env) ->
             [ Finding "cons-as-annotation" (maybe (spanOf n) tokSpan (listToMaybe [t | t <- childTokens n, tokIsSym ":" t]))
-                "列表 cons 写 `::`：`(x :: xs)`。`(x : xs)` 的意思是「`x` 的类型是 `xs`」，会匹配一切" ]
+                "write list cons as `::`: `(x :: xs)`; `(x : xs)` means \"`x` has type `xs`\" and matches anything" ]
       _ -> []
     -- the forall-bound variables of the signatures among the children, by name
     sigVars = M.fromListWith S.union
@@ -601,8 +601,8 @@ shadowingLet ctx = go
     letBinders d = S.fromList (map tokText (letBinderTokens d))
     checkLet sc d =
       [ Finding "shadowing-let" (tokSpan use)
-          ("`let` 是递归定义，不是重新赋值；这里的 `" <> tokText use <> "` 指新的 `" <> tokText use
-            <> "` 自己，运行时会死循环。换一个名字")
+          ("`let` is a recursive definition, not reassignment; the `" <> tokText use <> "` here refers to the new `" <> tokText use
+            <> "` itself and loops forever at run time; choose another name")
       | let binders = [b | b <- letBinderTokens d, S.member (tokText b) sc
                          , not (S.member (posOffset (spanStart (tokSpan b))) (cxDuplicate ctx))]
       , not (null binders)

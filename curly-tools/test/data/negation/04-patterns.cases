@@ -1,4 +1,4 @@
-#! 模式位置的负数字面量
+#! negative literals in pattern position
 @@ pat-fun-nopar | LN H10 NL LN+NL | raw
 module Main (main) where
 h -1 = "minus one"
@@ -76,7 +76,7 @@ main = putStrLn (h (-1.5))
 @@ pat-desugar | LN H10 NL LN+NL | raw
 module Main (main) where
 import Sym
--- E 的 Eq 是结构相等：L (-1) 与 Neg (L 1) 不相等，所以能看出模式 (-1) 用哪种脱糖去比较
+-- the Eq of E is structural equality: L (-1) and Neg (L 1) are not equal, which shows which desugaring the pattern (-1) compares with
 h :: E -> String
 h (-1) = "matched"
 h _ = "no match"

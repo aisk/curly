@@ -1,4 +1,4 @@
-#! `-` 以外的空白敏感符号（! ~ @ . 等）：prefix / tight / loose 每种出现方式一个例子（都在 LexicalNegation 下，curly 的输出总是开着它）
+#! whitespace-sensitive symbols other than `-` (! ~ @ . etc.): one example per kind of occurrence, prefix / tight / loose (all under LexicalNegation, which curly's output always has on)
 @@ sym-bang-prefix | LN | raw | BangPatterns
 module M where
 h !v = v

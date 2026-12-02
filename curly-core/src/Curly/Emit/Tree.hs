@@ -390,7 +390,7 @@ rawDecl t = do
       closeOwn = T.any (== '\n') (rawContent parts) && T.all (\c -> c == ' ' || c == '\t') lastLine
   dropTok t
   mapM_ (\(l, c) -> report (mkError "raw/dedent" (pointSpan (Pos l c 0))
-           "raw 声明块里这一行的开头在块的基准列（块内第一个 token 的列）的左边；块内的各个声明要对齐到同一列"))
+           "this line of the raw declaration block starts to the left of the block's base column (the column of the first token in the block); the declarations in a block must be aligned to the same column"))
         (take 1 (rdDedent rd))
   emitPiece (piece (rdText rd) (posLine start, posCol start)) { pcForce = True }
   case rdBaseCol rd of

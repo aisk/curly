@@ -83,7 +83,7 @@ emitModule :: EmitOptions -> ParseResult -> Either [Diagnostic] EmitResult
 emitModule opts parsed
   | T.any (\c -> c == '"' || c == '\n' || c == '\r') (eoLinePath opts) =
       Left [mkError "emit/line-path" (pointSpan startPos)
-              "源文件的路径里有 `\"` 或换行；`LINE` pragma 的文件名没有转义手段，这样的文件不能转译"]
+              "the source file path contains `\"` or a line break; the file name of a `LINE` pragma has no escape mechanism, so such a file cannot be translated"]
   | any isError diags = Left diags
   | otherwise = Right (EmitResult text exts stats)
   where

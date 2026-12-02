@@ -91,7 +91,7 @@ loadManifest dir = do
   present <- either (const False) (const True) <$> tryRead (manifestPath dir)
   if not present
     then do
-      hPutStrLn stderr (dir ++ ": error: [gen/no-manifest]\n    生成目录里没有清单（`.curly-manifest`）：它不是 `curly build` 的输出目录，或者还没有生成过；先运行 `curly build`")
+      hPutStrLn stderr (dir ++ ": error: [gen/no-manifest]\n    the generated directory has no manifest (`.curly-manifest`): it is not an output directory of `curly build`, or nothing has been generated yet; run `curly build` first")
       pure Nothing
     else do
       m <- readManifest dir
@@ -107,7 +107,7 @@ check :: Options -> Maybe (Maybe [(FilePath, FilePath, Text)]) -> FilePath -> IO
 check opts manifest file = do
   (bytes, src, valid) <- readSource file
   -- still show what the lexer makes of it, with U+FFFD in place of the bad bytes
-  unless valid $ hPutStrLn stderr (file ++ ":1:1: error: [io/invalid-utf8]\n    源文件不是合法的 UTF-8")
+  unless valid $ hPutStrLn stderr (file ++ ":1:1: error: [io/invalid-utf8]\n    the source file is not valid UTF-8")
   let result = parseModule src
       diags = parseDiagnostics result ++ lintModule (optLint opts) result
   when (optDumpTokens opts) $ mapM_ (TIO.putStrLn . showToken) (elems (parseTokenArray result))
@@ -124,15 +124,15 @@ outputProblem :: [(FilePath, FilePath, Text)] -> FilePath -> BS.ByteString -> IO
 outputProblem entries file bytes = do
   absolute <- normalise <$> makeAbsolute file
   case [(out, h) | (src, out, h) <- entries, src == absolute] of
-    [] -> problem "gen/missing" "生成目录的清单里没有这个文件：还没有为它生成过 Haskell。运行 `curly build`"
+    [] -> problem "gen/missing" "the manifest of the generated directory does not list this file: no Haskell has been generated for it yet; run `curly build`"
     ((out, _) : _) -> do
       content <- tryRead out
       case content of
-        Left _ -> problem "gen/missing" ("生成的文件 `" ++ out ++ "` 不存在。运行 `curly build`")
+        Left _ -> problem "gen/missing" ("the generated file `" ++ out ++ "` does not exist; run `curly build`")
         Right hs
           | recordedHash hs == Just (sourceHash bytes) -> pure False
           | otherwise -> problem "gen/stale"
-              ("`" ++ out ++ "` 是由这个文件的另一个版本生成的（源哈希不一致），GHC 编译的是旧代码。运行 `curly build`（开发时用 `curly build --watch`）")
+              ("`" ++ out ++ "` was generated from another version of this file (the source hash differs), so GHC is compiling stale code; run `curly build` (`curly build --watch` during development)")
   where
     problem rule msg = do
       hPutStrLn stderr (file ++ ":1:1: error: [" ++ rule ++ "]\n    " ++ msg)

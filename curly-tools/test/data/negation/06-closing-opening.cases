@@ -1,4 +1,4 @@
-#! `-` 左邻是否算「闭合」、右邻是否算「开放」：逐字符试
+#! whether the left neighbour of `-` counts as "closing" and the right neighbour as "opening": tried character by character
 @@ cl-paren-tight | LN H10 | sym
 t = (f x)-y
 @@ cl-paren-prefix | LN H10 | sym

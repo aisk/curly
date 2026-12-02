@@ -188,19 +188,19 @@ checkOutput opts source output = concat
 
     -- E1 -------------------------------------------------------------------
 
-    header = [ Violation "E1/header" 1 ("第一行必须是 " <> expectedHeader) | physLine 1 /= expectedHeader ]
+    header = [ Violation "E1/header" 1 ("the first line must be " <> expectedHeader) | physLine 1 /= expectedHeader ]
 
     linePragmas = concat
       [ concat
-          [ [ violation "E1/line-own-line" t "`LINE` pragma 必须独占一个物理行"
+          [ [ violation "E1/line-own-line" t "a `LINE` pragma must be on a physical line of its own"
             | T.strip (physLine (hsPhysLine t)) /= hsText t || T.any (== '\n') (hsText t) ]
           , case hsPositionPragma t of
               Just (LinePragma n path) -> concat
-                [ [ violation "E1/line-path" t "`LINE` 的路径与文件头不同" | path /= coLinePath opts ]
-                , [ violation "E1/line-section" t "`LINE` 只能出现在带内联标注的函数头的合成签名区段内"
+                [ [ violation "E1/line-path" t "the path of `LINE` differs from the file header" | path /= coLinePath opts ]
+                , [ violation "E1/line-section" t "`LINE` may only appear inside the synthesized-signature section of a function head with inline annotations"
                   | hsPhysLine t /= 1, not full || not (any (\(a, b) -> n >= a && n <= b) (fSections f)) ]
                 ]
-              _ -> [violation "E1/line-path" t "`LINE` pragma 的格式不对（必须是行号加带引号的文件名）"]
+              _ -> [violation "E1/line-path" t "malformed `LINE` pragma (it must be a line number followed by a quoted file name)"]
           ]
       | t <- allToks, hsPragmaName t == "LINE" ]
 
@@ -209,7 +209,7 @@ checkOutput opts source output = concat
     columnPragmas = concat
       [ case hsPositionPragma t of
           Just (ColumnPragma n) | n >= 1 -> []
-          _ -> [violation "E2/column-number" t "`COLUMN` 的列号必须不小于 1"]
+          _ -> [violation "E2/column-number" t "the column number of `COLUMN` must be at least 1"]
       | t <- allToks, hsPragmaName t == "COLUMN" ]
 
     -- Every identifier and literal of the source, at its source position.
@@ -224,8 +224,8 @@ checkOutput opts source output = concat
           -- the operand that touches a prefix or tight symbol
           | any (`S.member` M.findWithDefault S.empty l gluedByLine) texts = []
           | any (`S.member` M.findWithDefault S.empty l byLine) texts =
-              [ Violation "E2/token-column" 0 (describe <> " 不在它的源列上") | full ]
-          | otherwise = [Violation "E1/token-line" 0 (describe <> " 不在它的源行上")]
+              [ Violation "E2/token-column" 0 (describe <> " is not at its source column") | full ]
+          | otherwise = [Violation "E1/token-line" 0 (describe <> " is not on its source line")]
           where
             k = tokKind t
             (l, c) = startOf t
@@ -234,7 +234,7 @@ checkOutput opts source output = concat
               | full = any ((`elem` texts) . hsText) (M.findWithDefault [] pos at)
               | otherwise = False
             inSection = any (\(a, b) -> l >= a && l <= b) (fSections f)
-            describe = "`" <> tokText t <> "`（源 " <> T.pack (show l) <> ":" <> T.pack (show c) <> "）"
+            describe = "`" <> tokText t <> "` (source " <> T.pack (show l) <> ":" <> T.pack (show c) <> ")"
 
     -- Declaration starts, per body, in output order (E1, the order invariant).
     -- A frame is one open brace: whether it is a declaration body (the
@@ -259,9 +259,9 @@ checkOutput opts source output = concat
                   let here = (hsLine t, hsCol t)
                       bad = case lastStart of
                         Just (pos, j)
-                          | here < pos -> [violation "E1/order" t "声明映射后的起点比上一个声明靠前"]
+                          | here < pos -> [violation "E1/order" t "the mapped start of a declaration precedes that of the previous declaration"]
                           | here == pos, not (signatureThenClause j i) ->
-                              [violation "E1/order" t "两个声明映射到同一个起点，但不是合成签名与它的子句"]
+                              [violation "E1/order" t "two declarations map to the same start but are not a synthesized signature and its clause"]
                         _ -> []
                   in bad ++ go ((True, False, Just (here, i), hsText t) : outer) (Just t) rest
                 else go frames (Just t) rest
@@ -278,8 +278,8 @@ checkOutput opts source output = concat
       [ case rest of
           (n : _) | special "{" n -> []
           _ | any (special "{") (take 1 (dropWhile hsIsTrivia rest)) ->
-                [violation "E2/layout-brace" t ("`" <> hsText t <> "` 与它的 `{` 之间有 pragma 或注释")]
-            | otherwise -> [violation "E2/layout-brace" t ("`" <> hsText t <> "` 之后没有显式的 `{`")]
+                [violation "E2/layout-brace" t ("`" <> hsText t <> "` is separated from its `{` by a pragma or comment")]
+            | otherwise -> [violation "E2/layout-brace" t ("`" <> hsText t <> "` is not followed by an explicit `{`")]
       | (prev, t, rest) <- contexts allToks, not (inRaw t), not (hsIsTrivia t), hsLayoutKeyword prev t ]
 
     contexts ts = go Nothing ts
@@ -295,10 +295,10 @@ checkOutput opts source output = concat
       | full = S.member (hsLine t, hsCol t) (fDocs f)
       | otherwise = S.member (hsLine t) (S.map fst (fDocs f))
     comments = concat
-      [ [ violation "E3/comment" t "输出里出现了不是来自源的注释（两个 token 拼出了注释定界符）"
+      [ [ violation "E3/comment" t "the output contains a comment that does not come from the source (two tokens formed a comment delimiter)"
         | hsIsComment t, not (inRaw t), not (isDoc t)
         , not (sourceHashPrefix `T.isPrefixOf` hsText t && hsOffset t > lastCode) ]
-        ++ [ violation "E3/comment" t "输出里拼出了 `-}`"
+        ++ [ violation "E3/comment" t "the output forms a `-}`"
            | hsKind t `elem` [HsVarSym, HsConSym], "-" `T.isSuffixOf` hsText t, not (inRaw t)
            , (n : _) <- [next], special "}" n, hsOffset n == hsEndOffset t ]
       | (_, t, next) <- contexts allToks ]
@@ -310,7 +310,7 @@ checkOutput opts source output = concat
           missing = take 5 (multisetDiff src out)
           extra = take 5 (multisetDiff out src)
       in [ Violation "E3/operator" 0
-             ("输出的运算符与源不一致：缺 " <> T.pack (show missing) <> "，多 " <> T.pack (show extra))
+             ("operators in the output differ from the source: missing " <> T.pack (show missing) <> ", extra " <> T.pack (show extra))
          | src /= out ]
     sourceOperator t
       | tokText t `elem` sensitive || tokText t == "::" = Nothing
@@ -343,8 +343,8 @@ checkOutput opts source output = concat
                 -- the dot after the binders of a synthesized `forall`
                 gained = filter (/= (".", HsLooseOcc)) (multisetDiff o s)
             in [ Violation "E4/occurrence" 0
-                   ((if full then "源第 " <> T.pack (show l) <> " 行：" else "")
-                    <> "敏感符号的出现分类与源不同：源有 " <> T.pack (show lost) <> "，输出有 " <> T.pack (show gained))
+                   ((if full then "source line " <> T.pack (show l) <> ": " else "")
+                    <> "occurrence classes of sensitive symbols differ from the source: source has " <> T.pack (show lost) <> ", output has " <> T.pack (show gained))
                | not (null lost) || not (null gained) ]
       in concatMap oneLine (S.toList (S.union (M.keysSet src) (M.keysSet out)))
 
@@ -360,7 +360,7 @@ checkOutput opts source output = concat
             | otherwise = binders False rest
           bs = binders False codeOut
           dup = [ t | (t, n) <- zip bs [0 :: Int ..], hsText t `elem` map hsText (take n bs) ]
-      in [ violation "E7/placeholder" t ("占位符参数 `" <> hsText t <> "` 绑定了两次") | t <- dup ]
+      in [ violation "E7/placeholder" t ("placeholder parameter `" <> hsText t <> "` is bound twice") | t <- dup ]
 
     -- E9 -------------------------------------------------------------------
 
@@ -372,9 +372,9 @@ checkOutput opts source output = concat
                 (Just b, Just s)
                   | not (special "{" b) -> []
                   | hsKind s == HsConId ->
-                      [violation "E9/record-update" t "record 更新发射成了 `Con { … }`，GHC 会把它读成构造"]
+                      [violation "E9/record-update" t "a record update was emitted as `Con { … }`, which GHC reads as construction"]
                   | not simple, not (special ")" s) ->
-                      [violation "E9/record-update" t "record 更新的源不是变量或字段访问链，必须带括号"]
+                      [violation "E9/record-update" t "the source of the record update is not a variable or field-access chain and must be parenthesised"]
                 _ -> []
               [] -> []
           | (simple, pos) <- fUpdates f ]
@@ -382,7 +382,7 @@ checkOutput opts source output = concat
     -- E10 ------------------------------------------------------------------
 
     semicolonGuards =
-      [ violation "E10/semicolon-guard" t "`;` 后面紧跟守卫的 `|`"
+      [ violation "E10/semicolon-guard" t "`;` is immediately followed by a guard `|`"
       | (Just p, t, _) <- contexts codeOut, special ";" p, hsKind t == HsReservedOp, hsText t == "|" ]
 
     -- E11 ------------------------------------------------------------------
@@ -392,7 +392,7 @@ checkOutput opts source output = concat
     casesParams =
       let glued = [ t | (Just p, t, _) <- contexts codeOut, hsText p == "\\", hsText t == "cases"
                       , hsEndOffset p == hsOffset t ]
-      in [ violation "E11/cases" t "名为 `cases` 的 lambda 参数紧跟在 `\\` 之后，GHC 会读成 `\\cases`"
+      in [ violation "E11/cases" t "a lambda parameter named `cases` directly follows `\\`, which GHC reads as `\\cases`"
          | t <- drop (fFnCases f) glued ]
 
 -- Elements of the first sorted list that are not matched in the second.

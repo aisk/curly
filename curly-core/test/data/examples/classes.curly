@@ -1,6 +1,6 @@
 class Show<a> => Pretty<a> {
   pretty : a -> String
-  fn pretty(x) = show(x)        // 默认方法
+  fn pretty(x) = show(x)        // default method
   prettyList : [a] -> String
   {-# MINIMAL pretty | prettyList #-}
 }

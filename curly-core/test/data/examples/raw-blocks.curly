@@ -1,4 +1,4 @@
-// 声明位置：内容是若干 Haskell 声明
+// declaration position: the content is a number of Haskell declarations
 [hs|
 addA :: Arrow a => a b Int -> a b Int -> a b Int
 addA f g = proc x -> do
@@ -7,8 +7,8 @@ addA f g = proc x -> do
   returnA -< y + z
 |]
 
-// 表达式位置：内容是一个 Haskell 表达式，发射时加括号
+// expression position: the content is one Haskell expression, parenthesised on emission
 let groups = [hs| [ (the k, v) | (k, v) <- kvs, then group by k using groupWith ] |]
 
-// 类型、模式位置同理
+// likewise for type and pattern positions
 fn weird(x: [hs| forall a. a -> a |]): Int = 0

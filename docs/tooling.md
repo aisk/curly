@@ -436,14 +436,14 @@ that parse `file:line:col:` output need no configuration:
 
 ```text
 bad.curly:7:11: error: [syntax/juxtaposition]
-    <message>
+    juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`
   |
 7 | let v = f x
   |           ^
 ```
 
 The word after the position is `error` or `warning`; the identifier in
-brackets names the rule. The message texts are in Chinese at present. The
+brackets names the rule. The message texts are in English. The
 rule identifiers are stable, and are what tests, `curly-ignore` comments and
 editor integrations should rely on. They fall into families:
 
