@@ -21,11 +21,11 @@ import qualified Data.Text.IO as TIO
 import System.Exit (ExitCode (..), exitWith)
 import System.IO (hPutStrLn, stderr)
 
+import Curly.Analyse
 import Curly.Check
 import Curly.Diagnostic
 import Curly.Emit
 import Curly.Lint
-import Curly.Parser
 
 -- | The bytes of a file and their decoding.  curly sources are UTF-8;
 -- invalid bytes are replaced by U+FFFD and reported.
@@ -71,15 +71,9 @@ translate lint checkResult display opts (src, validUtf8) = do
       hPutStrLn stderr (display ++ ":1:1: error: [io/invalid-utf8]\n    the source file is not valid UTF-8")
       pure Failed
     else do
-      let parsed = parseModule src
-          diags = parseDiagnostics parsed ++ lintModule lint parsed
-          (more, result)
-            | any isError diags = ([], Nothing)
-            | otherwise = case emitModule opts parsed of
-                Left ds -> (ds, Nothing)
-                Right r -> ([], Just r)
-      printDiagnostics display src (diags ++ more)
-      case result of
+      let analysis = analyseSource lint opts src
+      printDiagnostics display src (anDiagnostics analysis)
+      case anEmitted analysis of
         Nothing -> pure Failed
         Just r
           | checkResult

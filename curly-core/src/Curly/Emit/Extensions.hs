@@ -38,7 +38,7 @@ autoExtensions root = S.toAscList (S.insert "LexicalNegation" (go False root))
     hasKw w n = any (tokIsKw w) (childTokens n)
 
     here n = case nodeKind n of
-      KEMatchLambda -> ["LambdaCase"]
+      KEMatchLambda -> "LambdaCase" : [ "EmptyCase" | not (has KAlt n) ]
       KEFnCases -> ["LambdaCase"]
       KEMultiIf -> ["MultiWayIf"]
       KETuple | tupleSection (nodeChildren n) -> ["TupleSections"]
@@ -65,6 +65,7 @@ autoExtensions root = S.toAscList (S.insert "LexicalNegation" (go False root))
       KDeriving -> [ "DerivingStrategies" | hasWord "stock" n || hasWord "anyclass" n || hasKw "newtype" n ]
                    ++ [ "DerivingVia" | hasWord "via" n ]
       KEMatch | not (has KAlt n) -> ["EmptyCase"]
+      KDInstance | hasKw "forall" n -> ["ExplicitForAll"]
       KDData | not (hasSym "=" n) && not (has KFieldDeclList n) -> ["EmptyDataDecls"]
       KEntity | hasKw "type" n -> ["ExplicitNamespaces"]
               | hasKw "pattern" n -> ["PatternSynonyms"]
@@ -81,7 +82,10 @@ autoExtensions root = S.toAscList (S.insert "LexicalNegation" (go False root))
           gap a b = a `elem` map Just [TkOpenParen, TkComma] && b `elem` map Just [TkComma, TkCloseParen]
       in or (zipWith gap marks (drop 1 marks))
 
-    typeOperator t = isSymbolKind (tokKind t) && tokText t `notElem` ["->", "~", "=>", ":", "."]
+    -- An operator in a type: a symbol, or a name in backticks.  `~` is one
+    -- too: GHC wants TypeOperators for it since 9.4.
+    typeOperator t = tokKind t == TkBacktick
+                     || isSymbolKind (tokKind t) && tokText t `notElem` ["->", "=>", ":", "."]
 
     literal t = case tokKind t of
       TkInteger -> underscores t ++ [ "BinaryLiterals" | "0b" `T.isPrefixOf` T.toLower (tokText t) ]

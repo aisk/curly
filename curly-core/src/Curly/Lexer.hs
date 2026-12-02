@@ -6,7 +6,10 @@
 -- works on.  It implements:
 --
 -- * comments, identifiers and keywords, literals,
---   backtick tokens, pragmas and raw blocks;
+--   backtick tokens, pragmas and raw blocks.  A pragma is one opaque token,
+--   except the declaration pragmas whose content is curly notation
+--   ("Curly.Pragma"): of those the opening @{-\# NAME@ and the closing
+--   @\#-}@ are tokens, a bracket pair, and the content is lexed as usual;
 -- * the whitespace flags and the prefix \/ tight \/ loose classification of
 --   the sensitive symbols;
 -- * @TIGHT_LT@ \/ @CLOSE_ANGLE@ and the spread token;
@@ -37,7 +40,7 @@
 -- [@lex/unexpected-character@]    a character that cannot start a token
 -- [@lex/reserved-identifier@]     @__arg1@
 -- [@lex/unclosed-bracket@]        @(@, @[@ or @{@ without its closer
--- [@lex/unmatched-bracket@]       @)@, @]@ or @}@ without its opener
+-- [@lex/unmatched-bracket@]       @)@, @]@, @}@ or @\#-}@ without its opener
 -- [@lex/gt-operator-in-type-args@] (warning) @F\<a >= b>@
 -- [@lex/char-in-type-args@]       (warning) @T\<'Z','S>@
 -- [@lex/tab@]                     (warning) tab outside a string
@@ -59,6 +62,7 @@ import qualified Data.Text as T
 
 import Curly.Diagnostic
 import Curly.Position
+import Curly.Pragma (isContentPragma, pragmaWord)
 import Curly.Token
 
 data LexResult = LexResult
@@ -137,7 +141,8 @@ declKeywords = ["fn", "let", "data", "newtype", "type", "class", "instance", "im
 -- State
 
 data Open = Open
-  { oKind     :: !TokenKind  -- TkOpenParen, TkOpenBracket, TkOpenBrace or TkTightLt
+  { oKind     :: !TokenKind  -- TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt or TkPragmaOpen
+  , oLines    :: !Bool       -- line breaks separate items in it: a '{', and the opening of RULES
   , oIndex    :: !Int
   , oCond     :: !Bool       -- a '(' preceded by 'if' or 'match'
   , oSawColon :: !Bool       -- a level-0 ':' was seen (for VIEW)
@@ -239,6 +244,8 @@ whitespace st =
 
 symbol :: LS -> LS
 symbol st
+  -- Inside a pragma with curly content, `#-}` closes it.
+  | closesPragma, T.null s = emitTok TkPragmaClose 3 st
   -- The stack top is an angle bracket: cut one '>' and relex the rest.
   | topIsAngle st, T.head s == '>' =
       let st1 | len > 1, lsWs st = addDiag (mkWarning "lex/gt-operator-in-type-args" (spanOfLen st len)
@@ -268,8 +275,15 @@ symbol st
   | T.head s == ':' = emitTok TkConSym len st
   | otherwise = emitTok TkVarSym len st
   where
-    s = T.takeWhile isSymChar (lsInput st)
+    run = T.takeWhile isSymChar (lsInput st)
+    -- the symbol run ends in the `#-` of a `#-}` that closes the open pragma
+    closesPragma = inContentPragma st && "#-" `T.isSuffixOf` run
+                   && "}" `T.isPrefixOf` T.drop (T.length run) (lsInput st)
+    s = if closesPragma then T.dropEnd 2 run else run
     len = T.length s
+
+inContentPragma :: LS -> Bool
+inContentPragma st = any ((== TkPragmaOpen) . oKind) (lsStack st)
 
 topIsAngle :: LS -> Bool
 topIsAngle st = case lsStack st of
@@ -308,13 +322,16 @@ blockCommentLength t0 = go (1 :: Int) 2 (T.drop 2 t0)
 -- Pragmas and raw blocks
 
 pragma :: LS -> LS
-pragma st =
-  let inp = lsInput st
-      (body, rest) = T.breakOn "#-}" (T.drop 3 inp)
-  in if T.null rest
-       then emitTok TkPragma (T.length inp) $
-              addDiag (mkError "lex/unterminated-pragma" (spanOfLen st 3) "pragma `{-#` has no matching `#-}`") st
-       else emitTok TkPragma (T.length body + 6) st
+pragma st
+  | T.null rest =
+      emitTok TkPragma (T.length inp) $
+        addDiag (mkError "lex/unterminated-pragma" (spanOfLen st 3) "pragma `{-#` has no matching `#-}`") st
+  -- content in curly notation: only the opening is the token
+  | Just n <- isContentPragma inp = emitTok TkPragmaOpen n st
+  | otherwise = emitTok TkPragma (T.length body + 6) st
+  where
+    inp = lsInput st
+    (body, rest) = T.breakOn "#-}" (T.drop 3 inp)
 
 -- @[hs|@ or @[hs:TAG|@: the length of the opening delimiter and the closer to look for.
 rawOpening :: Text -> Maybe (Int, Text)
@@ -516,7 +533,7 @@ endsStatement st a = case tokKind a of
   TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
   TkCloseParen -> not (IS.member (tokIndex a) (lsCondClose st))
   TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
-  TkRawHs -> True; TkPragma -> True
+  TkRawHs -> True; TkPragma -> True; TkPragmaClose -> True
   TkBacktick -> lsFixity st || lsPrevAfterDot st
   TkVarSym -> lsFixity st; TkConSym -> lsFixity st
   TkQVarSym -> lsFixity st; TkQConSym -> lsFixity st
@@ -531,6 +548,7 @@ continuesStatement kind text occ = case kind of
   TkComma -> True; TkSemi -> True; TkSpread -> True
   TkBacktick -> True
   TkCloseParen -> True; TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
+  TkPragmaClose -> True
   TkKeyword -> text `elem` ["else", "where", "deriving"]
   _ -> False
 
@@ -553,7 +571,7 @@ emitTok kind0 n stIn =
       outer = dropWhile ((== TkTightLt) . oKind) (lsStack st1)
       n1 = case outer of
         [] -> True
-        (o : _) -> oKind o == TkOpenBrace
+        (o : _) -> oLines o
       wantSemi = nl && n1 && maybe False (endsStatement st1) prev
                  && not (continuesStatement kind0 text occ)
       st2 | wantSemi =
@@ -582,10 +600,13 @@ emitTok kind0 n stIn =
 -- What a token does to the bracket stack and the other prescan state.
 bracketEffects :: Token -> Bool -> LS -> LS
 bracketEffects tok prevIsCondKw st = case tokKind tok of
-  TkOpenParen -> push (Open TkOpenParen idx prevIsCondKw False (tokSpan tok))
-  TkOpenBracket -> push (Open TkOpenBracket idx False False (tokSpan tok))
-  TkOpenBrace -> push (Open TkOpenBrace idx False False (tokSpan tok))
-  TkTightLt -> push (Open TkTightLt idx False False (tokSpan tok))
+  TkOpenParen -> push (Open TkOpenParen False idx prevIsCondKw False (tokSpan tok))
+  TkOpenBracket -> push (Open TkOpenBracket False idx False False (tokSpan tok))
+  TkOpenBrace -> push (Open TkOpenBrace True idx False False (tokSpan tok))
+  TkTightLt -> push (Open TkTightLt False idx False False (tokSpan tok))
+  -- the rules of a RULES pragma are separated like statements
+  TkPragmaOpen -> push (Open TkPragmaOpen (pragmaWord (tokText tok) == "RULES") idx False False (tokSpan tok))
+  TkPragmaClose -> close TkPragmaOpen
   TkCloseAngle -> case lsStack st of
     (o : rest) -> pair o (setStack rest st)
     [] -> st
@@ -614,11 +635,15 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
     pair o s = s { lsMatch = IM.insert (oIndex o) idx (IM.insert idx (oIndex o) (lsMatch s))
                  , lsCondClose = if oCond o then IS.insert idx (lsCondClose s) else lsCondClose s }
     -- A closer first pops mismatched angle brackets.  A '}' may close through
-    -- unclosed '(' and '['; a ')' or ']' never crosses a '{'.
+    -- unclosed '(' and '['; a ')' or ']' never crosses a '{'.  The end of a
+    -- pragma closes through everything opened in the pragma, and nothing
+    -- inside a pragma closes a bracket outside of it.
     close want =
       let st1 = popAngles st
           (above, found) = break ((== want) . oKind) (lsStack st1)
-          crossable = want == TkOpenBrace || all ((/= TkOpenBrace) . oKind) above
+          crosses k = any ((== k) . oKind) above
+          crossable = want == TkPragmaOpen
+                      || not (crosses TkPragmaOpen) && (want == TkOpenBrace || not (crosses TkOpenBrace))
       in case found of
            (o : rest) | crossable -> pair o (setStack rest (foldr unclosed st1 above))
            _ -> addDiag (mkError "lex/unmatched-bracket" (tokSpan tok)
@@ -628,7 +653,9 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
       | otherwise = reportUnclosed o s
 
 reportUnclosed :: Open -> LS -> LS
-reportUnclosed o = addDiag (mkError "lex/unclosed-bracket" (oSpan o) ("`" <> opener <> "` has no matching closing bracket"))
+reportUnclosed o
+  | oKind o == TkPragmaOpen = addDiag (mkError "lex/unterminated-pragma" (oSpan o) "pragma `{-#` has no matching `#-}`")
+  | otherwise = addDiag (mkError "lex/unclosed-bracket" (oSpan o) ("`" <> opener <> "` has no matching closing bracket"))
   where
     opener = case oKind o of
       TkOpenParen -> "("

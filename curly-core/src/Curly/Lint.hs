@@ -23,6 +23,7 @@
 -- [@L14 pun-in-trailing-block@]  @p { age }@
 -- [@L15 trailing-lambda-scope@]  a trailing block that starts with a lambda and has more statements
 -- [@L16 constraint-in-return-type@] @fn f\<a>(x: a): Show\<a> => String@
+-- [@L17 glued-operator@]         an unknown operator that starts with @=>@, @->@, @<-@ or @=@: @x=>-x@
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 -- [@N6 newline-pragma@]          a line break after a pragma that modifies what follows (@UNPACK@, @SCC@, ...)
@@ -98,6 +99,7 @@ lintRules =
   , LintRule "L14" "pun-in-trailing-block" SevWarning "p { age } passes age to p"
   , LintRule "L15" "trailing-lambda-scope" SevWarning "a lambda in a trailing block ends at the first statement"
   , LintRule "L16" "constraint-in-return-type" SevWarning "a constraint arrow in an inline return type"
+  , LintRule "L17" "glued-operator" SevWarning "x=>-x has the operator =>-, not a lambda: a space is missing"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   , LintRule "N6" "newline-pragma" SevWarning "a line break after UNPACK, SCC, OVERLAPPING, ... ends the statement"
@@ -210,7 +212,9 @@ lintModule cfg parsed
                                 | d <- parseDiagnostics parsed, diagRule d == "syntax/expected-expression" ]
       , cxDuplicate = S.fromList [ posOffset (spanStart (diagSpan d))
                                  | d <- parseDiagnostics parsed, diagRule d == "syntax/duplicate-let" ]
-      , cxDefinedOps = S.fromList [ tokText t | n <- universe root, nodeKind n == KParenOp, t <- childTokens n ]
+      , cxDefinedOps = S.fromList
+          [ tokText t | n <- universe root, nodeKind n `elem` [KParenOp, KDFixity], t <- childTokens n
+          , isSymbolKind (tokKind t) ]
       }
     findings = concatMap (localRules ctx) (universe root)
       ++ tokenRules ctx
@@ -233,7 +237,7 @@ data Ctx = Ctx
   { cxTokens     :: Array Int Token
   , cxExpected   :: S.Set Int    -- ^ offsets where the parser wanted an expression
   , cxDuplicate  :: S.Set Int    -- ^ offsets of the duplicate bindings the parser reported
-  , cxDefinedOps :: S.Set Text   -- ^ operators the file defines, imports or exports by name
+  , cxDefinedOps :: S.Set Text   -- ^ operators the file defines, imports or exports by name, or gives a fixity
   }
 
 -- | @(line, rule name)@ pairs switched off by @// curly-ignore:@ comments.
@@ -302,9 +306,9 @@ localRules ctx n = case nodeKind n of
   KECall -> unitCallPure n ++ emptyParens n
   KELambda -> nullaryLambda n
   KArgList -> holeInOperatorArg n
-  KEOpSeq -> negationPrecedence n ++ jsOperators ctx n ++ newlineBacktick ctx n
-  KELeftSection -> jsOperators ctx n
-  KERightSection -> jsOperators ctx n
+  KEOpSeq -> negationPrecedence n ++ jsOperators ctx n ++ gluedOperators ctx n ++ newlineBacktick ctx n
+  KELeftSection -> jsOperators ctx n ++ gluedOperators ctx n
+  KERightSection -> jsOperators ctx n ++ gluedOperators ctx n
   KEOpRef -> jsOperators ctx n
   KETrailing -> punInTrailingBlock n ++ trailingLambdaScope n
   KDFn -> constraintInReturnType n
@@ -456,6 +460,24 @@ constraintInReturnType fn =
       KTQual -> Just ty
       KTForall | (body : _) <- reverse [c | c <- childNodes ty, isTypeKind (nodeKind c)] -> qual body
       _ -> Nothing
+
+-- L17: an arrow or an equals sign that ran together with the symbol after
+-- it.  Symbol characters are lexed by maximal munch, so `x=>-x` has the
+-- operator `=>-` and no lambda.  An operator is known, and left alone, if
+-- the file names it in a definition, a signature, a fixity declaration or an
+-- import or export list, or if it is one of a few that libraries define.
+gluedOperators :: Ctx -> Node -> [Finding]
+gluedOperators ctx n =
+  [ Finding "glued-operator" (tokSpan t)
+      ("`" <> op <> "` is read as a single operator, not as `" <> r <> "` followed by `" <> T.drop (T.length r) op
+       <> "`: is a space missing after `" <> r <> "`?")
+  | t <- childTokens n, tokKind t == TkVarSym
+  , let op = tokText t
+  , not (S.member op (cxDefinedOps ctx)), op `notElem` wellKnown
+  , (r : _) <- [[r | r <- ["=>", "->", "<-", "="], r `T.isPrefixOf` op, r /= op]]
+  ]
+  where
+    wellKnown = ["==", "=<<", "===", "==>", "=~", "=:=", "=.", "==.", "=>>", "=>=", "<-<", "<->"]
 
 -- ---------------------------------------------------------------------------
 -- Newline rules

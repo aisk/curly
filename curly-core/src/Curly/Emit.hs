@@ -18,7 +18,8 @@
 -- Rule identifiers reported here:
 --
 -- [@emit/line-path@]         the path for the @LINE@ pragma contains a @"@ or a line break (E1)
--- [@emit/escaped-keyword@]   an escaped name that is a reserved word of Haskell too
+-- [@emit/escaped-keyword@]   an escaped name that is a reserved word of Haskell too (@mdo@ and @rec@
+--                            are reserved only in a file with @RecursiveDo@ on)
 -- [@raw/dedent@]             a line of a raw declaration block starts left of the base column
 -- [@raw/code-after-block@]   code follows, on the same line, a raw block that leaves a layout block open
 -- [@internal/token-coverage@] a bug in the emitter: a token was skipped or handled twice
@@ -33,6 +34,7 @@ module Curly.Emit
   ) where
 
 import Data.Char (isSpace)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -41,8 +43,10 @@ import Curly.Emit.Extensions
 import Curly.Emit.Layout
 import Curly.Emit.Monad
 import Curly.Emit.Tree
+import Curly.Cst
 import Curly.Parser
 import Curly.Position
+import Curly.Pragma (extensionSwitches, switchedOn)
 import Curly.Token
 
 data EmitOptions = EmitOptions
@@ -92,7 +96,14 @@ emitModule opts parsed
     filePragma t
       | eoPreprocessor opts = Just (withoutPreprocessorOptions t)
       | otherwise = Nothing
-    (pieces, diags) = runE (EmitEnv (parseTokenArray parsed)) (emitModuleTree filePragma root)
+    -- The extension switches of the generated file in the order GHC reads
+    -- them: the automatic pragma, then the header pragmas as they are
+    -- written to the output.
+    headerPragmas = [t | n <- childNodes root, nodeKind n == KFilePragma, t <- childTokens n]
+    switches = [(e, True) | e <- exts]
+               ++ concatMap (\t -> extensionSwitches (fromMaybe (tokText t) (filePragma t))) headerPragmas
+    env = EmitEnv (parseTokenArray parsed) (switchedOn "RecursiveDo" switches)
+    (pieces, diags) = runE env (emitModuleTree filePragma root)
     (text, stats) = layoutPieces (LayoutOptions (eoLinePath opts) (eoPositions opts) exts) pieces
 
 -- The text of a file header pragma without the options that select the

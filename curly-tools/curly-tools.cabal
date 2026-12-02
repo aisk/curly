@@ -60,6 +60,7 @@ test-suite heavy
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
     main-is:          Main.hs
+    build-tool-depends: curly-tools:curly-tools
     build-depends:
         base,
         text,

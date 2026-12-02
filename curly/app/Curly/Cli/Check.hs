@@ -2,6 +2,10 @@
 -- Module      : Curly.Cli.Check
 -- Description : @curly check@: parse and lint files, print their diagnostics
 --
+-- The diagnostics are those @curly build@ would print for the file: a file
+-- without a syntax or lint error is also translated, for the errors only the
+-- emitter finds, and the translation is thrown away.
+--
 -- With @--gen-dir DIR@ the command also verifies, for every file it checks,
 -- that the generated directory holds an output made from this very content
 -- (a stale @gen/@ is otherwise silent).  It looks the file up
@@ -28,6 +32,7 @@ import System.Exit (ExitCode (..), exitWith)
 import System.FilePath (normalise, (</>))
 import System.IO (hPutStrLn, stderr)
 
+import Curly.Analyse
 import Curly.Check (sourceHashPrefix)
 import Curly.Cli.Build
 import Curly.Cli.Common
@@ -50,8 +55,9 @@ usage :: String
 usage = unlines $
   [ "usage: curly check [OPTIONS] FILE..."
   , ""
-  , "Parse and lint the files and print the diagnostics as file:line:col.  The exit"
-  , "code is 1 if there is an error; warnings do not change it."
+  , "Parse and lint the files and print the diagnostics as file:line:col: the ones"
+  , "`curly build` would print, without writing anything.  The exit code is 1 if"
+  , "there is an error; warnings do not change it."
   , ""
   , "      --gen-dir DIR        also fail if DIR (the output directory of `curly build`)"
   , "                           has no output generated from the current content of a file"
@@ -108,8 +114,9 @@ check opts manifest file = do
   (bytes, src, valid) <- readSource file
   -- still show what the lexer makes of it, with U+FFFD in place of the bad bytes
   unless valid $ hPutStrLn stderr (file ++ ":1:1: error: [io/invalid-utf8]\n    the source file is not valid UTF-8")
-  let result = parseModule src
-      diags = parseDiagnostics result ++ lintModule (optLint opts) result
+  let analysis = analyseSource (optLint opts) checkEmitOptions src
+      result = anParsed analysis
+      diags = anDiagnostics analysis
   when (optDumpTokens opts) $ mapM_ (TIO.putStrLn . showToken) (elems (parseTokenArray result))
   when (optDumpCst opts) $ TIO.putStr (dumpNode defaultDumpOptions { dumpPositions = True } (parseTree result))
   printDiagnostics file src diags

@@ -14,8 +14,17 @@
 --   prefix \/ tight \/ loose classification of operators.
 --
 -- The lexer is total: text it cannot make sense of becomes an 'HsError'
--- token of one character.  It knows nothing about extensions except the two
--- switches of 'HsLexOptions'.
+-- token of one character.  It knows nothing about extensions except the
+-- switches of 'HsLexOptions'.  Two of them decide which words are reserved:
+-- @mdo@ and @rec@ are keywords, and open a layout block, only under
+-- @RecursiveDo@ (@rec@ also under @Arrows@, which reserves @proc@ as well);
+-- in every other file they are ordinary identifiers.
+--
+-- The pragmas whose content is curly notation in the source
+-- ("Curly.Pragma") are not one token here either: the opening @{-\# NAME@
+-- and the closing @\#-}@ are 'HsPragma' tokens and the content between
+-- them is lexed, as GHC does it, so that the positions inside can be
+-- checked.
 --
 -- Positions follow GHC: columns count code points, a tab
 -- moves to the next column of the form @8k+1@ of the /virtual/ column,
@@ -44,6 +53,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 
 import Curly.Lexer (isIdentChar, isIdentStart, isSymChar)
+import Curly.Pragma (isContentPragma)
 
 data HsTokenKind
   = HsVarId          -- ^ @x@, also qualified: @M.x@
@@ -58,7 +68,7 @@ data HsTokenKind
   | HsString
   | HsSpecial        -- ^ one of @( ) [ ] { } , ; \`@
   | HsTick           -- ^ a @'@ that does not start a character literal
-  | HsPragma         -- ^ @{-\# ... \#-}@
+  | HsPragma         -- ^ @{-\# ... \#-}@; for a pragma with content, its opening and its @\#-}@
   | HsLineComment    -- ^ @-- ...@ without the newline
   | HsBlockComment   -- ^ @{- ... -}@, nested
   | HsQuasiQuote     -- ^ @[name| ... |]@ (only with 'hsQuasiQuotes')
@@ -84,10 +94,12 @@ data HsLexOptions = HsLexOptions
   , hsStartCol    :: !Int
   , hsQuasiQuotes :: !Bool  -- ^ read @[name|@ as the start of a quasi-quote
   , hsCpp         :: !Bool  -- ^ read lines starting with @#directive@ as one token
+  , hsRecursiveDo :: !Bool  -- ^ @mdo@ and @rec@ are keywords
+  , hsArrows      :: !Bool  -- ^ @proc@ and @rec@ are keywords
   } deriving (Eq, Show)
 
 defaultHsLexOptions :: HsLexOptions
-defaultHsLexOptions = HsLexOptions 1 1 False False
+defaultHsLexOptions = HsLexOptions 1 1 False False False False
 
 hsIsComment :: HsToken -> Bool
 hsIsComment t = hsKind t `elem` [HsLineComment, HsBlockComment]
@@ -124,8 +136,9 @@ hsIsTrivia :: HsToken -> Bool
 hsIsTrivia t = hsIsComment t || hsPositionPragma t /= Nothing
 
 -- | Is this token a keyword that opens a layout block (@where@, @of@, @do@,
--- @let@, @mdo@, @rec@, and the @case@ \/ @cases@ of a @\\case@)?  The
--- argument before it is the previous token, needed for @\\case@.
+-- @let@, the @case@ \/ @cases@ of a @\\case@, and @mdo@ and @rec@ where the
+-- options the text was lexed with make them keywords)?  The argument before
+-- it is the previous token, needed for @\\case@.
 hsLayoutKeyword :: Maybe HsToken -> HsToken -> Bool
 hsLayoutKeyword prev t = case hsKind t of
   HsKeyword -> base `elem` ["where", "of", "do", "let", "mdo", "rec"] || (base == "case" && afterBackslash)
@@ -159,15 +172,17 @@ data St = St
   , sPrev2   :: !Char
   , sFresh   :: !Bool    -- no token on this physical line yet
   , sNextLine :: !(Maybe Int)  -- line number the next physical line gets (after LINE)
+  , sPragma  :: !Bool    -- inside a pragma whose content is lexed
   }
 
 hsLex :: HsLexOptions -> Text -> [HsToken]
-hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' True Nothing)
+hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' True Nothing False)
   where
     go st = case T.uncons (sInput st) of
       Nothing -> []
       Just (c, rest)
         | c == '\n' || isSpace c || c == '\xFEFF' -> go (advance (T.singleton c) st)
+        | sPragma st, "#-}" `T.isPrefixOf` sInput st -> token HsPragma "#-}" st { sPragma = False }
         | hsCpp opts, c == '#', sPrev st == '\n', cppLine rest -> token HsCppLine (cppText (sInput st)) st
         | c == '{', "-#" `T.isPrefixOf` rest -> pragma st
         | c == '{', "-" `T.isPrefixOf` rest -> token HsBlockComment (blockComment (sInput st)) st
@@ -179,7 +194,7 @@ hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' T
         | hsQuasiQuotes opts, c == '[', Just t <- quasiQuote (sInput st) -> token HsQuasiQuote t st
         | c `elem` ("()[]{},;`" :: String) -> token HsSpecial (T.singleton c) st
         | isDigit c -> let (k, t) = number (sInput st) in token k t st
-        | isIdentStart c -> let (k, t) = identifier (sInput st) in token k t st
+        | isIdentStart c -> let (k, t) = identifier extraKeywords (sInput st) in token k t st
         | isSymChar c -> let t = T.takeWhile isSymChar (sInput st) in token (symKind t) t st
         | otherwise -> token HsError (T.singleton c) st
 
@@ -188,10 +203,15 @@ hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' T
       let s = T.takeWhile isSymChar (sInput st)
       in T.length s >= 2 && T.all (== '-') s
 
+    extraKeywords = [ "mdo" | hsRecursiveDo opts ] ++ [ "rec" | hsRecursiveDo opts || hsArrows opts ]
+                    ++ [ "proc" | hsArrows opts ]
+
     pragma st =
       let (body, rest) = T.breakOn "#-}" (sInput st)
           text = if T.null rest then body else body <> "#-}"
-      in token HsPragma text st
+      in case isContentPragma (sInput st) of
+           Just n | not (T.null rest) -> token HsPragma (T.take n (sInput st)) st { sPragma = True }
+           _ -> token HsPragma text st
 
     token kind text st =
       let after = T.drop (T.length text) (sInput st)
@@ -256,8 +276,7 @@ reservedOps = ["..", ":", "::", "=", "\\", "|", "<-", "->", "@", "~", "=>"]
 keywords :: [Text]
 keywords =
   [ "case", "class", "data", "default", "deriving", "do", "else", "foreign", "if", "import", "in"
-  , "infix", "infixl", "infixr", "instance", "let", "module", "newtype", "of", "then", "type", "where"
-  , "mdo", "rec" ]
+  , "infix", "infixl", "infixr", "instance", "let", "module", "newtype", "of", "then", "type", "where" ]
 
 symKind :: Text -> HsTokenKind
 symKind t
@@ -266,21 +285,22 @@ symKind t
   | otherwise = HsVarSym
 
 -- An identifier, possibly qualified; a qualifier may also be followed by an
--- operator (@M.+@) or by @do@ (@M.do@).
-identifier :: Text -> (HsTokenKind, Text)
-identifier input =
+-- operator (@M.+@) or by @do@ (@M.do@).  @extra@: the words that the
+-- extensions in force reserve.
+identifier :: [Text] -> Text -> (HsTokenKind, Text)
+identifier extra input =
   let word = T.takeWhile isIdentChar input
       hashes = T.takeWhile (== '#') (T.drop (T.length word) input)
       rest = T.drop (T.length word) input
       upper = isUpper (T.head word)
   in case T.uncons rest of
        Just ('.', r) | upper, Just (c, _) <- T.uncons r, isIdentStart c ->
-         let (k, t) = identifier r in (k, word <> "." <> t)
+         let (k, t) = identifier extra r in (k, word <> "." <> t)
        Just ('.', r) | upper, Just (c, _) <- T.uncons r, isSymChar c ->
          let s = T.takeWhile isSymChar r
          in (if T.head s == ':' then HsConSym else HsVarSym, word <> "." <> s)
        _ | upper -> (HsConId, word <> hashes)
-         | word `elem` keywords || word == "_" -> (HsKeyword, word)
+         | word `elem` keywords || word `elem` extra || word == "_" -> (HsKeyword, word)
          | otherwise -> (HsVarId, word <> hashes)
 
 number :: Text -> (HsTokenKind, Text)

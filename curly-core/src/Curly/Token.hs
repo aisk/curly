@@ -37,11 +37,11 @@ module Curly.Token
   , contextKeywords
   ) where
 
-import Data.Char (isAlphaNum, isSpace, toUpper)
 import Data.Text (Text)
 import qualified Data.Text as T
 
 import Curly.Position
+import Curly.Pragma (pragmaWord)
 
 data TokenKind
   = TkVarId          -- ^ @x@, @foldl'@
@@ -62,7 +62,9 @@ data TokenKind
   | TkReservedOp     -- ^ @=  :  |  <-  ->  =>  \@  \\  ..@ and the dot that ends a @forall@ binder list
   | TkBacktick       -- ^ @\`name\`@
   | TkTick           -- ^ @'@ or @''@ that is not part of a character literal
-  | TkPragma         -- ^ @{-\# ... \#-}@
+  | TkPragma         -- ^ @{-\# ... \#-}@, copied as it stands
+  | TkPragmaOpen     -- ^ @{-\# SPECIALIZE@: the opening of a pragma whose content is curly tokens
+  | TkPragmaClose    -- ^ the @\#-}@ that closes a 'TkPragmaOpen'
   | TkRawHs          -- ^ @[hs| ... |]@ or @[hs:TAG| ... |TAG]@, contents opaque
   | TkOpenParen | TkCloseParen
   | TkOpenBracket | TkCloseBracket
@@ -135,10 +137,10 @@ isLiteralKind :: TokenKind -> Bool
 isLiteralKind k = k `elem` [TkInteger, TkFloat, TkChar, TkString]
 
 isCloser :: TokenKind -> Bool
-isCloser k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle]
+isCloser k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose]
 
 isOpener :: TokenKind -> Bool
-isOpener k = k `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt]
+isOpener k = k `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkPragmaOpen]
 
 tokIs :: TokenKind -> Token -> Bool
 tokIs k t = tokKind t == k
@@ -150,10 +152,10 @@ tokIsSym s t = isSymbolKind (tokKind t) && tokText t == s
 tokIsKw :: Text -> Token -> Bool
 tokIsKw s t = tokKind t == TkKeyword && tokText t == s
 
--- | The upper-cased first word of a pragma token: @LANGUAGE@, @INLINE@, ...
+-- | The upper-cased first word of a pragma token ('TkPragma' or
+-- 'TkPragmaOpen'): @LANGUAGE@, @INLINE@, ...
 pragmaName :: Token -> Text
-pragmaName t =
-  T.map toUpper . T.takeWhile (\c -> isAlphaNum c || c == '_') . T.dropWhile isSpace . T.drop 3 $ tokText t
+pragmaName = pragmaWord . tokText
 
 -- | The name inside a backtick token.
 backtickBody :: Token -> Text

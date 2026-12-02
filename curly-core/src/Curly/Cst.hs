@@ -79,7 +79,7 @@ data NodeKind
   | KDLet              -- ^ @let pat [: type] rhs@
   | KDFn               -- ^ @fn name [generics] ( params ) [: type [where ctx]] body@
   | KDFixity           -- ^ @infixl 6 ops@
-  | KDPragma           -- ^ a declaration-level pragma
+  | KDPragma           -- ^ a declaration-level pragma: one opaque token, or @{-\# NAME content \#-}@
   | KDRaw              -- ^ a raw block in declaration position
   | KDData             -- ^ @data head [= constrs | { fields }] derivings@
   | KDNewtype
@@ -103,6 +103,8 @@ data NodeKind
   | KFieldDeclList     -- ^ @{ fielddecls , }@
   | KFieldDecl         -- ^ @names : field@
   | KDeriving          -- ^ @deriving [strategy] classes [via type]@
+  | KRule              -- ^ one rule of a @RULES@ pragma: @"name" [phase] [forall binders .] expr = expr@
+  | KRuleBinder        -- ^ @( name : type )@ among the binders of a rule
   -- statements and qualifiers
   | KSBind             -- ^ @let pat [: type] <- expr@
   | KSRec              -- ^ @rec { stmts }@

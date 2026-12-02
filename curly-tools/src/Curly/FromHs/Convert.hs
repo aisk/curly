@@ -56,6 +56,8 @@ import GHC.Types.SrcLoc
 import GHC.Types.Var (Specificity (..))
 import Language.Haskell.Syntax.Basic (FieldLabelString (..))
 
+import Curly.Pragma (extensionSwitches, lexicalExtensions)
+
 import Curly.FromHs.Doc
 import Curly.FromHs.Fixity
 import Curly.FromHs.Parse
@@ -482,22 +484,16 @@ itemsV = go Nothing
 -- ---------------------------------------------------------------------------
 -- Module
 
-lexicalExtensions :: [Text]
-lexicalExtensions =
-  [ "QuasiQuotes", "TemplateHaskell", "TemplateHaskellQuotes", "MagicHash", "UnboxedTuples", "UnboxedSums"
-  , "OverloadedLabels", "ImplicitParams", "LinearTypes", "MultilineStrings", "Arrows", "StaticPointers", "CPP" ]
-
+-- The switches curly's parser refuses in a file header, read the way it
+-- reads them: LANGUAGE names and the -X flags of OPTIONS_GHC.
 checkHeaderPragmas :: M ()
 checkHeaderPragmas = do
   cs <- gets stComments
   forM_ cs $ \c -> case cmKind c of
-    BlockComment | "{-#" `T.isPrefixOf` cmText c -> do
-      let body = T.strip (T.dropEnd 3 (T.drop 3 (cmText c)))
-          (name, rest) = T.break isSpace body
-      when (T.map toUpper name == "LANGUAGE") $
-        forM_ (map T.strip (T.splitOn "," rest)) $ \e -> do
-          when (e `elem` lexicalExtensions) (abandon (AbLexicalExtension e))
-          when (e == "NoLexicalNegation") (abandon (AbOther "the file says NoLexicalNegation"))
+    BlockComment | "{-#" `T.isPrefixOf` cmText c ->
+      forM_ (extensionSwitches (cmText c)) $ \(e, on) -> do
+        when (on && e `elem` lexicalExtensions) (abandon (AbLexicalExtension e))
+        when (not on && e == "LexicalNegation") (abandon (AbOther "the file says NoLexicalNegation"))
     _ -> pure ()
 
 moduleDoc :: HsModule GhcPs -> M Doc

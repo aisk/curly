@@ -112,12 +112,41 @@ decl keepLet n = case nodeKind n of
   KDTypeAlias -> copyChildren (emitType TyAny) n
   KDClass -> classLike n
   KDInstance -> classLike n
-  -- KDFixity, KDPragma: token for token
+  KDPragma -> pragmaDecl n
+  -- KDFixity: token for token
   _ -> copyChildren (const (pure ())) n
   where
     sigPart c
       | isTypeKind (nodeKind c) = emitType TyAny c
       | otherwise = emitName c
+
+-- A declaration pragma.  Most are one token and copied.  The content of
+-- `SPECIALIZE`, `RULES`, `ANN` and `COMPLETE` is curly notation: its tokens
+-- are translated like the same constructs elsewhere and keep their source
+-- positions, so GHC reports a misspelt type inside a pragma where it stands.
+--
+-- > {-# SPECIALIZE f : Map<Int, a> -> a #-}    {-# SPECIALIZE f :: Map Int a -> a #-}
+-- > {-# ANN f Just("x") #-}                    {-# ANN f (Just "x") #-}
+pragmaDecl :: Node -> E ()
+pragmaDecl n = mapM_ part (nodeChildren n)
+  where
+    part c = case c of
+      CTok t -> tok t
+      CNode m -> case nodeKind m of
+        KRule -> mapM_ rulePart (nodeChildren m)
+        KName -> emitName m
+        KParenOp -> emitName m
+        k | isTypeKind k -> emitType TyAny m
+          -- the annotation of `ANN` is an argument (Haskell's `aexp`)
+          | otherwise -> argument m
+    rulePart c = case c of
+      -- a line break after the name of a rule separates nothing
+      CTok t | tokKind t == TkSemi -> dropTok t
+             | otherwise -> tok t
+      CNode m -> case nodeKind m of
+        KName -> emitName m
+        KRuleBinder -> copyChildren (\b -> if nodeKind b == KName then emitName b else emitType TyAny b) m
+        _ -> expr m
 
 -- A sequence of declarations between braces: the body of a class, an
 -- instance or a where clause.
@@ -381,10 +410,11 @@ deriving_ n = walk False (nodeChildren n)
 
 rawDecl :: Token -> E ()
 rawDecl t = do
+  recursiveDo <- recursiveDoOn
   let parts = splitRaw (tokText t)
       start = advanceText (rawOpen parts) (spanStart (tokSpan t))
       end = spanEnd (tokSpan t)
-      rd = completeSemicolons (posLine start, posCol start) (rawContent parts)
+      rd = completeSemicolons recursiveDo (posLine start, posCol start) (rawContent parts)
       lastLine = T.takeWhileEnd (/= '\n') (rawContent parts)
       closeCol = posCol end - T.length (rawClose parts)
       closeOwn = T.any (== '\n') (rawContent parts) && T.all (\c -> c == ' ' || c == '\t') lastLine

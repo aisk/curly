@@ -1,9 +1,10 @@
 -- |
 -- Module      : Main
--- Description : curly-tools: from-hs and to-hs
+-- Description : curly-tools: from-hs, to-hs and corpus
 --
 -- > curly-tools from-hs [OPTIONS] FILE.hs...    Haskell to curly
 -- > curly-tools to-hs FILE.curly                curly to Haskell on stdout (no --pretty: needs ormolu)
+-- > curly-tools corpus [--details] PATH...      from-hs and its round trip over many files, counted
 module Main (main) where
 
 import Control.Monad (forM, unless, when)
@@ -26,6 +27,8 @@ usage :: String
 usage = unlines
   [ "usage: curly-tools from-hs [OPTIONS] FILE.hs...   translate Haskell to curly"
   , "       curly-tools to-hs FILE.curly               translate curly to Haskell, to stdout"
+  , "       curly-tools corpus [--details] PATH...     try from-hs on many files and count"
+  , "       curly-tools --help"
   , ""
   , "from-hs writes FILE.curly next to each FILE.hs."
   , "  --stdout          write the curly text to stdout instead (one file)"
@@ -39,6 +42,12 @@ usage = unlines
   , "A declaration from-hs cannot translate is kept as a raw block [hs| ... |]."
   , "A module is left alone (exit code 2) when it uses CPP, or when a negation's"
   , "scope depends on an operator of unknown fixity (give it with --fixities)."
+  , ""
+  , "corpus writes nothing.  It runs from-hs with --verify on every .hs file below"
+  , "the paths (files or directories; the settings of the nearest .cabal file"
+  , "apply) and prints how many were converted, accepted by curly and equivalent"
+  , "after the round trip, and the reasons for the rest."
+  , "  --details         also print each file that did not pass, with the reason"
   ]
 
 data Cfg = Cfg
@@ -51,8 +60,9 @@ main = do
   hSetEncoding stderr utf8
   args <- getArgs
   case args of
+    _ | any (`elem` ["--help", "-h"]) args -> putStr usage
     ("from-hs" : rest) -> parseArgs rest (Cfg False Nothing [] Nothing True Nothing False []) >>= fromHsCommand
-    ["to-hs", file] -> do
+    ["to-hs", file] | take 1 file /= "-" -> do
       src <- readUtf8 file
       case toHs file src of
         Right t -> TIO.putStr t
@@ -60,12 +70,15 @@ main = do
     ("corpus" : rest) -> corpusCommand rest
     _ -> hPutStr stderr usage >> exitFailure
 
--- | @curly-tools corpus [--details] [--keep DIR] PATH...@: from-hs and the
--- round trip over every .hs file under the paths; prints the counts.
+-- | @curly-tools corpus [--details] PATH...@: from-hs and the round trip
+-- over every .hs file under the paths; prints the counts.
 corpusCommand :: [String] -> IO ()
 corpusCommand args = do
   let details = "--details" `elem` args
       paths = filter (/= "--details") args
+  case [o | o@('-' : _) <- paths] of
+    (o : _) -> hPutStrLn stderr ("curly-tools: unknown option " ++ o) >> hPutStr stderr usage >> exitFailure
+    [] -> when (null paths) (hPutStr stderr usage >> exitFailure)
   files <- concat <$> mapM haskellFiles paths
   reports <- forM files $ \f -> do
     r <- runFile optionsForFile f

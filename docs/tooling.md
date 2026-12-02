@@ -5,12 +5,16 @@ in a project. The language itself is described in [language.md](language.md).
 
 | Program | Package | Purpose |
 |---|---|---|
-| `curly check` | `curly` | parse and lint files, print diagnostics |
+| `curly check` | `curly` | print the diagnostics of files without writing anything |
 | `curly build` | `curly` | translate a source tree to a directory of Haskell files |
 | `curly ORIGINAL INPUT OUTPUT` | `curly` | the same translation as a GHC preprocessor (`-pgmF`) |
 | `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor |
 | `curly-tools from-hs` | `curly-tools` | translate Haskell source to curly |
 | `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output |
+| `curly-tools corpus` | `curly-tools` | try `from-hs` on many Haskell files and count what converts |
+
+Every program and every subcommand prints its usage with `--help` or `-h`, on
+standard output and with exit code 0.
 
 `curly` and `curly-lsp` depend only on libraries that ship with GHC.
 `curly-tools` uses the `ghc` library and has to be built with GHC 9.6.
@@ -39,9 +43,10 @@ UTF-8.
 `--dump-tokens` is the quickest way to see how a line was split into
 statements or whether a `-` was read as prefix or infix.
 
-`curly check` does not run the emitter. A few errors are found only when a
-file is translated (`emit/...`, `raw/...`); `curly build` and `curly-lsp`
-report those.
+`curly check` reports what `curly build` would report. A few errors are
+found only when a file is translated (`emit/...`, `raw/...`), so a file
+without a syntax or lint error is translated too and the result is thrown
+away. `curly-lsp` does the same.
 
 ## `curly build`
 
@@ -323,7 +328,9 @@ reported as `internal/invariant` with the rule identifiers.
 - **E2** Columns preserved. Every identifier and literal of the source is at
   its source column, restored with `COLUMN n` (n ≥ 1) where needed, with the
   exception for tokens that touch a sensitive symbol described above. Nothing
-  stands between a layout keyword (`where`, `of`, `do`, `let`) and its `{`.
+  stands between a layout keyword (`where`, `of`, `do`, `let`; `mdo` and
+  `rec` in a file with `RecursiveDo` on, `rec` and `proc ... do` with
+  `Arrows`) and its `{`.
   *Checked.*
 - **E3** No comments and no glued symbols. The output contains no comment
   other than the documentation comments of the source and what a raw block
@@ -384,6 +391,7 @@ not write the file, the preprocessor fails.
 | L14 | `pun-in-trailing-block` | warning | `p { age }`: a trailing block that passes `age` to `p`, not a record update |
 | L15 | `trailing-lambda-scope` | warning | a trailing block that starts with a lambda and has more statements: the lambda ends at the first |
 | L16 | `constraint-in-return-type` | warning | `=>` at the top of an inline result type: constraints go in the `where` clause |
+| L17 | `glued-operator` | warning | an operator that starts with `=>`, `->`, `<-` or `=`, as in `x=>-x`, and is neither defined in the file nor a well-known one: a space is probably missing |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-`, `!` or `~` on a new line: not a binary operator |
 | N6 | `newline-pragma` | warning | a line break directly after `UNPACK`, `NOUNPACK`, `SCC`, `OVERLAPPING`, `OVERLAPPABLE`, `OVERLAPS`, `INCOHERENT`, `SOURCE` and similar pragmas, which ends the statement |
@@ -534,13 +542,14 @@ families, associated types, pattern synonyms, standalone deriving, kind
 signatures, functional dependencies, default signatures, `foreign`,
 `default`, role annotations) and a few others: `mdo` and `rec`, parallel list
 comprehensions, a typed hole `_` in argument position, pragmas that contain
-types (`SPECIALIZE`, `RULES`, `ANN`). An unsupported construct inside an
+types (`SPECIALIZE`, `RULES`, `ANN`; curly has a notation for these, but
+`from-hs` does not produce it yet). An unsupported construct inside an
 expression takes its whole top-level declaration with it.
 
 A module is not converted, with a reason on standard error and exit code 2,
 when it uses CPP or is literate Haskell; when GHC's parser rejects it; when
 it has `LINE` or `COLUMN` pragmas (a generated file); when its `LANGUAGE`
-pragmas name an extension that curly rejects (`MagicHash`, `TemplateHaskell`,
+pragmas or the `-X` flags of its `OPTIONS_GHC` pragmas name an extension that curly rejects (`MagicHash`, `TemplateHaskell`,
 `QuasiQuotes`, ...); when the scope of a negation depends on an operator
 whose fixity is not known (`from-hs` does not guess: give the fixity with
 `--fixities`); or when a declaration that has to go into a raw block contains
@@ -565,3 +574,12 @@ Limits:
 `curly-tools to-hs FILE.curly` is the other direction: it prints the Haskell
 that `curly build` would generate for one file, position pragmas included, on
 standard output. It does not pretty-print.
+
+`curly-tools corpus [--details] PATH...` measures `from-hs` on existing code
+and writes nothing. For every `.hs` file below the paths (files or
+directories, with the settings of the nearest `.cabal` file) it runs `from-hs`
+and the round trip of `--verify`, and prints one summary: how many files were
+converted, how many of the results curly accepts, how many are equivalent
+after the round trip, how many declarations stayed raw blocks, and the
+reasons for whatever failed. `--details` adds, on standard error, each file that did
+not pass with its reason.

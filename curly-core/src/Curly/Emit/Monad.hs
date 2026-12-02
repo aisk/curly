@@ -8,7 +8,8 @@
 -- take care of everything that hangs on a token rather than on a construct:
 --
 -- * the fixed respellings (@:@ and @::@ swapped, a symbolic name in
---   backticks written bare);
+--   backticks written bare), and the escaped names that are reserved words
+--   of Haskell too;
 -- * the lexical constraints of the sensitive symbols (E4), taken from
 --   the occurrence class the lexer recorded;
 -- * Haddock comments in the token's trivia, which are written at
@@ -40,6 +41,7 @@ module Curly.Emit.Monad
   , withoutDocs
   , freshArg
   , report
+  , recursiveDoOn
   , setRawSeparator
   , RawSeparator (..)
   , tokenPos
@@ -57,8 +59,12 @@ import Curly.Lexer (isSymChar)
 import Curly.Position
 import Curly.Token
 
-newtype EmitEnv = EmitEnv
-  { envTokens :: Array Int Token }
+data EmitEnv = EmitEnv
+  { envTokens      :: Array Int Token
+  , envRecursiveDo :: !Bool
+    -- ^ @RecursiveDo@ is on in the generated file: @mdo@ and @rec@ are
+    -- keywords in its raw blocks
+  }
 
 -- | What the walk has to know to place the @;@ after a raw declaration block
 -- whose text leaves an implicit layout block open (rule 5 of "Curly.Emit.Raw").
@@ -114,6 +120,9 @@ runE env walk =
              ("emitter internal error: token " <> T.pack (show (tokText t)) <> " " <> what <> "; please report this issue")
       coverage = map (internal "was not handled") (take 3 missing) ++ map (internal "was handled twice") (take 3 (reverse (stTwice st)))
   in (reverse (stPieces st), reverse (stDiags st) ++ coverage)
+
+recursiveDoOn :: E Bool
+recursiveDoOn = E (\env st -> (envRecursiveDo env, st))
 
 report :: Diagnostic -> E ()
 report d = modify (\st -> st { stDiags = d : stDiags st })
@@ -216,9 +225,14 @@ tokWith f t = visit t $ case tokKind t of
   TkSemi -> semicolon t
   TkEOF -> pure ()
   _ -> do
+    recursiveDo <- recursiveDoOn
     when (tokKind t == TkBacktick && backtickBody t `elem` haskellKeywords) $
       report (mkError "emit/escaped-keyword" (tokSpan t)
         ("`" <> backtickBody t <> "` is a reserved word in Haskell too and still cannot be used as a name after escaping; choose another name"))
+    -- `mdo` and `rec` are ordinary names in Haskell unless RecursiveDo is on
+    when (tokKind t == TkBacktick && recursiveDo && backtickBody t `elem` ["mdo", "rec"]) $
+      report (mkError "emit/escaped-keyword" (tokSpan t)
+        ("`" <> backtickBody t <> "` is a reserved word in Haskell where `RecursiveDo` is on, and this file switches it on (by using `mdo` or `rec`, or in its header), so it cannot be used as a name here even after escaping; choose another name"))
     clearRawSep
     emitPiece (f (tokenPiece t))
 

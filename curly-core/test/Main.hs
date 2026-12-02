@@ -18,6 +18,7 @@ import LintTests
 import LosslessTests
 import NegativeTests
 import ParserTests
+import PragmaTests
 import PropertyTests
 
 main :: IO ()
@@ -38,6 +39,7 @@ main = do
     , emitTests examples cells extras
     , checkTests
     , lintTests examples extras
+    , pragmaTests
     , propertyTests [(n, s) | (n, s) <- extras]
     , guideTests guides
     ]

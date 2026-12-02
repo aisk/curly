@@ -23,6 +23,7 @@ usage = unlines $
   , ""
   , "      --stdio              accepted and ignored (stdio is the only transport)"
   , "      --version"
+  , "  -h, --help"
   ] ++ lintOptionsHelp
 
 main :: IO ()

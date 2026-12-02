@@ -41,6 +41,7 @@ import qualified Data.Text as T
 import System.Exit (ExitCode (..))
 import System.IO
 
+import Curly.Analyse
 import Curly.Diagnostic
 import Curly.Emit
 import Curly.Lint
@@ -48,7 +49,6 @@ import Curly.Lsp.Framing
 import Curly.Lsp.Header
 import Curly.Lsp.Json
 import Curly.Lsp.Position
-import Curly.Parser
 import Curly.Position
 
 data Config = Config
@@ -235,14 +235,8 @@ analyse cfg uri language text = do
                               Just (Right l') -> l'
                               _ -> l)
                    (cfgLint cfg) options
-      parsed = parseModule text
-      diags = parseDiagnostics parsed ++ lintModule lint parsed
-      emitted
-        | any isError diags = []
-        | otherwise = case emitModule (defaultEmitOptions "Source.curly") { eoPreprocessor = preprocessor } parsed of
-            Left more -> more
-            Right _ -> []
-  pure (sortDiagnostics (diags ++ emitted))
+      analysis = analyseSource lint checkEmitOptions { eoPreprocessor = preprocessor } text
+  pure (sortDiagnostics (anDiagnostics analysis))
 
 publish :: Text -> Maybe Integer -> [Value] -> Value
 publish uri version items = JObject

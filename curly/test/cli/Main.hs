@@ -451,10 +451,34 @@ main = defaultMain $ testGroup "curly command line"
           assertBool gone ("src/Sub/B.curly:1:1: error: [gen/missing]" `isInfixOf` gone)
           -- nothing was written by any of this
           doesFileExist (dir </> "gen/New.hs") >>= assertBool "check wrote an output" . not
+      , testCase "an error only the emitter finds is reported, as by build" $ do
+          dir <- package "check-emit"
+            [ ("src/A.curly", "module A\n\nfn `type`(x: Int): Int = x\n")
+            , ("src/R.curly", "module R\n\n[hs|\n  f :: Int\n  f = 1\n g = 2\n|]\n")
+            , ("src/Ok.curly", "module Ok\n\nfn `rec`(x: Int): Int = x\n") ]
+          out <- fails 1 dir ["check", "src/A.curly"]
+          assertBool out ("src/A.curly:3:4: error: [emit/escaped-keyword]" `isPrefixOf` out)
+          raw <- fails 1 dir ["check", "src/R.curly"]
+          assertBool raw ("src/R.curly:6:2: error: [raw/" `isPrefixOf` raw)
+          ok <- succeeds dir ["check", "src/Ok.curly"]
+          ok @?= ""
+          built <- fails 1 dir ["build"]
+          assertBool built (all (`isInfixOf` built) ["src/A.curly:3:4: error: [emit/escaped-keyword]", "src/R.curly:6:2: error: [raw/"])
+          -- check wrote nothing
+          doesDirectoryExist (dir </> "gen") >>= \made -> when made $
+            listDirectory (dir </> "gen") >>= \fs -> assertBool (show fs) ("A.hs" `notElem` fs)
       , testCase "--help lists the options and the lint rules" $ do
           dir <- package "check-help" []
           out <- succeeds dir ["check", "--help"]
-          assertBool out ("--gen-dir" `isInfixOf` out && "shadowing-let" `isInfixOf` out)
+          assertBool out ("--gen-dir" `isInfixOf` out && "shadowing-let" `isInfixOf` out && "glued-operator" `isInfixOf` out)
+      , testCase "--help and -h: on standard output, exit code 0, wherever they stand" $ do
+          dir <- package "help" []
+          top <- mapM (\args -> curly dir args) [["--help"], ["-h"], ["--help", "build"]]
+          assertBool (show top) (all (\(code, out, err) -> code == ExitSuccess && "usage: curly build" `isPrefixOf` out && null err) top)
+          sub <- mapM (\args -> curly dir args) [["build", "--help"], ["build", "-h"], ["check", "-h"], ["check", "src/A.curly", "--help"]]
+          assertBool (show sub) (all (\(code, out, err) -> code == ExitSuccess && "usage: curly " `isPrefixOf` out && null err) sub)
+          bad <- fails 2 dir ["--hlep"]
+          assertBool bad ("usage: curly" `isInfixOf` bad)
       , testCase "--dump-cst prints the tree" $ do
           dir <- package "check-dump" twoModules
           out <- succeeds dir ["check", "--dump-cst", "src/A.curly"]

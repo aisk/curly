@@ -1,0 +1,88 @@
+// Pragmas whose content is curly notation, and names that are reserved
+// words only under an extension.
+{-# LANGUAGE PatternSynonyms #-}
+module Main (main)
+
+import Data.Map (Map)
+import qualified Data.Map as Map
+
+{-# NOINLINE [1] double #-}
+{-# SPECIALIZE double : Int -> Int, Double -> Double #-}
+fn double<a>(x: a): a where Num<a> = x + x
+
+{-# SPECIALISE INLINE [~1] lookupOr : Map<Int, a> -> Int -> a -> a #-}
+fn lookupOr<k, a>(m: Map<k, a>, key: k, def: a): a where Ord<k> =
+  Map.findWithDefault(def, key, m)
+
+{-# NOINLINE [1] pairUp #-}
+{-# SPECIALIZE
+      pairUp : Maybe<Int>
+            -> [Maybe<Int>]
+            -> [(Maybe<Int>, Maybe<Int>)] #-}
+fn pairUp<a>(x: a, ys: [a]): [(a, a)] where Eq<a> = [(x, y) | let y <- ys, y /= x]
+
+{-# RULES
+"double/double" [2] forall (x : Int). double(double(x)) = 4 * x
+"double/zero"
+  forall.
+    double((0 : Double)) = 0
+  #-}
+
+{-# RULES "pairUp/nil" forall (x : Bool). pairUp(x, []) = []; #-}
+
+{-# ANN double Just("an annotation") #-}
+{-# ANN module "module annotation" #-}
+
+data Shape = Circle(Int) | Square(Int)
+{-# ANN type Shape ((1 : Int), "shape") #-}
+
+[hs|
+pattern Round :: Int -> Shape
+pattern Round r = Circle r
+pattern Boxy :: Int -> Shape
+pattern Boxy s = Square s
+|]
+{-# COMPLETE Round, Boxy : Shape #-}
+
+fn size(s: Shape): Int = match (s) {
+  Round(r) -> r
+  Boxy(w) -> w
+}
+
+class Sized<a> {
+  measure : a -> Int
+}
+
+instance Sized<[a]> {
+  {-# SPECIALIZE instance Sized<[Shape]> #-}
+  fn measure(xs) = length(xs)
+}
+
+// `rec`, `mdo` and `proc` are ordinary names where no extension reserves them
+fn `rec`(x: Int): Int = x + 1
+fn `mdo`(x: Int): Int = (`rec`)(x) * 2
+fn proc(x: Int): Int = (`mdo`)(x) - 1
+
+fn pick<a, b>(e: a `Either` b, f: a -> Int): Int = match (e) {
+  Left(x) -> f(x)
+  Right(_) -> 0
+}
+
+fn same<a, b>(x: a, _y: b): a where a ~ b = x
+
+data Empty
+
+fn absurd<a>(e: Empty): a = (match { })(e)
+
+fn zipped(xs: [Int], ys: [Int]): [Int] = [x * y | let x <- xs | let y <- ys]
+
+fn main(): IO<()> {
+  print((double((21 : Int)), double((1.5 : Double))))
+  print(lookupOr(Map.fromList([((1 : Int), True)]), 2, False))
+  print(pairUp(Just((1 : Int)), [Nothing, Just(1), Just(2)]))
+  print((size(Circle(3)) + size(Square(4)), measure([Circle(1)])))
+  print((proc(5), pick((Left(2) : Either<Int, Bool>), double)))
+  print((same('a', 'b'), zipped([1, 2, 3], [10, 20])))
+  let _unused = (absurd : Empty -> Int)
+  pure(())
+}

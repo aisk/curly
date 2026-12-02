@@ -25,6 +25,14 @@
 --    implicit layout block open;
 -- 6. a line that starts left of @c@ at depth 0 is an error.
 --
+-- @mdo@ and @rec@ are layout keywords only under @RecursiveDo@ (@rec@ also
+-- under @Arrows@), and curly sees only the extensions of the file header,
+-- not those of the cabal file.  The two uses of "is this a layout keyword"
+-- therefore differ.  Rule 3 writes a @{}@ and must be right: it takes the
+-- two words for keywords only if the file switches the extension on.
+-- Rule 5 only chooses a more careful place for the separator: it takes them
+-- for keywords in every file, since the extension may be on from outside.
+--
 -- /Every position./  A line comment on the last line of the block would
 -- swallow whatever the emitter writes after the block (the closing
 -- parenthesis, a brace, a semicolon), so it is blanked out.
@@ -70,11 +78,13 @@ data RawDecl = RawDecl
   }
 
 -- | Apply rules 1–4 and 6 to the content of a raw declaration block that
--- starts at the given mapped line and column.
-completeSemicolons :: (Int, Int) -> Text -> RawDecl
-completeSemicolons (line, col) content0 =
+-- starts at the given mapped line and column.  @recursiveDo@: the file
+-- switches on @RecursiveDo@, so @mdo@ and @rec@ are keywords in the block.
+completeSemicolons :: Bool -> (Int, Int) -> Text -> RawDecl
+completeSemicolons recursiveDo (line, col) content0 =
   let content = blankFinalComment content0
-      toks = filter (not . hsIsTrivia) (hsLex defaultHsLexOptions { hsStartLine = line, hsStartCol = col } content)
+      toks = filter (not . hsIsTrivia)
+        (hsLex defaultHsLexOptions { hsStartLine = line, hsStartCol = col, hsRecursiveDo = recursiveDo } content)
   in case toks of
        [] -> RawDecl content Nothing False []
        (t0 : _) ->
@@ -132,8 +142,11 @@ completeSemicolons (line, col) content0 =
     -- the virtual column after a line prefix that starts at column 1
     virtualCol = T.foldl' (\k ch -> if ch == '\t' then ((k - 1) `div` 8 + 1) * 8 + 1 else k + 1) (1 :: Int)
 
+    -- `mdo` and `rec` count even as identifiers: see the module header
+    maybeLayoutKeyword before t =
+      hsLayoutKeyword before t || (hsKind t == HsVarId && hsText t `elem` ["mdo", "rec"])
     opensImplicit ts = or
-      [ hsLayoutKeyword before t && not (followedByBrace after)
+      [ maybeLayoutKeyword before t && not (followedByBrace after)
       | (before, t, after) <- zip3 (Nothing : map Just ts) ts (drop 1 (map Just ts) ++ [Nothing]) ]
     followedByBrace next = case next of
       Just n -> hsKind n == HsSpecial && hsText n == "{"

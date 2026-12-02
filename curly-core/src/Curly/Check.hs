@@ -22,6 +22,8 @@
 --                          no pragma can be written there, E2 lets such a piece drift)
 -- [@E2/column-number@]     @COLUMN n@ with @n < 1@, or a malformed @COLUMN@ pragma
 -- [@E2/layout-brace@]      something stands between a layout keyword and its @{@, or there is no @{@
+--                          (@mdo@ and @rec@ are layout keywords only if the file header of the output
+--                          switches on @RecursiveDo@, or @Arrows@ for @rec@; elsewhere they are names)
 -- [@E3/comment@]           a comment that is neither a Haddock comment of the source nor inside a raw block
 -- [@E3/operator@]          the operators of the output are not those of the source (two tokens glued, or one split)
 -- [@E4/occurrence@]        a whitespace-sensitive symbol changed its prefix \/ tight \/ loose class
@@ -62,6 +64,7 @@ import Curly.HsLex
 import Curly.Lexer (isSymChar)
 import Curly.Parser
 import Curly.Position
+import Curly.Pragma (extensionSwitches, switchedOn)
 import Curly.Token
 
 data Violation = Violation
@@ -165,7 +168,15 @@ checkOutput opts source output = concat
       (l : _) -> l
       [] -> ""
 
-    allToks = hsLex defaultHsLexOptions output
+    -- The extensions of the output's own header decide which words are
+    -- reserved: its LANGUAGE pragmas and -X options, as GHC reads them, up
+    -- to the first token of the module.
+    switches = concat
+      [ extensionSwitches (hsText t)
+      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsComment t) (hsLex defaultHsLexOptions output)
+      , hsKind t == HsPragma ]
+    allToks = hsLex defaultHsLexOptions
+      { hsRecursiveDo = switchedOn "RecursiveDo" switches, hsArrows = switchedOn "Arrows" switches } output
     inRaw t = any (\(s, e) -> (hsLine t, hsCol t) >= s && (hsLine t, hsCol t) < e) (fRaw f)
     -- what GHC's parser sees, with the raw blocks taken out
     code = [t | t <- allToks, not (hsIsTrivia t)]

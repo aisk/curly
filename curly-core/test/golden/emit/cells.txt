@@ -698,7 +698,7 @@ v : (forall x. Show<x> => Show<f<x>>) => T
 v : a ~ b
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::a ~ b
+{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::a ~ b
 }
 ==== types: Coercible<a, b>
 v : Coercible<a, b>
@@ -768,7 +768,7 @@ v : f :+: g
 v : a `Either` b
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::a `Either` b
+{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::a `Either` b
 }
 ==== types: Proxy@k<a>
 v : Proxy@k<a>

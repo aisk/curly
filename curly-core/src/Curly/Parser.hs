@@ -11,7 +11,8 @@
 -- the expression, pattern and type grammars (without Template
 -- Haskell, quasi-quotes, implicit parameters and labels); @data@ (plain,
 -- record, shorthand, strict fields, deriving), @newtype@, @type@ synonyms,
--- @class@ and @instance@; declaration pragmas and raw blocks.  Constructs
+-- @class@ and @instance@; declaration pragmas, with the content of
+-- @SPECIALIZE@, @RULES@, @ANN@ and @COMPLETE@, and raw blocks.  Constructs
 -- outside this scope (GADTs, kind signatures, type and data families,
 -- standalone deriving, functional dependencies, associated types, default
 -- signatures, pattern synonyms, FFI, @default@, role annotations, Template
@@ -38,7 +39,7 @@ module Curly.Parser
 
 import Control.Monad (unless, void, when)
 import Data.Array (Array, elems)
-import Data.Char (isSpace)
+import Data.Char (toUpper)
 import Data.List (sortOn)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
@@ -50,6 +51,7 @@ import Curly.Diagnostic
 import Curly.Lexer
 import Curly.Parser.Monad
 import Curly.Position
+import Curly.Pragma (extensionSwitches, lexicalExtensions)
 import Curly.Token
 
 data ParseResult = ParseResult
@@ -209,25 +211,21 @@ headerPragmas = do
   case tokKind t of
     TkSemi -> bump >> headerPragmas
     TkPragma | pragmaName t `elem` filePragmas -> do
-      when (pragmaName t == "LANGUAGE") (checkLanguagePragma t)
+      checkHeaderExtensions t
       bumpAs KFilePragma
       headerPragmas
     _ -> pure ()
 
--- Extensions that change curly's own lexing are not handled;
--- NoLexicalNegation is always an error.
-checkLanguagePragma :: Token -> P ()
-checkLanguagePragma t = mapM_ check exts
+-- The extensions a header pragma switches, by a @LANGUAGE@ name or by an
+-- @-X@ flag in @OPTIONS_GHC@.  Extensions that change curly's own lexing are
+-- not handled; switching LexicalNegation off is always an error.
+checkHeaderExtensions :: Token -> P ()
+checkHeaderExtensions t = mapM_ check (extensionSwitches (tokText t))
   where
-    body = T.dropEnd 3 (T.drop 3 (tokText t))
-    exts = map T.strip (T.splitOn "," (T.drop 8 (T.dropWhile isSpace body)))
-    lexical = [ "QuasiQuotes", "TemplateHaskell", "TemplateHaskellQuotes", "MagicHash", "UnboxedTuples"
-              , "UnboxedSums", "OverloadedLabels", "ImplicitParams", "LinearTypes", "MultilineStrings"
-              , "Arrows", "StaticPointers", "CPP" ]
-    check e
-      | e == "NoLexicalNegation" = softError "syntax/no-lexical-negation" (tokSpan t)
+    check (e, on)
+      | e == "LexicalNegation", not on = softError "syntax/no-lexical-negation" (tokSpan t)
           "curly's negation semantics are defined by `LexicalNegation`, which is unconditionally on in every file; `NoLexicalNegation` is not allowed"
-      | e `elem` lexical = softError "unsupported/lexical-extension" (tokSpan t)
+      | on, e `elem` lexicalExtensions = softError "unsupported/lexical-extension" (tokSpan t)
           ("extension `" <> e <> "` changes curly's lexical syntax; the current implementation does not support its lexical mode yet")
       | otherwise = pure ()
 
@@ -397,6 +395,7 @@ pCommonDecl = do
       | isKw "fn" t -> pFn >> pure True
       | tokText t `elem` ["infix", "infixl", "infixr"] -> pFixity >> pure True
     TkPragma -> bumpAs KDPragma >> pure True
+    TkPragmaOpen -> pContentPragma >> pure True
     TkRawHs -> bumpAs KDRaw >> pure True
     _ | isVName t, isSym ":" t1 || isK TkComma t1 -> pSig >> pure True
       | isK TkOpenParen t, isSym ":" t3 || isK TkComma t3 -> pSig >> pure True
@@ -436,6 +435,136 @@ pFixity = node KDFixity $ do
           t' <- cur
           when (isK TkComma t') (bump >> ops)
         else unexpected "an operator"
+
+-- ---------------------------------------------------------------------------
+-- Pragmas with content
+
+-- | A declaration pragma whose content is written in curly notation; the
+-- cursor is on its opening token.
+--
+-- > {-# SPECIALIZE [INLINE | NOINLINE] [phase] name : type {, type} #-}
+-- > {-# SPECIALIZE instance type #-}
+-- > {-# RULES seq(rule) #-}
+-- > {-# ANN (name | type Con | module) expr #-}
+-- > {-# COMPLETE con {, con} [: Con] #-}
+pContentPragma :: P ()
+pContentPragma = node KDPragma $ do
+  open <- cur
+  group (unexpected "`#-}`") $ case pragmaName open of
+    "RULES" -> void (pSeqWith (unexpected "`;`, a line break or `#-}`") (\() -> pRule) ())
+    "ANN" -> pAnn
+    "COMPLETE" -> pComplete
+    _ -> pSpecialize
+
+-- `::` where the annotation colon of a pragma belongs: Haskell notation.
+pragmaColon :: P Bool
+pragmaColon = do
+  t <- cur
+  if isK TkConSym t && tokText t == "::"
+    then do
+      syntaxError "syntax/pragma-double-colon"
+        "the content of this pragma is written in curly notation: the type follows a single `:`, as in `{-# SPECIALIZE f : Map<Int, a> -> a #-}`"
+      pure False
+    else expectSym ":"
+
+-- An activation phase: @[2]@ or @[~2]@.
+pPhase :: P ()
+pPhase = do
+  t <- cur
+  when (isK TkOpenBracket t) $ group (unexpected "`]`") $ do
+    a <- cur
+    when (isSym "~" a) bump
+    n <- cur
+    if isK TkInteger n then bump else unexpected "a phase number"
+
+pSpecialize :: P ()
+pSpecialize = do
+  t <- cur
+  t1 <- peek 1
+  when (tokKind t `elem` [TkConId, TkVarId] && T.map toUpper (tokText t) `elem` ["INLINE", "NOINLINE"]
+        && not (isSym ":" t1 || isK TkComma t1)) bump
+  pPhase
+  i <- cur
+  if isKw "instance" i then bump >> pType else do
+    pBinderName
+    ok <- pragmaColon
+    when ok types
+  where
+    types = do
+      pType
+      c <- cur
+      when (isK TkComma c) (bump >> types)
+
+pAnn :: P ()
+pAnn = do
+  t <- cur
+  t1 <- peek 1
+  case () of
+    _ | isKw "module" t -> bump >> pExpr
+      | isKw "type" t -> do
+          bump
+          if isK TkConId t1 then bumpAs KName >> pExpr else unexpected "a type name"
+      | isVName t || isK TkConId t -> bumpAs KName >> pExpr
+      | isK TkOpenParen t -> pParenOp >> pExpr
+      | otherwise -> unexpected "the name the annotation belongs to, `type Name` or `module`"
+
+pComplete :: P ()
+pComplete = do
+  names
+  t <- cur
+  end <- atLimit
+  unless end $ do
+    ok <- if isK TkConSym t || isSym ":" t then pragmaColon else pure False
+    c <- cur
+    when ok (if isCon c then bumpAs KTCon else unexpected "a type constructor")
+  where
+    names = do
+      t <- cur
+      case () of
+        _ | isCon t -> bumpAs KName
+          | isK TkOpenParen t -> pParenOp
+          | otherwise -> unexpected "a constructor or pattern synonym name"
+      p <- inPanic
+      c <- cur
+      when (isK TkComma c && not p) (bump >> names)
+
+-- @rule ::= STRING [phase] {'forall' {binder} '.'} expr '=' expr@
+pRule :: P ()
+pRule = node KRule $ do
+  t <- cur
+  if not (isK TkString t) then unexpected "the name of a rule (a string literal)" else do
+    bump
+    lineBreak
+    pPhase
+    lineBreak
+    foralls
+    pExpr
+    ok <- expectSym "="
+    when ok pExpr
+  where
+    -- the name and the phase may stand on a line of their own
+    lineBreak = do
+      t <- cur
+      when (isK TkSemi t && tokAuto t) bump
+    foralls = do
+      t <- cur
+      when (isKw "forall" t) $ do
+        bump
+        binders
+        ok <- expectSym "."
+        when ok foralls
+    binders = do
+      t <- cur
+      case tokKind t of
+        k | k `elem` [TkVarId, TkBacktick] -> bumpAs KName >> binders
+        TkOpenParen -> do
+          node KRuleBinder $ group (unexpected "`)`") $ do
+            v <- cur
+            if isVName v then bumpAs KName else unexpected "a variable"
+            ok <- pragmaColon
+            when ok pType
+          binders
+        _ -> pure ()
 
 -- | @let pat [: type] ...@.  In a block (@inBlock@) the continuation may be
 -- @<-@ (a bind statement); returns True in that case.
@@ -984,6 +1113,7 @@ pStmt ctx = do
             ("`" <> tokText t <> "` declarations may only appear at the top level, not in a block")
           pure StOther
     TkPragma | pragmaName t `notElem` exprPragmas -> bumpAs KDPragma >> pure StOther
+    TkPragmaOpen -> pContentPragma >> pure StOther
     -- a statement that is exactly one raw block is a declaration; as the
     -- last statement of the block it is the block's value
     TkRawHs | isK TkSemi t1 -> do
@@ -1419,6 +1549,12 @@ pQuals = do
 pQual :: P ()
 pQual = do
   t <- cur
+  ahead <- lookahead
+  -- Haskell's `x <- xs`: point at the arrow and say what is missing
+  case bareGenerator ahead of
+    Just arrow | not (isKw "let" t) -> syntaxErrorAt "syntax/stray-bind-arrow" (tokSpan arrow)
+      "a generator or pattern guard starts with `let`: `let x <- xs`"
+    _ -> pure ()
   if not (isKw "let" t) then pExpr else do
     m <- mark
     bump
@@ -1429,6 +1565,17 @@ pQual = do
       _ | isSym "<-" a -> bump >> pExpr >> wrapFrom m KQBind
         | isSym "=" a -> bump >> pExpr >> wrapFrom m KQLet
         | otherwise -> unexpected "`<-` or `=`" >> wrapFrom m KQLet
+
+-- The `<-` of a qualifier, if the tokens run into one before the qualifier
+-- ends; bracket groups are skipped as a whole.
+bareGenerator :: [Token] -> Maybe Token
+bareGenerator ts = case ts of
+  [] -> Nothing
+  (t : rest)
+    | isSym "<-" t -> Just t
+    | isK TkComma t || isK TkSemi t || isSym "|" t || isSym "=" t || isSym "->" t -> Nothing
+    | isOpener (tokKind t), tokMatch t > tokIndex t -> bareGenerator (dropWhile ((<= tokMatch t) . tokIndex) rest)
+    | otherwise -> bareGenerator rest
 
 -- A parenthesised form in operand position.
 pParenExpr :: P ()

@@ -105,7 +105,10 @@ fidelity name src = do
   toks <- ghcTokens name hs
   let at = M.fromListWith (++) [((gtLine t, gtCol t), [t]) | t <- toks]
       here pos = M.findWithDefault [] pos at
-      wanted = [t | t <- elems (parseTokenArray (parseModule src)), relevant (tokKind t)]
+      all' = elems (parseTokenArray (parseModule src))
+      -- `INLINE` after `{-# SPECIALIZE` is part of the pragma's opening to GHC
+      modifier before t = tokKind before == TkPragmaOpen && T.toUpper (tokText t) `elem` ["INLINE", "NOINLINE"]
+      wanted = [t | (before, t) <- zip (take 1 all' ++ all') all', relevant (tokKind t), not (modifier before t)]
       relevant k = isIdentKind k || isLiteralKind k || k == TkBacktick
       found t =
         let p = spanStart (tokSpan t)

@@ -132,7 +132,9 @@ insertAll edits src = go 0 edits
 -- ---------------------------------------------------------------------------
 -- N1–N3, written down again independently of the lexer
 
-data Bracket = Round | Square | Curly | Angle deriving (Eq, Show)
+-- 'Rules' is the opening of a RULES pragma, whose rules are separated like
+-- statements; 'Content' that of any other pragma with curly content.
+data Bracket = Round | Square | Curly | Angle | Rules | Content deriving (Eq, Show)
 
 -- N2: can the token end a statement?  @condParen@: it is the parenthesis
 -- that closes `if (` or `match (`; @inFixity@: it is on the line of a fixity
@@ -146,6 +148,7 @@ endsStatement condParen inFixity afterDot t = case tokKind t of
   TkCloseBrace -> True
   TkCloseAngle -> True
   TkPragma -> True
+  TkPragmaClose -> True
   TkRawHs -> True
   TkBacktick -> afterDot || inFixity
   k | isSymbolKind k -> inFixity
@@ -161,7 +164,7 @@ continues prefix t = case tokKind t of
   TkSemi -> True
   TkSpread -> True
   TkKeyword -> tokText t `elem` ["else", "where", "deriving"]
-  k -> k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle]
+  k -> k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose]
 
 -- What the oracle needs to know about the place in front of every token.
 data Place = Place
@@ -188,6 +191,9 @@ places = go [] False False Nothing
             TkOpenBracket -> ((Square, False) : stack, False)
             TkOpenBrace -> ((Curly, False) : stack, False)
             TkTightLt -> ((Angle, False) : stack, False)
+            TkPragmaOpen -> ((if pragmaName t == "RULES" then Rules else Content, False) : stack, False)
+            -- the end of a pragma closes whatever is still open inside it
+            TkPragmaClose -> (drop 1 (dropWhile ((`notElem` [Rules, Content]) . fst) stack), False)
             k | k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle] ->
                   (drop 1 stack, maybe False snd (safeHead stack))
             _ -> (stack, False)
@@ -199,7 +205,7 @@ places = go [] False False Nothing
 -- | Would a line break in front of this token produce a semicolon?
 semicolonBefore :: Place -> Token -> Bool
 semicolonBefore pl t =
-  plInner pl `elem` [Nothing, Just Curly] && plPrevEnds pl
+  plInner pl `elem` [Nothing, Just Curly, Just Rules] && plPrevEnds pl
   && not (continues (not (tokWsAfter t) && tokKind t /= TkEOF) t)
 
 -- Random token sequences: brackets are balanced, everything else is noise.

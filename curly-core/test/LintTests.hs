@@ -203,6 +203,26 @@ ruleCases =
       , "fn f(x: Int): (Show<a> => a) = undefined\n"
       , "fn f(g: (Show<a> => a)): Int = 1\n"
       ]
+  , RuleCase "glued-operator"
+      [ ("let v = x=>-x\n", [(1, 10)])
+      , ("let v = (a, b) =>-a\n", [(1, 16)])
+      , ("let v = (x ->- y)\n", [(1, 12)])
+      , ("let v = (<-- 1)\n", [(1, 10)])
+      , (block ["when(a =/ b) {", "  pure(())", "}"], [(2, 10)])
+      ]
+      [ "let v = x => -x\n"
+      , "let v = a == b\n"
+      , "let v = f =<< g\n"
+      , "let v = a <= b\n"
+        -- an arrow at the end of an operator is not a glued arrow
+      , "let v = f >=> g\n"
+        -- operators the file itself names
+      , "fn (=>-)(a, b) = a\nlet v = x =>- y\n"
+      , "import Ops ((->-))\nlet v = x ->- y\n"
+      , "infixr 1 =>>>\nlet v = x =>>> y\n"
+        -- reported by the js-operator rule
+      , "let v = a === b\n"
+      ]
   , RuleCase "newline-open-paren"
       [ (block ["foo(1)", "(a, b)"], [(3, 3)])
       , (block ["let x <- get", "(put)(x)"], [(3, 3)])
@@ -276,7 +296,7 @@ lintTests examples programs = testGroup "lint"
         , ("L7", "nullary-lambda", SevWarning), ("L8", "hole-in-operator-arg", SevWarning)
         , ("L10", "js-operator", SevWarning), ("L13", "negation-precedence", SevWarning)
         , ("L14", "pun-in-trailing-block", SevWarning), ("L15", "trailing-lambda-scope", SevWarning)
-        , ("L16", "constraint-in-return-type", SevWarning) ]
+        , ("L16", "constraint-in-return-type", SevWarning), ("L17", "glued-operator", SevWarning) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

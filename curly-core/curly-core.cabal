@@ -22,6 +22,7 @@ library
     hs-source-dirs:   src
     exposed-modules:
         Curly.Position
+        Curly.Pragma
         Curly.Diagnostic
         Curly.Token
         Curly.Lexer
@@ -40,6 +41,7 @@ library
         Curly.Emit.Tree
         Curly.Check
         Curly.Lint
+        Curly.Analyse
     build-depends:
         base        >=4.17 && <5,
         text        >=2.0 && <2.2,
@@ -64,6 +66,7 @@ test-suite fast
         EmitTests
         CheckTests
         LintTests
+        PragmaTests
         PropertyTests
     build-depends:
         base,

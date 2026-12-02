@@ -161,6 +161,10 @@ applyTo fn x = (fn) x
 
 Escaping a word that Haskell itself reserves (`` `type` ``, `` `where` ``)
 cannot give valid Haskell; the translator reports `emit/escaped-keyword`.
+`rec` and `mdo` are reserved in Haskell only where `RecursiveDo` is on, so
+`` `rec` `` and `` `mdo` `` are fine as names in a file that neither uses
+`mdo { }` or `rec { }` nor switches the extension on in its header, and are
+reported in one that does.
 
 ## `:` and `::`
 
@@ -247,7 +251,10 @@ See [Types](#types).
 
 Symbols are read by maximal munch, as in Haskell, so a symbol and the symbol
 characters next to it form one operator: `x=>-x` contains the operator `=>-`,
-and `x:!Int` contains `:!`. Put a space between them.
+and `x:!Int` contains `:!`. Put a space between them. Where such an operator
+starts with `=>`, `->`, `<-` or `=`, is not defined in the file and is not
+one of the well-known operators of that shape (`==`, `=<<`, `<->`, ...), the
+lint rule `glued-operator` asks whether a space is missing.
 
 ## Automatic semicolons
 
@@ -1263,34 +1270,61 @@ instance Marker Bool where { }
 | `[1, 2, 3]`, `[]`, `x :: xs` | `[1, 2, 3]`, `[]`, `x : xs` | |
 | `[1 .. 10]`, `[1, 3 .. 9]`, `[1 ..]` | the same | |
 | `[x * 2 \| let x <- xs, even(x), let y = x + 1]` | `[x * 2 \| x <- xs, even x, let { y = x + 1 }]` | generators are `let p <- e` |
-| `[a \| let a <- xs \| let b <- ys]` | `[a \| a <- xs \| b <- ys]` | `ParallelListComp` is switched on |
+| `[a \| let a <- xs \| let b <- ys]` | `[a \| a <- xs \| b <- ys]` | parallel branches; `ParallelListComp` is switched on |
 | `(a, b, c)`, `()` | the same | |
 | `(e : T)` | `(e :: T)` | annotation; needs the parentheses |
 | `{ let y = f(x); y + 1 }` | `(let { y = f x } in y + 1)` | there is no `let ... in`; use a block |
 | `_`, `_name` | the same | typed holes (but see the `_` placeholder) |
 | `{-# SCC "x" #-} f(x)` | `{-# SCC "x" #-} f x` | |
 
+A generator without its `let` (`[a | a <- xs]`, Haskell's notation) is the
+error `syntax/stray-bind-arrow`, reported at the arrow.
+
 In a list comprehension leave a space before the `|` when the element
 expression is the variable `hs`: `[hs| ` starts a raw block.
 
 ## Pragmas and language extensions
 
-Pragmas are written as in Haskell, `{-# ... #-}`, and are copied unchanged in
-the position where they stand: file header pragmas (`LANGUAGE`, `OPTIONS_GHC`,
+Pragmas are written as in Haskell, `{-# ... #-}`, in the position where they
+stand in Haskell: file header pragmas (`LANGUAGE`, `OPTIONS_GHC`,
 `OPTIONS_HADDOCK`), declaration pragmas (`INLINE`, `NOINLINE`, `INLINABLE`,
 `SPECIALIZE`, `RULES`, `ANN`, `COMPLETE`, `MINIMAL`, `DEPRECATED`, `WARNING`),
 and the ones that precede a type, an instance head, an import or an
-expression (`UNPACK`, `OVERLAPPING`, `SOURCE`, `SCC`, ...). The content of a
-pragma is not translated: a pragma that contains a type or an expression is
-written in Haskell notation.
+expression (`UNPACK`, `OVERLAPPING`, `SOURCE`, `SCC`, ...).
+
+Four declaration pragmas contain types or expressions. Their content is
+written in curly notation and translated, with every name at its source
+position:
+
+| curly | Haskell |
+|---|---|
+| `{-# SPECIALIZE f : Map<Int, a> -> a #-}` | `{-# SPECIALIZE f :: Map Int a -> a #-}` |
+| `{-# SPECIALIZE INLINE [1] f : Int -> Int, Bool -> Bool #-}` | `{-# SPECIALIZE INLINE [1] f :: Int -> Int, Bool -> Bool #-}` |
+| `{-# SPECIALIZE instance Eq<T<Int>> #-}` | `{-# SPECIALIZE instance Eq (T Int) #-}` |
+| `{-# RULES "map/map" forall f g xs. map(f, map(g, xs)) = map(f . g, xs) #-}` | `{-# RULES "map/map" forall f g xs. map f (map g xs) = map (f . g) xs #-}` |
+| `{-# ANN f Just("note") #-}`, `{-# ANN type T "note" #-}`, `{-# ANN module "note" #-}` | `{-# ANN f (Just "note") #-}`, ... |
+| `{-# COMPLETE P, Q : T #-}` | `{-# COMPLETE P, Q :: T #-}` |
+
+`SPECIALISE` is accepted as well. A binder of a rule may have a type,
+`forall (x : Int) y.`; a rule may have a phase, `"name" [2] forall ...`. The
+rules of one `RULES` pragma are separated like statements, by a line break or
+a `;`, and a rule may continue on the next line after its name, after
+`forall ... .` and around its `=`. Writing `::` where the pragma takes `:` is
+the error `syntax/pragma-double-colon`.
+
+Every other pragma is copied unchanged, whatever it contains.
 
 ```curly
 {-# LANGUAGE ScopedTypeVariables #-}
 module Fast (double)
 
-{-# INLINE double #-}
-{-# SPECIALIZE double :: Int -> Int #-}
+{-# INLINE [1] double #-}
+{-# SPECIALIZE double : Int -> Int #-}
 fn double<a>(x: a): a where Num<a> = x + x
+
+{-# RULES
+"double/double" forall (x : Int). double(double(x)) = 4 * x
+  #-}
 ```
 
 ### The automatic `LANGUAGE` pragma
@@ -1307,7 +1341,8 @@ actually uses:
 `OverloadedRecordDot`, `PackageImports`, `ParallelListComp`,
 `PatternSynonyms` (for `pattern P` in an export list), `QualifiedDo`,
 `RecordWildCards`, `RecursiveDo`, `TupleSections`, `TypeApplications`,
-`TypeOperators`, `ViewPatterns`.
+`TypeOperators` (an operator, a name in backticks or `~` in a type),
+`ViewPatterns`.
 
 Everything else is yours to enable, in the file header or in the cabal file:
 extensions that affect type checking (`GADTs`, `TypeFamilies`, `RankNTypes`,
@@ -1318,12 +1353,17 @@ the default language is a good base.
 Two restrictions on the file header:
 
 - `NoLexicalNegation` is an error (`syntax/no-lexical-negation`).
-- A `LANGUAGE` pragma that names an extension which changes how source text
-  is tokenised is rejected (`unsupported/lexical-extension`), because curly's
-  lexer does not implement these modes: `CPP`, `TemplateHaskell`,
-  `TemplateHaskellQuotes`, `QuasiQuotes`, `MagicHash`, `UnboxedTuples`,
-  `UnboxedSums`, `OverloadedLabels`, `ImplicitParams`, `LinearTypes`,
-  `MultilineStrings`, `Arrows`, `StaticPointers`.
+- Switching on an extension that changes how source text is tokenised is
+  rejected (`unsupported/lexical-extension`), because curly's lexer does not
+  implement these modes: `CPP`, `TemplateHaskell`, `TemplateHaskellQuotes`,
+  `QuasiQuotes`, `MagicHash`, `UnboxedTuples`, `UnboxedSums`,
+  `OverloadedLabels`, `ImplicitParams`, `LinearTypes`, `MultilineStrings`,
+  `Arrows`, `StaticPointers`.
+
+Both apply to a `LANGUAGE` pragma and to an `-X` flag in an `OPTIONS_GHC`
+pragma alike (`{-# OPTIONS_GHC -XMagicHash #-}` is rejected as
+`{-# LANGUAGE MagicHash #-}` is); the two are one list of switches, and the
+last one that names an extension decides.
 
 ## Raw blocks
 
@@ -1439,9 +1479,8 @@ Rules:
   access. Inside a raw block write composition with spaces (`f . g`),
   parenthesise negations (`(-x) ^ 2` or `-(x ^ 2)`), and do not start a line
   of a `do` block with `- x`.
-- Extensions that the raw text needs are yours to enable. One that a
-  `LANGUAGE` pragma may not name (see above) can be enabled in the cabal
-  file, or with `{-# OPTIONS_GHC -XArrows #-}` in the file header.
+- Extensions that the raw text needs are yours to enable. One that the file
+  header may not switch on (see above) can only be enabled in the cabal file.
 - `[hs|` always starts a raw block, whatever extensions are on.
 
 Two more escape routes need no syntax: a `.curly` module is an ordinary
@@ -1469,8 +1508,8 @@ section; where that does not work, the table says so.
 | Pattern synonym declarations | `unsupported/pattern-synonym` | raw declaration block; `pattern P` in an export list works |
 | `foreign import`, `foreign export` | `unsupported/foreign` | raw declaration block |
 | `default (...)` declarations | `unsupported/default-declaration` | raw declaration block |
-| Template Haskell: splices, quotation brackets, name quotes | `unsupported/template-haskell` | raw block, with the extension enabled outside a `LANGUAGE` pragma; or a `.hs` module |
-| Quasi-quotes `[name\| ... \|]` | `unsupported/template-haskell` | raw expression block in the tagged form, `[hs:Q\| [sql\| ... \|] \|Q]`, with `QuasiQuotes` enabled outside a `LANGUAGE` pragma |
+| Template Haskell: splices, quotation brackets, name quotes | `unsupported/template-haskell` | raw block, with the extension enabled in the cabal file; or a `.hs` module |
+| Quasi-quotes `[name\| ... \|]` | `unsupported/template-haskell` | raw expression block in the tagged form, `[hs:Q\| [sql\| ... \|] \|Q]`, with `QuasiQuotes` enabled in the cabal file |
 | Implicit parameters | `unsupported/implicit-params` | raw block |
 | `MagicHash` names and literals, unboxed tuples and sums, overloaded labels | syntax error | raw block, or a `.hs` module |
 | Arrow notation, `TransformListComp`, `static` | not parsed | raw expression block |
@@ -1479,14 +1518,13 @@ section; where that does not work, the table says so.
 | Infix definitions (`a <+> b = ...`) | syntax error | `fn (<+>)(a, b) = ...` |
 | Record construction or patterns with an operator constructor (`(:+:) { l = 1 }`) | syntax error | positional form, or a raw block |
 | Nested field update (`OverloadedRecordUpdate`) | not parsed | raw expression block |
-| `SPECIALIZE`, `RULES`, `ANN` in curly notation | none: copied unchanged | write the pragma content in Haskell notation |
 | Haddock section headings and named chunks in an export list | none: there is no syntax | not available |
 | CPP | `unsupported/lexical-extension` for the pragma | no workaround inside a `.curly` file: keep the module as `.hs` |
 | Literate Haskell, `.hs-boot` files | | write them in Haskell |
 
-When an extension from the list of rejected `LANGUAGE` names is enabled from
-the cabal file or `OPTIONS_GHC` for the sake of a raw block, GHC applies it to
-the whole generated file while curly's lexer knows nothing of it. Keep the
+When an extension from the list of rejected names is enabled from the cabal
+file for the sake of a raw block, GHC applies it to the whole generated file
+while curly's lexer knows nothing of it. Keep the
 curly code of such a file clear of the spellings the extension changes (for
 example `x#` under `MagicHash`, or `[x|` under `QuasiQuotes`), or move the
 code that needs the extension into a `.hs` module.

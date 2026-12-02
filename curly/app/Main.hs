@@ -29,8 +29,7 @@ main = do
     ("build" : rest) -> buildCommand rest
     ("check" : rest) -> checkCommand rest
     ["--version"] -> putStrLn ("curly " ++ showVersion version)
-    ["--help"] -> putStr usage
-    ["-h"] -> putStr usage
+    (flag : _) | flag `elem` ["--help", "-h"] -> putStr usage
     -- GHC: curly <original file> <input file> <output file> [-optF arguments]
     (original : input : output : rest) -> pgmfCommand original input output rest
     _ -> hPutStr stderr usage >> die' "no command given"
@@ -43,4 +42,5 @@ usage = unlines
   , "       curly ORIGINAL INPUT OUTPUT             preprocessor protocol, for"
   , "                                               {-# OPTIONS_GHC -F -pgmF curly #-}"
   , "       curly --version"
+  , "       curly --help"
   ]

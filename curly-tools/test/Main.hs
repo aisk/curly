@@ -50,12 +50,36 @@ main = do
   negation <- writeNegationCases (work </> "negation-gen")
   defaultMain $ testGroup "from-hs"
     [ unitTests
+    , commandLineTests work
     , testGroup "hand-written corpus" (map handwrittenTest handwritten)
     , handwrittenEndToEnd work handwritten
     , corpusTests work negation report
     , negationEndToEnd work negation
     , selfHost work handwritten
     ]
+
+-- | The executable (cabal puts it on the PATH): the help and the usage
+-- errors of the three subcommands.
+commandLineTests :: FilePath -> TestTree
+commandLineTests work = testGroup "curly-tools command line"
+  [ testCase "--help and -h: on standard output, exit code 0, wherever they stand" $ do
+      rs <- mapM tool [["--help"], ["-h"], ["from-hs", "--help"], ["from-hs", "-h"], ["from-hs", "X.hs", "--help"]
+                      , ["to-hs", "--help"], ["to-hs", "-h"], ["corpus", "--help"], ["corpus", "-h"]]
+      assertBool (show rs) (all (\(code, out, err) -> code == ExitSuccess && "usage: curly-tools from-hs" `isPrefixOf` out && null err) rs)
+  , testCase "the help names the three subcommands and their options" $ do
+      (_, out, _) <- tool ["--help"]
+      assertBool out (all (`isInfixOf` out) ["curly-tools from-hs", "curly-tools to-hs", "curly-tools corpus", "--verify", "--details"])
+  , testCase "an unknown option is still an error, on standard error" $ do
+      rs <- mapM tool [["from-hs", "--hlep"], ["corpus", "--keep", "x"], ["to-hs", "--pretty"], ["corpus"], []]
+      assertBool (show rs) (all (\(code, out, err) -> code /= ExitSuccess && null out && "usage: curly-tools" `isInfixOf` err) rs)
+  , testCase "corpus counts the files below a path" $ do
+      (code, out, _) <- tool ["corpus", "test/corpus/Basics.hs"]
+      assertBool out (code == ExitSuccess && "1 files, 1 converted by from-hs" `isInfixOf` out)
+  ]
+  where
+    tool args = do
+      createDirectoryIfMissing True work
+      readCreateProcessWithExitCode (proc "curly-tools" args) ""
 
 readUtf8 :: FilePath -> IO Text
 readUtf8 f = TE.decodeUtf8With TE.lenientDecode <$> BS.readFile f
