@@ -20,7 +20,8 @@
 -- * @let ds in e@ is a block: it becomes a @do@; a @do@ or @let@ that ends a
 --   @do@ continues it; adjacent @let@ statements are one group.
 -- * A negated numeric literal and a negative literal are the same.
--- * A function defined in infix form is the same as in prefix form.
+-- * A function defined in infix form is the same as in prefix form; so is a
+--   pattern synonym.
 -- * @import M qualified@ is @import qualified M@.
 -- * Layout information (virtual or explicit braces) is dropped.
 --
@@ -203,6 +204,12 @@ normCtxt c = case c of
   FunRhs f _ s -> FunRhs f Prefix s
   _ -> c
 
+-- A pattern synonym with an infix head is the same as with a prefix head.
+normPatSyn :: PatSynBind GhcPs GhcPs -> PatSynBind GhcPs GhcPs
+normPatSyn b = case psb_args b of
+  InfixCon l r -> b { psb_args = PrefixCon [] [l, r] }
+  _ -> b
+
 normImport :: ImportDecl GhcPs -> ImportDecl GhcPs
 normImport i = case ideclQualified i of
   QualifiedPost -> i { ideclQualified = QualifiedPre }
@@ -226,7 +233,7 @@ normalize scopes = pass2 . pass1 . maybe id rescope scopes . blankAnns
     pass1 :: HsModule GhcPs -> HsModule GhcPs
     pass1 = everywhere (mkT markE . mkT markP . mkT markT)
     pass2 :: HsModule GhcPs -> HsModule GhcPs
-    pass2 = everywhere (mkT normE . mkT normP . mkT normT . mkT normCtxt . mkT normImport
+    pass2 = everywhere (mkT normE . mkT normP . mkT normT . mkT normCtxt . mkT normPatSyn . mkT normImport
                         . mkT normLayout . mkT normSortKey . mkT normToken . mkT normComments)
 
 -- | The text that is compared.  'Just' scopes: the module was read under

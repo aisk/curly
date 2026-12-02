@@ -1,89 +1,39 @@
-{-# LANGUAGE GADTs #-}
-{-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE PatternSynonyms #-}
-{-# LANGUAGE StandaloneDeriving #-}
-{-# LANGUAGE FunctionalDependencies #-}
-{-# LANGUAGE DefaultSignatures #-}
-{-# LANGUAGE DataKinds #-}
-{-# LANGUAGE KindSignatures #-}
-{-# LANGUAGE StandaloneKindSignatures #-}
-{-# LANGUAGE ForeignFunctionInterface #-}
 -- | Declarations outside the supported subset; from-hs keeps them as raw blocks.
 module Main (main) where
 
-import Data.Kind (Type)
-import Foreign.C.Types (CDouble (..))
+-- an operator constructor in prefix form
+data Op = (:+) Int Int | Leaf Int
 
-data Term a where
-  IntT :: Int -> Term Int
-  BoolT :: Bool -> Term Bool
-  If :: Term Bool -> Term a -> Term a -> Term a
-  Plus :: Term Int -> Term Int -> Term Int
+evalOp :: Op -> Int
+evalOp (a :+ b) = a + b
+evalOp (Leaf n) = n
 
-evalT :: Term a -> a
-evalT (IntT n) = n
-evalT (BoolT b) = b
-evalT (If c t e) = if evalT c then evalT t else evalT e
-evalT (Plus a b) = evalT a + evalT b
+{-# DEPRECATED old "use new instead" #-}
+old :: Int
+old = 1
 
-type family Elem c where
-  Elem [a] = a
-  Elem (Maybe a) = a
+double :: Num a => a -> a
+double x = x + x
+{-# SPECIALIZE double :: Int -> Int #-}
 
-class Collection c where
-  type Item c :: Type
-  cinsert :: Item c -> c -> c
+twice :: (a -> a) -> a -> a
+twice f = f . f
+{-# NOINLINE twice #-}
 
-instance Collection [a] where
-  type Item [a] = a
-  cinsert = (:)
+{-# RULES "twice/id" forall x. twice id x = x #-}
 
-pattern Pair :: a -> b -> (a, b)
-pattern Pair x y = (x, y)
+pattern Some :: a -> Maybe a
+pattern Some x = Just x
 
-pattern Zero :: Int
-pattern Zero = 0
+{-# COMPLETE Some, Nothing :: Maybe #-}
 
-data Wrapped = Wrapped Int
-
-deriving instance Show Wrapped
-deriving instance Eq Wrapped
-
-class Monoid' a where
-  mempty' :: a
-  default mempty' :: Monoid a => a
-  mempty' = mempty
-
-instance Monoid' [b]
-
-class Convert a b | a -> b where
-  conv :: a -> b
-
-instance Convert Bool Int where
-  conv = fromEnum
-
-type T :: Type -> Type
-newtype T a = T a
-
-foreign import ccall unsafe "math.h sin" c_sin :: CDouble -> CDouble
-
-default (Integer, Double)
-
-first :: Elem [Int] -> Int
-first = (+ 1)
-
-isZero :: Int -> Bool
-isZero Zero = True
-isZero _ = False
+unSome :: Maybe Int -> Int
+unSome (Some n) = n
+unSome Nothing = 0
 
 main :: IO ()
 main = do
-  print (evalT (If (BoolT True) (Plus (IntT 1) (IntT 2)) (IntT 0)))
-  print (cinsert (1 :: Int) [2, 3])
-  print (case Pair 'a' True of Pair x y -> (y, x))
-  print (Wrapped 3 == Wrapped 3, Wrapped 4)
-  print (mempty' :: String)
-  print (conv True + 1)
-  print (first 1, isZero 0, isZero 5)
-  print (c_sin 0)
-  print (2 ^ 70)
+  print (evalOp (1 :+ 2), evalOp (Leaf 4))
+  print (old, double (2 :: Int), twice (+ 1) (0 :: Int))
+  print (unSome (Some 3), unSome Nothing)

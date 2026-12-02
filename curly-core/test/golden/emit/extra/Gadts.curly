@@ -1,0 +1,93 @@
+{-# LANGUAGE GADTs, DataKinds, StandaloneKindSignatures #-}
+/** GADT-style declarations, kind signatures and standalone deriving. */
+module Main (main)
+
+import Data.Kind (Type)
+
+/// A typed expression language.
+data Expr<a> where {
+  IntE  : Int -> Expr<Int>
+  BoolE : Bool -> Expr<Bool>
+  If    : Expr<Bool> -> Expr<a> -> Expr<a> -> Expr<a>
+
+  /// A record constructor.
+  Pair  : { left: Expr<a>, right: Expr<b> } -> Expr<(a, b)>
+
+  Lit   : !Int -> Expr<Int>           // a strict field
+  (:+:) : Expr<Int> -> Expr<Int> -> Expr<Int>
+  Fst   : Expr<(a, b)> -> Expr<a>
+}
+instance deriving Show<Expr<a>>
+
+infixl 6 :+:
+
+eval : Expr<a> -> a
+fn eval(IntE(n)) = n
+fn eval(BoolE(b)) = b
+fn eval(If(c, t, e)) = if (eval(c)) eval(t) else eval(e)
+fn eval(Pair { left, right }) = (eval(left), eval(right))
+fn eval(Lit(n)) = n
+fn eval(a :+: b) = eval(a) + eval(b)
+fn eval(Fst(p)) = fst(eval(p))
+
+data Nat = Z | S(Nat)
+
+/// A kind signature instead of parameters.
+data Vec : Nat -> Type -> Type where {
+  VNil  : Vec<'Z, a>
+  VCons : a -> Vec<n, a> -> Vec<'S<n>, a>
+}
+
+vhead : Vec<'S<n>, a> -> a
+fn vhead(VCons(x, _)) = x
+
+vtoList : Vec<n, a> -> [a]
+fn vtoList(VNil) = []
+fn vtoList(VCons(x, xs)) = x :: vtoList(xs)
+
+/// Existential quantification with a context; two constructors in one signature.
+data Showable where {
+  MkShowable : forall a. Show<a> => a -> Showable
+  Quiet, Loud : String -> Showable
+}
+
+describe : Showable -> String
+fn describe(MkShowable(x)) = show(x)
+fn describe(Quiet(s)) = s
+fn describe(Loud(s)) = s ++ "!"
+
+/// A newtype in GADT form, with a deriving clause.
+newtype Age where {
+  MkAge : Int -> Age
+} deriving (Show, Eq)
+
+newtype Wrap<a> : Type where { MkWrap : { unWrap : a } -> Wrap<a> }
+  deriving stock (Show)
+
+/// A standalone kind signature.
+type Tagged : Type -> Type -> Type
+data Tagged<t, a> = Tagged(a) deriving (Show)
+
+/// A data type without constructors, with a kind.
+data Void1 : Type -> Type
+
+absurd1 : Void1<a> -> b
+fn absurd1(v) = match (v) {}
+
+data Unpacked where {
+  MkUnpacked : {-# UNPACK #-} !Int -> !Int -> Unpacked
+} deriving (Show)
+
+fn main(): IO<()> {
+  print(eval(If(BoolE(True), IntE(1) :+: Lit(2), IntE(0))))
+  print(eval(Fst(Pair { left = IntE(7), right = BoolE(False) })))
+  print(Pair(Lit(1), BoolE(True)))
+  print(right(Pair(Lit(1), BoolE(True))))
+  let v = VCons('a', VCons('b', VNil))
+  print((vhead(v), vtoList(v)))
+  putStrLn(unwords(map(describe, [MkShowable((1 : Int)), MkShowable("s"), Quiet("q"), Loud("l")])))
+  print((MkAge(3), MkAge(3) == MkAge(4), MkWrap('w'), unWrap(MkWrap(True))))
+  print((Tagged(1) : Tagged<Bool, Int>))
+  print(either(absurd1, id, (Right(5) : Either<Void1<()>, Int>)))
+  print(MkUnpacked(1, 2))
+}

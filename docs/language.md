@@ -1187,10 +1187,102 @@ The output is the same except that the `via` type is parenthesised:
 `via (Sum Int)`. A `deriving` clause may start a new line; `via` may not. `DerivingStrategies`
 and `DerivingVia` are switched on when used.
 
+### GADT-style declarations
+
+A `data` or `newtype` declaration can list its constructors with their full
+types after `where`, in braces. The constructors are separated by line breaks
+or `;`.
+
+```curly
+data Expr<a> where {
+  IntE  : Int -> Expr<Int>
+  BoolE : Bool -> Expr<Bool>
+  If    : Expr<Bool> -> Expr<a> -> Expr<a> -> Expr<a>
+  Pair  : { left: Expr<a>, right: Expr<b> } -> Expr<(a, b)>
+  Lit   : !Int -> Expr<Int>
+  (:+:) : Expr<Int> -> Expr<Int> -> Expr<Int>
+} deriving (Show)
+
+data Showable where {
+  MkShowable : forall a. Show<a> => a -> Showable
+  Quiet, Loud : String -> Showable
+}
+
+newtype Age where { MkAge : Int -> Age }
+```
+
+```haskell
+data Expr a where {
+  IntE  :: Int -> Expr Int;
+  BoolE :: Bool -> Expr Bool;
+  If    :: Expr Bool -> Expr a -> Expr a -> Expr a;
+  Pair  :: { left :: Expr a, right :: Expr b } -> Expr (a, b);
+  Lit   :: !Int -> Expr Int;
+  (:+:) :: Expr Int -> Expr Int -> Expr Int
+} deriving (Show);
+
+data Showable where {
+  MkShowable :: forall a. Show a => a -> Showable;
+  Quiet, Loud :: String -> Showable
+};
+
+newtype Age where { MkAge :: Int -> Age }
+```
+
+- A constructor signature is `Name : type`; several names can share one
+  signature. The fields are the types between the arrows, as in Haskell, not
+  a parenthesised list: a signature is a type, and `Con(a, b)` is how the
+  constructor is applied, not how it is declared here.
+- A field can carry a strictness mark and an `UNPACK` pragma. A field that
+  is a function type needs parentheses: `Apply : (a -> b) -> Expr<a> -> Expr<b>`.
+- A record constructor is `Name : { field: Type, ... } -> Result`.
+- `forall` and a context come first: `forall a. Show<a> => ...`.
+- A `newtype` in this form has exactly one constructor
+  (`syntax/newtype-constructors`).
+- `GADTSyntax` is switched on; a constructor with `forall` or a context also
+  switches on `ExistentialQuantification`. Constructors that refine the
+  result type (`Expr<Int>`) need `GADTs`, which is yours to enable.
+
+### Kind signatures
+
+A declaration head can be followed by `: kind`. The constructors are then
+given in GADT form, or there are none; `=` and the record shorthand cannot
+follow a kind (`syntax/kind-signature-body`).
+
+```curly
+data Vec : Nat -> Type -> Type where {
+  VNil  : Vec<'Z, a>
+  VCons : a -> Vec<n, a> -> Vec<'S<n>, a>
+}
+
+data Tag<a: Type> : Type
+
+type T : Type -> Type
+data T<a> = MkT(a)
+```
+
+```haskell
+data Vec :: Nat -> Type -> Type where {
+  VNil  :: Vec 'Z a;
+  VCons :: a -> Vec n a -> Vec ('S n) a
+};
+
+data Tag (a :: Type) :: Type;
+
+type T :: Type -> Type;
+data T a = MkT a
+```
+
+`type T : kind`, with a bare name or an operator in parentheses, is a
+standalone kind signature; it needs `StandaloneKindSignatures`, which is
+yours to enable. `KindSignatures` is switched on for the other two forms.
+
 ## Classes and instances
 
 Class and instance bodies are in braces, without `where`. A body contains
-signatures, `fn` and `let` definitions, fixity declarations and pragmas.
+signatures, `fn` and `let` definitions, fixity declarations and pragmas, and
+the type and data declarations described
+[below](#associated-types-and-data).
 
 ```curly
 class Show<a> => Pretty<a> {
@@ -1259,9 +1351,298 @@ instance Marker Bool where { }
   becomes an instance signature (`InstanceSigs` is switched on).
 - Multi-parameter classes parse as shown; the extensions they need
   (`MultiParamTypeClasses`, `FlexibleInstances`, ...) are yours to enable.
-- Functional dependencies, associated types, default signatures and
-  standalone deriving are not supported at present; see
-  [Unsupported Haskell features](#unsupported-haskell-features).
+
+### Functional dependencies
+
+They follow the class head after `|`, as in Haskell; the variables of one
+dependency are separated by spaces, the dependencies by commas.
+
+```curly
+class Monad<m> => MonadState<s, m> | m -> s {
+  get : m<s>
+  put : s -> m<()>
+}
+
+class Iso<a, b> | a -> b, b -> a
+```
+
+```haskell
+class Monad m => MonadState s m | m -> s where {
+  get :: m s;
+  put :: s -> m ()
+};
+
+class Iso a b | a -> b, b -> a
+```
+
+`FunctionalDependencies` is yours to enable.
+
+### Associated types and data
+
+A class body can declare type and data families, and defaults for the type
+families; an instance body gives their instances. The keywords `family` and
+`instance`, which Haskell makes optional there, are optional here too.
+
+```curly
+class Container<f> {
+  type Elem<f> : Type
+  type Elem<f> = Int
+  data Cursor<f>
+  type Key<f> = r | r -> f
+  empty : f
+  insert : Elem<f> -> f -> f
+}
+
+instance Container<[a]> {
+  type Elem<[a]> = a
+  data Cursor<[a]> = ListCursor(Int) deriving (Show)
+  type Key<[a]> = [a]
+  let empty = []
+  fn insert(x, xs) = x :: xs
+}
+```
+
+```haskell
+class Container f where {
+  type Elem f :: Type;
+  type Elem f = Int;
+  data Cursor f;
+  type Key f = r | r -> f;
+  empty :: f;
+  insert :: Elem f -> f -> f
+};
+
+instance Container [a] where {
+  type Elem [a] = a;
+  data Cursor [a] = ListCursor Int deriving (Show);
+  type Key [a] = [a];
+  empty = [];
+  insert x xs = x : xs
+}
+```
+
+- In a class body, `type F<a>` with nothing behind it, with `: kind` or with
+  an injectivity annotation `= r | r -> a` declares a family; `type F<a> = T`
+  is the default instance.
+- `data` and `newtype` instances in an instance body take constructors in
+  the ordinary or the GADT form, and `deriving` clauses. The record shorthand
+  is not available for them (`syntax/instance-shorthand`): write the
+  constructor.
+- `TypeFamilies` is yours to enable.
+
+### Default signatures
+
+`default` in front of a signature in a class body:
+
+```curly
+class Describe<a> {
+  describe : a -> String
+  default describe : Show<a> => a -> String
+  fn describe(x) = show(x)
+}
+```
+
+```haskell
+class Describe a where {
+  describe :: a -> String;
+  default describe :: Show a => a -> String;
+  describe x = show x
+}
+```
+
+`DefaultSignatures` is switched on.
+
+### Standalone deriving
+
+A standalone deriving declaration is an instance declaration with `deriving`
+after the keyword and no body. A strategy, or `via` and a type, comes
+before the instance head.
+
+```curly
+instance deriving Show<Color>
+instance deriving Eq<a> => Eq<Box<a>>
+instance deriving stock Show<a> => Show<Box<a>>
+instance deriving newtype Num<Age>
+instance deriving anyclass ToJSON<Color>
+instance deriving via Sum<Int> Monoid<Score>
+```
+
+```haskell
+deriving instance Show Color;
+deriving instance Eq a => Eq (Box a);
+deriving stock instance Show a => Show (Box a);
+deriving newtype instance Num Age;
+deriving anyclass instance ToJSON Color;
+deriving via (Sum Int) instance Monoid Score
+```
+
+The type after `via` is one type application (`Sum<Int>`) or a type in
+parentheses. `StandaloneDeriving` is switched on, and `DerivingStrategies`
+or `DerivingVia` when a strategy or `via` is used. An overlap pragma goes
+directly in front of the head: `instance deriving stock {-# OVERLAPPING #-} Show<T>`.
+
+## Type and data families
+
+```curly
+type family Elem<c> : Type
+type instance Elem<[a]> = a
+
+type family If<c: Bool, t: k, e: k> : k where {
+  If<'True, t, _> = t
+  If<'False, _, e> = e
+}
+
+type family a + b where {
+  'Z + n = n
+  forall m n. 'S<m> + n = 'S<m + n>
+}
+
+type family Wrapped<a> = r | r -> a
+
+data family Vec<a>
+data instance Vec<Bool> = VBool(Integer, Int)
+newtype instance Vec<()> = VUnit(Int) deriving (Show)
+data instance Vec<Int> where {
+  VInt : [Int] -> Vec<Int>
+}
+```
+
+```haskell
+type family Elem c :: Type;
+type instance Elem [a] = a;
+
+type family If (c :: Bool) (t :: k) (e :: k) :: k where {
+  If 'True t _ = t;
+  If 'False _ e = e
+};
+
+type family a + b where {
+  'Z + n = n;
+  forall m n. 'S m + n = 'S (m + n)
+};
+
+type family Wrapped a = r | r -> a;
+
+data family Vec a;
+data instance Vec Bool = VBool Integer Int;
+newtype instance Vec () = VUnit Int deriving (Show);
+data instance Vec Int where {
+  VInt :: [Int] -> Vec Int
+}
+```
+
+- The head of a family is a declaration head: `F<a, b: Kind>`, or an
+  operator between two variables. The result kind follows as `: kind`.
+- A closed family has its equations after `where`, in braces, one per line
+  or separated by `;`. An equation is `lhs = type`; explicit binders are
+  written `forall a b. lhs = type`.
+- An injectivity annotation is Haskell's: `= r | r -> a`, the result
+  variable optionally with a kind, `= (r : Type) | r -> a`. It needs
+  `TypeFamilyDependencies`.
+- The left-hand side of an instance is a type application whose arguments
+  are types: `Elem<[a]>`, `Vec<Maybe<a>>`.
+- `data instance` and `newtype instance` take constructors in the ordinary
+  or the GADT form, a kind, and `deriving` clauses, but not the record
+  shorthand.
+- `TypeFamilies` is yours to enable. An explicit `forall` switches on
+  `ExplicitForAll`, a kind on a head `KindSignatures`.
+
+### Role annotations
+
+```curly
+type role Ptr nominal
+type role Both representational phantom _
+```
+
+The output is the same text. A role is `nominal`, `representational`,
+`phantom` or `_`. `RoleAnnotations` is yours to enable.
+
+## Pattern synonyms
+
+The parameters of a pattern synonym are written like those of a function,
+in parentheses; the right-hand side is a pattern.
+
+```curly
+pattern Pair : a -> b -> (a, b)
+pattern Pair(x, y) = (x, y)
+
+pattern Head(x) <- x :: _
+
+pattern Pos(n) <- (positive -> Just(n)) where {
+  fn Pos(n) = abs(n)
+}
+
+pattern Point { px, py } = (px, py)
+
+pattern Zero = 0
+
+pattern (:>)(a, b) = (a, b)
+
+pattern Shown : () => Show<a> => a -> Showy
+pattern Shown(x) = MkShowy(x)
+```
+
+```haskell
+pattern Pair :: a -> b -> (a, b);
+pattern Pair x y = (x, y);
+
+pattern Head x <- x : _;
+
+pattern Pos n <- (positive -> Just n) where {
+  Pos n = abs n
+};
+
+pattern Point { px, py } = (px, py);
+
+pattern Zero = 0;
+
+pattern (:>) a b = (a, b);
+
+pattern Shown :: () => Show a => a -> Showy;
+pattern Shown x = MkShowy x
+```
+
+- `=` defines a synonym that works as a pattern and as an expression; `<-`
+  one that is a pattern only.
+- `<- pat where { fn Name(...) = ... }` adds the function that builds a value.
+  The `where` block contains only clauses of that function; this is the one
+  place where the name after `fn` is upper-case. The builder takes no inline
+  annotations: its type is the type of the pattern synonym.
+- `pattern Name { field, ... }` declares a record pattern synonym.
+- An operator name is written in parentheses, with the parameters behind it:
+  `pattern (:>)(a, b)`. The infix form of the head is not available.
+- `pattern Name : type` is the signature; several names can share one. The
+  required context comes first and the provided context second, as in
+  Haskell.
+- In export and import lists a pattern synonym is `pattern Name`, or it is
+  bundled with a type: `Shape(.., Square)`.
+- `PatternSynonyms` is switched on. A pattern synonym can only be declared
+  at the top level.
+
+## Foreign and default declarations
+
+```curly
+foreign import ccall unsafe "math.h sin" c_sin : CDouble -> CDouble
+foreign import capi "stdlib.h abs" c_abs : CInt -> CInt
+foreign import ccall "wrapper" mkCallback : (CInt -> IO<CInt>) -> IO<FunPtr<CInt -> IO<CInt>>>
+foreign export ccall hsAdd : CInt -> CInt -> CInt
+
+default (Integer, Double)
+```
+
+```haskell
+foreign import ccall unsafe "math.h sin" c_sin :: CDouble -> CDouble;
+foreign import capi "stdlib.h abs" c_abs :: CInt -> CInt;
+foreign import ccall "wrapper" mkCallback :: (CInt -> IO CInt) -> IO (FunPtr (CInt -> IO CInt));
+foreign export ccall hsAdd :: CInt -> CInt -> CInt;
+
+default (Integer, Double)
+```
+
+Everything between `import` or `export` and the name (calling convention,
+safety, the entity string) is copied as it is. The name is the last word
+before the colon; the type is a curly type. `CApiFFI` and the other
+extensions a calling convention needs are yours to enable.
 
 ## Lists and other expressions
 
@@ -1334,21 +1715,24 @@ translator. It always contains `LexicalNegation`. The other extensions in it
 are those whose only effect is to allow a piece of syntax that the file
 actually uses:
 
-`BangPatterns`, `BinaryLiterals`, `DerivingStrategies`, `DerivingVia`,
-`EmptyCase`, `EmptyDataDecls`, `ExistentialQuantification`, `ExplicitForAll`,
-`ExplicitNamespaces`, `HexFloatLiterals`, `InstanceSigs`, `KindSignatures`,
-`LambdaCase`, `MultiWayIf`, `NamedFieldPuns`, `NumericUnderscores`,
-`OverloadedRecordDot`, `PackageImports`, `ParallelListComp`,
-`PatternSynonyms` (for `pattern P` in an export list), `QualifiedDo`,
-`RecordWildCards`, `RecursiveDo`, `TupleSections`, `TypeApplications`,
+`BangPatterns`, `BinaryLiterals`, `DefaultSignatures`, `DerivingStrategies`,
+`DerivingVia`, `EmptyCase`, `EmptyDataDecls`, `ExistentialQuantification`,
+`ExplicitForAll`, `ExplicitNamespaces`, `GADTSyntax`, `HexFloatLiterals`,
+`InstanceSigs`, `KindSignatures`, `LambdaCase`, `MultiWayIf`,
+`NamedFieldPuns`, `NumericUnderscores`, `OverloadedRecordDot`,
+`PackageImports`, `ParallelListComp`, `PatternSynonyms` (a pattern synonym,
+or `pattern P` in an import or export list), `QualifiedDo`, `RecordWildCards`,
+`RecursiveDo`, `StandaloneDeriving`, `TupleSections`, `TypeApplications`,
 `TypeOperators` (an operator, a name in backticks or `~` in a type),
 `ViewPatterns`.
 
 Everything else is yours to enable, in the file header or in the cabal file:
-extensions that affect type checking (`GADTs`, `TypeFamilies`, `RankNTypes`,
+extensions that affect type checking or that GHC does not treat as syntax
+alone (`GADTs`, `TypeFamilies`, `TypeFamilyDependencies`, `RankNTypes`,
 `DataKinds`, `ScopedTypeVariables`, `MultiParamTypeClasses`,
-`FlexibleInstances`, `OverloadedStrings`, `StrictData`, ...). `GHC2021` as
-the default language is a good base.
+`FunctionalDependencies`, `FlexibleInstances`, `StandaloneKindSignatures`,
+`RoleAnnotations`, `CApiFFI`, `OverloadedStrings`, `StrictData`, ...).
+`GHC2021` as the default language is a good base.
 
 Two restrictions on the file header:
 
@@ -1490,24 +1874,13 @@ curly.
 
 ## Unsupported Haskell features
 
-The constructs below are not supported at present. Most are recognised and
+The constructs below are not supported at present. Some are recognised and
 reported with an `unsupported/...` diagnostic instead of a generic syntax
 error. The usual way around is a raw declaration block, as in the previous
 section; where that does not work, the table says so.
 
 | Haskell feature | Reported as | What to do |
 |---|---|---|
-| GADT syntax (`data T where`) | `unsupported/gadt` | raw declaration block |
-| Kind signatures on declarations, standalone kind signatures | `unsupported/kind-signature` | raw declaration block |
-| Type families, data families and their instances | `unsupported/type-family`, `data-family`, `type-instance`, `data-instance` | raw declaration block |
-| Associated types and associated data in classes and instances | `unsupported/associated-types` | a raw block for that member inside the class or instance body |
-| Functional dependencies | `unsupported/functional-dependencies` | the whole class in a raw declaration block |
-| Default signatures | `unsupported/default-signatures` | a raw block for that member inside the class body |
-| Standalone deriving | `unsupported/standalone-deriving` | raw declaration block: `[hs\| deriving instance Show T \|]` |
-| Role annotations | `unsupported/role-annotation` | raw declaration block |
-| Pattern synonym declarations | `unsupported/pattern-synonym` | raw declaration block; `pattern P` in an export list works |
-| `foreign import`, `foreign export` | `unsupported/foreign` | raw declaration block |
-| `default (...)` declarations | `unsupported/default-declaration` | raw declaration block |
 | Template Haskell: splices, quotation brackets, name quotes | `unsupported/template-haskell` | raw block, with the extension enabled in the cabal file; or a `.hs` module |
 | Quasi-quotes `[name\| ... \|]` | `unsupported/template-haskell` | raw expression block in the tagged form, `[hs:Q\| [sql\| ... \|] \|Q]`, with `QuasiQuotes` enabled in the cabal file |
 | Implicit parameters | `unsupported/implicit-params` | raw block |
@@ -1516,6 +1889,9 @@ section; where that does not work, the table says so.
 | Multiline strings (`"""`) | syntax error | an ordinary string literal |
 | `import M qualified` | syntax error | `import qualified M`, or a raw block among the imports |
 | Infix definitions (`a <+> b = ...`) | syntax error | `fn (<+>)(a, b) = ...` |
+| Infix head of a pattern synonym (`pattern x :> y = ...`) | syntax error | `pattern (:>)(x, y) = ...` |
+| `data T :: K = ...` (a kind signature with ordinary constructors) | `syntax/kind-signature-body` | GADT form, or kinds on the binders: `data T<a: K> = ...` |
+| `type data`, datatype contexts, `CTYPE` pragmas | syntax error | raw declaration block |
 | Record construction or patterns with an operator constructor (`(:+:) { l = 1 }`) | syntax error | positional form, or a raw block |
 | Nested field update (`OverloadedRecordUpdate`) | not parsed | raw expression block |
 | Haddock section headings and named chunks in an export list | none: there is no syntax | not available |

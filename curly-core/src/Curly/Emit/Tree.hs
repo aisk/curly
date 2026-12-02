@@ -109,7 +109,19 @@ decl keepLet n = case nodeKind n of
   KDRaw -> mapM_ rawDecl (childTokens n)
   KDData -> dataDecl n
   KDNewtype -> dataDecl n
+  KDDataInstance -> dataDecl n
   KDTypeAlias -> copyChildren (emitType TyAny) n
+  KDKindSig -> copyChildren (emitType TyAny) n
+  KDTypeFamily -> family n
+  KDDataFamily -> family n
+  KDTypeInstance -> copyChildren (emitType TyAny) n
+  KDRole -> copyChildren (emitType TyAny) n
+  KDDeriving -> standaloneDeriving n
+  KDPatSyn -> patternSynonym n
+  KDPatSynSig -> copyChildren sigPart n
+  KDForeign -> copyChildren sigPart n
+  KDDefault -> copyChildren (emitType TyAny) n
+  KDDefaultSig -> copyChildren (decl False) n
   KDClass -> classLike n
   KDInstance -> classLike n
   KDPragma -> pragmaDecl n
@@ -119,6 +131,66 @@ decl keepLet n = case nodeKind n of
     sigPart c
       | isTypeKind (nodeKind c) = emitType TyAny c
       | otherwise = emitName c
+
+-- A type or data family: the head, then a kind or an injectivity annotation,
+-- then the equations of a closed family.
+--
+-- > type family If<c: Bool, t: k, e: k> : k where { If<'True, t, _> = t }
+-- > type family If (c :: Bool) (t :: k) (e :: k) :: k where { If 'True t _ = t }
+family :: Node -> E ()
+family = copyChildren part
+  where
+    part c = case nodeKind c of
+      KTypeAnn -> typeAnn c
+      KInjectivity -> copyChildren part c
+      KFunDep -> copyChildren (emitType TyAny) c
+      KDeclBody -> declBody c
+      _ -> emitType TyAny c
+
+-- Standalone deriving: curly writes `instance deriving`, Haskell `deriving
+-- instance`, with the strategy between the two words.  The two keywords are
+-- equally long, so the plain form is a swap in place; with a strategy or a
+-- `via` type, `instance` is written again behind it.
+--
+-- > instance deriving stock Eq<a> => Eq<Box<a>>
+-- > deriving stock instance Eq a => Eq (Box a)
+standaloneDeriving :: Node -> E ()
+standaloneDeriving n = start (nodeChildren n)
+  where
+    start cs = case cs of
+      (CTok inst : CTok der : rest) -> do
+        tokAs "deriving" inst
+        case rest of
+          (CTok s : more) | tokIsKw "newtype" s || isWord "stock" s || isWord "anyclass" s ->
+            dropTok der >> tok s >> lead "instance" >> mapM_ headPart more
+          (CTok v : CNode ty : more) | isWord "via" v ->
+            dropTok der >> tok v >> emitType TyArg ty >> lead "instance" >> mapM_ headPart more
+          _ -> tokAs "instance" der >> mapM_ headPart rest
+      _ -> mapM_ headPart cs
+    isWord w t = tokKind t == TkVarId && tokText t == w
+    headPart c = case c of
+      CTok t -> tok t
+      CNode m | nodeKind m == KContext -> context m
+              | otherwise -> emitType TyAny m
+
+-- A pattern synonym.  The parameters lose their parentheses and commas like
+-- those of a function; the record form keeps its braces.
+--
+-- > pattern Pos(n) <- (positive -> Just(n)) where { fn Pos(n) = abs(n) }
+-- > pattern Pos n <- (positive -> Just n) where { Pos n = abs n }
+patternSynonym :: Node -> E ()
+patternSynonym n = mapM_ part (nodeChildren n)
+  where
+    part c = case c of
+      CTok t -> tok t
+      CNode m -> case nodeKind m of
+        KName -> emitName m
+        KParenOp -> emitName m
+        KPatSynArgs
+          | any (tokIs TkOpenBrace) (childTokens m) -> copyChildren emitName m
+          | otherwise -> mapM_ (\a -> case a of { CTok t -> dropTok t; CNode v -> emitName v }) (nodeChildren m)
+        KDeclBody -> declBody m
+        _ -> pattern_ PatAny m
 
 -- A declaration pragma.  Most are one token and copied.  The content of
 -- `SPECIALIZE`, `RULES`, `ANN` and `COMPLETE` is curly notation: its tokens
@@ -170,6 +242,7 @@ classLike n = mapM_ part (nodeChildren n)
       CNode m -> case nodeKind m of
         KContext -> context m
         KDeclBody -> lead "where" >> declBody m
+        KFunDeps -> copyChildren (copyChildren (emitType TyAny)) m
         _ -> emitType TyAny m
 
 context :: Node -> E ()
@@ -347,6 +420,8 @@ dataDecl n = mapM_ part (nodeChildren n)
       CNode m -> case nodeKind m of
         KConstr -> constructor m
         KDeriving -> deriving_ m
+        KTypeAnn -> typeAnn m
+        KGadtBody -> gadtBody m
         -- `data T { fields }` is `data T = T { fields }`; the
         -- constructor name stands at the position of the type name
         KFieldDeclList -> do
@@ -380,6 +455,38 @@ constructor n = walk False (nodeChildren n)
     conField c = case c of
       CTok t -> dropTok t
       CNode f -> field TyArg f
+
+-- The constructors of a GADT-style declaration, between the braces that
+-- follow its `where`.
+--
+-- > Pair : { l: Expr<a>, r: Expr<b> } -> Expr<(a, b)>
+-- > Pair :: { l :: Expr a, r :: Expr b } -> Expr (a, b)
+gadtBody :: Node -> E ()
+gadtBody n = mapM_ part (nodeChildren n)
+  where
+    part c = case c of
+      CTok t | tokKind t == TkOpenBrace -> layoutBrace t
+             | otherwise -> tok t
+      CNode m -> gadtConstructor m
+
+gadtConstructor :: Node -> E ()
+gadtConstructor n = walk False (nodeChildren n)
+  where
+    walk inForall cs = case cs of
+      [] -> pure ()
+      (CTok t : rest)
+        | tokIsKw "forall" t -> tok t >> walk True rest
+        | inForall, tokText t == "." -> tok t >> walk False rest
+        | otherwise -> tok t >> walk inForall rest
+      (CNode m : rest) -> do
+        case nodeKind m of
+          KName -> emitName m
+          KParenOp -> emitName m
+          KContext -> context m
+          KFieldDeclList -> fieldDeclList m
+          _ | inForall -> emitType TyAny m
+            | otherwise -> field TyOperand m   -- a field, or the result type
+        walk inForall rest
 
 -- A constructor field: a type, possibly with a strictness mark and a pragma.
 field :: TypeCtx -> Node -> E ()

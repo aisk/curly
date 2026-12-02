@@ -1,0 +1,125 @@
+KModule
+  KDFixity
+    TkKeyword "infixr"
+    TkInteger "5"
+    TkVarSym "+++"
+    TkComma ","
+    TkBacktick "`append`"
+  TkSemi auto
+  KDDefault
+    TkKeyword "default"
+    TkOpenParen "("
+    KTCon
+      TkConId "Integer"
+    TkComma ","
+    KTCon
+      TkConId "Double"
+    TkCloseParen ")"
+  TkSemi auto
+  KDForeign
+    TkKeyword "foreign"
+    TkKeyword "import"
+    TkVarId "ccall"
+    TkVarId "unsafe"
+    TkString "\"math.h sin\""
+    KName
+      TkVarId "c_sin"
+    TkReservedOp ":"
+    KTFun
+      KTCon
+        TkConId "Double"
+      TkReservedOp "->"
+      KTCon
+        TkConId "Double"
+  TkSemi auto
+  KDForeign
+    TkKeyword "foreign"
+    TkKeyword "import"
+    TkVarId "capi"
+    TkString "\"stdio.h puts\""
+    KName
+      TkVarId "c_puts"
+    TkReservedOp ":"
+    KTFun
+      KTCon
+        TkConId "CString"
+      TkReservedOp "->"
+      KTApp
+        KTCon
+          TkConId "IO"
+        KTypeArgs
+          TkTightLt "<"
+          KTCon
+            TkConId "CInt"
+          TkCloseAngle ">"
+  TkSemi auto
+  KDForeign
+    TkKeyword "foreign"
+    TkKeyword "import"
+    TkVarId "ccall"
+    TkString "\"wrapper\""
+    KName
+      TkVarId "mkCb"
+    TkReservedOp ":"
+    KTFun
+      KTParen
+        TkOpenParen "("
+        KTFun
+          KTCon
+            TkConId "Int"
+          TkReservedOp "->"
+          KTApp
+            KTCon
+              TkConId "IO"
+            KTypeArgs
+              TkTightLt "<"
+              KTUnit
+                TkOpenParen "("
+                TkCloseParen ")"
+              TkCloseAngle ">"
+        TkCloseParen ")"
+      TkReservedOp "->"
+      KTApp
+        KTCon
+          TkConId "IO"
+        KTypeArgs
+          TkTightLt "<"
+          KTApp
+            KTCon
+              TkConId "FunPtr"
+            KTypeArgs
+              TkTightLt "<"
+              KTFun
+                KTCon
+                  TkConId "Int"
+                TkReservedOp "->"
+                KTApp
+                  KTCon
+                    TkConId "IO"
+                  KTypeArgs
+                    TkTightLt "<"
+                    KTUnit
+                      TkOpenParen "("
+                      TkCloseParen ")"
+                    TkCloseAngle ">"
+              TkCloseAngle ">"
+          TkCloseAngle ">"
+  TkSemi auto
+  KDForeign
+    TkKeyword "foreign"
+    TkVarId "export"
+    TkVarId "ccall"
+    KName
+      TkVarId "hsAdd"
+    TkReservedOp ":"
+    KTFun
+      KTCon
+        TkConId "Int"
+      TkReservedOp "->"
+      KTFun
+        KTCon
+          TkConId "Int"
+        TkReservedOp "->"
+        KTCon
+          TkConId "Int"
+  TkEOF

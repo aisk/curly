@@ -1,0 +1,13 @@
+'c'
+3
+3
+(4,"n")
+(VBool 1 2,VUnit 3,True,VInt [1],VNone)
+cs
+1.5
+IntTable [(1,'x')]
+("a",ListCursor 0)
+([1],BagCursor True)
+Ptr2 1
+Both 'b'
+'o'

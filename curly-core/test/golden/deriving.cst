@@ -1,0 +1,131 @@
+KModule
+  KDNewtype
+    TkKeyword "newtype"
+    KTCon
+      TkConId "T"
+    TkReservedOp "="
+    KConstr
+      KName
+        TkConId "MkT"
+      KConFields
+        TkOpenParen "("
+        KTCon
+          TkConId "Int"
+        TkCloseParen ")"
+    KDeriving
+      TkKeyword "deriving"
+      TkOpenParen "("
+      KTCon
+        TkConId "Show"
+      TkComma ","
+      KTCon
+        TkConId "Eq"
+      TkCloseParen ")"
+    KDeriving
+      TkKeyword "deriving"
+      TkVarId "stock"
+      TkOpenParen "("
+      KTCon
+        TkConId "Generic"
+      TkCloseParen ")"
+    KDeriving
+      TkKeyword "deriving"
+      TkVarId "anyclass"
+      TkOpenParen "("
+      KTCon
+        TkConId "ToJSON"
+      TkCloseParen ")"
+    KDeriving
+      TkKeyword "deriving"
+      TkOpenParen "("
+      KTCon
+        TkConId "Semigroup"
+      TkComma ","
+      KTCon
+        TkConId "Monoid"
+      TkCloseParen ")"
+      TkVarId "via"
+      KTApp
+        KTCon
+          TkConId "Sum"
+        KTypeArgs
+          TkTightLt "<"
+          KTCon
+            TkConId "Int"
+          TkCloseAngle ">"
+  TkSemi auto
+  KDDeriving
+    TkKeyword "instance"
+    TkKeyword "deriving"
+    KTApp
+      KTCon
+        TkConId "Show"
+      KTypeArgs
+        TkTightLt "<"
+        KTCon
+          TkConId "T"
+        TkCloseAngle ">"
+  TkSemi auto
+  KDDeriving
+    TkKeyword "instance"
+    TkKeyword "deriving"
+    TkVarId "stock"
+    KContext
+      KTApp
+        KTCon
+          TkConId "Eq"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "a"
+          TkCloseAngle ">"
+      TkReservedOp "=>"
+    KTApp
+      KTCon
+        TkConId "Eq"
+      KTypeArgs
+        TkTightLt "<"
+        KTApp
+          KTCon
+            TkConId "Box"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkCloseAngle ">"
+        TkCloseAngle ">"
+  TkSemi auto
+  KDDeriving
+    TkKeyword "instance"
+    TkKeyword "deriving"
+    TkKeyword "newtype"
+    KTApp
+      KTCon
+        TkConId "Num"
+      KTypeArgs
+        TkTightLt "<"
+        KTCon
+          TkConId "Age"
+        TkCloseAngle ">"
+  TkSemi auto
+  KDDeriving
+    TkKeyword "instance"
+    TkKeyword "deriving"
+    TkVarId "via"
+    KTApp
+      KTCon
+        TkConId "Sum"
+      KTypeArgs
+        TkTightLt "<"
+        KTCon
+          TkConId "Int"
+        TkCloseAngle ">"
+    KTApp
+      KTCon
+        TkConId "Monoid"
+      KTypeArgs
+        TkTightLt "<"
+        KTCon
+          TkConId "Score"
+        TkCloseAngle ">"
+  TkEOF

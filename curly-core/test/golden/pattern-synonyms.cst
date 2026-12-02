@@ -1,0 +1,139 @@
+KModule
+  KDPatSyn
+    TkKeyword "pattern"
+    KName
+      TkConId "Pair"
+    KPatSynArgs
+      TkOpenParen "("
+      KName
+        TkVarId "x"
+      TkComma ","
+      KName
+        TkVarId "y"
+      TkCloseParen ")"
+    TkReservedOp "="
+    KPTuple
+      TkOpenParen "("
+      KPVar
+        TkVarId "x"
+      TkComma ","
+      KPVar
+        TkVarId "y"
+      TkCloseParen ")"
+  TkSemi auto
+  KDPatSyn
+    TkKeyword "pattern"
+    KName
+      TkConId "Head"
+    KPatSynArgs
+      TkOpenParen "("
+      KName
+        TkVarId "x"
+      TkCloseParen ")"
+    TkReservedOp "<-"
+    KPInfix
+      KPVar
+        TkVarId "x"
+      TkConSym "::"
+      KPWild
+        TkUnderscore "_"
+  TkSemi auto
+  KDPatSyn
+    TkKeyword "pattern"
+    KName
+      TkConId "Pos"
+    KPatSynArgs
+      TkOpenParen "("
+      KName
+        TkVarId "n"
+      TkCloseParen ")"
+    TkReservedOp "<-"
+    KPView
+      TkOpenParen "("
+      KEVar
+        TkVarId "positive"
+      TkReservedOp "->"
+      KPConApp
+        KPCon
+          TkConId "Just"
+        KPatList
+          TkOpenParen "("
+          KPVar
+            TkVarId "n"
+          TkCloseParen ")"
+      TkCloseParen ")"
+    TkKeyword "where"
+    KDeclBody
+      TkOpenBrace "{"
+      KDFn
+        TkKeyword "fn"
+        KName
+          TkConId "Pos"
+        KParamList
+          TkOpenParen "("
+          KParam
+            KPVar
+              TkVarId "n"
+          TkCloseParen ")"
+        KEqRhs
+          TkReservedOp "="
+          KECall
+            KEVar
+              TkVarId "abs"
+            KArgList
+              TkOpenParen "("
+              KEVar
+                TkVarId "n"
+              TkCloseParen ")"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDPatSyn
+    TkKeyword "pattern"
+    KName
+      TkConId "Point"
+    KPatSynArgs
+      TkOpenBrace "{"
+      KName
+        TkVarId "px"
+      TkComma ","
+      KName
+        TkVarId "py"
+      TkCloseBrace "}"
+    TkReservedOp "="
+    KPTuple
+      TkOpenParen "("
+      KPVar
+        TkVarId "px"
+      TkComma ","
+      KPVar
+        TkVarId "py"
+      TkCloseParen ")"
+  TkSemi auto
+  KDPatSynSig
+    TkKeyword "pattern"
+    KName
+      TkConId "Pair"
+    TkReservedOp ":"
+    KTFun
+      KTVar
+        TkVarId "a"
+      TkReservedOp "->"
+      KTFun
+        KTVar
+          TkVarId "b"
+        TkReservedOp "->"
+        KTTuple
+          TkOpenParen "("
+          KTVar
+            TkVarId "a"
+          TkComma ","
+          KTVar
+            TkVarId "b"
+          TkCloseParen ")"
+  TkSemi auto
+  KDPragma
+    TkPragmaOpen "{-# COMPLETE"
+    KName
+      TkConId "Pair"
+    TkPragmaClose "#-}"
+  TkEOF

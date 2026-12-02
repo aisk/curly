@@ -11,14 +11,14 @@
 -- the expression, pattern and type grammars (without Template
 -- Haskell, quasi-quotes, implicit parameters and labels); @data@ (plain,
 -- record, shorthand, strict fields, deriving), @newtype@, @type@ synonyms,
--- @class@ and @instance@; declaration pragmas, with the content of
--- @SPECIALIZE@, @RULES@, @ANN@ and @COMPLETE@, and raw blocks.  Constructs
--- outside this scope (GADTs, kind signatures, type and data families,
--- standalone deriving, functional dependencies, associated types, default
--- signatures, pattern synonyms, FFI, @default@, role annotations, Template
--- Haskell, implicit parameters) are recognised and reported with an
--- @unsupported/...@ diagnostic; their tokens are kept in a 'KUnsupported'
--- node.
+-- GADT-style declarations, kind signatures, type and data families and
+-- their instances, role annotations; @class@ (functional dependencies,
+-- associated types, default signatures) and @instance@, standalone deriving;
+-- pattern synonyms; @foreign@ and @default@ declarations; declaration
+-- pragmas, with the content of @SPECIALIZE@, @RULES@, @ANN@ and @COMPLETE@,
+-- and raw blocks.  Constructs outside this scope (Template Haskell, implicit
+-- parameters) are recognised and reported with an @unsupported/...@
+-- diagnostic.
 --
 -- Syntax errors never stop the parser: it reports, skips to the
 -- next statement boundary or closing bracket, and continues, so one run
@@ -26,7 +26,8 @@
 --
 -- The post-parse checks (placeholder with trailing block, constructor
 -- as spread source, shape of declaration heads, constructor-named @fn@,
--- all-or-nothing inline annotations) and the duplicate @let@ check
+-- all-or-nothing inline annotations, the body of a declaration with a kind
+-- signature, the single constructor of a @newtype@) and the duplicate @let@ check
 -- are done here as well.  Mistakes the parser can name (a habit from Haskell
 -- or JavaScript that is not curly) get a message of their own under a
 -- @syntax/...@ rule identifier.
@@ -174,18 +175,6 @@ expectSym s = do
 leftoverIn :: Text -> P ()
 leftoverIn closer = unexpected ("`,` or `" <> closer <> "`")
 
--- | Report a construct that is recognised but not translated and skip the rest of the
--- declaration into a 'KUnsupported' node.
-unsupported :: Text -> Text -> P ()
-unsupported feature what = do
-  t <- cur
-  softError ("unsupported/" <> feature) (tokSpan t)
-    (what <> " are not supported yet (outside the scope of the current implementation); for now, put the whole declaration in a raw block `[hs| … |]`")
-  p0 <- position
-  skipToSync
-  p1 <- position
-  when (p1 > p0) (relabelLast KUnsupported)
-
 -- ---------------------------------------------------------------------------
 -- Module level
 
@@ -276,9 +265,10 @@ pEntity = do
     when (isKw "type" t || isKw "data" t || isKw "pattern" t) bump
     ok <- pEntityName
     t' <- cur
-    when (ok && isK TkOpenParen t') $ node KSubList $ group (leftoverIn ")") $ do
-      d <- cur
-      if isSym ".." d then bump else commaList (isK TkCloseParen) (void pEntityName)
+    when (ok && isK TkOpenParen t') $ node KSubList $ group (leftoverIn ")") $
+      commaList (isK TkCloseParen) $ do
+        d <- cur
+        if isSym ".." d then bump else void pEntityName
 
 -- A name in an import or export list: identifier, constructor, backtick escape or @( op )@.
 pEntityName :: P Bool
@@ -331,9 +321,9 @@ pTopItem st = do
       | isKw "type" t -> pTypeDecl >> decl KDTypeAlias
       | isKw "class" t -> pClass >> decl KDClass
       | isKw "instance" t -> pInstance >> decl KDInstance
-      | isKw "pattern" t -> unsupported "pattern-synonym" "pattern synonym" >> decl KUnsupported
-      | isKw "foreign" t -> unsupported "foreign" "FFI declarations" >> decl KUnsupported
-      | isKw "default" t -> unsupported "default-declaration" "`default` declarations" >> decl KUnsupported
+      | isKw "pattern" t -> pPattern >> decl KDPatSyn
+      | isKw "foreign" t -> pForeign >> decl KDForeign
+      | isKw "default" t -> pDefault >> decl KDDefault
       | isKw "deriving" t -> do
           syntaxError "syntax/standalone-deriving" "standalone deriving is written `instance deriving …` (a line starting with `deriving` continues the previous declaration)"
           pure st
@@ -640,14 +630,19 @@ pWhereDecl = do
 
 -- @fndecl ::= 'fn' fname [generics] '(' list(param) ')' [':' type ['where' ctxlist]] fnrhs@
 pFn :: P ()
-pFn = do
+pFn = pFnNamed False
+
+-- | With @builder@, the function is the builder of a pattern synonym: its
+-- name is a constructor name.
+pFnNamed :: Bool -> P ()
+pFnNamed builder = do
   node KDFn $ do
     bump
     t <- cur
     case () of
       _ | isVName t -> bumpAs KName
         | isK TkConId t -> do
-            softError "syntax/fn-constructor-name" (tokSpan t)
+            unless builder $ softError "syntax/fn-constructor-name" (tokSpan t)
               "the name after `fn` must start with a lower-case letter; upper-case names can only be defined in `pattern … where { }`"
             bumpAs KName
         | isK TkOpenParen t -> pParenOp
@@ -775,8 +770,8 @@ pData :: P ()
 pData = do
   t1 <- peek 1
   case () of
-    _ | isCtxKw "family" t1 -> unsupported "data-family" "data family"
-      | isKw "instance" t1 -> unsupported "data-instance" "data instance"
+    _ | isCtxKw "family" t1 -> pDataFamily
+      | isKw "instance" t1 -> pDataInstance
       | otherwise -> do
           node KDData $ do
             bump
@@ -785,8 +780,8 @@ pData = do
             t' <- peek 1
             case () of
               _ | isSym "=" t -> bump >> pConstrs
-                | isKw "where" t -> unsupported "gadt" "GADT-style `data … where { }` declarations"
-                | isSym ":" t -> unsupported "kind-signature" "`data` declarations with a kind signature"
+                | isKw "where" t -> pGadtWhere
+                | isSym ":" t -> pKindThenBody
                 | isK TkOpenBrace t, not (tokFirstOnLine t) -> pShorthand False t'
                 | otherwise -> pure ()
             pDerivings
@@ -795,7 +790,7 @@ pData = do
 pNewtype :: P ()
 pNewtype = do
   t1 <- peek 1
-  if isKw "instance" t1 then unsupported "data-instance" "newtype instance" else do
+  if isKw "instance" t1 then pDataInstance else do
     node KDNewtype $ do
       bump
       pBType
@@ -803,11 +798,143 @@ pNewtype = do
       t' <- peek 1
       case () of
         _ | isSym "=" t -> bump >> pConstr
-          | isKw "where" t -> unsupported "gadt" "GADT-style `newtype … where { }` declarations"
+          | isKw "where" t -> pGadtWhere
+          | isSym ":" t -> pKindThenBody
           | isK TkOpenBrace t, not (tokFirstOnLine t) -> pShorthand True t'
-          | otherwise -> unexpected "`=` or `{`"
+          | otherwise -> unexpected "`=`, `{` or `where`"
       pDerivings
     checkDataDecl
+    checkNewtypeGadt
+
+-- @':' kind ['where' '{' seq(gadtcon) '}']@: a declaration with a kind
+-- signature has GADT-style constructors or none.
+pKindThenBody :: P ()
+pKindThenBody = do
+  pOptTypeAnn
+  t <- cur
+  case () of
+    _ | isKw "where" t -> pGadtWhere
+      | isSym "=" t || (isK TkOpenBrace t && not (tokFirstOnLine t)) -> syntaxError "syntax/kind-signature-body"
+          "a declaration with a kind signature takes its constructors in GADT form, `data T : K where { Con : … }`, or has none; `=` and the record shorthand cannot follow a kind"
+      | otherwise -> pure ()
+
+-- @'where' '{' seq(gadtcon) '}'@; the cursor is on the @where@.
+pGadtWhere :: P ()
+pGadtWhere = do
+  bump
+  t <- cur
+  if isK TkOpenBrace t
+    then node KGadtBody $ group (unexpected "`;`, a line break or `}`") $
+           void (pSeqWith (unexpected "`;` or a line break") (\() -> pGadtCon) ())
+    else unexpected "`{` (GADT-style constructors are written `where { Con : … }`)"
+
+-- @gadtcon ::= gname {',' gname} ':' ['forall' {tvb} '.'] [btype '=>'] gbody@
+pGadtCon :: P ()
+pGadtCon = node KGadtCon $ do
+  t0 <- cur
+  if isK TkVarId t0 || isKw "fn" t0 || isKw "let" t0
+    then syntaxError "syntax/expected-gadt-constructor"
+           "expected a constructor signature `Con : Type`: the body of `data … where { }` contains nothing else"
+    else do
+      names
+      ok <- expectSym ":"
+      when ok $ do
+        t <- cur
+        when (isKw "forall" t) $ do
+          bump
+          pForallBinders
+          void (expectSym ".")
+        body True
+  where
+    names = do
+      t <- cur
+      t1 <- peek 1
+      case () of
+        _ | isK TkConId t -> bumpAs KName
+          | isK TkOpenParen t, isK TkConSym t1 -> pParenOp
+          | otherwise -> unexpected "a constructor name"
+      p <- inPanic
+      c <- cur
+      when (isK TkComma c && not p) (bump >> names)
+    body ctxAllowed = do
+      t <- cur
+      case () of
+        _ | isK TkOpenBrace t -> do
+              node KFieldDeclList $ group (leftoverIn "}") $ commaList (isK TkCloseBrace) pFieldDecl
+              ok <- expectSym "->"
+              when ok pBType
+          | startsStrict t -> strict >> arrows
+          | otherwise -> do
+              m <- mark
+              pBType
+              a <- cur
+              if isSym "=>" a
+                then if ctxAllowed then bump >> wrapFrom m KContext >> body False
+                     else unexpected "`->` or the end of the constructor signature"
+                else arrows
+    arrows = do
+      a <- cur
+      when (isSym "->" a) $ do
+        bump
+        t <- cur
+        if startsStrict t then strict else pBType
+        arrows
+    startsStrict t = isK TkPragma t || isPrefixSym "!" t || isPrefixSym "~" t
+    strict = node KStrictField $ do
+      t <- cur
+      when (isK TkPragma t) bump
+      t' <- cur
+      when (isPrefixSym "!" t' || isPrefixSym "~" t') bump
+      pBType
+
+-- Post-parse check: a @newtype@ in GADT form has exactly one constructor.
+checkNewtypeGadt :: P ()
+checkNewtypeGadt = do
+  c <- lastChild
+  p <- inPanic
+  case c of
+    Just (CNode d) | not p, Just body <- firstOf KGadtBody d ->
+      let cons = [k | k <- childNodes body, nodeKind k == KGadtCon]
+          names = concat [[x | x <- childNodes k, nodeKind x `elem` [KName, KParenOp]] | k <- cons]
+      in when (length names /= 1) $ case nodeSpan body of
+           Just sp -> softError "syntax/newtype-constructors" (pointSpan (spanStart sp))
+             "a `newtype` has exactly one constructor"
+           Nothing -> pure ()
+    _ -> pure ()
+  where firstOf k d = case [x | x <- childNodes d, nodeKind x == k] of (x : _) -> Just x; [] -> Nothing
+
+-- @'data' ['family'] tapp [':' kind]@: a data family, or an associated data
+-- family in a class body (where @family@ is optional).
+pDataFamily :: P ()
+pDataFamily = do
+  node KDDataFamily $ do
+    bump
+    f <- cur
+    when (isCtxKw "family" f) bump
+    pBType
+    pOptTypeAnn
+  checkDataDecl
+
+-- @('data' | 'newtype') ['instance'] btype [':' kind] ('=' constrs | 'where' '{' seq(gadtcon) '}') {deriving}@
+pDataInstance :: P ()
+pDataInstance = do
+  kw <- cur
+  node KDDataInstance $ do
+    bump
+    i <- cur
+    when (isKw "instance" i) bump
+    pBType
+    t <- cur
+    case () of
+      _ | isSym "=" t -> bump >> (if isKw "newtype" kw then pConstr else pConstrs)
+        | isKw "where" t -> pGadtWhere
+        | isSym ":" t -> pKindThenBody
+        | isK TkOpenBrace t, not (tokFirstOnLine t) -> syntaxError "syntax/instance-shorthand"
+            "data and newtype instances have no record shorthand: write the constructor, `data instance T<Int> = Con { field: Type }`"
+        | isKw "newtype" kw -> unexpected "`=` or `where`"
+        | otherwise -> pure ()
+    pDerivings
+  when (isKw "newtype" kw) checkNewtypeGadt
 
 -- The single-constructor record shorthand @data T { fields }@.
 pShorthand :: Bool -> Token -> P ()
@@ -984,19 +1111,125 @@ pTypeDecl :: P ()
 pTypeDecl = do
   t1 <- peek 1
   case () of
-    _ | isCtxKw "family" t1 -> unsupported "type-family" "type family"
-      | isKw "instance" t1 -> unsupported "type-instance" "type instance"
-      | isCtxKw "role" t1 -> unsupported "role-annotation" "role annotations"
+    _ | isCtxKw "family" t1 -> pTypeFamily
+      | isKw "instance" t1 -> pTypeInstance
+      | isCtxKw "role" t1 -> pRole
       | otherwise -> do
-          node KDTypeAlias $ do
-            bump
-            pBType
-            t <- cur
-            case () of
-              _ | isSym "=" t -> bump >> pType
-                | isSym ":" t -> unsupported "kind-signature" "standalone kind signatures (`type T : K`)"
-                | otherwise -> unexpected "`=`"
-          checkDataDecl
+          m <- mark
+          bump
+          pBType
+          t <- cur
+          case () of
+            _ | isSym "=" t -> bump >> pType >> wrapFrom m KDTypeAlias >> checkDataDecl
+              | isSym ":" t -> bump >> pType >> wrapFrom m KDKindSig >> checkKindSigHead
+              | otherwise -> unexpected "`=` or `:`" >> wrapFrom m KDTypeAlias
+
+-- Post-parse check: a standalone kind signature names one type.
+checkKindSigHead :: P ()
+checkKindSigHead = do
+  c <- lastChild
+  case c of
+    Just (CNode d) -> case childNodes d of
+      (hd : _) | nodeKind hd `notElem` [KTCon, KTOpRef, KError], Just sp <- nodeSpan hd ->
+        softError "syntax/kind-signature-head" sp
+          "a standalone kind signature names one type, without parameters: `type T : Type -> Type`"
+      _ -> pure ()
+    _ -> pure ()
+
+-- @'type' ['family'] tyhead [':' kind | '=' tvb '|' fundep] ['where' '{' seq(tyeqn) '}']@
+pTypeFamily :: P ()
+pTypeFamily = do
+  node KDTypeFamily $ do
+    bump
+    f <- cur
+    when (isCtxKw "family" f) bump
+    pBType
+    pFamilyResult
+    w <- cur
+    when (isKw "where" w) $ do
+      bump
+      b <- cur
+      if isK TkOpenBrace b then pDeclBody pTyEqn
+      else unexpected "`{` (the equations of a closed type family are written `where { … }`)"
+  checkDataDecl
+
+-- @[':' kind | '=' tvb '|' fundep]@
+pFamilyResult :: P ()
+pFamilyResult = do
+  t <- cur
+  case () of
+    _ | isSym ":" t -> pOptTypeAnn
+      | isSym "=" t -> node KInjectivity $ do
+          bump
+          v <- cur
+          case tokKind v of
+            k | k `elem` [TkVarId, TkBacktick] -> checkTyVarName v >> bumpAs KTVar
+            TkOpenParen -> node KTvBinder $ group (unexpected "`)`") $ do
+              x <- cur
+              if isVName x then checkTyVarName x >> bumpAs KTVar else unexpected "a type variable"
+              ok <- expectSym ":"
+              when ok pType
+            _ -> unexpected "the result variable of an injectivity annotation: `= r | r -> a`"
+          ok <- expectSym "|"
+          when ok pFunDep
+      | otherwise -> pure ()
+
+-- @fundep ::= {tyvar} '->' {tyvar}@
+pFunDep :: P ()
+pFunDep = node KFunDep $ do
+  vars
+  ok <- expectSym "->"
+  when ok vars
+  where
+    vars = do
+      t <- cur
+      when (isVName t) (checkTyVarName t >> bumpAs KTVar >> vars)
+
+-- @tyeqn ::= ['forall' {tvb} '.'] btype '=' type@
+pTyEqn :: P ()
+pTyEqn = node KDTypeInstance pEquation
+
+pEquation :: P ()
+pEquation = do
+  f <- cur
+  when (isKw "forall" f) $ do
+    bump
+    pForallBinders
+    void (expectSym ".")
+  pBType
+  ok <- expectSym "="
+  when ok pType
+
+-- @'type' ['instance'] tyeqn@
+pTypeInstance :: P ()
+pTypeInstance = node KDTypeInstance $ do
+  bump
+  i <- cur
+  when (isKw "instance" i) bump
+  pEquation
+
+-- @'type' 'role' (conid | '(' tysym ')') {varid | '_'}@
+pRole :: P ()
+pRole = node KDRole $ do
+  bump
+  bump
+  t <- cur
+  case () of
+    _ | isCon t -> bumpAs KTCon
+      | isK TkOpenParen t -> node KTOpRef $ group (unexpected "`)`") $ do
+          o <- cur
+          if isTySym o then bump else unexpected "a type operator"
+      | otherwise -> unexpected "a type constructor"
+  roles
+  where
+    roles = do
+      t <- cur
+      case () of
+        _ | isK TkUnderscore t -> bump >> roles
+          | isK TkVarId t, tokText t `elem` ["nominal", "representational", "phantom"] -> bump >> roles
+          | isK TkVarId t -> syntaxError "syntax/role-name"
+              "a role is `nominal`, `representational`, `phantom` or `_`"
+          | otherwise -> pure ()
 
 pClass :: P ()
 pClass = do
@@ -1006,16 +1239,18 @@ pClass = do
     pBType
     t <- cur
     when (isSym "=>" t) (bump >> wrapFrom m KContext >> pBType)
+    d <- cur
+    when (isSym "|" d) $ node KFunDeps $ do
+      bump
+      fundeps
     t' <- cur
-    if isSym "|" t' then unsupported "functional-dependencies" "functional dependency" else do
-      when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody $ do
-        d <- cur
-        case () of
-          _ | isKw "default" d -> unsupported "default-signatures" "default signatures (`default name : T`)"
-            | isKw "type" d || isKw "data" d -> unsupported "associated-types" "associated types and associated data families"
-            | otherwise -> pWhereDecl
+    when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody pClassMember
   checkClassHead
   where
+    fundeps = do
+      pFunDep
+      c <- cur
+      when (isK TkComma c) (bump >> fundeps)
     checkClassHead = do
       c <- lastChild
       case c of
@@ -1024,29 +1259,208 @@ pClass = do
           [] -> pure ()
         _ -> pure ()
 
+-- @cdecl ::= decl | 'default' sig | 'type' ['family'] tapp [':' kind] | 'data' tapp [':' kind]
+--          | 'type' ['instance'] btype '=' type@
+pClassMember :: P ()
+pClassMember = do
+  d <- cur
+  d1 <- peek 1
+  d2 <- peek 2
+  d4 <- peek 4
+  case () of
+    _ | isKw "default" d ->
+          if (isVName d1 && (isSym ":" d2 || isK TkComma d2)) || (isK TkOpenParen d1 && (isSym ":" d4 || isK TkComma d4))
+            then node KDDefaultSig (bump >> pSig)
+            else syntaxError "syntax/default-signature"
+                   "in a class body `default` introduces a default signature: `default name : Type`"
+      | isKw "type" d, isCtxKw "family" d1 -> pTypeFamily
+      | isKw "type" d, isKw "instance" d1 -> pTypeInstance
+      | isKw "type" d -> pAssocType
+      | isKw "data" d -> pDataFamily
+      | otherwise -> pWhereDecl
+
+-- @type head@ in a class body: an associated family (@type F\<a> [: kind]@,
+-- @type F\<a> = r | r -> a@) or the default of one (@type F\<a> = T@).  The
+-- two are told apart after the head: a default has `=` and is not followed
+-- by the `|` of an injectivity annotation.
+pAssocType :: P ()
+pAssocType = do
+  m <- mark
+  bump
+  pBType
+  t <- cur
+  t1 <- peek 1
+  t2 <- peek 2
+  toks <- lookahead
+  let closer = case drop 1 toks of
+        (o : _) | isK TkOpenParen o, tokMatch o > tokIndex o ->
+          take 1 (dropWhile (\x -> tokIndex x <= tokMatch o) toks)
+        _ -> []
+      injective = (isVName t1 && isSym "|" t2) || any (isSym "|") closer
+  if isSym "=" t && not injective
+    then bump >> pType >> wrapFrom m KDTypeInstance
+    else pFamilyResult >> wrapFrom m KDTypeFamily >> checkDataDecl
+
 pInstance :: P ()
 pInstance = do
   t1 <- peek 1
-  if isKw "deriving" t1 then unsupported "standalone-deriving" "standalone deriving declarations (`instance deriving …`)" else
+  if isKw "deriving" t1 then pStandaloneDeriving else
     node KDInstance $ do
       bump
       p <- cur
       when (isK TkPragma p) bump
-      f <- cur
-      when (isKw "forall" f) $ do
-        bump
-        pForallBinders
-        void (expectSym ".")
-      m <- mark
-      pBType
-      t <- cur
-      when (isSym "=>" t) (bump >> wrapFrom m KContext >> pBType)
+      pInstHead
       t' <- cur
       when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody $ do
         d <- cur
-        if isKw "type" d || isKw "data" d || isKw "newtype" d
-          then unsupported "associated-types" "instances of associated types and associated data families"
-          else pWhereDecl
+        case () of
+          _ | isKw "type" d -> pTypeInstance
+            | isKw "data" d || isKw "newtype" d -> pDataInstance
+            | otherwise -> pWhereDecl
+
+-- @itype ::= ['forall' {tvb} '.'] [btype '=>'] btype@
+pInstHead :: P ()
+pInstHead = do
+  f <- cur
+  when (isKw "forall" f) $ do
+    bump
+    pForallBinders
+    void (expectSym ".")
+  m <- mark
+  pBType
+  t <- cur
+  when (isSym "=>" t) (bump >> wrapFrom m KContext >> pBType)
+
+-- @'instance' 'deriving' [strategy | 'via' tapp] [pragma] itype@
+pStandaloneDeriving :: P ()
+pStandaloneDeriving = node KDDeriving $ do
+  bump
+  bump
+  s <- cur
+  s1 <- peek 1
+  case () of
+    _ | isKw "newtype" s -> bump
+      -- `stock` and `anyclass` are strategies only in front of the instance head
+      | isCtxKw "stock" s || isCtxKw "anyclass" s, not (isK TkTightLt s1 || isSym "=>" s1) -> bump
+      | isCtxKw "via" s, not (isK TkTightLt s1 || isSym "=>" s1) -> bump >> pTApp
+      | otherwise -> pure ()
+  p <- cur
+  when (isK TkPragma p) bump
+  pInstHead
+  b <- cur
+  when (isK TkOpenBrace b && not (tokFirstOnLine b)) $ syntaxError "syntax/deriving-with-body"
+    "a standalone deriving declaration has no body: the compiler writes the instance"
+
+-- ---------------------------------------------------------------------------
+-- Pattern synonyms, foreign and default declarations
+
+-- @patsyn ::= 'pattern' conid {',' conid} ':' type
+--           | 'pattern' pshead ('=' pat | '<-' pat ['where' '{' seq(fndecl) '}'])@
+pPattern :: P ()
+pPattern = do
+  m <- mark
+  bump
+  ok <- name
+  c <- cur
+  case () of
+    _ | not ok -> wrapFrom m KDPatSyn
+      | isSym ":" c || isK TkComma c -> do
+          moreNames
+          colon <- expectSym ":"
+          when colon pType
+          wrapFrom m KDPatSynSig
+      | otherwise -> do
+          case tokKind c of
+            TkOpenParen | not (tokFirstOnLine c) ->
+              node KPatSynArgs $ group (leftoverIn ")") $ commaList (isK TkCloseParen) var
+            TkOpenBrace | not (tokFirstOnLine c) ->
+              node KPatSynArgs $ group (leftoverIn "}") $ commaList (isK TkCloseBrace) var
+            _ | isVName c -> syntaxError "syntax/pattern-juxtaposition"
+                  "the parameters of a pattern synonym go in parentheses, separated by commas: `pattern Pair(x, y) = (x, y)`"
+              | otherwise -> pure ()
+          d <- cur
+          case () of
+            _ | isSym "=" d -> do
+                  bump
+                  pPat
+                  w <- cur
+                  when (isKw "where" w) $ syntaxError "syntax/pattern-where"
+                    "only a pattern synonym defined with `<-` takes a `where { fn … }` clause: `=` already makes it usable as an expression"
+              | isSym "<-" d -> do
+                  bump
+                  pPat
+                  w <- cur
+                  when (isKw "where" w) $ do
+                    bump
+                    b <- cur
+                    if isK TkOpenBrace b then pDeclBody builder
+                    else unexpected "`{` (the builder of a pattern synonym is written `where { fn Name(…) = … }`)"
+              | otherwise -> unexpected "`=` or `<-`"
+          wrapFrom m KDPatSyn
+  where
+    name = do
+      t <- cur
+      t1 <- peek 1
+      case () of
+        _ | isK TkConId t -> bumpAs KName >> pure True
+          | isK TkOpenParen t, isK TkConSym t1 -> pParenOp >> pure True
+          | otherwise -> do
+              unexpected "the name of a pattern synonym (an upper-case name, or a constructor operator in parentheses)"
+              pure False
+    moreNames = do
+      c <- cur
+      when (isK TkComma c) $ do
+        bump
+        ok <- name
+        when ok moreNames
+    var = do
+      t <- cur
+      if isVName t then bumpAs KName else unexpected "a variable"
+    builder = do
+      t <- cur
+      t1 <- peek 1
+      if isKw "fn" t && not (isK TkOpenBrace t1)
+        then do
+          pFnNamed True
+          c <- lastChild
+          case c of
+            Just (CNode f)
+              | any ((`elem` [KTypeAnn, KGenerics]) . nodeKind) (childNodes f), Just sp <- nodeSpan f ->
+                  softError "syntax/pattern-builder-annotation" (pointSpan (spanStart sp))
+                    "the builder of a pattern synonym takes no inline annotations: its type is that of the pattern synonym (`pattern Name : …`)"
+            _ -> pure ()
+        else syntaxError "syntax/pattern-where"
+               "the `where` clause of a pattern synonym contains only the clauses of its builder: `fn Name(…) = …`"
+
+-- @foreigndecl ::= 'foreign' ('import' | 'export') {varid | string} name ':' type@
+pForeign :: P ()
+pForeign = node KDForeign $ do
+  bump
+  t <- cur
+  if isKw "import" t || isCtxKw "export" t
+    then bump >> spec
+    else unexpected "`import` or `export`"
+  where
+    -- calling convention, safety and entity are not interpreted; the last
+    -- name before the colon is the Haskell name
+    spec = do
+      t <- cur
+      t1 <- peek 1
+      if isK TkString t || (isK TkVarId t && not (isSym ":" t1))
+        then bump >> spec
+        else do
+          pBinderName
+          ok <- expectSym ":"
+          when ok pType
+
+-- @'default' '(' list(type) ')'@
+pDefault :: P ()
+pDefault = node KDDefault $ do
+  bump
+  t <- cur
+  if isK TkOpenParen t
+    then group (leftoverIn ")") (commaList (isK TkCloseParen) pType)
+    else unexpected "`(` (a default declaration lists types: `default (Integer, Double)`)"
 
 -- ---------------------------------------------------------------------------
 -- Blocks and statements
@@ -1108,7 +1522,7 @@ pStmt ctx = do
               else unexpected "`{`"
           pure StOther
       | tokText t `elem` ["infix", "infixl", "infixr"] -> pFixity >> pure StOther
-      | tokText t `elem` ["data", "newtype", "type", "class", "instance", "import", "module"] -> do
+      | tokText t `elem` ["data", "newtype", "type", "class", "instance", "import", "module", "pattern", "foreign", "default"] -> do
           syntaxError "syntax/declaration-in-block"
             ("`" <> tokText t <> "` declarations may only appear at the top level, not in a block")
           pure StOther

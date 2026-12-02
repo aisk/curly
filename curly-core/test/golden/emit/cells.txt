@@ -715,7 +715,11 @@ v : (a : Type)
 {-# LANGUAGE KindSignatures, LexicalNegation #-}{{-# COLUMN 1 #-}v ::(a ::Type)
 }
 ==== types: type T : Type -> Type
-(not emitted: standalone kind signatures: not supported)
+type T : Type -> Type
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}type T ::Type -> Type
+}
 ==== types: 'Just<'True>
 v : 'Just<'True>
 ---- haskell
@@ -801,7 +805,11 @@ v : forall a -> T
 {-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::forall a -> T
 }
 ==== types: type role T nominal representational
-(not emitted: role annotations: not supported)
+type role T nominal representational
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}type role T nominal representational
+}
 ==== strictness: fn sum'(!acc, x :: xs) = ...
 (not emitted: the right-hand side is an elision)
 ==== strictness: let !n = length(xs)

@@ -6,6 +6,7 @@
 -- * Shape tests: the typed view ("Curly.Syntax") of small inputs.
 module ParserTests (parserTests, grammarCaseTests) where
 
+import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Test.Tasty
@@ -14,6 +15,7 @@ import Test.Tasty.HUnit
 import Curly.Diagnostic
 import Curly.Parser
 import Curly.Syntax
+import Curly.Token (tokText)
 import TestUtil
 
 -- | One test per line of the grammar case file.
@@ -129,6 +131,78 @@ parserTests = testGroup "typed view"
             _ -> assertFailure "contexts expected"
           fmap length (instBody i) @?= Just 1
         other -> assertFailure ("unexpected declarations: " ++ show other)
+  , testCase "GADT-style declarations and kind signatures" $
+      case decls "data T<a> : Type where {\n  A, B : forall b. Show<b> => b -> !Int -> T<a>\n  C : { x, y: a } -> T<a>\n} deriving (Show)\ntype K : Type -> Type\nnewtype N where { MkN : Int -> N }\n" of
+        [DData _ d, DKindSig _ (TCon {}) (TFun {}), DNewtype _ n] -> do
+          assertBool "kind" (isJust (dataKind d))
+          case dataBody d of
+            DataGadt _ [c1, c2] -> do
+              (map nameText (gcNames c1), map (nameText . tvName) (gcForall c1), isJust (gcContext c1)) @?= (["A", "B"], ["b"], True)
+              case gcBody c1 of
+                GadtPrefix [Field _ Nothing _, Field _ (Just _) _] (TApp {}) -> pure ()
+                b -> assertFailure (show b)
+              case gcBody c2 of
+                GadtRecord [fd] (TApp {}) -> map nameText (fdNames fd) @?= ["x", "y"]
+                b -> assertFailure (show b)
+            b -> assertFailure (show b)
+          length (dataDeriving d) @?= 1
+          case dataBody n of
+            DataGadt _ [c] -> map nameText (gcNames c) @?= ["MkN"]
+            b -> assertFailure (show b)
+        other -> assertFailure ("unexpected declarations: " ++ show other)
+  , testCase "families, instances and role annotations" $
+      case decls "type family F<a> : Type where {\n  forall b. F<[b]> = b\n  F<a> = a\n}\ntype family G<a> = r | r -> a\ndata family D<a> : Type\ntype instance F<Int> = Bool\ndata instance D<Int> = DI(Int)\nnewtype instance D<Bool> = DB(Bool)\ntype role T nominal _\n" of
+        [DTypeFamily _ f, DTypeFamily _ g, DDataFamily _ _ (Just _), DTypeInstance _ e, DDataInstance _ False di, DDataInstance _ True _, DRole _ (TCon {}) roles] -> do
+          case famEquations f of
+            Just [e1, e2] -> (map (nameText . tvName) (eqnForall e1), length (eqnForall e2)) @?= (["b"], 0)
+            other -> assertFailure (show other)
+          assertBool "kind" (isJust (famKind f))
+          case famInjectivity g of
+            Just (Injectivity _ (Just r) (Just dep)) ->
+              (nameText (tvName r), map nameText (fdepFrom dep), map nameText (fdepTo dep)) @?= ("r", ["r"], ["a"])
+            other -> assertFailure (show other)
+          assertBool "open family" (isNothing (famEquations g))
+          case (eqnLhs e, eqnRhs e) of
+            (TApp {}, TCon {}) -> pure ()
+            other -> assertFailure (show other)
+          case dataBody di of
+            DataConstrs [_] -> pure ()
+            b -> assertFailure (show b)
+          map tokText roles @?= ["nominal", "_"]
+        other -> assertFailure ("unexpected declarations: " ++ show other)
+  , testCase "class bodies, standalone deriving" $
+      case decls "class C<a, b> | a -> b, b c -> a {\n  type F<a>\n  type F<a> = Int\n  data D<a>\n  default m : a\n}\ninstance C<Int, Bool> {\n  type F<Int> = Bool\n  data D<Int> = DI\n}\ninstance deriving stock forall a. Eq<a> => Eq<T<a>>\ninstance deriving via Sum<Int> {-# OVERLAPPING #-} Monoid<S>\n" of
+        [DClass _ c, DInstance _ i, DDeriving _ d1, DDeriving _ d2] -> do
+          [(map nameText (fdepFrom d), map nameText (fdepTo d)) | d <- classFunDeps c] @?= [(["a"], ["b"]), (["b", "c"], ["a"])]
+          case classBody c of
+            Just [DTypeFamily {}, DTypeInstance {}, DDataFamily {}, DDefaultSig _ [m] _] -> nameText m @?= "m"
+            other -> assertFailure (show other)
+          case instBody i of
+            Just [DTypeInstance {}, DDataInstance {}] -> pure ()
+            other -> assertFailure (show other)
+          case d1 of
+            StandaloneDeriving (Just s) Nothing Nothing [b] (Just _) (TApp {}) -> (tokText s, nameText (tvName b)) @?= ("stock", "a")
+            other -> assertFailure (show other)
+          case d2 of
+            StandaloneDeriving Nothing (Just (TApp {})) (Just _) [] Nothing (TApp {}) -> pure ()
+            other -> assertFailure (show other)
+        other -> assertFailure ("unexpected declarations: " ++ show other)
+  , testCase "pattern synonyms, foreign and default declarations" $
+      case decls "pattern P(x, y) = (x, y)\npattern Q { a } <- Just(a)\npattern R(n) <- n where {\n  fn R(n) = n\n}\npattern P, Q : Int -> T\nforeign import ccall unsafe \"sin\" c_sin : Double -> Double\nforeign export ccall f : Int\ndefault (Integer, Double)\n" of
+        [DPatSyn _ p, DPatSyn _ q, DPatSyn _ r, DPatSynSig _ ns _, DForeign _ fi, DForeign _ fe, DDefault _ [_, _]] -> do
+          case (psName p, psArgs p, psDir p) of
+            (Just n, PatSynPrefix [x, y], PatSynBidirectional) -> map nameText [n, x, y] @?= ["P", "x", "y"]
+            other -> assertFailure (show other)
+          case (psArgs q, psDir q) of
+            (PatSynRecord [a], PatSynUnidirectional) -> nameText a @?= "a"
+            other -> assertFailure (show other)
+          case psDir r of
+            PatSynExplicit [DFn {}] -> pure ()
+            other -> assertFailure (show other)
+          map nameText ns @?= ["P", "Q"]
+          (forExport fi, map tokText (forSpec fi), fmap nameText (forName fi)) @?= (False, ["ccall", "unsafe", "\"sin\""], Just "c_sin")
+          (forExport fe, map tokText (forSpec fe), fmap nameText (forName fe)) @?= (True, ["ccall"], Just "f")
+        other -> assertFailure ("unexpected declarations: " ++ show other)
   , testCase "match alternatives with guards and where" $
       case decls "let v = match (e) {\n  Just(x) | x > 0 -> x\n          | let y <- f(x) -> y\n  _ -> z where { let z = 0 }\n}\n" of
         [DLet _ _ _ (Rhs (RhsExpr (EMatch _ _ [a1, a2])) _)] -> do
@@ -147,8 +221,4 @@ parserTests = testGroup "typed view"
   , testCase "the view is total on erroneous input" $ do
       let ds = decls "let x = \nfn (\ndata T = | \nlet y = f(1\n"
       assertBool "forcing the view must not fail" (length (show ds) > 0)
-  , testCase "out-of-scope declarations become DUnsupported" $
-      case decls "type family F<a>\nlet x = 1\n" of
-        [DUnsupported _, DLet {}] -> pure ()
-        other -> assertFailure ("unexpected declarations: " ++ show other)
   ]

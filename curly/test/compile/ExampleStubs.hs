@@ -50,6 +50,18 @@ stubs =
       ["kvs : [(Int, String)]", "let kvs = [(1, \"a\")]", mainUnit]
       -- the raw blocks use arrow notation and `then group`; a file cannot turn Arrows on yet
       ["-XArrows", "-XTransformListComp", "-XRankNTypes", noSignatures, unused, "-Wno-unused-matches"]
+  , Stub "gadts.curly" ["import Data.Kind (Type)"]
+      ["data Nat = Z | S(Nat)", mainUnit] ["-XGADTs", "-XDataKinds", unused]
+  , Stub "type-families.curly" ["import Data.Kind (Type)"] [mainUnit]
+      ["-XTypeFamilies", "-XDataKinds", "-XPolyKinds", "-XTypeFamilyDependencies", unused]
+  , Stub "pattern-synonyms.curly" []
+      ["positive : Int -> Maybe<Int>", "fn positive(n) = if (n > 0) Just(n) else Nothing", mainUnit]
+      [unused, "-Wno-missing-pattern-synonym-signatures"]
+  , Stub "other-declarations.curly"
+      ["import Foreign.C.String (CString)", "import Foreign.C.Types (CInt(..))", "import Foreign.Ptr (FunPtr)"]
+      [ "(+++), append : [a] -> [a] -> [a]", "fn (+++)(a, b) = a ++ b", "fn append(a, b) = a +++ b"
+      , "hsAdd : Int -> Int -> Int", "fn hsAdd(a, b) = a + b", mainUnit ]
+      ["-XCApiFFI", unused]
   ]
 
 -- | Examples that are not compiled this way, with the reason.
@@ -57,4 +69,6 @@ unstubbed :: [(String, String)]
 unstubbed =
   [ ("modules.curly", "a module header that imports modules which do not exist (parsed by GHC only)")
   , ("program.curly", "compiled and run as a program")
+  , ("classes.curly", "its MINIMAL pragma leaves out a method without a default, which GHC warns about without a flag to turn that off (parsed by GHC only)")
+  , ("deriving.curly", "derives Show for the same type in a clause and standalone, with classes from several packages (parsed by GHC only)")
   ]

@@ -238,3 +238,149 @@ ok P ( a : T )
 ok P ( f ( 1 ) -> Just ( y ) )
 ok P ( f -> y )                                              // source level: there is a `->` at depth 0, so the lexer always sets the VIEW mark (the token-level cases have the "unmarked" counterexample)
 no P C a
+
+# ---- GADT-style declarations, kind signatures ----
+ok D data T where { }
+ok D data T<a> where { A : T<Int> ; B , C : a -> T<a> }
+ok D data T where { ( :+: ) : Int -> Int -> T ; A : forall a . Show<a> => a -> T }
+ok D data T where { A : !Int -> ~Int -> {-# UNPACK #-} !Int -> T }
+ok D data T<a> where { A : { x : Int , y , z : !a , } -> T<a> } deriving ( Show ) deriving stock ( Eq )
+ok D data T : Type -> Type where { A : T<Int> }
+ok D data T<a> : Type
+ok D data T<a : Type> : Type -> Type
+ok D newtype N where { MkN : Int -> N }
+ok D newtype N<a> : Type where { MkN : { unN : a } -> N<a> }
+no D data T where A : T                                      // the constructors go in braces
+no D data T where { A }                                      // a constructor signature has a type
+no D data T where { a : T }                                  // constructor names are upper-case
+no D data T where { A : T => T => T }                        // one context
+no D data T where { A : { x : Int } }                        // a record constructor has a result type
+no D data T : Type = A                                       // a kind signature goes with GADT syntax or no body
+no D data T : Type { x : Int }
+no D newtype N where { A : N ; B : N }                       // exactly one constructor
+no D newtype N where { A , B : Int -> N }
+no D newtype N                                               // a newtype has a constructor
+ok D type T : Type -> Type
+ok D type ( ++ ) : [ a ] -> [ a ] -> [ a ]
+ok D type T : forall k . k -> Type
+no D type T<a> : Type                                        // a standalone kind signature names a type, without parameters
+no D type T
+
+# ---- type and data families, instances, role annotations ----
+ok D type family F<a>
+ok D type family F<a , b> : Type -> Type
+ok D type family F<a> = r | r -> a
+ok D type family F<a , b> = ( r : Type ) | r -> a b
+ok D type family F<a> where { F<Int> = Bool ; F<a> = a }
+ok D type family F<a> : Type where { }
+ok D type family a + b where { forall n . 'Z + n = n ; 'S<m> + n = 'S<m + n> }
+ok D type family F<a> = r | r -> a where { F<Int> = Bool }
+no D type family F<a> where F<Int> = Bool                    // the equations go in braces
+no D type family F<a> where { let x = 1 }
+no D type family F<a> where { F<Int> }
+no D type family F<Int>                                      // the head of a family declares type variables
+no D type family F<a> = r                                    // an injectivity annotation needs the dependency
+ok D type instance F<Int> = Bool
+ok D type instance forall a . F<[ a ]> = a
+ok D type instance a + 'Z = a
+no D type instance F<Int>
+no D type instance F<Int> : Type
+ok D data family V<a>
+ok D data family V<a> : Type
+ok D data instance V<Int> = VInt ( Int ) | VNone deriving ( Show )
+ok D data instance V<Bool> where { VBool : Bool -> V<Bool> }
+ok D data instance V<Bool> : Type where { VBool : Bool -> V<Bool> }
+ok D data instance V<()>
+ok D newtype instance V<Char> = VChar { unChar : Char } deriving newtype ( Eq )
+ok D newtype instance V<Char> where { VChar : Char -> V<Char> }
+no D data instance V<Int> { x : Int }                        // no record shorthand for instances
+no D newtype instance V<Int>
+no D data family V<a> = A
+ok D type role T nominal representational phantom _
+ok D type role ( :+: ) nominal
+ok D type role T
+no D type role T nominl
+no D type role t nominal
+
+# ---- classes: functional dependencies, associated types, default signatures ----
+ok D class C<a , b> | a -> b
+ok D class C<a , b , c> | a b -> c , c -> a { f : a -> b }
+ok D class C<a> | -> a
+ok D class Show<a> => C<a , b> | a -> b { }
+no D class C<a , b> | a b
+no D class C<a , b> | { }
+ok D class C<a> { type F<a> ; type G<a> : Type ; type family H<a> ; data D<a> ; data family E<a> : Type }
+ok D class C<a> { type F<a> = r | r -> a ; type G<a> = ( r : Type ) | r -> a }
+ok D class C<a> { type F<a> ; type F<a> = [ a ] ; type instance F<a> = [ a ] }
+ok D class C<a> { f : a ; default f : Show<a> => a ; let f = undefined }
+ok D class C<a> { default f , g : a ; default ( <+> ) : a }
+no D class C<a> { default ( Int ) }                          // `default` in a class body is a default signature
+no D class C<a> { default let f = 1 }
+no D class C<a> { newtype D<a> }
+ok D instance C<Int> { type F<Int> = Bool ; type instance G<Int> = Bool }
+ok D instance C<Int> { data D<Int> = A | B ; newtype E<Int> = E ( Int ) ; data instance H<Int> where { K : H<Int> } }
+ok D instance C<Int> { f : Int ; let f = 1 }
+ok D instance forall a . Show<a> => C<[ a ]> { }
+no D instance C<Int> { type F<Int> }
+no D instance C<Int> { data D<Int> { x : Int } }
+
+# ---- standalone deriving ----
+ok D instance deriving Show<T>
+ok D instance deriving Eq<a> => Eq<T<a>>
+ok D instance deriving stock Show<T>
+ok D instance deriving newtype Num<T>
+ok D instance deriving anyclass ToJSON<T>
+ok D instance deriving via Sum<Int> Monoid<T>
+ok D instance deriving via ( Sum<Int> ) Monoid<T>
+ok D instance deriving stock {-# OVERLAPPING #-} Show<T>
+ok D instance deriving anyclass forall a . Show<a> => C<T<a>>
+ok D instance deriving stock<T>                              // a class named like a strategy
+no D instance deriving Show<T> { }                           // no body
+no D instance deriving
+no D deriving instance Show<T>                               // the Haskell order
+
+# ---- pattern synonyms ----
+ok D pattern P = 1
+ok D pattern P ( x , y ) = ( x , y )
+ok D pattern P ( x , ) <- Just ( x )
+ok D pattern P ( ) = ( )
+ok D pattern P { a , b } = ( a , b )
+ok D pattern P { a , b , } <- ( a , b ) where { fn P ( x , y ) = ( x , y ) }
+ok D pattern ( :> ) ( x , y ) = ( x , y )
+ok D pattern P ( x ) <- ( f -> Just ( x ) ) where { fn P ( x ) = g ( x ) ; fn P ( 0 ) = 0 }
+ok D pattern P ( x ) <- x where { fn P ( x ) | x > 0 = x | otherwise = 0 }
+ok D pattern P : Int -> T
+ok D pattern P , Q : forall a . Show<a> => a -> T
+ok D pattern P : forall a . Show<a> => forall b . Eq<b> => b -> T<a>
+ok D pattern P : () => Show<b> => b -> T
+ok D pattern ( :> ) : a -> b -> ( a , b )
+no D pattern P x y = ( x , y )                               // parameters go in parentheses
+no D pattern p ( x ) = x                                     // the name is upper-case
+no D pattern P ( x )
+no D pattern P ( x ) = x where { fn P ( x ) = x }            // `where` only after `<-`
+no D pattern P ( x ) <- x where { let y = 1 }                // only the builder
+no D pattern P ( x ) <- x where { fn P ( x : Int ) : Int = x } // no inline annotations on the builder
+no D pattern P ( Just ( x ) ) = x                            // the parameters are variables
+no D fn P ( x ) = x                                          // a builder only inside `pattern … where`
+ok D module M ( pattern P , T ( .. , P ) , T ( A , .. ) , T ( A , P , ) )
+ok D import M ( pattern P , T ( .. , P ) )
+
+# ---- foreign and default declarations ----
+ok D foreign import ccall "math.h sin" c_sin : Double -> Double
+ok D foreign import ccall unsafe "math.h sin" c_sin : Double -> Double
+ok D foreign import capi safe "stdio.h puts" c_puts : CString -> IO<CInt>
+ok D foreign import ccall "wrapper" mkCb : ( Int -> IO<()> ) -> IO<FunPtr<Int -> IO<()>>>
+ok D foreign import ccall sin : Double -> Double
+ok D foreign import ccall "&" `fn` : Ptr<Int>
+ok D foreign import ccall "f" ( +++ ) : Int -> Int -> Int
+ok D foreign export ccall hsAdd : Int -> Int -> Int
+ok D foreign export ccall "hs_add" hsAdd : Int -> Int -> Int
+no D foreign ccall "sin" c_sin : Double -> Double
+no D foreign import ccall "sin" : Double
+no D foreign import ccall "sin" c_sin
+no D foreign import ccall "sin" C_sin : Double
+ok D default ( )
+ok D default ( Integer , Double )
+ok D default ( Int , )
+no D default Int
+no D default ( Int ; Double )

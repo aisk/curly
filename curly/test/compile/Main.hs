@@ -117,6 +117,8 @@ fidelity name src = do
             same g = (gtKind g `elem` ["id", "lit", "sym"] && gtText g == text)
                      -- words GHC lexes as keywords in some positions: `as`, `qualified`, `forall`, ...
                      || (gtKind g == "other" && gtText g == "IT" ++ text)
+                     -- the calling convention of a foreign declaration: ITccallconv, ITjavascriptcallconv
+                     || (gtKind g == "other" && gtText g `elem` ["IT" ++ text ++ "conv", "IT" ++ text ++ "callconv"])
             -- under LexicalNegation `-1` is one literal that starts at the minus
             negative g = gtKind g == "lit" && gtText g == '-' : text
         in any same (here (l, c))
@@ -233,6 +235,7 @@ fileOf name = if takeExtension name == ".curly" then name else "cell.curly"
 parseExceptions :: [(String, String)]
 parseExceptions =
   [ ("raw-blocks.curly", "the raw block uses arrow notation; a file cannot turn Arrows on yet")
+  , ("other-declarations.curly", "the capi calling convention needs CApiFFI, which the fragment does not turn on")
   , ("patterns: @a", "a type abstraction is not a pattern of its own")
   , ("types: a %1 -> b", "needs LinearTypes, which a file cannot turn on yet")
   , ("types: a %m -> b", "needs LinearTypes, which a file cannot turn on yet")

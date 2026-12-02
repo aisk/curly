@@ -702,33 +702,85 @@ declDoc (L l d) = case d of
   SigD _ s -> sigItem (L l s)
   TyClD _ t -> tyClDoc t
   InstD _ (ClsInstD _ i) -> instDoc i
-  InstD{} -> unsupported "type or data family instance"
-  DerivD{} -> unsupported "standalone deriving"
-  KindSigD{} -> unsupported "standalone kind signature"
-  DefD{} -> unsupported "default declaration"
-  ForD{} -> unsupported "foreign declaration"
+  InstD _ (TyFamInstD _ i) -> tyFamInstDoc "type instance " i
+  InstD _ (DataFamInstD _ i) -> dataFamInstDoc "instance " i
+  DerivD _ dd -> derivDeclDoc dd
+  KindSigD _ (StandaloneKindSig _ (L _ name) k) -> do
+    n <- binderName name
+    kd <- sigType k
+    pure (text "type " <> n <> text " : " <> kd)
+  DefD _ (DefaultDecl _ ts) -> do
+    ds <- mapM (ty tTop) ts
+    pure (text "default (" <> commaSep ds <> text ")")
+  ForD _ f -> foreignDoc (locA l) f
   WarningD{} -> unsupported "WARNING/DEPRECATED pragma"
   AnnD{} -> unsupported "ANN pragma"
   RuleD{} -> unsupported "RULES pragma"
   SpliceD{} -> unsupported "Template Haskell splice"
   DocD{} -> unsupported "documentation declaration"
-  RoleAnnotD{} -> unsupported "role annotation"
+  RoleAnnotD _ (RoleAnnotDecl _ (L _ name) roles) -> do
+    n <- binderName name
+    rs <- mapM (sourceOf . getLocA) roles
+    pure (hsep (text "type role" : n : map text rs))
+
+-- | @instance deriving [strategy] head@
+derivDeclDoc :: DerivDecl GhcPs -> M Doc
+derivDeclDoc (DerivDecl _ (HsWC _ t) strat ov) = do
+  s <- case fmap unLoc strat of
+    Nothing -> pure emptyDoc
+    Just StockStrategy{} -> pure (text "stock ")
+    Just AnyclassStrategy{} -> pure (text "anyclass ")
+    Just NewtypeStrategy{} -> pure (text "newtype ")
+    Just (ViaStrategy (XViaStrategyPs _ (L _ (HsSig _ HsOuterImplicit{} v)))) -> do
+      vd <- ty tApp v
+      pure (text "via " <> vd <> text " ")
+    Just ViaStrategy{} -> unsupported "deriving via a quantified type"
+  prag <- overlapDoc ov
+  td <- sigType t
+  pure (text "instance deriving " <> s <> prag <> td)
+
+-- | A foreign declaration: everything in front of the name is kept as
+-- written (calling convention, safety, entity).
+foreignDoc :: SrcSpan -> ForeignDecl GhcPs -> M Doc
+foreignDoc sp f = do
+  let L nl name = fd_name f
+  (s, n) <- case (spanStart sp, spanStart (locA nl)) of
+    (Just s, Just n) -> pure (s, n)
+    _ -> unsupported "node without a source position"
+  pd <- asks envParsed
+  let before = T.strip (sliceSpan pd s n)
+      spec = T.strip (fromMaybe before (T.stripSuffix "(" before))
+      (ws, str) = T.breakOn "\"" spec
+      wordsOk = all (T.all (\c -> isAlpha c || c == '_')) (T.words ws)
+      strOk = T.null str || (T.count "\"" str == 2 && T.last str == '"')
+  unless (wordsOk && strOk && not (T.any (== '\n') spec)) (unsupported "foreign declaration form")
+  nd <- binderName name
+  td <- sigType (fd_sig_ty f)
+  pure (text spec <+> nd <> text " : " <> td)
 
 -- ---------------------------------------------------------------------------
 -- Bindings and signatures
 
-data DeclItem = DBind (LHsBind GhcPs) | DSig (LSig GhcPs)
+data DeclItem = DBind (LHsBind GhcPs) | DSig (LSig GhcPs) | DOther SrcSpan (M Doc)
 
 declItemSpan :: DeclItem -> SrcSpan
 declItemSpan i = case i of
   DBind b -> getLocA b
   DSig s -> getLocA s
+  DOther sp _ -> sp
 
 -- | The members of a binding group in source order, a signature merged into
 -- the binding that follows it when the inline form applies.
 declGroup :: [LHsBind GhcPs] -> [LSig GhcPs] -> M [Doc]
-declGroup binds sigs = itemsV (go (sortOn (posOf . declItemSpan) (map DBind binds ++ map DSig sigs)))
+declGroup = declGroupWith []
+
+-- | With further members (the type and data declarations of a class or
+-- instance body), each given with its span.
+declGroupWith :: [(SrcSpan, M Doc)] -> [LHsBind GhcPs] -> [LSig GhcPs] -> M [Doc]
+declGroupWith others binds sigs =
+  itemsV (go (sortOn (posOf . declItemSpan) (map DBind binds ++ map DSig sigs ++ map (uncurry DOther) others)))
   where
+    go (DOther sp act : rest) = (sp, act) : go rest
     go (DSig ls@(L _ sig) : DBind lb@(L _ bind) : rest)
       | Just _ <- inlineCandidate sig bind =
           ( combineSrcSpans (getLocA ls) (getLocA lb)
@@ -762,7 +814,7 @@ sigDoc :: Sig GhcPs -> M Doc
 sigDoc s = case s of
   TypeSig _ names (HsWC _ t) -> typeSig names t
   ClassOpSig _ False names t -> typeSig names t
-  ClassOpSig _ True _ _ -> unsupported "default signature"
+  ClassOpSig _ True names t -> (text "default " <>) <$> typeSig names t
   FixSig _ (FixitySig _ names (Fixity src _ dir)) -> do
     ns <- mapM (infixName . unLoc) names
     let kw = case dir of { InfixL -> "infixl"; InfixR -> "infixr"; InfixN -> "infix" }
@@ -773,8 +825,12 @@ sigDoc s = case s of
   SCCFunSig{} -> verbatim
   SpecSig{} -> unsupported "SPECIALIZE pragma"
   SpecInstSig{} -> unsupported "SPECIALIZE instance pragma"
-  PatSynSig{} -> unsupported "pattern synonym signature"
-  CompleteMatchSig{} -> unsupported "COMPLETE pragma"
+  PatSynSig _ names t -> do
+    ns <- mapM (binderName . unLoc) names
+    td <- sigType t
+    pure (text "pattern " <> commaSep ns <> text " : " <> td)
+  CompleteMatchSig _ _ Nothing -> verbatim
+  CompleteMatchSig{} -> unsupported "COMPLETE pragma with a result type"
   where
     typeSig names t = do
       ns <- mapM (binderName . unLoc) names
@@ -788,6 +844,7 @@ sigItem (L l s) = case s of
   InlineSig{} -> text <$> sourceOf (locA l)
   MinimalSig{} -> text <$> sourceOf (locA l)
   SCCFunSig{} -> text <$> sourceOf (locA l)
+  CompleteMatchSig _ _ Nothing -> text <$> sourceOf (locA l)
   _ -> sigDoc s
 
 bindDoc :: HsBind GhcPs -> M Doc
@@ -796,8 +853,40 @@ bindDoc b = case b of
   PatBind{ pat_lhs = p, pat_rhs = rhs } -> do
     pd <- pat pTop p
     rhsDoc RhsLet (text "let " <> pd) rhs
-  PatSynBind{} -> unsupported "pattern synonym"
+  PatSynBind _ ps -> patSynDoc ps
   _ -> unsupported "binding form"
+
+-- | A pattern synonym.  The infix form of the head is written in prefix
+-- form: @pattern x :> y = …@ is @pattern (:>)(x, y) = …@.
+patSynDoc :: PatSynBind GhcPs GhcPs -> M Doc
+patSynDoc (PSB _ (L _ name) args def dir) = do
+  n <- binderName name
+  let params vs = do
+        ds <- mapM (plainVar "parameter of a pattern synonym" . unLoc) vs
+        pure (n <> if null ds then emptyDoc else text "(" <> commaSep ds <> text ")")
+  hd <- case args of
+    PrefixCon _ vs -> params vs
+    InfixCon a b -> params [a, b]
+    RecCon fs -> do
+      ds <- forM fs $ \(RecordPatSynField fo (L _ v)) -> do
+        let field = unLoc (foLabel fo)
+        when (rdrOcc field /= rdrOcc v) (unsupported "record pattern synonym whose field and variable differ")
+        plainVar "field name" field
+      pure (n <+> text "{ " <> commaSep ds <> text " }")
+  d <- pat pTop def
+  case dir of
+    ImplicitBidirectional -> pure (text "pattern " <> hd <> text " = " <> d)
+    Unidirectional -> pure (text "pattern " <> hd <> text " <- " <> d)
+    ExplicitBidirectional (MG _ (L _ ms)) -> do
+      cs <- itemsV [(locA l, builderClause m) | L l m <- ms]
+      pure ((text "pattern " <> hd <> text " <- " <> d <> text " where") <+> braces False cs)
+  where
+    -- the builder is always a `fn`, also without parameters
+    builderClause m@(Match _ ctxt pats rhs) = case (ctxt, pats) of
+      (FunRhs{ mc_fun = L _ f }, []) -> do
+        fd <- binderName f
+        rhsDoc RhsFn (text "fn " <> fd <> text "()") rhs
+      _ -> clauseDoc Nothing m
 
 data Annot = Annot
   { anTyVars :: Maybe [Doc]
@@ -979,7 +1068,7 @@ letQual binds = case binds of
 
 tyClDoc :: TyClDecl GhcPs -> M Doc
 tyClDoc t = case t of
-  FamDecl{} -> unsupported "type or data family"
+  FamDecl{ tcdFam = f } -> famDeclDoc True f
   SynDecl{ tcdLName = L _ name, tcdTyVars = tvs, tcdFixity = fx, tcdRhs = rhs } -> do
     hd <- typeHead name tvs fx
     r <- ty tTop rhs
@@ -1018,20 +1107,34 @@ headBinder b = case b of
 
 dataDoc :: RdrName -> LHsQTyVars GhcPs -> LexicalFixity -> HsDataDefn GhcPs -> M Doc
 dataDoc name tvs fx defn = do
+  hd <- typeHead name tvs fx
+  dataDefnDoc "" (if fx == Prefix then Just name else Nothing) hd defn
+
+-- | The definition of a data type or of a data instance.  @inst@ is put
+-- behind the keyword (@"instance "@); with a name, the record shorthand
+-- applies to a single record constructor of that name.
+dataDefnDoc :: Text -> Maybe RdrName -> Doc -> HsDataDefn GhcPs -> M Doc
+dataDefnDoc inst shorthand hd defn = do
   when (isJust (dd_ctxt defn)) (unsupported "datatype context")
   when (isJust (dd_cType defn)) (unsupported "CTYPE pragma")
-  when (isJust (dd_kindSig defn)) (unsupported "data declaration with a kind signature")
-  hd <- typeHead name tvs fx
   let (kw, cons) = case dd_cons defn of
         NewTypeCon c -> ("newtype ", [c])
         DataTypeCons False cs -> ("data ", cs)
         DataTypeCons True cs -> ("type data ", cs)
+      isGadt c = case unLoc c of { ConDeclGADT{} -> True; _ -> False }
   when (kw == "type data ") (unsupported "type data declaration")
-  let start = text kw <> hd
+  kind <- case dd_kindSig defn of
+    Nothing -> pure emptyDoc
+    Just k -> (text " : " <>) <$> ty tTop k
+  let start = text (kw <> inst) <> hd <> kind
   body <- case cons of
     [] -> pure start
+    _ | all isGadt cons -> do
+          cs <- forM cons (\(L l c) -> docItem (locA l) (gadtConDoc c))
+          pure ((start <> text " where") <+> braces False cs)
+      | isJust (dd_kindSig defn) -> unsupported "kind signature on a declaration with ordinary constructors"
     [L l (ConDeclH98 _ (L _ cn) False [] Nothing (RecCon (L _ fields)) _)]
-      | cn == name, fx == Prefix, not (null fields)
+      | Just cn == shorthand, not (null fields)
       , kw == "data " || length (concatMap (cd_fld_names . unLoc) fields) == 1 -> do
           fs <- item (locA l) (fieldsDoc fields)
           pure (start <+> fs)
@@ -1042,6 +1145,104 @@ dataDoc name tvs fx defn = do
         else vcat (start : [indent (text (if i == (0 :: Int) then "= " else "| ") <> c) | (i, c) <- zip [0 ..] cs])
   derivs <- mapM (\(L l c) -> item (locA l) (derivingDoc c)) (dd_derivs defn)
   pure (vcat (body : map indent derivs))
+
+-- | A constructor signature of a GADT-style declaration:
+-- @A, B : forall a. Show\<a> => a -> !Int -> T\<a>@.
+gadtConDoc :: ConDecl GhcPs -> M Doc
+gadtConDoc c = case c of
+  ConDeclGADT{ con_names = names, con_bndrs = L _ bndrs, con_mb_cxt = cxt, con_g_args = args, con_res_ty = res } -> do
+    ns <- mapM (binderName . unLoc) (foldr (:) [] names)
+    fa <- case bndrs of
+      HsOuterImplicit{} -> pure emptyDoc
+      HsOuterExplicit{ hso_bndrs = bs } -> do
+        bds <- mapM (forallBinder . unLoc) bs
+        pure (text "forall " <> hsep bds <> text ". ")
+    cx <- case cxt of
+      Nothing -> pure emptyDoc
+      Just (L _ cs) -> (<> text " => ") <$> conContext cs
+    r <- ty tOp res
+    body <- case args of
+      PrefixConGADT fields -> do
+        fs <- forM fields $ \(HsScaled arrow t) -> case arrow of
+          HsUnrestrictedArrow _ -> fieldType tOp t
+          _ -> unsupported "linear arrow"
+        pure (hcat (punctuate (text " -> ") (fs ++ [r])))
+      RecConGADT (L _ fields) _ -> do
+        fs <- fieldsDoc fields
+        pure (fs <+> text "->" <+> r)
+    pure (commaSep ns <> text " : " <> fa <> cx <> body)
+  ConDeclH98{} -> unsupported "ordinary constructor among GADT constructors"
+
+-- ---------------------------------------------------------------------------
+-- Type and data families
+
+-- | A family declaration.  In a class body the keyword @family@ is left out.
+famDeclDoc :: Bool -> FamilyDecl GhcPs -> M Doc
+famDeclDoc top (FamilyDecl _ info _ (L _ name) tvs fx (L _ res) inj) = do
+  hd <- typeHead name tvs fx
+  let kw = case info of
+        DataFamily -> if top then "data family " else "data "
+        _ -> if top then "type family " else "type "
+  r <- case (res, inj) of
+    (NoSig _, Nothing) -> pure emptyDoc
+    (KindSig _ k, Nothing) -> (text " : " <>) <$> ty tTop k
+    (TyVarSig _ (L _ b), Just (L _ (InjectivityAnn _ (L _ from) tos))) -> do
+      bd <- forallBinder b
+      f <- plainVar "type variable" from
+      ts <- mapM (plainVar "type variable" . unLoc) tos
+      pure (text " = " <> bd <> text " | " <> f <> text " -> " <> hsep ts)
+    _ -> unsupported "named result of a type family without an injectivity annotation"
+  let start = text kw <> hd <> r
+  case info of
+    ClosedTypeFamily (Just eqns) -> do
+      ds <- itemsV [(locA l, famEqnDoc "" e) | L l e <- eqns]
+      pure ((start <> text " where") <+> braces False ds)
+    ClosedTypeFamily Nothing -> unsupported "closed type family without equations"
+    _ -> pure start
+
+-- | The left-hand side of a family instance: explicit binders and the head.
+famHead :: FamEqn GhcPs rhs -> M (Doc, Doc)
+famHead eq = do
+  let L _ name = feqn_tycon eq
+  fa <- case feqn_bndrs eq of
+    HsOuterImplicit{} -> pure emptyDoc
+    HsOuterExplicit{ hso_bndrs = bs } -> do
+      bds <- mapM (forallBinder . unLoc) bs
+      pure (text "forall " <> hsep bds <> text ". ")
+  args <- fmap concat $ forM (feqn_pats eq) $ \a -> case a of
+    HsValArg t -> pure [t]
+    HsTypeArg{} -> unsupported "visible kind application in a family instance"
+    HsArgPar{} -> pure []
+  hd <- case (feqn_fixity eq, args) of
+    (Infix, [a, b]) -> do
+      ad <- ty tApp a
+      bd <- ty tApp b
+      op <- tyOpName NotPromoted name
+      pure (ad <+> op <+> bd)
+    (Infix, _) -> unsupported "infix family instance head with more than two arguments"
+    (Prefix, _) -> do
+      when (isSym name) (unsupported "operator family in prefix form")
+      n <- binderName name
+      as <- mapM tyArg args
+      pure (n <> if null as then emptyDoc else text "<" <> commaSep as <> text ">")
+  pure (fa, hd)
+
+famEqnDoc :: Text -> TyFamInstEqn GhcPs -> M Doc
+famEqnDoc kw eq = do
+  (fa, hd) <- famHead eq
+  r <- ty tTop (feqn_rhs eq)
+  pure (text kw <> fa <> hd <> text " = " <> r)
+
+-- | @kw@ is @"type instance "@ at the top level and @"type "@ in a class or
+-- instance body.
+tyFamInstDoc :: Text -> TyFamInstDecl GhcPs -> M Doc
+tyFamInstDoc kw (TyFamInstDecl _ eq) = famEqnDoc kw eq
+
+dataFamInstDoc :: Text -> DataFamInstDecl GhcPs -> M Doc
+dataFamInstDoc inst (DataFamInstDecl eq) = do
+  (fa, hd) <- famHead eq
+  unless (isEmptyDoc fa) (unsupported "data instance with explicit binders")
+  dataDefnDoc inst Nothing hd (feqn_rhs eq)
 
 conDoc :: ConDecl GhcPs -> M Doc
 conDoc c = case c of
@@ -1131,37 +1332,43 @@ derivingDoc (HsDerivingClause _ strat (L _ tys)) = do
 classDoc :: TyClDecl GhcPs -> M Doc
 classDoc ClassDecl{ tcdCtxt = cxt, tcdLName = L _ name, tcdTyVars = tvs, tcdFixity = fx, tcdFDs = fds
                   , tcdSigs = sigs, tcdMeths = meths, tcdATs = ats, tcdATDefs = atdefs } = do
-  unless (null fds) (unsupported "functional dependencies")
-  unless (null ats && null atdefs) (unsupported "associated types")
   when (fx == Infix) (unsupported "infix class head")
   hd <- typeHead name tvs fx
   cx <- case cxt of
     Nothing -> pure emptyDoc
     Just (L _ cs) -> (<> text " => ") <$> contextDoc cs
-  members <- memberGroup (bagToList meths) sigs
-  pure (text "class " <> cx <> hd <+> braces False members)
+  deps <- forM fds $ \(L _ (FunDep _ from to)) -> do
+    fs <- mapM (plainVar "type variable" . unLoc) from
+    ts <- mapM (plainVar "type variable" . unLoc) to
+    pure (hsep (fs ++ [text "->"] ++ ts))
+  let fd = if null deps then emptyDoc else text " | " <> commaSep deps
+      families = [(locA l, famDeclDoc False f) | L l f <- ats]
+      defaults = [(locA l, tyFamInstDoc "type " d) | L l d <- atdefs]
+  members <- declGroupWith (families ++ defaults) (bagToList meths) sigs
+  pure ((text "class " <> cx <> hd <> fd) <+> braces False members)
 classDoc _ = unsupported "not a class"
 
 instDoc :: ClsInstDecl GhcPs -> M Doc
 instDoc ClsInstDecl{ cid_poly_ty = t, cid_binds = binds, cid_sigs = sigs, cid_tyfam_insts = tfs
                    , cid_datafam_insts = dfs, cid_overlap_mode = ov } = do
-  unless (null tfs && null dfs) (unsupported "associated type instance")
-  prag <- case ov of
-    Nothing -> pure emptyDoc
-    Just (L _ mode) -> case mode of
-      NoOverlap (SourceText s) -> pure (text (T.pack s <> " #-} "))
-      Overlappable (SourceText s) -> pure (text (T.pack s <> " #-} "))
-      Overlapping (SourceText s) -> pure (text (T.pack s <> " #-} "))
-      Overlaps (SourceText s) -> pure (text (T.pack s <> " #-} "))
-      Incoherent (SourceText s) -> pure (text (T.pack s <> " #-} "))
-      _ -> unsupported "overlap pragma without source text"
+  prag <- overlapDoc ov
   td <- sigType t
-  members <- memberGroup (bagToList binds) sigs
+  let types = [(locA l, tyFamInstDoc "type " i) | L l i <- tfs]
+      datas = [(locA l, dataFamInstDoc "" i) | L l i <- dfs]
+  members <- declGroupWith (types ++ datas) (bagToList binds) sigs
   pure (text "instance " <> prag <> td <+> braces False members)
 
--- | Members of a class or instance body.
-memberGroup :: [LHsBind GhcPs] -> [LSig GhcPs] -> M [Doc]
-memberGroup = declGroup
+-- | An overlap pragma, as written, with a space behind it.
+overlapDoc :: Maybe (XRec GhcPs OverlapMode) -> M Doc
+overlapDoc ov = case ov of
+  Nothing -> pure emptyDoc
+  Just (L _ mode) -> case mode of
+    NoOverlap (SourceText s) -> pure (text (T.pack s <> " #-} "))
+    Overlappable (SourceText s) -> pure (text (T.pack s <> " #-} "))
+    Overlapping (SourceText s) -> pure (text (T.pack s <> " #-} "))
+    Overlaps (SourceText s) -> pure (text (T.pack s <> " #-} "))
+    Incoherent (SourceText s) -> pure (text (T.pack s <> " #-} "))
+    _ -> unsupported "overlap pragma without source text"
 
 -- ---------------------------------------------------------------------------
 -- Types

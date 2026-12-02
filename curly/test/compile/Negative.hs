@@ -75,6 +75,78 @@ negativeCases =
       "| let half = n `div` 2, half > 10 = half" "| let half = n `div` 2, hafl > 10 = half" 24
   , Negative "n25" "type misspelt in the annotation of a bind statement" "Statements"
       "let n: Int <- pure(41)" "let n: Itn <- pure(41)" 7
+  , Negative "n26" "type misspelt in a field of a GADT constructor" "Gadts"
+      "  BoolE : Bool -> Expr<Bool>" "  BoolE : Boool -> Expr<Bool>" 10
+  , Negative "n27" "type misspelt in a record field of a GADT constructor" "Gadts"
+      "right: Expr<b> }" "right: Exp<b> }" 7
+  , Negative "n28" "promoted constructor misspelt in the result of a GADT constructor" "Gadts"
+      "  VNil  : Vec<'Z, a>" "  VNil  : Vec<'Y, a>" 14
+  , Negative "n29" "kind misspelt in the kind signature of a data declaration" "Gadts"
+      "data Vec : Nat -> Type -> Type where {" "data Vec : Nat -> Typ -> Type where {" 18
+  , Negative "n30" "kind misspelt in a standalone kind signature" "Gadts"
+      "type Tagged : Type -> Type -> Type" "type Tagged : Typ -> Type -> Type" 14
+  , Negative "n31" "class misspelt in the context of an existential constructor" "Gadts"
+      "forall a. Show<a> => a -> Showable" "forall a. Shw<a> => a -> Showable" 10
+  , Negative "n32" "class misspelt in a standalone deriving declaration" "Gadts"
+      "instance deriving Show<Expr<a>>" "instance deriving Shw<Expr<a>>" 18
+  , Negative "n33" "type variable misspelt in an equation of a closed family" "Families"
+      "  If<'False, _, e> = e" "  If<'False, _, e> = f" 21
+  , Negative "n34" "type misspelt in a type instance" "Families"
+      "type instance Wrapped<Bool> = [Bool]" "type instance Wrapped<Bool> = [Boool]" 31
+  , Negative "n35" "type misspelt in a constructor of a data instance" "Families"
+      "= VBool(Integer, Int)" "= VBool(Integr, Int)" 8
+  , Negative "n36" "type misspelt in a GADT constructor of a data instance" "Families"
+      "  VInt : [Int] -> Vec<Int>" "  VInt : [Itn] -> Vec<Int>" 10
+  , Negative "n37" "type variable misspelt in an associated type instance" "Families"
+      "  type Item<[a]> = a" "  type Item<[a]> = b" 19
+  , Negative "n38" "kind misspelt in an associated type declaration" "Families"
+      "  type Item<f> : Type\n" "  type Item<f> : Typ\n" 17
+  , Negative "n39" "kind misspelt in a data family declaration" "Families"
+      "data family Table<k> : Type -> Type" "data family Table<k> : Type -> Typ" 31
+  , Negative "n40" "type constructor misspelt in a role annotation" "Families"
+      "type role Both representational phantom" "type role Bth representational phantom" 10
+  , Negative "n41" "type misspelt in a kinded binder of a type family" "Families"
+      "type family Count<xs: [Type]> : Nat" "type family Count<xs: [Typ]> : Nat" 23
+  , Negative "n42" "type variable misspelt in a functional dependency (reported at the start of the dependency)" "Classes"
+      "class Convert<a, b> | a -> b {" "class Convert<a, b> | a -> c {" 22
+  , Negative "n43" "class misspelt in a default signature" "Classes"
+      "default describe : Show<a> => a -> String" "default describe : Shw<a> => a -> String" 19
+  , Negative "n44" "type misspelt in an instance signature" "Classes"
+      "  convert : Bool -> Int " "  convert : Bool -> Itn " 20
+  , Negative "n45" "class misspelt in a standalone deriving declaration with a strategy" "Classes"
+      "instance deriving stock Eq<Color>" "instance deriving stock Eqq<Color>" 24
+  , Negative "n46" "type misspelt in a standalone deriving declaration with the newtype strategy" "Classes"
+      "instance deriving newtype Num<Age>" "instance deriving newtype Num<Agee>" 30
+  , Negative "n47" "type misspelt after via in a standalone deriving declaration" "Classes"
+      "instance deriving via (Sum<Int>) Monoid<Score>" "instance deriving via (Summ<Int>) Monoid<Score>" 23
+  , Negative "n48" "class misspelt in the context of a standalone deriving declaration" "Classes"
+      "instance deriving Eq<a> => Eq<Box<a>>" "instance deriving Eqq<a> => Eq<Box<a>>" 18
+  , Negative "n49" "class misspelt in a quantified constraint" "Classes"
+      "forall b. Show<b> => Show<f<b>>) => Show<Rose<f, a>>" "forall b. Shw<b> => Show<f<b>>) => Show<Rose<f, a>>" 10
+  , Negative "n50" "constructor misspelt on the right of a bidirectional pattern synonym" "PatternSynonyms"
+      "pattern Shown(x) = MkShowy(x)" "pattern Shown(x) = MkShowyy(x)" 19
+  , Negative "n51" "undefined name in the builder of a pattern synonym" "PatternSynonyms"
+      "  fn Pos(n) = abs(n)" "  fn Pos(n) = abs(m)" 18
+  , Negative "n52" "type misspelt in a pattern synonym signature" "PatternSynonyms"
+      "pattern Pos : Int -> Int" "pattern Pos : Itn -> Int" 14
+  , Negative "n53" "undefined function in the view pattern of a pattern synonym" "PatternSynonyms"
+      "pattern Small(n) <- (small -> Just(n))" "pattern Small(n) <- (smal -> Just(n))" 21
+  , Negative "n54" "type misspelt in the signature of a record pattern synonym" "PatternSynonyms"
+      "pattern Point : Int -> Int -> (Int, Int)" "pattern Point : Int -> Itn -> (Int, Int)" 23
+  , Negative "n55" "class misspelt in the provided context of a pattern synonym signature" "PatternSynonyms"
+      "pattern Shown : () => Show<a> => a -> Showy" "pattern Shown : () => Shw<a> => a -> Showy" 22
+  , Negative "n56" "pattern synonym misspelt in an import list (reported at its `pattern`)" "PatternSynonyms"
+      "pattern Empty, pattern (:<|)" "pattern Emtpy, pattern (:<|)" 0
+  , Negative "n57" "type misspelt in a foreign import" "Foreign"
+      "c_sin : CDouble -> CDouble" "c_sin : CDoubl -> CDouble" 8
+  , Negative "n58" "undefined name in a foreign export" "Foreign"
+      "foreign export ccall hsAdd :" "foreign export ccall hsAd :" 21
+  , Negative "n59" "type misspelt in a default declaration" "Foreign"
+      "default (Int, Double)" "default (Itn, Double)" 9
+  , Negative "n60" "type variable misspelt in an equation with a promoted tuple" "Foreign"
+      "  Fst<'(x, _)> = x" "  Fst<'(x, _)> = y" 17
+  , Negative "n61" "type misspelt in a visible kind application" "Foreign"
+      "Tag@(Type -> Type)<Maybe>" "Tag@(Type -> Typ)<Maybe>" 13
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

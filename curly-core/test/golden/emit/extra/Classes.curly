@@ -1,0 +1,112 @@
+{-# LANGUAGE MultiParamTypeClasses, FunctionalDependencies, FlexibleInstances, FlexibleContexts, DeriveAnyClass, DeriveGeneric, GeneralizedNewtypeDeriving, QuantifiedConstraints, UndecidableInstances #-}
+/** Class bodies, instance bodies and standalone deriving. */
+module Main (main)
+
+import Data.Kind (Type)
+import Data.Monoid (Sum(..))
+import GHC.Generics (Generic)
+
+/// A multi-parameter class with functional dependencies.
+class Convert<a, b> | a -> b {
+  convert : a -> b
+}
+
+instance Convert<Int, String> {
+  fn convert(n) = show(n)
+}
+
+instance Convert<Bool, Int> {
+  convert : Bool -> Int             // an instance signature
+  fn convert(b) = if (b) 1 else 0
+}
+
+class Monad<m> => MonadCounter<s, m> | m -> s, s -> m {
+  tick : m<s>
+}
+
+newtype Counter<a> = Counter(Int -> (a, Int))
+
+instance Functor<Counter> {
+  fn fmap(f, Counter(g)) = Counter((n) => match (g(n)) { (a, n') -> (f(a), n') })
+}
+instance Applicative<Counter> {
+  fn pure(a) = Counter((n) => (a, n))
+  fn (<*>)(Counter(f), Counter(g)) = Counter((n) => match (f(n)) {
+    (h, n') -> match (g(n')) { (a, n'') -> (h(a), n'') }
+  })
+}
+instance Monad<Counter> {
+  fn (>>=)(Counter(g), f) = Counter((n) => match (g(n)) { (a, n') -> match (f(a)) { Counter(h) -> h(n') } })
+}
+instance MonadCounter<Int, Counter> {
+  let tick = Counter((n) => (n, n + 1))
+}
+
+fn runCounter(Counter(g): Counter<a>): a = fst(g(0))
+
+fn threeTicks(): Counter<[Int]> {
+  let a <- tick
+  let b <- tick
+  let c <- tick
+  pure([a, b, c])
+}
+
+/// Default signatures and a MINIMAL pragma.
+class Describe<a> {
+  describe : a -> String
+  default describe : Show<a> => a -> String
+  fn describe(x) = "<" ++ show(x) ++ ">"
+
+  name, label : a -> String
+  fn name(_) = "thing"
+  fn label(x) = name(x) ++ ":" ++ describe(x)
+  {-# MINIMAL #-}
+}
+
+instance Describe<Int>
+instance Describe<Bool> {
+  fn describe(b) = if (b) "yes" else "no"
+  fn name(_) = "flag"
+}
+
+/// A quantified constraint in a context.
+data Rose<f, a> = Rose(a, f<Rose<f, a>>)
+
+instance (Show<a>, forall b. Show<b> => Show<f<b>>) => Show<Rose<f, a>> {
+  showsPrec : Int -> Rose<f, a> -> ShowS
+  fn showsPrec(d, Rose(a, rs)) = showParen(d > 10, showString("Rose ") . showsPrec(11, a) . showString(" ") . showsPrec(11, rs))
+}
+
+/// Standalone deriving, with every strategy.
+data Box<a> = Box(a)
+data Color = Red | Green
+newtype Age = Age(Int)
+newtype Score = Score(Int)
+data Point = Point(Int, Int) deriving (Generic)
+data Phantom<t: Type -> Type> = Phantom
+
+instance deriving Show<Color>
+instance deriving Eq<a> => Eq<Box<a>>
+instance deriving stock Show<a> => Show<Box<a>>
+instance deriving stock Eq<Color>
+instance deriving newtype Num<Age>
+instance deriving newtype Show<Age>
+instance deriving via Sum<Int> Semigroup<Score>
+instance deriving via (Sum<Int>) Monoid<Score>
+instance deriving stock Show<Score>
+instance deriving anyclass Describe<Color>
+instance deriving stock Show<Point>
+instance deriving stock {-# OVERLAPPABLE #-} forall t. Show<Phantom<t>>
+
+fn main(): IO<()> {
+  putStrLn(convert((42 : Int)))
+  print(convert(True) + 1)
+  print(runCounter(threeTicks()))
+  putStrLn(label((7 : Int)))
+  putStrLn(label(True))
+  print(Rose((1 : Int), [Rose(2, [])]))
+  print((Box('b'), Box(1) == Box((1 : Int)), Red, Red == Green))
+  print((Age(1) + 2, Score(3) <> Score(4) <> mempty))
+  putStrLn(describe(Green))
+  print((Point(1, 2), (Phantom : Phantom<Maybe>)))
+}

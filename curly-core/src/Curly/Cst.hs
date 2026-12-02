@@ -5,8 +5,7 @@
 -- A node is a kind tag plus a sequence of children; the leaves are tokens,
 -- each carrying its leading and trailing trivia.  Concatenating all leaves in
 -- order gives back the source text ('nodeSource'), also for files with syntax
--- errors: tokens the parser could not place are kept inside 'KError' (or
--- 'KUnsupported') nodes.
+-- errors: tokens the parser could not place are kept inside 'KError' nodes.
 --
 -- The tree represents curly's surface constructs as written: sugar is
 -- kept, infix sequences are flat (@[operand, op, operand, ...]@ under
@@ -81,9 +80,21 @@ data NodeKind
   | KDFixity           -- ^ @infixl 6 ops@
   | KDPragma           -- ^ a declaration-level pragma: one opaque token, or @{-\# NAME content \#-}@
   | KDRaw              -- ^ a raw block in declaration position
-  | KDData             -- ^ @data head [= constrs | { fields }] derivings@
+  | KDData             -- ^ @data head [= constrs | { fields } | [: kind] [where { gadtcons }]] derivings@
   | KDNewtype
   | KDTypeAlias        -- ^ @type head = type@
+  | KDKindSig          -- ^ @type T : kind@ (a standalone kind signature)
+  | KDTypeFamily       -- ^ @type [family] head [: kind | = r | r -> a] [where { equations }]@
+  | KDDataFamily       -- ^ @data [family] head [: kind]@
+  | KDTypeInstance     -- ^ @[type [instance]] [forall binders .] lhs = type@; without keywords, an equation of a closed family
+  | KDDataInstance     -- ^ @(data | newtype) [instance] head [: kind] [= constrs | where { }] derivings@
+  | KDRole             -- ^ @type role T roles@
+  | KDDeriving         -- ^ @instance deriving [strategy | via type] [ctx =>] head@
+  | KDPatSyn           -- ^ @pattern head (= pat | <- pat [where { fn ... }])@
+  | KDPatSynSig        -- ^ @pattern names : type@
+  | KDForeign          -- ^ @foreign (import | export) spec name : type@
+  | KDDefault          -- ^ @default ( types , )@
+  | KDDefaultSig       -- ^ @default names : type@ in a class body
   | KDClass            -- ^ @class [ctx =>] head [body]@
   | KDInstance         -- ^ @instance [pragma] [ctx =>] head [body]@
   | KDeclBody          -- ^ @{ seq(decl) }@ of a class, an instance or a where clause
@@ -103,6 +114,12 @@ data NodeKind
   | KFieldDeclList     -- ^ @{ fielddecls , }@
   | KFieldDecl         -- ^ @names : field@
   | KDeriving          -- ^ @deriving [strategy] classes [via type]@
+  | KGadtBody          -- ^ @{ seq(gadtcon) }@ after the @where@ of a data declaration
+  | KGadtCon           -- ^ @names : [forall binders .] [ctx =>] (fields -> result | { fielddecls } -> result)@
+  | KFunDeps           -- ^ @| fundep , ...@ in a class head
+  | KFunDep            -- ^ @tyvars -> tyvars@
+  | KInjectivity       -- ^ @= r | r -> a@ in a type family head
+  | KPatSynArgs        -- ^ @( vars , )@ or @{ fields , }@ in a pattern synonym head
   | KRule              -- ^ one rule of a @RULES@ pragma: @"name" [phase] [forall binders .] expr = expr@
   | KRuleBinder        -- ^ @( name : type )@ among the binders of a rule
   -- statements and qualifiers
@@ -172,7 +189,6 @@ data NodeKind
   | KTRaw
   -- errors
   | KError             -- ^ tokens that could not be parsed
-  | KUnsupported       -- ^ a construct outside the implemented scope, skipped as a whole
   deriving (Eq, Ord, Show, Enum, Bounded)
 
 isExprKind, isPatKind, isTypeKind, isDeclKind :: NodeKind -> Bool
@@ -180,7 +196,7 @@ isExprKind k = (k >= KEVar && k <= KEPragma && k `notElem` exprParts) || k == KE
   where exprParts = [KArgList, KFieldBind, KAlt, KArrowRhs, KGuardAlt, KClause, KPatList]
 isPatKind k = (k >= KPVar && k <= KPRaw && k /= KFieldPat) || k == KError
 isTypeKind k = (k >= KTCon && k <= KTRaw && k `notElem` [KTvBinder, KTypeArgs, KTypeArg]) || k == KError
-isDeclKind k = (k >= KDSig && k <= KDInstance) || k == KImport || k == KError || k == KUnsupported
+isDeclKind k = (k >= KDSig && k <= KDInstance) || k == KImport || k == KError
 
 -- | Statement kinds that are declarations.  Consecutive declaration
 -- statements of a block form one @let@ group: the parser checks

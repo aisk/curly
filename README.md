@@ -75,17 +75,18 @@ signatures, inline annotations and `where` constraints, local definitions;
 calls, placeholders, lambdas, blocks (`do`), `match`, `if`, list
 comprehensions, operators, sections and fixity declarations, type
 applications; patterns including records, views, bang and lazy patterns;
-`data` (plain, record, strict fields, `deriving` clauses), `newtype`, type
-synonyms; classes and instances with methods; types with `forall`, contexts
-and promoted constructors; pragmas; Haddock comments; raw Haskell blocks.
+`data` (plain, record, GADT form, strict fields, kind signatures, `deriving`
+clauses), `newtype`, type synonyms; type and data families and their
+instances, role annotations; classes and instances with methods, functional
+dependencies, associated types and default signatures; standalone deriving;
+pattern synonyms; `foreign` and `default` declarations; types with `forall`,
+contexts and promoted constructors; pragmas; Haddock comments; raw Haskell
+blocks.
 
-Not supported, and reported as such by the parser: GADTs, kind signatures,
-type and data families, associated types, functional dependencies, default
-signatures, standalone deriving, pattern synonyms, `foreign` and `default`
-declarations, role annotations, Template Haskell and quasi-quotes, implicit
-parameters, CPP. Most of them can be written in Haskell inside a raw block
-`[hs| ... |]`; [docs/language.md](docs/language.md) has the list and the way
-around each.
+Not supported, and reported as such by the parser: Template Haskell and
+quasi-quotes, implicit parameters, `MagicHash` and unboxed types, CPP. Most
+of them can be written in Haskell inside a raw block `[hs| ... |]`;
+[docs/language.md](docs/language.md) has the list and the way around each.
 
 curly's own diagnostics (syntax errors and lint findings) have messages in
 English; the rule identifier in brackets, such as

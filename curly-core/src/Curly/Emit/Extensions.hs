@@ -28,7 +28,11 @@ autoExtensions root = S.toAscList (S.insert "LexicalNegation" (go False root))
       let below = S.unions [go (nodeKind n == KDInstance && nodeKind c == KDeclBody) c | c <- childNodes n]
           instanceSig = [ "InstanceSigs" | inInstance, nodeKind n == KDeclBody
                         , any (\c -> nodeKind c == KDSig || annotated c) (childNodes n) ]
-      in S.unions [S.fromList (here n), S.fromList instanceSig, S.fromList (concatMap literal (childTokens n)), below]
+          -- the kind of a declaration: `data T : K`, `type family F<a> : K`
+          declKind = [ "KindSignatures" | nodeKind n `elem` [KDData, KDNewtype, KDDataInstance, KDTypeFamily, KDDataFamily]
+                                        , has KTypeAnn n ]
+      in S.unions [ S.fromList (here n), S.fromList instanceSig, S.fromList declKind
+                  , S.fromList (concatMap literal (childTokens n)), below ]
 
     annotated c = nodeKind c == KDFn && any ((== KTypeAnn) . nodeKind) (childNodes c)
 
@@ -62,11 +66,22 @@ autoExtensions root = S.toAscList (S.insert "LexicalNegation" (go False root))
       KTInfix | any typeOperator (childTokens n) -> ["TypeOperators"]
       KTOpRef | any typeOperator (childTokens n) -> ["TypeOperators"]
       KConstr | hasKw "forall" n || has KContext n -> ["ExistentialQuantification"]
+      KGadtBody -> ["GADTSyntax"]
+      KGadtCon -> [ "ExistentialQuantification" | hasKw "forall" n || has KContext n ]
+                  ++ [ "ExplicitForAll" | hasKw "forall" n ]
+      KDTypeInstance | hasKw "forall" n -> ["ExplicitForAll"]
+      KDDeriving -> [ "StandaloneDeriving" ]
+                    ++ [ "DerivingStrategies" | hasWord "stock" n || hasWord "anyclass" n || hasKw "newtype" n ]
+                    ++ [ "DerivingVia" | hasWord "via" n ]
+                    ++ [ "ExplicitForAll" | hasKw "forall" n ]
+      KDDefaultSig -> ["DefaultSignatures"]
+      KDPatSyn -> ["PatternSynonyms"]
+      KDPatSynSig -> ["PatternSynonyms"]
       KDeriving -> [ "DerivingStrategies" | hasWord "stock" n || hasWord "anyclass" n || hasKw "newtype" n ]
                    ++ [ "DerivingVia" | hasWord "via" n ]
       KEMatch | not (has KAlt n) -> ["EmptyCase"]
       KDInstance | hasKw "forall" n -> ["ExplicitForAll"]
-      KDData | not (hasSym "=" n) && not (has KFieldDeclList n) -> ["EmptyDataDecls"]
+      KDData | not (hasSym "=" n) && not (has KFieldDeclList n) && not (has KGadtBody n) -> ["EmptyDataDecls"]
       KEntity | hasKw "type" n -> ["ExplicitNamespaces"]
               | hasKw "pattern" n -> ["PatternSynonyms"]
       KImport | any (tokIs TkString) (childTokens n) -> ["PackageImports"]

@@ -18,6 +18,11 @@
 -- * names keep their source spelling and whether they were escaped ('Name');
 -- * statement lists are in source order; @let@ groups are not merged.
 --
+-- * a declaration that stands in a class or instance body is the same value
+--   as at the top level ('DTypeFamily', 'DDataFamily', 'DTypeInstance',
+--   'DDataInstance'); the keywords @family@ and @instance@, optional there,
+--   are not recorded.
+--
 -- The conversion is total: on a tree with syntax errors the parts that could
 -- not be parsed show up as 'EError' \/ 'PError' \/ 'TError' \/ 'DError', and
 -- parts that are absent as 'EMissing' \/ 'PMissing' \/ 'TMissing'.
@@ -51,11 +56,22 @@ module Curly.Syntax
   , DataBody (..)
   , Constr (..)
   , ConBody (..)
+  , GadtCon (..)
+  , GadtBody (..)
   , Field (..)
   , FieldDecl (..)
   , Deriving (..)
+  , FamilyDecl (..)
+  , Injectivity (..)
+  , FunDep (..)
+  , TyEqn (..)
   , ClassDecl (..)
   , InstDecl (..)
+  , StandaloneDeriving (..)
+  , PatSyn (..)
+  , PatSynArgs (..)
+  , PatSynDir (..)
+  , ForeignDecl (..)
   , declView
   , declNode
     -- * Statements and expressions
@@ -222,9 +238,20 @@ data Decl
   | DData Node DataDecl
   | DNewtype Node DataDecl
   | DTypeAlias Node Type Type                  -- ^ head, right-hand side
+  | DKindSig Node Type Type                    -- ^ @type T : kind@: the type constructor, its kind
+  | DTypeFamily Node FamilyDecl
+  | DDataFamily Node Type (Maybe Type)         -- ^ head, kind
+  | DTypeInstance Node TyEqn                   -- ^ a type instance, an associated type default, or an equation of a closed family
+  | DDataInstance Node Bool DataDecl           -- ^ True for @newtype@
+  | DRole Node Type [Token]                    -- ^ type constructor, roles (@nominal@, ..., @_@)
+  | DDeriving Node StandaloneDeriving
+  | DPatSyn Node PatSyn
+  | DPatSynSig Node [Name] Type
+  | DForeign Node ForeignDecl
+  | DDefault Node [Type]
+  | DDefaultSig Node [Name] Type               -- ^ @default name : type@ in a class body
   | DClass Node ClassDecl
   | DInstance Node InstDecl
-  | DUnsupported Node                          -- ^ recognised, outside the implemented scope
   | DError Node
   deriving Show
 
@@ -276,6 +303,7 @@ data Qual
 
 data DataDecl = DataDecl
   { dataHead     :: Type
+  , dataKind     :: Maybe Type       -- ^ @data T : kind@
   , dataBody     :: DataBody
   , dataDeriving :: [Deriving]
   } deriving Show
@@ -284,7 +312,22 @@ data DataBody
   = DataEmpty
   | DataConstrs [Constr]
   | DataShorthand Node [FieldDecl]   -- ^ @data T { fields }@
-  | DataUnsupported Node
+  | DataGadt Node [GadtCon]          -- ^ @data T where { Con : type }@
+  deriving Show
+
+-- | One signature of a GADT-style declaration; it may name several
+-- constructors.
+data GadtCon = GadtCon
+  { gcNode    :: Node
+  , gcNames   :: [Name]
+  , gcForall  :: [TvBinder]
+  , gcContext :: Maybe Type
+  , gcBody    :: GadtBody
+  } deriving Show
+
+data GadtBody
+  = GadtPrefix [Field] Type          -- ^ @a -> !b -> T@: the fields and the result
+  | GadtRecord [FieldDecl] Type      -- ^ @{ x: a } -> T@
   deriving Show
 
 data Constr = Constr
@@ -320,24 +363,92 @@ data Deriving = Deriving
   , derVia      :: Maybe Type
   } deriving Show
 
+-- | A type family: open, closed (with equations) or associated.
+data FamilyDecl = FamilyDecl
+  { famHead        :: Type
+  , famKind        :: Maybe Type
+  , famInjectivity :: Maybe Injectivity
+  , famEquations   :: Maybe [TyEqn]    -- ^ 'Just' for a closed family
+  } deriving Show
+
+-- | @= r | r -> a@
+data Injectivity = Injectivity
+  { injNode   :: Node
+  , injResult :: Maybe TvBinder
+  , injDep    :: Maybe FunDep
+  } deriving Show
+
+-- | @a b -> c@
+data FunDep = FunDep
+  { fdepNode :: Node
+  , fdepFrom :: [Name]
+  , fdepTo   :: [Name]
+  } deriving Show
+
+-- | @[forall binders .] lhs = rhs@
+data TyEqn = TyEqn
+  { eqnForall :: [TvBinder]
+  , eqnLhs    :: Type
+  , eqnRhs    :: Type
+  } deriving Show
+
 data ClassDecl = ClassDecl
   { classContext :: Maybe Type
   , classHead    :: Type
+  , classFunDeps :: [FunDep]
   , classBody    :: Maybe [Decl]
   } deriving Show
 
 data InstDecl = InstDecl
   { instPragma  :: Maybe Token
+  , instForall  :: [TvBinder]
   , instContext :: Maybe Type
   , instHead    :: Type
   , instBody    :: Maybe [Decl]
+  } deriving Show
+
+-- | @instance deriving [strategy | via T] [ctx =>] head@
+data StandaloneDeriving = StandaloneDeriving
+  { sdStrategy :: Maybe Token   -- ^ @stock@, @anyclass@ or @newtype@
+  , sdVia      :: Maybe Type
+  , sdPragma   :: Maybe Token
+  , sdForall   :: [TvBinder]
+  , sdContext  :: Maybe Type
+  , sdHead     :: Type
+  } deriving Show
+
+data PatSyn = PatSyn
+  { psName :: Maybe Name
+  , psArgs :: PatSynArgs
+  , psDir  :: PatSynDir
+  , psPat  :: Pat
+  } deriving Show
+
+data PatSynArgs
+  = PatSynPrefix [Name]    -- ^ @P(x, y)@; empty for a pattern synonym without parameters
+  | PatSynRecord [Name]    -- ^ @P { x, y }@
+  deriving Show
+
+data PatSynDir
+  = PatSynBidirectional          -- ^ @pattern P(x) = pat@
+  | PatSynUnidirectional         -- ^ @pattern P(x) <- pat@
+  | PatSynExplicit [Decl]        -- ^ @pattern P(x) <- pat where { fn P(x) = e }@
+  deriving Show
+
+data ForeignDecl = ForeignDecl
+  { forExport :: Bool
+  , forSpec   :: [Token]     -- ^ calling convention, safety, entity string: as written
+  , forName   :: Maybe Name
+  , forType   :: Type
   } deriving Show
 
 declNode :: Decl -> Node
 declNode d = case d of
   DSig n _ _ -> n; DLet n _ _ _ -> n; DFn n _ -> n; DFixity n _ _ _ -> n; DPragma n _ -> n; DRaw n _ -> n
   DData n _ -> n; DNewtype n _ -> n; DTypeAlias n _ _ -> n; DClass n _ -> n; DInstance n _ -> n
-  DUnsupported n -> n; DError n -> n
+  DKindSig n _ _ -> n; DTypeFamily n _ -> n; DDataFamily n _ _ -> n; DTypeInstance n _ -> n
+  DDataInstance n _ _ -> n; DRole n _ _ -> n; DDeriving n _ -> n; DPatSyn n _ -> n; DPatSynSig n _ _ -> n
+  DForeign n _ -> n; DDefault n _ -> n; DDefaultSig n _ _ -> n; DError n -> n
 
 kindsOf :: (NodeKind -> Bool) -> Node -> [Node]
 kindsOf p n = [c | c <- childNodes n, p (nodeKind c)]
@@ -427,21 +538,123 @@ declView n = case nodeKind n of
     [h, r] -> DTypeAlias n h r
     [h] -> DTypeAlias n h TMissing
     _ -> DError n
+  KDKindSig -> case types n of
+    (h : k : _) -> DKindSig n h k
+    [h] -> DKindSig n h TMissing
+    [] -> DError n
+  KDTypeFamily -> DTypeFamily n FamilyDecl
+    { famHead = firstType n
+    , famKind = typeAnn n
+    , famInjectivity = injectivity <$> firstKind KInjectivity n
+    , famEquations = map tyEqn . kindsOf (== KDTypeInstance) <$> firstKind KDeclBody n
+    }
+  KDDataFamily -> DDataFamily n (firstType n) (typeAnn n)
+  KDTypeInstance -> DTypeInstance n (tyEqn n)
+  KDDataInstance -> DDataInstance n (any (tokIsKw "newtype") (take 1 (childTokens n))) (dataView n)
+  KDRole -> DRole n (firstType n) [t | t <- drop 2 (childTokens n)]
+  KDDeriving ->
+    let (via, hd) = instParts n
+        toks = childTokens n
+    in DDeriving n StandaloneDeriving
+         { sdStrategy = listToMaybe [t | t <- drop 2 toks, tokText t `elem` ["stock", "anyclass", "newtype"]]
+         , sdVia = via
+         , sdPragma = listToMaybe [t | t <- toks, tokKind t == TkPragma]
+         , sdForall = instBinders n
+         , sdContext = contextOf n
+         , sdHead = hd
+         }
+  KDPatSyn ->
+    let args = firstKind KPatSynArgs n
+        record = maybe False (any (tokIs TkOpenBrace) . childTokens) args
+        unidirectional = any (tokIsSym "<-") (childTokens n)
+    in DPatSyn n PatSyn
+         { psName = listToMaybe (names n)
+         , psArgs = (if record then PatSynRecord else PatSynPrefix) (maybe [] names args)
+         , psDir = case firstKind KDeclBody n of
+             Just b -> PatSynExplicit (declsOf b)
+             Nothing | unidirectional -> PatSynUnidirectional
+                     | otherwise -> PatSynBidirectional
+         , psPat = firstPat n
+         }
+  KDPatSynSig -> DPatSynSig n (names n) (firstType n)
+  KDForeign ->
+    let toks = childTokens n
+    in DForeign n ForeignDecl
+         { forExport = any (\t -> tokKind t == TkVarId && tokText t == "export") (take 1 (drop 1 toks))
+         , forSpec = [t | t <- drop 2 toks, tokKind t `elem` [TkVarId, TkString]]
+         , forName = listToMaybe (names n)
+         , forType = firstType n
+         }
+  KDDefault -> DDefault n (types n)
+  KDDefaultSig -> case firstKind KDSig n of
+    Just sig -> DDefaultSig n (names sig) (firstType sig)
+    Nothing -> DError n
   KDClass -> DClass n ClassDecl
     { classContext = contextOf n
     , classHead = firstType n
+    , classFunDeps = maybe [] (map funDep . kindsOf (== KFunDep)) (firstKind KFunDeps n)
     , classBody = declsOf <$> firstKind KDeclBody n
     }
   KDInstance -> DInstance n InstDecl
     { instPragma = listToMaybe [t | t <- childTokens n, tokKind t == TkPragma]
+    , instForall = instBinders n
     , instContext = contextOf n
-    , instHead = firstType n
+    , instHead = snd (instParts n)
     , instBody = declsOf <$> firstKind KDeclBody n
     }
-  KUnsupported -> DUnsupported n
   _ -> DError n
   where
     tvBind b = TvBind b (listToMaybe (names b)) (listToMaybe (types b))
+
+-- The binders of the optional @forall binders .@ in front of an instance
+-- head or a type equation.
+instBinders :: Node -> [TvBinder]
+instBinders n
+  | any (tokIsKw "forall") (childTokens n) = mapMaybe tvBinder [c | CNode c <- takeWhile (not . isDotTok) (nodeChildren n)]
+  | otherwise = []
+
+isDotTok :: Child -> Bool
+isDotTok c = case c of
+  CTok t -> tokKind t == TkReservedOp && tokText t == "."
+  _ -> False
+
+-- The type children of an instance-like node after its binders and without
+-- its context: the type after @via@, if there is one, and the head.
+instParts :: Node -> (Maybe Type, Type)
+instParts n =
+  let hasForall = any (tokIsKw "forall") (childTokens n)
+      hasVia = any (\t -> tokKind t == TkVarId && tokText t == "via") (childTokens n)
+      (front, back) = break isDotTok (nodeChildren n)
+      viaTypes = [typeView c | hasVia, CNode c <- take 1 [x | x@(CNode k) <- if hasForall then front else nodeChildren n, isTypeKind (nodeKind k)]]
+      rest = [typeView c | CNode c <- if hasForall then drop 1 back else nodeChildren n, isTypeKind (nodeKind c)]
+      heads = if hasVia && not hasForall then drop 1 rest else rest
+  in (listToMaybe viaTypes, case heads of (h : _) -> h; [] -> TMissing)
+
+funDep :: Node -> FunDep
+funDep d =
+  let (from, to) = break isArrow (nodeChildren d)
+      isArrow c = case c of
+        CTok t -> tokIsSym "->" t
+        _ -> False
+      vars cs = mapMaybe nameView [c | CNode c <- cs, nodeKind c == KTVar]
+  in FunDep d (vars from) (vars to)
+
+injectivity :: Node -> Injectivity
+injectivity i = Injectivity
+  { injNode = i
+  , injResult = listToMaybe (mapMaybe tvBinder (childNodes i))
+  , injDep = funDep <$> firstKind KFunDep i
+  }
+
+tyEqn :: Node -> TyEqn
+tyEqn e =
+  let hasForall = any (tokIsKw "forall") (childTokens e)
+      body = [typeView c | CNode c <- if hasForall then drop 1 (dropWhile (not . isDotTok) (nodeChildren e)) else nodeChildren e
+                         , isTypeKind (nodeKind c)]
+  in case body of
+       (l : r : _) -> TyEqn (instBinders e) l r
+       [l] -> TyEqn (instBinders e) l TMissing
+       [] -> TyEqn (instBinders e) TMissing TMissing
 
 contextOf :: Node -> Maybe Type
 contextOf n = firstType <$> firstKind KContext n
@@ -454,12 +667,13 @@ paramView p = case nodeKind p of
 dataView :: Node -> DataDecl
 dataView n = DataDecl
   { dataHead = firstType n
+  , dataKind = typeAnn n
   , dataBody = body
   , dataDeriving = map deriving_ (kindsOf (== KDeriving) n)
   }
   where
     body
-      | Just u <- firstKind KUnsupported n = DataUnsupported u
+      | Just g <- firstKind KGadtBody n = DataGadt g (map gadtConView (kindsOf (== KGadtCon) g))
       | cs@(_ : _) <- kindsOf (== KConstr) n = DataConstrs (map constrView cs)
       | Just fl <- firstKind KFieldDeclList n = DataShorthand fl (map fieldDecl (kindsOf (== KFieldDecl) fl))
       | otherwise = DataEmpty
@@ -496,6 +710,27 @@ constrView c = Constr
         _ -> ConPrefix name []
       [l, r] -> ConInfix (fieldView l) [t | t <- childTokens c, tokKind t `elem` [TkConSym, TkQConSym, TkBacktick]] (fieldView r)
       _ -> ConError
+
+gadtConView :: Node -> GadtCon
+gadtConView c = GadtCon
+  { gcNode = c
+  , gcNames = names c
+  , gcForall = instBinders c
+  , gcContext = contextOf c
+  , gcBody = body
+  }
+  where
+    hasForall = any (tokIsKw "forall") (childTokens c)
+    afterColon = drop 1 (dropWhile (not . isColon) (nodeChildren c))
+    isColon ch = case ch of
+      CTok t -> tokIsSym ":" t
+      _ -> False
+    sig = [k | CNode k <- if hasForall then drop 1 (dropWhile (not . isDotTok) afterColon) else afterColon, nodeKind k /= KContext]
+    body = case sig of
+      (fl : rest) | nodeKind fl == KFieldDeclList ->
+        GadtRecord (map fieldDecl (kindsOf (== KFieldDecl) fl)) (case rest of (r : _) -> typeView r; [] -> TMissing)
+      [] -> GadtPrefix [] TMissing
+      _ -> GadtPrefix (map fieldView (init sig)) (typeView (last sig))
 
 fieldView :: Node -> Field
 fieldView f = case nodeKind f of
@@ -709,8 +944,8 @@ exprView n = case nodeKind n of
   KEFieldSelector -> EFieldSelector n (names n)
   KEList -> EList n (exprs n)
   KERange ->
-    let (before, after) = break isDots (nodeChildren n)
-        isDots c = case c of CTok t -> tokIsSym ".." t; _ -> False
+    let (before, after) = break isDotToks (nodeChildren n)
+        isDotToks c = case c of CTok t -> tokIsSym ".." t; _ -> False
         es cs = [exprView c | CNode c <- cs, isExprKind (nodeKind c)]
     in ERange n (es before) (listToMaybe (es after))
   KEListComp -> EListComp n (firstExpr n)

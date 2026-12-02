@@ -150,8 +150,52 @@ unitTests = testGroup "unit"
         @?= Right [ "fn t(xs) = match (xs) {", "  [] -> 0", "  (y :: _) -> y", "}", "let u = (x, y) => x + y"
                   , "fn v(m) {", "  let x <- m", "  let y = x", "  pure(y)", "}", "let w = read@Int(\"1\")" ]
   , testCase "declarations outside the subset stay raw" $
-      body defaultOptions ["data G a where", "  G :: Int -> G Int"]
-        @?= Right ["[hs|", "data G a where", "  G :: Int -> G Int", "|]"]
+      body defaultOptions ["data G = (:+) Int Int", "{-# DEPRECATED f \"no\" #-}"]
+        @?= Right ["[hs|", "data G = (:+) Int Int", "|]", "[hs|", "{-# DEPRECATED f \"no\" #-}", "|]"]
+  , testCase "GADTs and kind signatures" $
+      body defaultOptions
+        [ "data G a where", "  A, B :: Int -> G Int", "  C :: forall a. Show a => { f :: !a } -> G a", "  deriving (Show)"
+        , "data K :: Type -> Type", "type T :: Type -> Type", "newtype N where", "  N :: (Int -> Int) -> N" ]
+        @?= Right [ "data G<a> where {", "  A, B : Int -> G<Int>", "  C : forall a. Show<a> => { f: !a } -> G<a>", "}", "  deriving (Show)"
+                  , "data K : Type -> Type", "type T : Type -> Type", "newtype N where {", "  N : (Int -> Int) -> N", "}" ]
+  , testCase "families and their instances" $
+      body (withExts ["TypeFamilies", "TypeFamilyDependencies", "DataKinds"])
+        [ "type family F a :: Type", "type instance F [a] = a", "type family G a = r | r -> a"
+        , "type family a + b where", "  'Z + n = n", "  forall m n. 'S m + n = 'S (m + n)"
+        , "data family D a", "data instance D Int = DI Int | DN", "newtype instance D Bool where", "  DB :: Bool -> D Bool"
+        , "type role R nominal _", "data R a b = R" ]
+        @?= Right [ "type family F<a> : Type", "type instance F<[a]> = a", "type family G<a> = r | r -> a"
+                  , "type family a + b where {", "  'Z + n = n", "  forall m n. 'S<m> + n = 'S<(m + n)>", "}"
+                  , "data family D<a>", "data instance D<Int> = DI(Int) | DN", "newtype instance D<Bool> where {", "  DB : Bool -> D<Bool>", "}"
+                  , "type role R nominal _", "data R<a, b> = R" ]
+  , testCase "class and instance bodies" $
+      body (withExts ["TypeFamilies", "FunctionalDependencies", "DefaultSignatures"])
+        [ "class C a b | a -> b, b -> a where", "  type T a :: Type", "  type T a = Int", "  data D a", "  m :: a -> b"
+        , "  default m :: Show a => a -> b", "  m = undefined"
+        , "instance C Int Bool where", "  type T Int = Bool", "  data D Int = DInt", "  m _ = True" ]
+        @?= Right [ "class C<a, b> | a -> b, b -> a {", "  type T<a> : Type", "  type T<a> = Int", "  data D<a>", "  m : a -> b"
+                  , "  default m : Show<a> => a -> b", "  let m = undefined", "}"
+                  , "instance C<Int, Bool> {", "  type T<Int> = Bool", "  data D<Int> = DInt", "  fn m(_) = True", "}" ]
+  , testCase "standalone deriving" $
+      body (withExts ["StandaloneDeriving", "DerivingStrategies", "DerivingVia"])
+        [ "deriving instance Show T", "deriving stock instance Eq a => Eq (B a)", "deriving newtype instance Num A"
+        , "deriving anyclass instance C T", "deriving via (Sum Int) instance {-# OVERLAPPING #-} Monoid S" ]
+        @?= Right [ "instance deriving Show<T>", "instance deriving stock Eq<a> => Eq<B<a>>", "instance deriving newtype Num<A>"
+                  , "instance deriving anyclass C<T>", "instance deriving via (Sum<Int>) {-# OVERLAPPING #-} Monoid<S>" ]
+  , testCase "pattern synonyms" $
+      body (withExts ["PatternSynonyms", "ViewPatterns"])
+        [ "pattern P :: a -> b -> (a, b)", "pattern P x y = (x, y)", "pattern x :> y <- (x, y)", "pattern R {a, b} = (a, b)"
+        , "pattern Q n <- (f -> Just n) where", "  Q n = g n", "pattern Z <- 0 where", "  Z = 0"
+        , "pattern S, T :: () => Show a => a -> U", "{-# COMPLETE P #-}" ]
+        @?= Right [ "pattern P : a -> b -> (a, b)", "pattern P(x, y) = (x, y)", "pattern (:>)(x, y) <- (x, y)", "pattern R { a, b } = (a, b)"
+                  , "pattern Q(n) <- (f -> Just(n)) where {", "  fn Q(n) = g(n)", "}", "pattern Z <- 0 where {", "  fn Z() = 0", "}"
+                  , "pattern S, T : () => Show<a> => a -> U", "{-# COMPLETE P #-}" ]
+  , testCase "foreign and default declarations" $
+      body defaultOptions
+        [ "foreign import ccall unsafe \"math.h sin\" c_sin :: Double -> Double", "foreign import ccall \"&\" (+++) :: Ptr Int"
+        , "foreign export ccall hsAdd :: Int -> Int -> Int", "default (Integer, Double)" ]
+        @?= Right [ "foreign import ccall unsafe \"math.h sin\" c_sin : Double -> Double", "foreign import ccall \"&\" (+++) : Ptr<Int>"
+                  , "foreign export ccall hsAdd : Int -> Int -> Int", "default (Integer, Double)" ]
   , testCase "the comparer sees a wrong negation scope" $ do
       tampered h2010 "t a b = - a * b\n" "-(a * b)" "-a * b" @?= True
       tampered h2010 "t a b c = a + b * c\n" "a + b * c" "(a + b) * c" @?= True

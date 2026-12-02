@@ -1,0 +1,100 @@
+/** Pattern synonyms: the three directions, records, signatures, imports and exports. */
+module Main (main, pattern Pair, Shape(.., Square), pattern Head)
+
+import Data.Sequence (Seq, pattern Empty, pattern (:<|), fromList)
+
+/// Implicitly bidirectional.
+pattern Pair : a -> b -> (a, b)
+pattern Pair(x, y) = (x, y)
+{-# COMPLETE Pair #-}
+
+/// Unidirectional: usable only as a pattern.
+pattern Head : a -> [a]
+pattern Head(x) <- x :: _
+
+positive : Int -> Maybe<Int>
+fn positive(n) = if (n > 0) Just(n) else Nothing
+
+/// Explicitly bidirectional: the builder is the function of the same name.
+pattern Pos : Int -> Int
+pattern Pos(n) <- (positive -> Just(n)) where {
+  fn Pos(n) = abs(n)
+}
+
+/// A builder with several clauses and guards.
+pattern Clamp : Int -> Int
+pattern Clamp(n) <- n where {
+  fn Clamp(0) = 0
+  fn Clamp(n)
+    | n > 100 = 100
+    | otherwise = n
+}
+
+/// A record pattern synonym.
+pattern Point : Int -> Int -> (Int, Int)
+pattern Point { px, py } = (px, py)
+{-# COMPLETE Point #-}
+
+/// Without parameters.
+pattern Zero : Int
+pattern Zero = 0
+
+/// An operator name.
+pattern (:>) : a -> b -> (a, b)
+pattern (:>)(a, b) = (a, b)
+infixr 5 :>
+{-# COMPLETE (:>) #-}
+
+/// A signature with a required and a provided context.
+data Showy where { MkShowy : Show<a> => a -> Showy }
+
+pattern Shown : () => Show<a> => a -> Showy
+pattern Shown(x) = MkShowy(x)
+{-# COMPLETE Shown #-}
+
+pattern Small : (Num<a>, Ord<a>) => a -> a
+pattern Small(n) <- (small -> Just(n))
+
+small : (Num<a>, Ord<a>) => a -> Maybe<a>
+fn small(n) = if (n < 10) Just(n) else Nothing
+
+/// Two names in one signature.
+pattern One, Two : Int
+pattern One = 1
+pattern Two = 2
+
+data Shape = Rect(Int, Int) deriving (Show)
+
+/// Bundled with the type in the export list.
+pattern Square : Int -> Shape
+pattern Square(n) <- Rect(n, ((== n) -> True)) where {
+  fn Square(n) = Rect(n, n)
+}
+
+fn swap(Pair(a, b): (a, b)): (b, a) = Pair(b, a)
+
+classify : Int -> String
+fn classify(Zero) = "zero"
+fn classify(One) = "one"
+fn classify(Two) = "two"
+fn classify(Pos(n)) = "positive " ++ show(n)
+fn classify(_) = "negative"
+
+seqHead : Seq<a> -> Maybe<a>
+fn seqHead(Empty) = Nothing
+fn seqHead(x :<| _) = Just(x)
+
+fn main(): IO<()> {
+  print(swap(((1 : Int), 'c')))
+  print(match ("abc") { Head(c) -> c; _ -> '?' })
+  putStrLn(unwords(map(classify, [0, 1, 2, 5, -5])))
+  print((Pos(-3), Clamp(0), Clamp(500), Clamp(7)))
+  let p = Point { px = 1, py = 2 }
+  let Point { px = a, py = b } = p
+  print((p, px(p), py(p), a + b, { ...p, px = 10 }))
+  print(match ((1 : Int) :> "s") { n :> s -> (s, n) })
+  putStrLn(match (Shown((3 : Int))) { Shown(x) -> show(x) })
+  print(match ((5 : Int)) { Small(n) -> n; _ -> 0 })
+  print((Square(4), match (Rect(2, 2)) { Square(n) -> n; _ -> 0 }, match (Rect(2, 3)) { Square(n) -> n; _ -> 0 }))
+  print((seqHead(fromList("xy")), seqHead((Empty : Seq<Int>))))
+}

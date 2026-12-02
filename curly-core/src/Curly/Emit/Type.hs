@@ -112,7 +112,7 @@ isComma = tokIs TkComma
 dropsTrailingComma :: NodeKind -> Bool
 dropsTrailingComma k = k `elem`
   [ KEntityList, KSubList, KEList, KERecordCon, KERecordUpdate, KPRecord, KPList, KFieldDeclList
-  , KTList, KDeriving ]
+  , KTList, KDeriving, KDDefault, KPatSynArgs ]
 
 -- | A name in a binding or reference position that is not an expression
 -- operand: 'KName' (an identifier, possibly escaped) or 'KParenOp'.

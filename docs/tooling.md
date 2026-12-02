@@ -459,7 +459,7 @@ editor integrations should rely on. They fall into families:
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/tab` (warning) |
 | `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/angle-in-expression`, `syntax/brace-on-new-line`, `syntax/partial-annotation` |
-| `unsupported/...` | the parser, for Haskell features that are recognised but not supported | `unsupported/gadt`, `unsupported/type-family`, `unsupported/template-haskell`, `unsupported/lexical-extension` |
+| `unsupported/...` | the parser, for Haskell features that are recognised but not supported | `unsupported/template-haskell`, `unsupported/implicit-params`, `unsupported/lexical-extension` |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `raw/...` | the emitter, for raw declaration blocks | `raw/dedent`, `raw/code-after-block` |
@@ -537,13 +537,17 @@ escapes), it does the following:
 
 A top-level declaration that `from-hs` cannot translate is kept, as Haskell,
 in a raw block `[hs| ... |]`, and a line on standard error says how many and
-which. This covers the features curly does not support (GADTs, type and data
-families, associated types, pattern synonyms, standalone deriving, kind
-signatures, functional dependencies, default signatures, `foreign`,
-`default`, role annotations) and a few others: `mdo` and `rec`, parallel list
-comprehensions, a typed hole `_` in argument position, pragmas that contain
-types (`SPECIALIZE`, `RULES`, `ANN`; curly has a notation for these, but
-`from-hs` does not produce it yet). An unsupported construct inside an
+which. This covers what curly has no notation for (an operator constructor
+declared in prefix form, `type data`, datatype contexts, a visible kind
+application, linear arrows) and a few others: `mdo` and `rec`, parallel list
+comprehensions, a typed hole `_` in argument position, `WARNING` and
+`DEPRECATED` pragmas, pragmas that contain types (`SPECIALIZE`, `RULES`,
+`ANN`, `COMPLETE` with a result type; curly has a notation for these, but
+`from-hs` does not produce it yet). GADT-style declarations, families and
+their instances, class bodies with associated types, standalone deriving,
+pattern synonyms, `foreign` and `default` declarations and role annotations
+are translated; the infix head of a pattern synonym comes out in prefix
+form, `pattern (:>)(x, y)`. An unsupported construct inside an
 expression takes its whole top-level declaration with it.
 
 A module is not converted, with a reason on standard error and exit code 2,

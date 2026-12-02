@@ -2,10 +2,8 @@
 -- The example files of @test/data@ as tests.
 --
 -- * Every file of @test/data/examples@ is listed in 'examples' with the
---   diagnostics it is expected to produce: none for most, the
---   @unsupported/...@ rules for the files that show constructs curly
---   recognises but does not translate.  A file that is added or removed
---   makes 'examples' stale and fails the "inventory" test.
+--   diagnostics it is expected to produce: none for most.  A file that is
+--   added or removed makes 'examples' stale and fails the "inventory" test.
 -- * The clean examples have golden files with the text form of their syntax
 --   tree (@test/golden/*.cst@).
 -- * The cells of @test/data/cells.txt@ must parse as a declaration,
@@ -54,17 +52,12 @@ examples =
   , ("data", Decls, [])
   , ("records", Decls, [])
   , ("newtypes", Decls, [])
-    -- recognised but not translated: one diagnostic per declaration
-  , ("gadts", Decls, ["unsupported/gadt", "unsupported/standalone-deriving", "unsupported/kind-signature"])
-  , ("classes", Decls, [ "unsupported/functional-dependencies", "unsupported/associated-types"
-                       , "unsupported/associated-types", "unsupported/default-signatures"
-                       , "unsupported/associated-types", "unsupported/associated-types" ])
-  , ("deriving", Decls, replicate 4 "unsupported/standalone-deriving")
-  , ("type-families", Decls, [ "unsupported/type-family", "unsupported/type-instance", "unsupported/type-family"
-                             , "unsupported/type-family", "unsupported/data-family", "unsupported/data-instance"
-                             , "unsupported/data-instance" ])
-  , ("pattern-synonyms", Decls, replicate 5 "unsupported/pattern-synonym")
-  , ("other-declarations", Decls, "unsupported/default-declaration" : replicate 4 "unsupported/foreign")
+  , ("gadts", Decls, [])
+  , ("classes", Decls, [])
+  , ("deriving", Decls, [])
+  , ("type-families", Decls, [])
+  , ("pattern-synonyms", Decls, [])
+  , ("other-declarations", Decls, [])
   , ("raw-blocks", Decls, [])
   , ("program", Decls, [])
   ]
@@ -87,8 +80,6 @@ cellExceptions =
   , ("[p| Just(x) |]", "Template Haskell: not supported")
   , ("'map", "Template Haskell: not supported")
   , ("''Maybe", "Template Haskell: not supported")
-  , ("type T : Type -> Type", "standalone kind signatures: not supported")
-  , ("type role T nominal representational", "role annotations: not supported")
   , ("fn sum'(!acc, x :: xs) = ...", "the right-hand side is an elision")
   , ("{ x: !Int }", "a fragment: the field list of a constructor")
   , ("{-# UNPACK #-} !Int", "a fragment: one constructor field")

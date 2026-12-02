@@ -1,0 +1,10 @@
+3
+7
+Pair {left = Lit 1, right = BoolE True}
+BoolE True
+('a',"ab")
+1 "s" q l!
+(MkAge 3,False,MkWrap {unWrap = 'w'},True)
+Tagged 1
+5
+MkUnpacked 1 2
