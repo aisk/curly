@@ -1,0 +1,5 @@
+module Forall (pair, ok)
+
+fn pair<a>(x: a, y: b): (a, b) = (x, y)
+
+fn ok<a, b>(x: a, y: b): (a, b) = (x, y)

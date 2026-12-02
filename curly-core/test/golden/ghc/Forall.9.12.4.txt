@@ -1,0 +1,4 @@
+src/Forall.curly:3:21-3:22 error GHC-76037 | Not in scope: type variable ‘b’
+    hint/binder-list: `fn pair<a>` has a binder list, so its signature starts with `forall` and the list has to name every type variable of the annotations. Add `b`: `<a, b>`, or leave the list out.
+src/Forall.curly:3:29-3:30 error GHC-76037 | Not in scope: type variable ‘b’
+    hint/binder-list: `fn pair<a>` has a binder list, so its signature starts with `forall` and the list has to name every type variable of the annotations. Add `b`: `<a, b>`, or leave the list out.

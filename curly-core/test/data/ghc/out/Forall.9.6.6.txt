@@ -1,0 +1,13 @@
+[1 of 1] Compiling Forall           ( gen/Forall.hs, nothing )
+
+src/Forall.curly:3:21: error: [GHC-76037]
+    Not in scope: type variable ‘b’
+  |
+3 | fn pair<a>(x: a, y: b): (a, b) = (x, y)
+  |                     ^
+
+src/Forall.curly:3:29: error: [GHC-76037]
+    Not in scope: type variable ‘b’
+  |
+3 | fn pair<a>(x: a, y: b): (a, b) = (x, y)
+  |                             ^

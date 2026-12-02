@@ -3,6 +3,15 @@
 
 vim.filetype.add({ extension = { curly = 'curly' } })
 
+-- The diagnostics of GHC: with `enable = true` the server runs the build
+-- command in the root directory when a file is saved and shows what GHC
+-- reports on the curly sources.  Nothing is run while it is false.
+local build = {
+  enable = false,
+  -- command = 'curly build && cabal build',   -- the default; a shell command line
+  -- directory = 'app',                        -- where to run it, relative to the root directory
+}
+
 vim.api.nvim_create_autocmd('FileType', {
   -- haskell: for Foo.hs files that start with {-# OPTIONS_GHC -F -pgmF curly #-}.
   -- The server says nothing about a .hs file without that header.
@@ -12,6 +21,8 @@ vim.api.nvim_create_autocmd('FileType', {
       name = 'curly-lsp',
       cmd = { 'curly-lsp' },   -- lint options go here: { 'curly-lsp', '--no-lint=nullary-lambda' }
       root_dir = vim.fs.root(args.buf, { 'cabal.project', 'stack.yaml', '.git' }),
+      init_options = { curly = { build = build } },
+      settings = { curly = { build = build } },
     })
   end,
 })

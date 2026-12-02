@@ -1,0 +1,10 @@
+module Synth (g, h, k)
+
+fn g(xs: [Int]): [Int] = map(add3(_, 1, True), xs)
+
+fn add3(a: Int, b: Int, c: Int): Int = a + b + c
+
+fn h(x: Int): String = x
+
+fn k(x: Int,
+     y: Bool): (Int, Int) = (x, y)

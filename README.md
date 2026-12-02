@@ -102,9 +102,10 @@ English; the rule identifier in brackets, such as
 - [docs/language.md](docs/language.md): the language, construct by construct,
   next to the Haskell it stands for.
 - [docs/tooling.md](docs/tooling.md): `curly check` and `curly build`, using
-  curly in a cabal package, how positions are mapped, the lint, the language
-  server, `curly-tools from-hs`.
-- [editors/](editors/README.md): attaching `curly-lsp` to an editor.
+  curly in a cabal package, how positions are mapped, the lint, hints for
+  GHC's diagnostics (`curly diag`), the language server, `curly-tools from-hs`.
+- [editors/](editors/README.md): attaching `curly-lsp` to an editor; a VS Code
+  extension with a grammar for syntax highlighting.
 - [examples/gen-dir](examples/gen-dir) and [examples/pgmf](examples/pgmf):
   two small packages, one for each way of building with curly.
 
@@ -130,18 +131,19 @@ so that the tool depends on GHC's boot libraries only. With the cabal flag
 
 | Suite | Package | What it does |
 |---|---|---|
-| `fast` | curly-core | lexer, parser, emitter golden files, invariant checker, lint, property tests, and the code blocks of `docs/`; no compiler involved |
-| `cli` | curly | runs the `curly` executable: `build`, `check`, the `-pgmF` entry point |
+| `fast` | curly-core | lexer, parser, emitter golden files, invariant checker, lint, property tests, the code blocks of `docs/`, and the parser and the hints for GHC's diagnostics on output recorded from GHC 9.4.8, 9.6.6 and 9.12.4; no compiler involved |
+| `cli` | curly | runs the `curly` executable: `build`, `check`, `diag`, the `-pgmF` entry point |
 | `compile` | curly | runs GHC on the emitter's output: programs are compiled with `-Wall -Werror` and run, positions are compared with GHC's lexer, planted errors must be reported at the curly token, the two example packages are built |
-| `lsp` | curly-lsp | the protocol, the position conversion, the server as a process |
+| `lsp` | curly-lsp | the protocol, the position conversion, the outline, the diagnostics of a build, the server as a process (one test translates a file and runs GHC on it) |
 | `heavy` | curly-tools | `from-hs` round trips over a hand-written corpus, the sources of this repository, the packages in cabal's download cache if there is one, and a set of negation cases that are compiled and run |
 
 `compile` needs `ghc-9.6.6` (or the compiler named by `CURLY_TEST_GHC`) and
-`cabal` on the PATH, `heavy` needs `ghc`. With
+`cabal` on the PATH, `lsp` needs that compiler too, `heavy` needs `ghc`. With
 
     CURLY_TEST_OTHER_GHCS="ghc-9.4.8 ghc-9.12.4" cabal test curly:test:compile
 
-the test programs are also built and run with those compilers.
+the test programs are also built and run with those compilers; the same
+variable makes `lsp` repeat its build test with them.
 
 Golden files live in `curly-core/test/golden`; run the suite with
 `--test-options=--accept` to update them after an intended change.
@@ -154,6 +156,6 @@ Golden files live in `curly-core/test/golden`; run the suite with
     curly-lsp/    the `curly-lsp` language server; test-suite `lsp`
     curly-tools/  `curly-tools`: tools that need GHC's parser (`from-hs`);
                   test-suite `heavy`
-    editors/      editor configuration for curly-lsp
+    editors/      editor configuration for curly-lsp, the VS Code extension
     examples/     two minimal packages built with curly
     docs/         language guide and tooling guide

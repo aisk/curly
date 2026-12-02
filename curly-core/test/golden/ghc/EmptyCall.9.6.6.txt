@@ -1,0 +1,4 @@
+src/EmptyCall.curly:5:19-5:23 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’
+    hint/empty-call: `bump()` passes no argument: empty parentheses do nothing, so this is the function `bump` itself. Pass the arguments it takes; the unit value is passed as `bump(())`.
+src/EmptyCall.curly:7:24-7:28 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’
+    hint/empty-call: `bump()` passes no argument: empty parentheses do nothing, so this is the function `bump` itself. Pass the arguments it takes; the unit value is passed as `bump(())`.

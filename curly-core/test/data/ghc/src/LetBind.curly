@@ -1,0 +1,8 @@
+module LetBind (main)
+
+fn main(): IO<()> {
+  let line = getLine()
+  putStrLn(line)
+  let n = length(line)
+  print(n)
+}

@@ -1,0 +1,7 @@
+module Plus (greet, cat, num)
+
+fn greet(name: String): String = "hello " + name
+
+fn cat(xs: [Int], ys: [Int]): [Int] = xs + ys
+
+fn num(a: Int, b: Int): Int = a - b

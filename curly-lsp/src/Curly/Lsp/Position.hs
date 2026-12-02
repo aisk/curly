@@ -9,16 +9,19 @@
 -- tab is one unit in both.  A line ends at @\\n@, @\\r\\n@ or @\\r@ in LSP
 -- and only at @\\n@ in curly.
 --
--- Two conversions: 'offsetToLsp' starts from the code point offset every
--- curly position carries and is exact for all of the above; it is what the
--- server uses.  'columnToCharacter' starts from a line and column, which is
--- all there is in the text of a GHC message.
+-- Three conversions: 'offsetToLsp' starts from the code point offset every
+-- curly position carries and is exact for all of the above; the server uses
+-- it for curly's own diagnostics.  'columnToCharacter' starts from a line
+-- and column, which is all there is in a diagnostic of GHC.
+-- 'positionToOffset' goes the other way, for a position the editor sends.
 module Curly.Lsp.Position
   ( Encoding (..)
   , encodingName
   , LineIndex
   , lineIndex
+  , documentLines
   , offsetToLsp
+  , positionToOffset
   , columnToCharacter
   , units
   ) where
@@ -58,6 +61,28 @@ lineIndex = LineIndex . M.fromDistinctAscList . go 0 0
       in (start, (n, line)) : if terminator == 0
            then []
            else go (n + 1) (start + T.length line + terminator) (T.drop terminator rest)
+
+-- | The lines of a document as LSP sees them, without their terminators.
+documentLines :: Text -> [Text]
+documentLines t = let LineIndex m = lineIndex t in map snd (M.elems m)
+
+-- | The code point offset of an LSP position.  A character past the end of
+-- its line is the end of the line, a line past the end of the document is
+-- the end of the document, and a position inside a surrogate pair is the
+-- character it is in.
+positionToOffset :: Encoding -> LineIndex -> (Int, Int) -> Int
+positionToOffset enc (LineIndex m) (line, character) =
+  case [(start, t) | (start, (n, t)) <- M.toAscList m, n == line] of
+    ((start, t) : _) -> start + go 0 0 (T.unpack t)
+    [] -> maybe 0 (\(start, (_, t)) -> start + T.length t) (M.lookupMax m)
+  where
+    go :: Int -> Int -> String -> Int
+    go !n _ [] = n
+    go !n !u (c : cs)
+      | u + width > character = n
+      | otherwise = go (n + 1) (u + width) cs
+      where width | enc == Utf16 && c > '\xFFFF' = 2
+                  | otherwise = 1
 
 -- | The LSP position (line, character) of a code point offset into the
 -- document.  An offset inside a line terminator is the end of that line; one

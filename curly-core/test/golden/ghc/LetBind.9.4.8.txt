@@ -1,0 +1,2 @@
+src/LetBind.curly:5:12-5:16 error | • Couldn't match type: IO String
+    hint/let-bind: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`.

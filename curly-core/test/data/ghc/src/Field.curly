@@ -1,0 +1,5 @@
+module Field (lens, P(..))
+
+data P { name: String }
+
+fn lens(xs: [Int], p: P): Int = xs.length + length(p.name) + p.age

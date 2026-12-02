@@ -1,0 +1,8 @@
+[1 of 1] Compiling Synth2           ( gen/Synth2.hs, nothing )
+src/Synth2.curly:3:17: error: [GHC-76037]
+    Not in scope: type constructor or class ‘Strin’
+    Suggested fix: Perhaps use ‘String’ (imported from Prelude)
+  |
+3 | fn f(x: Int, y: Strin): Int = x
+  |                 ^^^^^
+

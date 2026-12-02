@@ -1,0 +1,15 @@
+[1 of 1] Compiling Arrow            ( gen/Arrow.hs, nothing )
+
+src/Arrow.curly:3:10: error:
+    • Expected a constraint, but ‘Int’ has kind ‘*’
+    • In the type signature: apply :: (Int => Int) -> Int -> Int
+  |
+3 | apply : (Int => Int) -> Int -> Int
+  |          ^^^
+
+src/Arrow.curly:6:12: error:
+    • Expected a constraint, but ‘Int’ has kind ‘*’
+    • In the type signature: app2 :: (Int => Int) -> Int -> Int
+  |
+6 | fn app2(f: Int => Int, x: Int): Int = f(x)
+  |            ^^^

@@ -1,0 +1,4 @@
+src/Hole.curly:3:33-3:34 error GHC-88464 | • Found hole: _ :: Int -> Int
+    hint/hole-in-argument: `_` stands for a parameter only when it is a whole argument, as in `f(_, 1)`; inside a larger expression it is a typed hole. Write a section such as `(+ 1)` or a lambda such as `x => x + 1`.
+src/Hole.curly:3:35-3:36 error GHC-39999 | • No instance for ‘Num (Int -> Int)’ arising from a use of ‘+’
+src/Hole.curly:5:22-5:23 error GHC-88464 | • Found hole: _ :: Int

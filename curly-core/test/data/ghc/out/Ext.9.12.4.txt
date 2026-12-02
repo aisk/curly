@@ -1,0 +1,19 @@
+[1 of 1] Compiling Ext              ( gen/Ext.hs, nothing )
+src/Ext.curly:4:31: error: [GHC-74097]
+    Illegal type signature: ‘Int’
+      Type signatures are only allowed in patterns with ScopedTypeVariables
+    Suggested fix:
+      Perhaps you intended to use the ‘ScopedTypeVariables’ extension
+  |
+4 | fn f(xs: [Int]): [Int] = map((x: Int) => x + 1, xs)
+  |                               ^^^^^^
+
+src/Ext.curly:7:5: error: [GHC-74097]
+    Illegal type signature: ‘Int’
+      Type signatures are only allowed in patterns with ScopedTypeVariables
+    Suggested fix:
+      Perhaps you intended to use the ‘ScopedTypeVariables’ extension
+  |
+7 |   ((a: Int), b) -> a + b
+  |     ^^^^^^
+

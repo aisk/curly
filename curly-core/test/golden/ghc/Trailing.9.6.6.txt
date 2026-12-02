@@ -1,0 +1,4 @@
+src/Trailing.curly:7:31-7:41 error GHC-83865 | • Couldn't match expected type ‘Int -> P’ with actual type ‘P’
+    hint/trailing-block: `p { ... }` is a call with a trailing block: the block is passed to `p` as an argument. A record update is written `{ ...p, field = value }`.
+src/Trailing.curly:9:17-9:25 error GHC-83865 | • Couldn't match expected type ‘t0 -> P’ with actual type ‘P’
+    hint/trailing-block: `p { ... }` is a call with a trailing block: the block is passed to `p` as an argument. A record update is written `{ ...p, field = value }`.

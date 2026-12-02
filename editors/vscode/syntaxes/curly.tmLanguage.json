@@ -1,0 +1,258 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "curly",
+  "scopeName": "source.curly",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#pragmas"
+    },
+    {
+      "include": "#raw"
+    },
+    {
+      "include": "#quasiquotes"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#characters"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#imports"
+    },
+    {
+      "include": "#functions"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#backticks"
+    },
+    {
+      "include": "#operators"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.documentation.curly",
+          "match": "(?<![!#$%&*+./<=>?@\\\\^|~:-])//\\^.*$"
+        },
+        {
+          "name": "comment.line.documentation.curly",
+          "match": "(?<![!#$%&*+./<=>?@\\\\^|~:-])///(?!/).*$"
+        },
+        {
+          "name": "comment.line.double-slash.curly",
+          "match": "(?<![!#$%&*+./<=>?@\\\\^|~:-])//.*$"
+        },
+        {
+          "name": "comment.block.documentation.curly",
+          "begin": "(?<![!#$%&*+./<=>?@\\\\^|~:-])/\\*\\*(?!/)",
+          "end": "\\*/",
+          "patterns": [
+            {
+              "include": "#nested-comment"
+            }
+          ]
+        },
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.curly",
+      "begin": "(?<![!#$%&*+./<=>?@\\\\^|~:-])/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#nested-comment"
+        }
+      ]
+    },
+    "nested-comment": {
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#nested-comment"
+        }
+      ]
+    },
+    "pragmas": {
+      "name": "meta.preprocessor.curly",
+      "begin": "\\{-#",
+      "end": "#-\\}"
+    },
+    "raw": {
+      "name": "meta.embedded.block.haskell",
+      "begin": "\\[hs(?::([A-Za-z0-9_']+))?\\|",
+      "end": "\\|\\1\\]",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.curly"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.curly"
+        }
+      },
+      "contentName": "source.haskell",
+      "patterns": [
+        {
+          "include": "source.haskell"
+        }
+      ]
+    },
+    "quasiquotes": {
+      "name": "string.quoted.other.quasiquote.curly",
+      "begin": "\\[(?:[A-Z][A-Za-z0-9_']*\\.)*[a-z_][A-Za-z0-9_']*\\|",
+      "end": "\\|\\]",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.curly"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.curly"
+        }
+      }
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.curly",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.curly",
+          "begin": "\"",
+          "end": "\"|(?<!\\\\)$",
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        }
+      ]
+    },
+    "escapes": {
+      "name": "constant.character.escape.curly",
+      "match": "\\\\(?:x[0-9A-Fa-f]+|o[0-7]+|[0-9]+|\\^.|[A-Z][A-Z0-9]*|.)"
+    },
+    "characters": {
+      "name": "string.quoted.single.curly",
+      "match": "(?<![A-Za-z0-9_'])'(?:[^'\\\\]|\\\\.[A-Za-z0-9]{0,8})'"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.curly",
+          "match": "(?<![A-Za-z0-9_'])(?:0[xX]_*[0-9A-Fa-f][0-9A-Fa-f_]*(?:\\.[0-9A-Fa-f][0-9A-Fa-f_]*)?[pP][+-]?[0-9][0-9_]*|[0-9][0-9_]*(?:\\.[0-9][0-9_]*(?:[eE][+-]?[0-9][0-9_]*)?|[eE][+-]?[0-9][0-9_]*))"
+        },
+        {
+          "name": "constant.numeric.integer.curly",
+          "match": "(?<![A-Za-z0-9_'])(?:0[xX]_*[0-9A-Fa-f][0-9A-Fa-f_]*|0[oO]_*[0-7][0-7_]*|0[bB]_*[01][01_]*|[0-9][0-9_]*)"
+        }
+      ]
+    },
+    "imports": {
+      "begin": "(?<![A-Za-z0-9_'.])(?:import)(?![A-Za-z0-9_'])",
+      "end": "$",
+      "beginCaptures": {
+        "0": {
+          "name": "keyword.control.import.curly"
+        }
+      },
+      "patterns": [
+        {
+          "name": "keyword.control.import.curly",
+          "match": "(?<![A-Za-z0-9_'.])(?:qualified|as|hiding|safe)(?![A-Za-z0-9_'])"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#operators"
+        }
+      ]
+    },
+    "functions": {
+      "match": "(?<![A-Za-z0-9_'.])(fn)\\s+([a-z_][A-Za-z0-9_']*)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.curly"
+        },
+        "2": {
+          "name": "entity.name.function.curly"
+        }
+      }
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.curly",
+          "match": "(?<![A-Za-z0-9_'.])(?:if|else|then|match|case|of|do|mdo|rec|in|where)(?![A-Za-z0-9_'])"
+        },
+        {
+          "name": "keyword.other.curly",
+          "match": "(?<![A-Za-z0-9_'.])(?:fn|let|data|newtype|type|class|instance|module|import|pattern|foreign|deriving|default|infix|infixl|infixr|forall)(?![A-Za-z0-9_'])"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "match": "(?<![A-Za-z0-9_'])((?:[A-Z][A-Za-z0-9_']*\\.)+)(?=[A-Za-z_(])",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.curly"
+            }
+          }
+        },
+        {
+          "name": "entity.name.type.curly",
+          "match": "(?<![A-Za-z0-9_'])[A-Z][A-Za-z0-9_']*"
+        }
+      ]
+    },
+    "backticks": {
+      "name": "keyword.operator.infix.curly",
+      "match": "`[^`\\s]+`"
+    },
+    "operators": {
+      "name": "keyword.operator.curly",
+      "match": "[!#$%&*+./<=>?@\\\\^|~:-]+"
+    }
+  }
+}

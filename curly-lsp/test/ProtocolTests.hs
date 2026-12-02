@@ -72,7 +72,7 @@ errorCode m = path ["error", "code"] m >>= asInteger
 
 lifecycle :: [TestTree]
 lifecycle =
-  [ testCase "initialize: full text synchronisation, UTF-16 by default" $
+  [ testCase "initialize: full text synchronisation, UTF-16 by default, what the syntax tree gives" $
       run [initialize []] @?=
         [ JObject
             [ ("jsonrpc", JString "2.0"), ("id", JInt 1)
@@ -81,6 +81,9 @@ lifecycle =
                     [ ("positionEncoding", JString "utf-16")
                     , ("textDocumentSync", JObject
                         [("openClose", JBool True), ("change", JInt 1), ("save", JObject [("includeText", JBool False)])])
+                    , ("documentSymbolProvider", JBool True)
+                    , ("foldingRangeProvider", JBool True)
+                    , ("selectionRangeProvider", JBool True)
                     ])
                 , ("serverInfo", JObject [("name", JString "curly-lsp"), ("version", JString "0")])
                 ])

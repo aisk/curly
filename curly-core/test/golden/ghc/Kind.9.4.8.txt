@@ -1,0 +1,2 @@
+src/Kind.curly:5:14-5:18 error | • Expecting one more argument to ‘Show’
+    hint/kind-annotation: `a: Show` in a binder list gives `a` the kind `Show`. A class constraint goes in a `where` clause after the result type: `where Show<a>`.

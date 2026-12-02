@@ -1,0 +1,4 @@
+src/Field.curly:5:33-5:42 error | • No instance for (GHC.Records.HasField "length" [Int] Int)
+    hint/field-access: `xs.length` is record field access: it needs a field `length` in the type of `xs`. There are no method calls; a function is applied as `length(xs)`, or `xs & length` with `&` from Data.Function.
+src/Field.curly:5:62-5:67 error | • No instance for (GHC.Records.HasField "age" P Int)
+    hint/field-access: `p.age` is record field access: it needs a field `age` in the type of `p`. There are no method calls; a function is applied as `age(p)`, or `p & age` with `&` from Data.Function.

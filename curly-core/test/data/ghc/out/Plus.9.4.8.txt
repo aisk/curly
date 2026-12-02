@@ -1,0 +1,17 @@
+[1 of 1] Compiling Plus             ( gen/Plus.hs, nothing )
+
+src/Plus.curly:3:43: error:
+    • No instance for (Num String) arising from a use of ‘+’
+    • In the expression: "hello " + name
+      In an equation for ‘greet’: greet name = "hello " + name
+  |
+3 | fn greet(name: String): String = "hello " + name
+  |                                           ^
+
+src/Plus.curly:5:42: error:
+    • No instance for (Num [Int]) arising from a use of ‘+’
+    • In the expression: xs + ys
+      In an equation for ‘cat’: cat xs ys = xs + ys
+  |
+5 | fn cat(xs: [Int], ys: [Int]): [Int] = xs + ys
+  |                                          ^

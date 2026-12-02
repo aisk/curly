@@ -1,0 +1,17 @@
+[1 of 1] Compiling LetBind          ( gen/LetBind.hs, nothing )
+src/LetBind.curly:5:12: error: [GHC-83865]
+    • Couldn't match type: IO String
+                     with: [Char]
+      Expected: String
+        Actual: IO String
+    • In the first argument of ‘putStrLn’, namely ‘line’
+      In a stmt of a 'do' block: putStrLn line
+      In the expression:
+        do let line = getLine
+           putStrLn line
+           let n = length line
+           print n
+  |
+5 |   putStrLn(line)
+  |            ^^^^
+

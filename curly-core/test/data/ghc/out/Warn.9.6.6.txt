@@ -1,0 +1,42 @@
+[1 of 1] Compiling Warn             ( gen/Warn.hs, nothing )
+
+src/Warn.curly:3:1: warning: [-Wunused-imports]
+    The import of ‘Data.List’ is redundant
+      except perhaps to import instances from ‘Data.List’
+    To import instances alone, use: import Data.List()
+  |
+3 | import Data.List (sortOn, nub)
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/Warn.curly:4:1: warning: [-Wunused-imports]
+    The qualified import of ‘Data.Map’ is redundant
+      except perhaps to import instances from ‘Data.Map’
+    To import instances alone, use: import Data.Map()
+  |
+4 | import qualified Data.Map as M
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/Warn.curly:8:12: warning: [-Wunused-matches]
+    Defined but not used: ‘unused’
+  |
+8 | fn f(t: T, unused: Int): Int = match (t) {
+  |            ^^^^^^
+
+src/Warn.curly:8:32: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative: Patterns of type ‘T’ not matched: C
+  |
+8 | fn f(t: T, unused: Int): Int = match (t) {
+  |                                ^^^^^^^^^^^...
+
+src/Warn.curly:13:4: warning: [GHC-38417] [-Wmissing-signatures]
+    Top-level binding with no type signature: helper :: p -> p
+   |
+13 | fn helper(x) = x
+   |    ^^^^^^
+
+src/Warn.curly:13:4: warning: [-Wunused-top-binds]
+    Defined but not used: ‘helper’
+   |
+13 | fn helper(x) = x
+   |    ^^^^^^

@@ -1,16 +1,33 @@
 -- |
 -- Module      : Curly.Lsp.Server
--- Description : The language server: curly's own diagnostics over LSP
+-- Description : The language server
 --
--- The diagnostics
--- of the parser, the lint and the emitter for the open documents, published
--- again after every change.  Nothing here is about GHC.
+-- Four things, for the documents that are curly sources:
 --
--- The server is a pure function of its input.  'feedInput' takes the bytes
--- of one read and returns the bytes to write; 'serve' is the loop around it.
--- A document is not analysed when it changes but at the end of the input
--- that was available together ('flush'), so of several changes that queued
--- up while the server was busy only the last one costs anything.
+-- * the diagnostics of the parser, the lint and the emitter, published
+--   again after every change;
+-- * if the client switched it on, the diagnostics of the project's build:
+--   the server asks for the build command to be run when a document is
+--   saved, reads GHC's diagnostics from its output ("Curly.Ghc.Output"),
+--   adds curly's hints ("Curly.Ghc.Hint") and publishes them together with
+--   its own, also for files that are not open;
+-- * the outline, folding ranges and selection ranges of a document
+--   ("Curly.Lsp.Outline");
+-- * nothing that needs types: no hover, no completion, no definitions.
+--
+-- The server is a pure function of the events it gets.  'step' takes the
+-- bytes of one read, or the result of a build, and returns the bytes to
+-- write and the builds to start or cancel; 'serve' is the loop around it
+-- that reads, writes and runs the commands ("Curly.Lsp.Runner").  A
+-- document is not analysed when it changes but at the end of the input that
+-- was available together ('flush'), so of several changes that queued up
+-- while the server was busy only the last one costs anything, and several
+-- saves in one read ask for one build.
+--
+-- The diagnostics of a build belong to the text the build saw.  They are
+-- kept until the next build ends.  When a document is edited in between,
+-- those on lines the edit did not touch stay (moved along with their
+-- lines), and those on changed lines are dropped ('remap').
 module Curly.Lsp.Server
   ( Config (..)
   , defaultConfig
@@ -18,6 +35,9 @@ module Curly.Lsp.Server
   , Session
   , newSession
   , Stop (..)
+  , Event (..)
+  , Effect (..)
+  , step
   , feedInput
   , serve
     -- * Its parts
@@ -30,26 +50,37 @@ module Curly.Lsp.Server
   , diagnosticToJson
   ) where
 
-import Control.Exception (IOException, try)
+import Control.Concurrent (forkIO)
+import Control.Concurrent.Chan
+import Control.Exception (IOException, SomeException, finally, try)
+import Control.Monad (forM_, void)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as B
 import qualified Data.Map.Strict as M
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 import System.Exit (ExitCode (..))
+import System.FilePath (isAbsolute, (</>))
 import System.IO
 
 import Curly.Analyse
 import Curly.Diagnostic
 import Curly.Emit
+import Curly.Ghc.Locate (collapse)
+import Curly.Ghc.Output (parseBuildOutput)
 import Curly.Lint
+import Curly.Parser (parseModuleWith)
 import Curly.Pragma (extensionOption)
+import Curly.Lsp.Build
 import Curly.Lsp.Framing
 import Curly.Lsp.Header
 import Curly.Lsp.Json
+import Curly.Lsp.Outline
 import Curly.Lsp.Position
+import Curly.Lsp.Runner
+import Curly.Lsp.Uri
 import Curly.Position
 
 data Config = Config
@@ -60,10 +91,15 @@ data Config = Config
   , cfgExtensions :: [Text]
     -- ^ @-X@ on the command line of the server: extensions that are on
     -- without being named in the file headers
+  , cfgSettings :: !Settings
+    -- ^ the settings before the client sends any; @--build@ on the command
+    -- line of the server switches the build on here
+  , cfgDelay :: !Int
+    -- ^ microseconds between a request for a build and the start of its command
   }
 
 defaultConfig :: Config
-defaultConfig = Config defaultLintConfig "0" []
+defaultConfig = Config defaultLintConfig "0" [] defaultSettings 200000
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -75,18 +111,48 @@ data Document = Document
   { docText     :: !Text
   , docVersion  :: !(Maybe Integer)
   , docLanguage :: !Text
-  , docShown    :: !Bool   -- ^ diagnostics were published and not taken back
+  , docShown    :: !Bool            -- ^ diagnostics were published and not taken back
+  , docOwn      :: !(Maybe [Value])
+    -- ^ curly's own diagnostics for the text; 'Nothing' if the document is
+    -- not a curly source (or was not analysed yet)
+  }
+
+-- | The diagnostics of the last build for one file.
+data Built = Built
+  { builtItems :: !FileItems
+  , builtUri   :: !Text   -- ^ the URI they were last published under
   }
 
 data State = State
-  { stPhase    :: !Phase
-  , stEncoding :: !Encoding
-  , stDocs     :: !(M.Map Text Document)
-  , stDirty    :: !(S.Set Text)   -- ^ documents changed since their last analysis
+  { stPhase      :: !Phase
+  , stEncoding   :: !Encoding
+  , stDocs       :: !(M.Map Text Document)
+  , stDirty      :: !(S.Set Text)   -- ^ documents changed since their last analysis
+  , stRoot       :: !(Maybe FilePath)   -- ^ the workspace root
+  , stSettings   :: !Settings
+  , stWanted     :: !Bool           -- ^ something happened that calls for a build
+  , stGeneration :: !Int            -- ^ of the last build asked for
+  , stRunning    :: !Bool           -- ^ its result has not arrived
+  , stBuilt      :: !(M.Map FilePath Built)
+  , stNotes      :: [Value]         -- ^ messages for the client, to send with the next flush (newest first)
+  , stEffects    :: [Effect]        -- ^ for the caller of 'step' (newest first)
   }
 
 initialState :: State
-initialState = State Starting Utf16 M.empty S.empty
+initialState = State Starting Utf16 M.empty S.empty Nothing defaultSettings False 0 False M.empty [] []
+
+-- | What the server gets.
+data Event
+  = Received !BS.ByteString   -- ^ the bytes of one read
+  | Finished !BuildResult     -- ^ a build that 'StartBuild' asked for has ended
+
+-- | What the server wants done besides writing its output.
+data Effect
+  = StartBuild !BuildRequest
+    -- ^ run this command, instead of the one that is still running if there
+    -- is one, and come back with 'Finished'
+  | CancelBuild
+  deriving (Eq, Show)
 
 -- | Why the server ends: the exit code and, if the input was not the
 -- protocol, what was wrong with it.
@@ -131,12 +197,30 @@ request cfg st method ident ps = case method of
   "initialize"
     | stPhase st == Starting ->
         let enc = negotiate ps
-        in (st { stPhase = Running, stEncoding = enc }, response ident (initializeResult cfg enc))
+            settings = maybe id updateSettings (field "initializationOptions" ps) (cfgSettings cfg)
+        in ( st { stPhase = Running, stEncoding = enc, stRoot = workspaceRoot ps, stSettings = settings }
+           , response ident (initializeResult cfg enc) )
     | otherwise -> (st, errorResponse ident invalidRequest "initialize was already sent")
   _ | stPhase st == Starting -> (st, errorResponse ident serverNotInitialized "the server is not initialized")
     | stPhase st == Stopping -> (st, errorResponse ident invalidRequest "the server is shut down")
-  "shutdown" -> (st { stPhase = Stopping }, response ident JNull)
+  "shutdown" -> (st { stPhase = Stopping, stWanted = False, stEffects = [CancelBuild | stRunning st] ++ stEffects st
+                    , stRunning = False, stGeneration = stGeneration st + 1 }, response ident JNull)
+  "textDocument/documentSymbol" -> (st, response ident (onDocument (\enc text parsed -> documentSymbols enc text parsed)))
+  "textDocument/foldingRange" -> (st, response ident (onDocument (\_ _ parsed -> foldingRanges parsed)))
+  "textDocument/selectionRange" -> (st, response ident (onDocument (\enc text parsed -> selectionRanges enc text parsed positions)))
   _ -> (st, errorResponse ident methodNotFound ("method not found: " <> method))
+  where
+    -- the answer for the document of the request; null for one that is not
+    -- open or not a curly source
+    onDocument answer = fromMaybe JNull $ do
+      uri <- path ["textDocument", "uri"] ps >>= asText
+      doc <- M.lookup uri (stDocs st)
+      options <- isCurlyDocument uri (docLanguage doc) (docText doc)
+      pure (answer (stEncoding st) (docText doc) (parseModuleWith (extensions cfg options) (docText doc)))
+    positions =
+      [ (fromInteger l, fromInteger c)
+      | p <- fromMaybe [] (field "positions" ps >>= asArray)
+      , Just l <- [field "line" p >>= asInteger], Just c <- [field "character" p >>= asInteger] ]
 
 -- Code points if the client offers them (no conversion can go wrong then),
 -- otherwise UTF-16, which every client has to support.
@@ -144,6 +228,17 @@ negotiate :: Value -> Encoding
 negotiate ps = case path ["capabilities", "general", "positionEncodings"] ps >>= asArray of
   Just offered | JString "utf-32" `elem` offered -> Utf32
   _ -> Utf16
+
+-- The first workspace folder, else the root the older fields name.
+workspaceRoot :: Value -> Maybe FilePath
+workspaceRoot ps = listToMaybe
+  [collapse p | Just p <- [folder >>= uriToPath, rootUri >>= uriToPath, T.unpack <$> rootPath], isAbsolute p]
+  where
+    folder = case field "workspaceFolders" ps >>= asArray of
+      Just (f : _) -> field "uri" f >>= asText
+      _ -> Nothing
+    rootUri = field "rootUri" ps >>= asText
+    rootPath = field "rootPath" ps >>= asText
 
 initializeResult :: Config -> Encoding -> Value
 initializeResult cfg enc = JObject
@@ -154,21 +249,26 @@ initializeResult cfg enc = JObject
           , ("change", JInt 1)   -- TextDocumentSyncKind.Full
           , ("save", JObject [("includeText", JBool False)])
           ])
+      , ("documentSymbolProvider", JBool True)
+      , ("foldingRangeProvider", JBool True)
+      , ("selectionRangeProvider", JBool True)
       ])
   , ("serverInfo", JObject [("name", JString "curly-lsp"), ("version", JString (cfgVersion cfg))])
   ]
 
 notification :: State -> Text -> Value -> (State, [Value], Maybe Int)
 notification st method ps = case method of
-  "exit" -> (st, [], Just (if stPhase st == Stopping then 0 else 1))
+  "exit" -> (st { stEffects = [CancelBuild | stRunning st] ++ stEffects st }, [], Just (if stPhase st == Stopping then 0 else 1))
   _ | stPhase st /= Running -> (st, [], Nothing)
   "textDocument/didOpen"
     | Just uri <- textAt ["textDocument", "uri"], Just text <- textAt ["textDocument", "text"] ->
         let old = M.lookup uri (stDocs st)
-            doc = Document text (version ["textDocument", "version"])
-                           (fromMaybe "" (textAt ["textDocument", "languageId"]))
-                           (maybe False docShown old)
-        in (changed uri doc, [], Nothing)
+            language = fromMaybe "" (textAt ["textDocument", "languageId"])
+            doc = Document text (version ["textDocument", "version"]) language (maybe False docShown old) Nothing
+            -- the first curly source of the session: the editor has just
+            -- been started and nothing was built yet
+            first = stGeneration st == 0 && isJust (isCurlyDocument uri language text)
+        in ((changed uri doc) { stWanted = stWanted st || first }, [], Nothing)
   "textDocument/didChange"
     | Just uri <- textAt ["textDocument", "uri"]
     , Just changes <- field "contentChanges" ps >>= asArray
@@ -176,18 +276,37 @@ notification st method ps = case method of
     , (text : _) <- [t | c <- reverse changes, Just (JString t) <- [field "text" c], not (isJust (field "range" c))] ->
         let old = M.lookup uri (stDocs st)
             doc = Document text (version ["textDocument", "version"])
-                           (maybe "" docLanguage old) (maybe False docShown old)
+                           (maybe "" docLanguage old) (maybe False docShown old) Nothing
         in (changed uri doc, [], Nothing)
   "textDocument/didSave"
-    | Just uri <- textAt ["textDocument", "uri"], Just text <- textAt ["text"]
-    , Just old <- M.lookup uri (stDocs st), text /= docText old ->
-        (changed uri old { docText = text }, [], Nothing)
+    | Just uri <- textAt ["textDocument", "uri"] ->
+        let st' = case (textAt ["text"], M.lookup uri (stDocs st)) of
+              (Just text, Just old) | text /= docText old -> changed uri old { docText = text, docOwn = Nothing }
+              _ -> st
+        in (st' { stWanted = True }, [], Nothing)
   "textDocument/didClose"
     | Just uri <- textAt ["textDocument", "uri"] ->
         let shown = maybe False docShown (M.lookup uri (stDocs st))
-        in ( st { stDocs = M.delete uri (stDocs st), stDirty = S.delete uri (stDirty st) }
-           , [publish uri Nothing [] | shown]
-           , Nothing )
+            st' = st { stDocs = M.delete uri (stDocs st), stDirty = S.delete uri (stDirty st) }
+        in case uriToPath uri >>= \file -> (,) file <$> M.lookup (collapse file) (stBuilt st) of
+             -- what the build said about the file stays, as for any file that is not open
+             Just (file, built) | not (null (visible False (builtItems built))) ->
+               ( st' { stBuilt = M.insert (collapse file) built { builtUri = uri } (stBuilt st) }
+               , [publish uri Nothing (map itemToJson (visible False (builtItems built)))], Nothing )
+             _ -> (st', [publish uri Nothing [] | shown], Nothing)
+  "workspace/didChangeConfiguration"
+    | Just settings <- field "settings" ps, settings /= JNull ->
+        let new = updateSettings settings (stSettings st)
+            old = stSettings st
+            opened = or [isJust (isCurlyDocument uri (docLanguage d) (docText d)) | (uri, d) <- M.toList (stDocs st)]
+        in if new == old then (st, [], Nothing)
+           else if not (setBuild new)
+             -- switched off: stop, and take back what the builds said
+             then let (st', out) = replaceBuilt M.empty st { stSettings = new, stWanted = False, stRunning = False
+                                                           , stGeneration = stGeneration st + 1
+                                                           , stEffects = [CancelBuild | stRunning st] ++ stEffects st }
+                  in (st', out, Nothing)
+             else (st { stSettings = new, stWanted = stWanted st || opened }, [], Nothing)
   -- initialized, $/cancelRequest, $/setTrace, anything unknown or malformed
   _ -> (st, [], Nothing)
   where
@@ -198,22 +317,118 @@ notification st method ps = case method of
 -- ---------------------------------------------------------------------------
 -- Diagnostics
 
--- | Analyse the documents that changed and publish their diagnostics.
+-- | Analyse the documents that changed, publish their diagnostics, and ask
+-- for a build if one is due.
 flush :: Config -> State -> (State, [Value])
-flush cfg st = (st { stDocs = docs, stDirty = S.empty }, concat (reverse out))
+flush cfg st0 = (st2 { stNotes = [] }, reverse (stNotes st2) ++ published)
   where
-    (docs, out) = foldl one (stDocs st, []) (S.toAscList (stDirty st))
-    one (ds, acc) uri = case M.lookup uri ds of
-      Nothing -> (ds, acc)
-      Just doc -> case analyse cfg uri (docLanguage doc) (docText doc) of
-        Just diags ->
-          let index = lineIndex (docText doc)
-              items = map (diagnosticToJson (stEncoding st) index) diags
-          in (M.insert uri doc { docShown = True } ds, [publish uri (docVersion doc) items] : acc)
-        -- no longer a curly source (its header was edited): take back what was shown
-        Nothing
-          | docShown doc -> (M.insert uri doc { docShown = False } ds, [publish uri (docVersion doc) []] : acc)
-          | otherwise -> (ds, acc)
+    (st1, published) = foldl one (st0 { stDirty = S.empty }, []) (S.toAscList (stDirty st0))
+    one (st, out) uri = case M.lookup uri (stDocs st) of
+      Nothing -> (st, out)
+      Just doc ->
+        let own = fmap (\diags -> map (diagnosticToJson (stEncoding st) (lineIndex (docText doc))) diags)
+                       (analyse cfg uri (docLanguage doc) (docText doc))
+            (st', more) = publishDocument uri st { stDocs = M.insert uri doc { docOwn = own } (stDocs st) }
+        in (st', out ++ more)
+    st2 = requestBuild st1
+
+-- A build is due when something asked for one, the client switched builds
+-- on, and there is a directory to run it in.
+requestBuild :: State -> State
+requestBuild st
+  | not (stWanted st) || stPhase st /= Running = st { stWanted = False }
+  | not (setBuild (stSettings st)) = st { stWanted = False }
+  | otherwise = case stRoot st of
+      Nothing -> st { stWanted = False
+                    , stNotes = logMessage 2 "curly-lsp: the build is switched on, but the client named no workspace folder to run it in" : stNotes st }
+      Just root ->
+        let generation = stGeneration st + 1
+            dir = maybe root (\d -> collapse (root </> T.unpack d)) (setDirectory (stSettings st))
+            command = setCommand (stSettings st)
+        in st { stWanted = False, stGeneration = generation, stRunning = True
+              , stEffects = StartBuild (BuildRequest generation command dir) : stEffects st
+              , stNotes = logMessage 3 ("curly-lsp: running `" <> command <> "` in " <> T.pack dir) : stNotes st }
+
+-- | The diagnostics of an open document: curly's own for its text as it is,
+-- and those of the last build as far as they still apply.  A document that
+-- is not a curly source gets none, and what it was shown is taken back.
+publishDocument :: Text -> State -> (State, [Value])
+publishDocument uri st = case M.lookup uri (stDocs st) of
+  Nothing -> (st, [])
+  Just doc -> case docOwn doc of
+    Just own ->
+      let file = collapse <$> uriToPath uri
+          built = file >>= (`M.lookup` stBuilt st)
+          fromBuild = maybe [] (\b -> remap (fiBase (builtItems b)) (docText doc) (visible True (builtItems b))) built
+          -- under another spelling of the URI while the file was not open
+          moved = [publish (builtUri b) Nothing [] | Just b <- [built], builtUri b /= uri]
+          stBuilt' = case (file, built) of
+            (Just f, Just b) -> M.insert f b { builtUri = uri } (stBuilt st)
+            _ -> stBuilt st
+      in ( st { stDocs = M.insert uri doc { docShown = True } (stDocs st), stBuilt = stBuilt' }
+         , moved ++ [publish uri (docVersion doc) (own ++ map itemToJson fromBuild)] )
+    Nothing
+      | docShown doc -> (st { stDocs = M.insert uri doc { docShown = False } (stDocs st) }, [publish uri (docVersion doc) []])
+      | otherwise -> (st, [])
+
+-- | The diagnostics of a build to show for a file.  For an open document
+-- the server's own analysis is newer than what @curly build@ printed.
+visible :: Bool -> FileItems -> [Item]
+visible open items
+  | open = filter (not . itemOwn) (fiItems items)
+  | otherwise = fiItems items
+
+-- | A build has ended.
+finished :: Config -> BuildResult -> State -> (State, [Value])
+finished cfg result st
+  | resGeneration result /= stGeneration st || not (stRunning st) = (st, [])   -- overtaken or cancelled
+  | otherwise =
+      let files = M.filterWithKey curlySource (fileItems (stEncoding st) (cfgExtensions cfg) result)
+          curlySource file items = isJust (isCurlyDocument (pathToUri file) "" (fiBase items))
+          (st', out) = replaceBuilt files st { stRunning = False }
+      in (st', notes files ++ out)
+  where
+    total = length (parseBuildOutput (resOutput result))
+    count files severity = length
+      [ () | items <- M.elems files, i <- fiItems items, lookup "severity" (itemFields i) == Just (JInt severity) ]
+    notes files = case resExit result of
+      Left problem -> [showMessage 1 ("curly-lsp: the build command could not be run: " <> problem)]
+      Right code ->
+        logMessage 3 (T.concat
+          [ "curly-lsp: the build ended with exit code ", T.pack (show code), ": "
+          , T.pack (show (count files 1)), " error(s) and ", T.pack (show (count files 2)), " warning(s) in curly sources" ])
+        : [ showMessage 2 (T.intercalate "\n"
+              ("curly-lsp: the build failed (exit code " <> T.pack (show code) <> ") and its output has no diagnostic with a position. It ends:"
+               : lastLines 8 (resOutput result)))
+          | code /= 0, total == 0 ]
+    lastLines n = reverse . take n . reverse . filter (not . T.null . T.strip) . T.lines
+
+-- | Put the diagnostics of a new build in the place of the old ones and
+-- publish for every file that had or has some.
+replaceBuilt :: M.Map FilePath FileItems -> State -> (State, [Value])
+replaceBuilt files st = foldl one (st { stBuilt = new }, []) (S.toAscList (M.keysSet old `S.union` M.keysSet new))
+  where
+    old = stBuilt st
+    openByFile = M.fromList [(collapse file, uri) | uri <- M.keys (stDocs st), Just file <- [uriToPath uri]]
+    new = M.mapWithKey (\file items -> Built items (uriOf file)) files
+    uriOf file = fromMaybe (maybe (pathToUri file) builtUri (M.lookup file old)) (M.lookup file openByFile)
+    one (s, out) file = case M.lookup file openByFile of
+      Just uri -> let (s', more) = publishDocument uri s in (s', out ++ more)
+      Nothing ->
+        let uri = uriOf file
+            items = maybe [] (map itemToJson . visible False . builtItems) (M.lookup file new)
+            stale = [publish (builtUri b) Nothing [] | Just b <- [M.lookup file old], builtUri b /= uri]
+        in (s, out ++ stale ++ [publish uri Nothing items])
+
+logMessage, showMessage :: Integer -> Text -> Value
+logMessage = windowMessage "window/logMessage"
+showMessage = windowMessage "window/showMessage"
+
+-- MessageType: 1 error, 2 warning, 3 info
+windowMessage :: Text -> Integer -> Text -> Value
+windowMessage method level message = JObject
+  [ ("jsonrpc", JString "2.0"), ("method", JString method)
+  , ("params", JObject [("type", JInt level), ("message", JString message)]) ]
 
 -- | The server reports on @.curly@ files, on documents the editor calls
 -- @curly@, and on @.hs@ files whose header makes curly the preprocessor;
@@ -239,15 +454,19 @@ analyse cfg uri language text = do
                               Just (Right l') -> l'
                               _ -> l)
                    (cfgLint cfg) options
-      -- the `-X` options among the `-optF` arguments of the header
-      headerExtensions args = case extensionOption args of
-        Just (Right (e, rest)) -> e : headerExtensions rest
-        _ -> case args of
-          (_ : rest) -> headerExtensions rest
-          [] -> []
-      exts = cfgExtensions cfg ++ headerExtensions (map T.unpack options)
-      analysis = analyseSource lint checkEmitOptions { eoPreprocessor = preprocessor, eoExtensions = exts } text
+      analysis = analyseSource lint checkEmitOptions { eoPreprocessor = preprocessor, eoExtensions = extensions cfg options } text
   pure (sortDiagnostics (anDiagnostics analysis))
+
+-- | The extensions that are on from outside a document: the @-X@ options of
+-- the server and those among the @-optF@ arguments of a preprocessor header.
+extensions :: Config -> [Text] -> [Text]
+extensions cfg options = cfgExtensions cfg ++ headerExtensions (map T.unpack options)
+  where
+    headerExtensions args = case extensionOption args of
+      Just (Right (e, rest)) -> e : headerExtensions rest
+      _ -> case args of
+        (_ : rest) -> headerExtensions rest
+        [] -> []
 
 publish :: Text -> Maybe Integer -> [Value] -> Value
 publish uri version items = JObject
@@ -282,22 +501,37 @@ data Session = Session !State !Decoder
 newSession :: Session
 newSession = Session initialState newDecoder
 
--- | Give the server the bytes of one read.  It processes the messages they
--- complete, then analyses the documents those messages changed, and returns
--- what to write.  After a 'Stop' the session is over.
-feedInput :: Config -> Session -> BS.ByteString -> (Session, B.Builder, Maybe Stop)
-feedInput cfg (Session st0 decoder) input = go st0 [] bodies
+-- | Give the server an event.  For input it processes the messages the
+-- bytes complete, then analyses the documents those messages changed; for
+-- the result of a build it publishes the diagnostics.  The result is what
+-- to write, what to do about builds and, when the session is over, how.
+step :: Config -> Session -> Event -> (Session, B.Builder, [Effect], Maybe Stop)
+step cfg (Session st0 decoder) = \case
+  Finished result ->
+    let (st, out) = finished cfg result st0
+    in done st decoder out Nothing
+  Received input ->
+    let (bodies, next) = feed input decoder
+        go st out [] = case next of
+          Left problem -> done st decoder (reverse out) (Just (Stop 1 (Just problem)))
+          Right decoder' ->
+            let (st', published) = flush cfg st
+            in done st' decoder' (reverse out ++ published) Nothing
+        go st out (body : rest) = case handleMessage cfg st body of
+          (st', replies, Nothing) -> go st' (reverse replies ++ out) rest
+          (st', replies, Just code) -> done st' decoder (reverse (reverse replies ++ out)) (Just (Stop code Nothing))
+    in go st0 [] bodies
   where
-    (bodies, next) = feed input decoder
-    go st out [] = case next of
-      Left problem -> (Session st decoder, sent out, Just (Stop 1 (Just problem)))
-      Right decoder' ->
-        let (st', published) = flush cfg st
-        in (Session st' decoder', sent (reverse published ++ out), Nothing)
-    go st out (body : rest) = case handleMessage cfg st body of
-      (st', replies, Nothing) -> go st' (reverse replies ++ out) rest
-      (st', replies, Just code) -> (Session st' decoder, sent (reverse replies ++ out), Just (Stop code Nothing))
-    sent = mconcat . map (frame . encode) . reverse
+    done st decoder' out stop =
+      ( Session st { stEffects = [] } decoder'
+      , mconcat (map (frame . encode) out)
+      , reverse (stEffects st)
+      , stop )
+
+-- | 'step' for input, for a caller that runs no builds.
+feedInput :: Config -> Session -> BS.ByteString -> (Session, B.Builder, Maybe Stop)
+feedInput cfg session input =
+  let (session', out, _, stop) = step cfg session (Received input) in (session', out, stop)
 
 -- | Run the server on two handles until @exit@ or the end of the input.
 -- The exit code follows the protocol: 0 after @shutdown@ and @exit@, 1
@@ -308,25 +542,38 @@ serve cfg input output = do
   hSetBinaryMode output True
   hSetBuffering input NoBuffering
   hSetBuffering output (BlockBuffering Nothing)
-  result <- try (loop newSession)
+  events <- newChan
+  runner <- newRunner (cfgDelay cfg) (writeChan events . Just . Finished)
+  -- the end of the input, or an error reading it, is an empty read
+  void (forkIO (reader events))
+  result <- try (loop events runner newSession) `finally` runnerCancel runner
   case result of
     Right code -> pure code
     -- the client went away
     Left e -> hPutStrLn stderr ("curly-lsp: " ++ show (e :: IOException)) >> pure (ExitFailure 1)
   where
-    loop session = do
-      bytes <- available
-      if BS.null bytes
-        then pure (ExitFailure 1)   -- end of input without `exit`
-        else do
-          let (session', out, stop) = feedInput cfg session bytes
+    loop events runner session = do
+      event <- readChan events
+      case event of
+        Nothing -> pure (ExitFailure 1)   -- end of input without `exit`
+        Just e -> do
+          let (session', out, effects, stop) = step cfg session e
           B.hPutBuilder output out
           hFlush output
+          forM_ effects $ \case
+            StartBuild build -> runnerStart runner build
+            CancelBuild -> runnerCancel runner
           case stop of
-            Nothing -> loop session'
+            Nothing -> loop events runner session'
             Just (Stop code problem) -> do
               mapM_ (\p -> hPutStrLn stderr ("curly-lsp: " ++ p)) problem
               pure (if code == 0 then ExitSuccess else ExitFailure code)
+
+    reader events = do
+      bytes <- either (\e -> const BS.empty (e :: SomeException)) id <$> try available
+      if BS.null bytes
+        then writeChan events Nothing
+        else writeChan events (Just (Received bytes)) >> reader events
 
     -- Wait for input, then take everything that has arrived (up to a bound),
     -- so that changes that queued up are seen together.

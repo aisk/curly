@@ -1,0 +1,38 @@
+Warning: Unknown/unsupported 'ghc' version detected (Cabal 3.12.1.0 supports
+'ghc' version < 9.12): /usr/local/bin/ghc-9.12.4 is version 9.12.4
+Resolving dependencies...
+Build profile: -w ghc-9.12.4 -O1
+In order, the following will be built (use -v for more details):
+ - pkg-a-0.1.0.0 (lib) (first run)
+ - pkg-b-0.1.0.0 (lib) (first run)
+Configuring library for pkg-a-0.1.0.0...
+Preprocessing library for pkg-a-0.1.0.0...
+Building library for pkg-a-0.1.0.0...
+[1 of 1] Compiling Moda             ( gen/Moda.hs, /work/multi/dist-newstyle/build/aarch64-linux/ghc-9.12.4/pkg-a-0.1.0.0/build/Moda.o, /work/multi/dist-newstyle/build/aarch64-linux/ghc-9.12.4/pkg-a-0.1.0.0/build/Moda.dyn_o )
+src/Moda.curly:5:25: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘(+)’, namely ‘"1"’
+      In the expression: x + "1"
+      In an equation for ‘f’: f x = x + "1"
+  |
+5 | fn f(x: Int): Int = x + "1"
+  |                         ^^^
+
+Configuring library for pkg-b-0.1.0.0...
+Preprocessing library for pkg-b-0.1.0.0...
+Building library for pkg-b-0.1.0.0...
+[1 of 1] Compiling Modb             ( gen/Modb.hs, /work/multi/dist-newstyle/build/aarch64-linux/ghc-9.12.4/pkg-b-0.1.0.0/build/Modb.o, /work/multi/dist-newstyle/build/aarch64-linux/ghc-9.12.4/pkg-b-0.1.0.0/build/Modb.dyn_o )
+src/Modb.curly:3:35: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: x
+      In an equation for ‘g’: g x unused = x
+  |
+3 | fn g(x: Int, unused: Int): Bool = x
+  |                                   ^
+
+Error: [Cabal-7125]
+Failed to build pkg-a-0.1.0.0.
+Failed to build pkg-b-0.1.0.0.
+

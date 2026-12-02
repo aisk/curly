@@ -1,0 +1,99 @@
+{
+  "name": "curly",
+  "displayName": "curly",
+  "description": "Syntax highlighting for curly sources, and curly-lsp as their language server",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:haskell"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In a workspace that is not trusted, the settings of the workspace cannot choose the server program or switch the build on.",
+      "restrictedConfigurations": [
+        "curly.server.path",
+        "curly.server.arguments",
+        "curly.build.enable",
+        "curly.build.command",
+        "curly.build.directory"
+      ]
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "curly",
+        "aliases": [
+          "curly"
+        ],
+        "extensions": [
+          ".curly"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "curly",
+        "scopeName": "source.curly",
+        "path": "./syntaxes/curly.tmLanguage.json",
+        "embeddedLanguages": {
+          "source.haskell": "haskell"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "curly",
+      "properties": {
+        "curly.server.path": {
+          "type": "string",
+          "default": "curly-lsp",
+          "scope": "machine-overridable",
+          "description": "The curly-lsp program: a name that is looked up on the PATH, or a path."
+        },
+        "curly.server.arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine-overridable",
+          "markdownDescription": "Arguments for curly-lsp, for example `--no-lint=nullary-lambda`. See `curly-lsp --help`."
+        },
+        "curly.build.enable": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "markdownDescription": "Run the build command when a file is saved and show the diagnostics of GHC on the curly sources. Off by default: nothing is run unless this is switched on."
+        },
+        "curly.build.command": {
+          "type": "string",
+          "default": "curly build && cabal build",
+          "scope": "window",
+          "markdownDescription": "The build command, a shell command line. It runs in the workspace folder."
+        },
+        "curly.build.directory": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "markdownDescription": "The directory the build command runs in, relative to the workspace folder. Empty: the workspace folder."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "scripts": {
+    "test": "node test/check.js"
+  }
+}

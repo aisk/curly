@@ -1,0 +1,4 @@
+src/Synth.curly:3:41-3:45 error | • Couldn't match expected type ‘Int’ with actual type ‘Bool’
+    hint/placeholder: `__arg1`, `__arg2`, ... in the message are the parameters curly generates for `_` placeholders: `add3(_, 1, True)` is a function of its `_` arguments, `x => add3(x, 1, True)`.
+src/Synth.curly:7:24-7:25 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/Synth.curly:10:33-10:34 error | • Couldn't match expected type ‘Int’ with actual type ‘Bool’

@@ -1,8 +1,9 @@
 -- |
 -- Tests of the command line tool that do not need GHC: @curly build@
 -- (manifest, incremental writes, stale files, @--check@, the position
--- switches, @--watch@), the @-pgmF@ entry point, @curly check@
--- and the lint options of all three.
+-- switches, @--watch@), the @-pgmF@ entry point, @curly check@,
+-- the lint options of all three, and @curly diag@ on build output that is
+-- given to it.
 --
 -- The tool is run as a process; cabal puts it on the PATH
 -- (@build-tool-depends@).
@@ -533,6 +534,75 @@ main = defaultMain $ testGroup "curly command line"
           out <- succeeds dir ["--version"]
           assertBool out ("curly 0.1.0.0" `isPrefixOf` out && "\n" `isSuffixOf` out)
       ]
+  , testGroup "curly diag"
+      [ testCase "build output from standard input: a hint after the message, before the excerpt" $ do
+          dir <- package "diag-stdin" [("src/Main.curly", letBind)]
+          (code, out, err) <- curlyWith dir ["diag"] ghcOutput
+          (code, err) @?= (ExitSuccess, "")
+          lines out @?=
+            take 4 (lines ghcOutput)
+            ++ ["    curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`."]
+            ++ drop 4 (lines ghcOutput)
+      , testCase "output without anything to say about is passed through unchanged" $ do
+          dir <- package "diag-plain" [("src/Main.curly", letBind)]
+          let other = "Resolving dependencies...\nsrc/Main.curly:1:8: error: [GHC-87110]\n    Could not load module `X'\n\nsrc/Missing.curly:5:12: error:\n    Couldn't match expected type `String' with actual type `IO String'\nError: [Cabal-7125]\n"
+          (code, out, _) <- curlyWith dir ["diag"] other
+          (code, out) @?= (ExitSuccess, other)
+      , testCase "a command: its output on standard output, both streams, and its exit code" $ do
+          dir <- package "diag-command" [("src/Main.curly", letBind), ("out.txt", ghcOutput)]
+          (code, out, err) <- curly dir ["diag", "--", "sh", "-c", "echo building; cat out.txt >&2; exit 3"]
+          (code, err) @?= (ExitFailure 3, "")
+          assertBool out ("building\n" `isPrefixOf` out && "    curly: `line` is bound with" `isInfixOf` out && "5 |   putStrLn(line)" `isInfixOf` out)
+          ok <- succeeds dir ["diag", "--", "sh", "-c", "exit 0"]
+          ok @?= ""
+      , testCase "the arguments after -- belong to the command" $ do
+          dir <- package "diag-args" []
+          out <- succeeds dir ["diag", "--", "echo", "--help", "-X", "--"]
+          out @?= "--help -X --\n"
+      , testCase "a path relative to a package below the current directory" $ do
+          dir <- package "diag-packages" [("pkg-a/pkg-a.cabal", "name: pkg-a\n"), ("pkg-a/src/Main.curly", letBind), ("pkg-b/pkg-b.cabal", "name: pkg-b\n"), ("pkg-b/src/Main.curly", moduleA)]
+          (_, out, _) <- curlyWith dir ["diag"] ("Building executable 'x' for pkg-a-0.1.0.0...\n" ++ ghcOutput)
+          assertBool out ("    curly: `line` is bound with" `isInfixOf` out)
+          -- the other package has a file of that name, without that mistake
+          (_, other, _) <- curlyWith dir ["diag"] ("Building executable 'x' for pkg-b-0.1.0.0...\n" ++ ghcOutput)
+          assertBool other (not ("    curly: " `isInfixOf` other))
+      , testCase "a diagnostic written as JSON stays one line" $ do
+          dir <- package "diag-json" [("src/Main.curly", letBind)]
+          let json = "{\"span\":{\"file\":\"src/Main.curly\",\"start\":{\"line\":5,\"column\":12},\"end\":{\"line\":5,\"column\":16}},\"severity\":\"Error\",\"message\":[\"Couldn't match expected type `String' with actual type `IO String'\"]}\n"
+          (_, out, _) <- curlyWith dir ["diag"] json
+          out @?= json
+      , testCase "usage errors and --help" $ do
+          dir <- package "diag-usage" []
+          none <- fails 2 dir ["diag", "--"]
+          assertBool none ("no command after `--`" `isInfixOf` none)
+          unknown <- fails 2 dir ["diag", "cabal", "build"]
+          assertBool unknown ("unknown option cabal" `isInfixOf` unknown && "after `--`" `isInfixOf` unknown)
+          missing <- fails 2 dir ["diag", "--", "no-such-program-for-curly-tests"]
+          assertBool missing ("cannot run no-such-program-for-curly-tests" `isInfixOf` missing)
+          help <- succeeds dir ["diag", "--help"]
+          assertBool help ("usage: curly diag [OPTIONS] -- COMMAND" `isPrefixOf` help)
+          top <- succeeds dir ["--help"]
+          assertBool top ("curly diag" `isInfixOf` top)
+      ]
+  ]
+
+-- | Like 'curly', with something on standard input.
+curlyWith :: FilePath -> [String] -> String -> IO (ExitCode, String, String)
+curlyWith dir args = readCreateProcessWithExitCode (proc "curly" args) { cwd = Just dir }
+
+-- A source that names an action instead of running it, and what GHC says
+-- about the use of the name (with the quotation marks of a terminal that
+-- is not UTF-8).
+letBind, ghcOutput :: String
+letBind = "module Main (main)\n\nfn main(): IO<()> {\n  let line = getLine()\n  putStrLn(line)\n}\n"
+ghcOutput = unlines
+  [ "[1 of 1] Compiling Main             ( gen/Main.hs, nothing )"
+  , ""
+  , "src/Main.curly:5:12: error: [GHC-83865]"
+  , "    * Couldn't match expected type `String' with actual type `IO String'"
+  , "  |"
+  , "5 |   putStrLn(line)"
+  , "  |            ^^^^"
   ]
 
 -- | Wait, half a minute at most, until a condition holds.

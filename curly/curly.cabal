@@ -23,6 +23,7 @@ executable curly
         Curly.Cli.Build
         Curly.Cli.Check
         Curly.Cli.Common
+        Curly.Cli.Diag
         Curly.Cli.PgmF
         Curly.Cli.Watch
         Paths_curly
@@ -35,6 +36,7 @@ executable curly
         containers,
         directory,
         filepath,
+        process,
         time,
         curly-core
     if flag(fsnotify)

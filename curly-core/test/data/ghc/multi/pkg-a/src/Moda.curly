@@ -1,0 +1,5 @@
+module Moda (f)
+
+import Data.List (nub)
+
+fn f(x: Int): Int = x + "1"

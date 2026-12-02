@@ -1,0 +1,10 @@
+module Tabs (f, g)
+
+fn f(x: Int): Int {
+	let s = "😀😀"; x + s
+}
+
+fn g(y: Int): Int =
+  y +
+    "a" ++
+    "b"

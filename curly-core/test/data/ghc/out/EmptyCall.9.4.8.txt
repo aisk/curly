@@ -1,0 +1,21 @@
+[1 of 1] Compiling EmptyCall        ( gen/EmptyCall.hs, nothing )
+
+src/EmptyCall.curly:5:19: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’
+    • Probable cause: ‘bump’ is applied to too few arguments
+      In the first argument of ‘(+)’, namely ‘bump’
+      In the expression: bump + 1
+      In an equation for ‘total’: total = bump + 1
+  |
+5 | fn total(): Int = bump() + 1
+  |                   ^^^^
+
+src/EmptyCall.curly:7:24: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’
+    • Probable cause: ‘bump’ is applied to too few arguments
+      In the first argument of ‘bump’, namely ‘bump’
+      In the expression: bump bump
+      In an equation for ‘twice’: twice = bump bump
+  |
+7 | fn twice(): Int = bump(bump())
+  |                        ^^^^

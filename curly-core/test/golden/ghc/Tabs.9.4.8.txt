@@ -1,0 +1,2 @@
+src/Tabs.curly:4:27-4:28 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Tabs.curly:8:3-8:6... error | • Couldn't match expected type ‘Int’ with actual type ‘[Char]’

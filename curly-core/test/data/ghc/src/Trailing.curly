@@ -1,0 +1,11 @@
+module Trailing (older, P(..), q, r)
+
+import Control.Monad (when)
+
+data P { name: String, age: Int }
+
+fn older(p: P, age: Int): P = p { age }
+
+fn q(p: P): P = p { 3 }
+
+fn r(c: Bool): IO<()> = when(c) { 3 }

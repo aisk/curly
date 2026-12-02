@@ -1,0 +1,15 @@
+[1 of 1] Compiling Ext              ( gen/Ext.hs, nothing )
+
+src/Ext.curly:4:31: error:
+    Illegal type signature: ‘Int’
+      Type signatures are only allowed in patterns with ScopedTypeVariables
+  |
+4 | fn f(xs: [Int]): [Int] = map((x: Int) => x + 1, xs)
+  |                               ^^^^^^
+
+src/Ext.curly:7:5: error:
+    Illegal type signature: ‘Int’
+      Type signatures are only allowed in patterns with ScopedTypeVariables
+  |
+7 |   ((a: Int), b) -> a + b
+  |     ^^^^^^

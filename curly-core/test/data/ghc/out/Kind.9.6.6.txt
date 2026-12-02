@@ -1,0 +1,10 @@
+[1 of 1] Compiling Kind             ( gen/Kind.hs, nothing )
+
+src/Kind.curly:5:14: error: [GHC-83865]
+    • Expecting one more argument to ‘Show’
+      Expected a type, but ‘Show’ has kind ‘* -> Constraint’
+    • In the kind ‘Show’
+      In the type signature: showIt :: forall (a :: Show). a -> String
+  |
+5 | fn showIt<a: Show>(x: a): String = show(x)
+  |              ^^^^

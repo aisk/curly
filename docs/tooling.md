@@ -8,7 +8,8 @@ in a project. The language itself is described in [language.md](language.md).
 | `curly check` | `curly` | print the diagnostics of files without writing anything |
 | `curly build` | `curly` | translate a source tree to a directory of Haskell files |
 | `curly ORIGINAL INPUT OUTPUT` | `curly` | the same translation as a GHC preprocessor (`-pgmF`) |
-| `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor |
+| `curly diag` | `curly` | run a build command and add hints to GHC's diagnostics |
+| `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, and GHC's diagnostics from the build if that is switched on |
 | `curly-tools from-hs` | `curly-tools` | translate Haskell source to curly |
 | `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output |
 | `curly-tools corpus` | `curly-tools` | try `from-hs` on many Haskell files and count what converts |
@@ -19,8 +20,10 @@ standard output and with exit code 0.
 `curly` and `curly-lsp` depend only on libraries that ship with GHC.
 `curly-tools` uses the `ghc` library and has to be built with GHC 9.6.
 
-None of these programs runs GHC. curly translates text to text; type errors
-come from your normal build.
+curly translates text to text and knows nothing about types; type errors come
+from your normal build. Two programs can run that build for you and read its
+output: `curly diag` on the command line, and `curly-lsp` when it is told to.
+Nothing else runs a compiler.
 
 ## `curly check`
 
@@ -502,6 +505,66 @@ statement or alternative) and continues with the next one. An unclosed
 bracket can swallow the statements up to the end of the enclosing braces.
 The lint also runs on files with syntax errors.
 
+## Hints for GHC's diagnostics: `curly diag`
+
+GHC reports a type error at the right place in the `.curly` file, but in
+Haskell's terms, and some mistakes that are natural in curly come out as
+messages that do not point at the cause. For a number of them curly has a
+hint. `curly diag` runs a build command, prints its output unchanged, and adds
+a line that starts with `curly:` after the message of such a diagnostic:
+
+    curly diag -- cabal build
+
+```text
+src/Main.curly:5:12: error: [GHC-83865]
+    • Couldn't match type: IO String
+                     with: [Char]
+      Expected: String
+        Actual: IO String
+    • In the first argument of ‘putStrLn’, namely ‘line’
+    curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`.
+  |
+5 |   putStrLn(line)
+  |            ^^^^
+```
+
+- Everything after `--` is the command. Its standard output and standard error
+  are printed together on standard output, as they arrive; the exit code is the
+  one of the command.
+- Without a command the output of a build is read from standard input:
+  `cabal build 2>&1 | curly diag`.
+- A hint needs the source: the path of a diagnostic is looked up from the
+  current directory, which should be the directory the build runs in, and in
+  the packages below it (cabal prints paths relative to the package it is
+  building). A diagnostic whose file is not found is printed as it is.
+- `-X EXT` names an extension that is on without being named in the files, as
+  for `curly check`.
+- GHC's message is never changed. Diagnostics that GHC writes as JSON
+  (`-fdiagnostics-as-json`) are passed through without a hint.
+
+The hints, by their identifiers:
+
+| Hint | When |
+|---|---|
+| `hint/let-bind` | a mismatch between `m a` and `a` at a variable bound with `let x = action()`: the action was named, not run (`let x <- action()`) |
+| `hint/empty-call` | a function where a value is expected, at a call with empty parentheses such as `f()` |
+| `hint/field-access` | no `HasField` instance at `e.x`: a method call in the manner of `xs.map(f)`, or a field the type does not have |
+| `hint/operator-name` | an operator that is not in scope and has another name in Haskell: `!=`, `===`, `&&&`, ... |
+| `hint/string-plus` | `+` on strings or lists |
+| `hint/constraint-arrow` | a type where a constraint is expected, on the left of `=>` |
+| `hint/kind-annotation` | a kind error at `a: K` in a list of type parameters |
+| `hint/binder-list` | a type variable that the type parameter list of a `fn` does not name |
+| `hint/trailing-block` | a value applied to a block: `p { ... }` meant as a record update |
+| `hint/hole-in-argument` | a typed hole that comes from a `_` inside an argument |
+| `hint/extension` | a message that asks for a language extension: where to switch it on |
+| `hint/placeholder` | a message that shows the parameter generated for a `_` placeholder: the lambda the call stands for |
+| `hint/generated-signature` | a message that quotes a signature assembled from the inline annotations of a `fn` or `let`, when no other hint applies |
+
+The hints are decided from GHC's error code, the wording of the message and
+the syntax tree at the position. They are checked against the output of GHC
+9.4.8, 9.6.6 and 9.12.4; a compiler that words a message differently gets no
+hint for it, and nothing else changes.
+
 ## `curly-lsp` and editors
 
 `curly-lsp` is a language server (LSP over standard input and output). It
@@ -511,9 +574,21 @@ whose language id is `curly`, and for `.hs` files whose header selects curly
 as the preprocessor (`{-# OPTIONS_GHC -F -pgmF curly #-}`); it is silent on
 every other document.
 
-It does not run GHC and knows nothing about types. There is no hover,
-completion, formatting or go-to-definition. Type errors come from your build
-or, with the `-pgmF` layout, from HLS running next to it.
+For these documents it also answers three requests that need nothing but the
+syntax tree, and work on files with syntax errors:
+
+- `textDocument/documentSymbol`: the outline. Functions (a signature and the
+  clauses that follow it are one symbol, local definitions are its children),
+  `let` bindings, data types with their constructors and fields, type
+  synonyms and families, classes and instances with their methods, pattern
+  synonyms, foreign imports.
+- `textDocument/foldingRange`: brackets that span lines, declarations that
+  span lines, block comments, runs of line comments, and the imports.
+- `textDocument/selectionRange`: from the token at the cursor outwards
+  through the syntax tree.
+
+It knows nothing about types. There is no hover, completion, formatting or
+go-to-definition. With the `-pgmF` layout HLS can run next to it.
 
 - It accepts the lint switches of `curly check` on its command line. For a
   `.hs` document it also applies the lint switches given with `-optF` in the
@@ -524,9 +599,64 @@ or, with the `-pgmF` layout, from HLS running next to it.
   units, or in code points if the client offers the `utf-32` position
   encoding.
 
-[editors/README.md](../editors/README.md) has the setup for Neovim, a minimal
-VS Code client, and notes for other editors. There is no syntax highlighting
-grammar for `.curly` yet.
+### GHC's diagnostics from the build
+
+The server can run the build of the project and show what GHC reports on the
+curly sources, with the hints of `curly diag`. This is off by default: the
+server runs nothing unless the editor's settings or its own command line
+switch it on.
+
+| Setting | Default | |
+|---|---|---|
+| `curly.build.enable` | `false` | run the build command |
+| `curly.build.command` | `curly build && cabal build` | a shell command line |
+| `curly.build.directory` | | where to run it, relative to the workspace folder; default: the workspace folder |
+
+The settings are read from the `initializationOptions` of the `initialize`
+request and from `workspace/didChangeConfiguration`, as the object
+`{"curly": {"build": {"enable": true, "command": "..."}}}` or without the
+outer `curly`. On the command line, `--build` switches the build on and
+`--build-command=CMD` sets the command as well; the client's settings win
+where they say something.
+
+- The command runs when a document is saved, when the first curly source of a
+  session is opened, and when the setting is switched on. It runs in the
+  first workspace folder of the client (or its `rootUri`); without one,
+  nothing is run.
+- Saves that follow each other closely start one build. A save while a build
+  is running interrupts that build and starts another; so does the end of the
+  session, and switching the setting off.
+- The command gets nothing on standard input; its standard output and
+  standard error are read together. Any output with diagnostics in GHC's
+  format will do: `cabal build`, a `make` target, plain `ghc`. The
+  `package> ` that `stack build` puts in front of every line is removed, but
+  that has only been tried on made-up output.
+  The JSON lines of `-fdiagnostics-as-json` are understood too.
+- The diagnostics go to the `.curly` file GHC names, whether it is open or
+  not, with `ghc` as their `source`, the error code (`GHC-83865`) or else the
+  warning flag as their `code`, and a link to the Haskell error index. A hint
+  is appended to the message after an empty line. Diagnostics for files that
+  are not curly sources are left to other tools.
+- GHC's columns count code points and advance to the next multiple of eight
+  at a tab; they are converted to the units of the client. Where GHC gives
+  only the start of a span, the end is taken from the caret line of the
+  excerpt, or else is the end of the curly token at the start. With
+  `-ferror-spans` among the GHC options the spans are exact, also over
+  several lines.
+- A path is taken relative to the package the build tool said it was
+  building, then to the build directory, then to the other packages below
+  it. With a parallel build of several packages the output is interleaved and
+  the first of these guesses can be wrong for files of the same relative path.
+- curly's own diagnostics are refreshed on every change. GHC's stay until the
+  next build: while you edit, those on lines that did not change move with
+  their lines, and those on lines that changed are taken back.
+- If the command fails and its output has no diagnostic with a position (a
+  dependency that cannot be resolved, a command that does not exist), the end
+  of the output is shown as a message. The start and the end of every build
+  are written to the log of the client.
+
+[editors/README.md](../editors/README.md) has the setup for Neovim, a VS Code
+extension with a syntax highlighting grammar, and notes for other editors.
 
 ## `curly-tools from-hs`
 

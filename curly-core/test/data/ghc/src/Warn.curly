@@ -1,0 +1,13 @@
+module Warn (f, T(..))
+
+import Data.List (sortOn, nub)
+import qualified Data.Map as M
+
+data T = A | B | C
+
+fn f(t: T, unused: Int): Int = match (t) {
+  A -> 1
+  B -> 2
+}
+
+fn helper(x) = x

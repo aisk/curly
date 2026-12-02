@@ -1,0 +1,7 @@
+module EmptyCall (total, twice)
+
+fn bump(n: Int): Int = n + 1
+
+fn total(): Int = bump() + 1
+
+fn twice(): Int = bump(bump())

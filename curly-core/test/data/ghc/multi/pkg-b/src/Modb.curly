@@ -1,0 +1,3 @@
+module Modb (g)
+
+fn g(x: Int, unused: Int): Bool = x

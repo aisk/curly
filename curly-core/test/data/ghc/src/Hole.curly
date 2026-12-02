@@ -1,0 +1,5 @@
+module Hole (incs, h2)
+
+fn incs(xs: [Int]): [Int] = map(_ + 1, xs)
+
+fn h2(x: Int): Int = _ + x

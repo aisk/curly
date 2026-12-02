@@ -1,0 +1,7 @@
+module Kind (showIt, idt)
+
+import Data.Kind (Type)
+
+fn showIt<a: Show>(x: a): String = show(x)
+
+fn idt<f: Type -> Type, a>(x: f<a>): f<a> = x

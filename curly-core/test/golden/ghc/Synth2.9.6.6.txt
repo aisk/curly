@@ -1,0 +1,1 @@
+src/Synth2.curly:3:17-3:22 error GHC-76037 | Not in scope: type constructor or class ‘Strin’

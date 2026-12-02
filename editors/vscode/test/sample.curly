@@ -1,0 +1,38 @@
+{-# LANGUAGE MultilineStrings, QuasiQuotes #-}
+/// A module to try the grammar on.
+module Sample.Grammar (Shape(..), area)
+
+import qualified Data.Map.Strict as M   // a map
+import Data.List hiding (insert)
+
+/* a block /* with one inside */ still the comment */
+/** Documentation
+    of the type. */
+data Shape = Circle(Double) | Rect { width: Double, height: Double }
+  deriving (Show)
+
+fn area(s: Shape): Double = match (s) {
+  Circle(r) -> 3.14 * r * r   //^ after
+  Rect { width, height } -> width * height
+}
+
+let numbers = [0x1F, 0o17, 0b1_01, 1_000, 2.5e-3, 6e2, 0x1.8p3]
+let text = "a \"quoted\" // not a comment\n" ++ show('x') ++ ['\n', '\'', '\x41']
+let x' = if (ok) letter else M.empty
+let ratio = a // b
+let op = a <//> b `div` c
+let long = """
+  several "lines" /* no comment */
+  """
+let q = [sql|select * from t|]
+fn class'(n) = n
+
+[hs|
+proc x -> do
+  y <- f -< x
+|]
+
+[hs:end|
+weird |] inside
+|end]
+let after = 1

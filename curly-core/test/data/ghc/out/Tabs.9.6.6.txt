@@ -1,0 +1,20 @@
+[1 of 1] Compiling Tabs             ( gen/Tabs.hs, nothing )
+
+src/Tabs.curly:4:27: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘(+)’, namely ‘s’
+      In the expression: x + s
+      In the expression: let s = "😀😀" in x + s
+  |
+4 |         let s = "😀😀"; x + s
+  |                           ^
+
+src/Tabs.curly:8:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+    • In the expression: y + "a" ++ "b"
+      In an equation for ‘g’: g y = y + "a" ++ "b"
+  |
+8 |   y +
+  |   ^^^...

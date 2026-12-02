@@ -1,0 +1,6 @@
+src/Warn.curly:3:1-3:31 warning -Wunused-imports | The import of ‘Data.List’ is redundant
+src/Warn.curly:4:1-4:31 warning -Wunused-imports | The qualified import of ‘Data.Map’ is redundant
+src/Warn.curly:8:12-8:18 warning -Wunused-matches | Defined but not used: ‘unused’
+src/Warn.curly:8:32-8:43... warning GHC-62161 -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Warn.curly:13:4-13:10 warning GHC-38417 -Wmissing-signatures | Top-level binding with no type signature: helper :: p -> p
+src/Warn.curly:13:4-13:10 warning -Wunused-top-binds | Defined but not used: ‘helper’

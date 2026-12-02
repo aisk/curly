@@ -1,0 +1,4 @@
+src/Ext.curly:4:31-4:37 error | Illegal type signature: ‘Int’
+    hint/extension: a type annotation on a lambda parameter needs the extension `ScopedTypeVariables`, which curly does not switch on by itself. Put `{-# LANGUAGE ScopedTypeVariables #-}` at the top of the file, or name it under `default-extensions` in the cabal file. The language `GHC2021` includes it.
+src/Ext.curly:7:5-7:11 error | Illegal type signature: ‘Int’
+    hint/extension: a type annotation inside a pattern needs the extension `ScopedTypeVariables`, which curly does not switch on by itself. Put `{-# LANGUAGE ScopedTypeVariables #-}` at the top of the file, or name it under `default-extensions` in the cabal file. The language `GHC2021` includes it.

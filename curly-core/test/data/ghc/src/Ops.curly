@@ -1,0 +1,9 @@
+module Ops (f, g, h, k)
+
+fn f(a: Int, b: Int): Bool = a != b
+
+fn g(a: Int, b: Int): Int = a % b
+
+fn h(a: Int, b: Int): Bool = a === b
+
+fn k(a: Int): Int = a +++ undefinedName

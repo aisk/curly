@@ -1,0 +1,62 @@
+[1 of 2] Compiling Tabs             ( gen/Tabs.hs, nothing )
+src/Tabs.curly:4:27: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘(+)’, namely ‘s’
+      In the expression: x + s
+      In the expression: let s = "😀😀" in x + s
+  |
+4 |         let s = "😀😀"; x + s
+  |                           ^
+
+src/Tabs.curly:(8,3)-(10,7): error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+    • In the expression: y + "a" ++ "b"
+      In an equation for ‘g’: g y = y + "a" ++ "b"
+  |
+8 |   y +
+  |   ^^^...
+
+[2 of 2] Compiling Warn             ( gen/Warn.hs, nothing )
+src/Warn.curly:3:1-30: warning: [GHC-66111] [-Wunused-imports]
+    The import of ‘Data.List’ is redundant
+      except perhaps to import instances from ‘Data.List’
+    To import instances alone, use: import Data.List()
+  |
+3 | import Data.List (sortOn, nub)
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/Warn.curly:4:1-30: warning: [GHC-66111] [-Wunused-imports]
+    The qualified import of ‘Data.Map’ is redundant
+      except perhaps to import instances from ‘Data.Map’
+    To import instances alone, use: import Data.Map()
+  |
+4 | import qualified Data.Map as M
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/Warn.curly:8:12-17: warning: [GHC-40910] [-Wunused-matches]
+    Defined but not used: ‘unused’
+  |
+8 | fn f(t: T, unused: Int): Int = match (t) {
+  |            ^^^^^^
+
+src/Warn.curly:(8,32)-(11,1): warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative: Patterns of type ‘T’ not matched: C
+  |
+8 | fn f(t: T, unused: Int): Int = match (t) {
+  |                                ^^^^^^^^^^^...
+
+src/Warn.curly:13:4-9: warning: [GHC-38417] [-Wmissing-signatures]
+    Top-level binding with no type signature: helper :: p -> p
+   |
+13 | fn helper(x) = x
+   |    ^^^^^^
+
+src/Warn.curly:13:4-9: warning: [GHC-40910] [-Wunused-top-binds]
+    Defined but not used: ‘helper’
+   |
+13 | fn helper(x) = x
+   |    ^^^^^^
+

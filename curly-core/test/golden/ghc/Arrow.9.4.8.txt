@@ -1,0 +1,4 @@
+src/Arrow.curly:3:10-3:13 error | • Expected a constraint, but ‘Int’ has kind ‘*’
+    hint/constraint-arrow: in a type, `=>` puts class constraints in front of a type, so `Int` is read as a constraint. A function type is written with `->`: `Int -> Int`. (`=>` makes a lambda only in an expression.)
+src/Arrow.curly:6:12-6:15 error | • Expected a constraint, but ‘Int’ has kind ‘*’
+    hint/constraint-arrow: in a type, `=>` puts class constraints in front of a type, so `Int` is read as a constraint. A function type is written with `->`: `Int -> Int`. (`=>` makes a lambda only in an expression.)

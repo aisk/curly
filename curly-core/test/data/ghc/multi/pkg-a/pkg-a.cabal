@@ -1,0 +1,11 @@
+cabal-version: 2.4
+name: pkg-a
+version: 0.1.0.0
+build-type: Simple
+extra-source-files: src/*.curly
+library
+    default-language: GHC2021
+    ghc-options: -Wall
+    hs-source-dirs: gen
+    exposed-modules: Moda
+    build-depends: base

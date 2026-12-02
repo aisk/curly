@@ -1,0 +1,23 @@
+[1 of 1] Compiling Field            ( gen/Field.hs, nothing )
+src/Field.curly:5:33: error: [GHC-39999]
+    • No instance for ‘GHC.Internal.Records.HasField
+                         "length" [Int] Int’
+        arising from selecting the field ‘length’
+    • In the first argument of ‘(+)’, namely ‘xs.length’
+      In the first argument of ‘(+)’, namely ‘xs.length + length p.name’
+      In the expression: xs.length + length p.name + p.age
+  |
+5 | fn lens(xs: [Int], p: P): Int = xs.length + length(p.name) + p.age
+  |                                 ^^^^^^^^^
+
+src/Field.curly:5:62: error: [GHC-39999]
+    • No instance for ‘GHC.Internal.Records.HasField "age" P Int’
+        arising from selecting the field ‘age’
+    • In the second argument of ‘(+)’, namely ‘p.age’
+      In the expression: xs.length + length p.name + p.age
+      In an equation for ‘lens’:
+          lens xs p = xs.length + length p.name + p.age
+  |
+5 | fn lens(xs: [Int], p: P): Int = xs.length + length(p.name) + p.age
+  |                                                              ^^^^^
+

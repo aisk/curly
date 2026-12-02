@@ -1,0 +1,4 @@
+src/Plus.curly:3:43-3:44 error GHC-39999 | • No instance for ‘Num String’ arising from a use of ‘+’
+    hint/string-plus: `+` adds numbers only. Strings and lists are joined with `++`, or with `<>`; a number becomes a string with `show(n)`.
+src/Plus.curly:5:42-5:43 error GHC-39999 | • No instance for ‘Num [Int]’ arising from a use of ‘+’
+    hint/string-plus: `+` adds numbers only. Strings and lists are joined with `++`, or with `<>`; a number becomes a string with `show(n)`.
