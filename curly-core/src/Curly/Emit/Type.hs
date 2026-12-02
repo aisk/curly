@@ -60,6 +60,10 @@ go n = case nodeKind n of
   KTKindApp -> mapM_ kindApp (zip [0 :: Int ..] (nodeChildren n))
   KTPromoted -> copyChildren (emitType TyArg) n
   KTRaw -> mapM_ rawParens (childTokens n)
+  -- the multiplicity of a linear arrow touches its `%`
+  KTMult -> copyChildren (emitType TyArg) n
+  -- the body of a splice is an expression
+  KTSplice -> copyChildren emitExprNode n
   _ -> copyChildren (emitType TyAny) n
   where
     app c = case c of
@@ -73,11 +77,13 @@ go n = case nodeKind n of
       CTok t -> dropTok t   -- the angle brackets and the commas
     -- all operand nodes but the last in one context, the last in another
     operands ctxInit ctxLast =
-      let nodes = childNodes n
+      let nodes = filter ((/= KTMult) . nodeKind) (childNodes n)
           lastIx = length nodes - 1
           walk _ [] = pure ()
           walk i (CTok t : rest) = tok t >> walk i rest
-          walk i (CNode c : rest) = emitType (if i == lastIx then ctxLast else ctxInit) c >> walk (i + 1 :: Int) rest
+          walk i (CNode c : rest)
+            | nodeKind c == KTMult = go c >> walk i rest
+            | otherwise = emitType (if i == lastIx then ctxLast else ctxInit) c >> walk (i + 1 :: Int) rest
       in walk 0 (nodeChildren n)
     kindApp (i, c) = case c of
       CNode h -> emitType (if i == 0 then TyOperand else TyArg) h

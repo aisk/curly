@@ -9,8 +9,7 @@
 -- editors and build tools keep working, and adds a source excerpt.
 --
 -- The catalogue of rule identifiers lives next to the code that reports them
--- ("Curly.Lexer": @lex/...@; "Curly.Parser": @syntax/...@ and
--- @unsupported/...@).
+-- ("Curly.Lexer": @lex/...@ and @cpp/...@; "Curly.Parser": @syntax/...@).
 module Curly.Diagnostic
   ( Severity (..)
   , Diagnostic (..)

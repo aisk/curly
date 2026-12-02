@@ -233,6 +233,28 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "build-quote" [("src/Odd\"Name.curly", moduleA)]
           out <- fails 1 dir ["build"]
           assertBool out ("emit/line-path" `isInfixOf` out)
+      , testCase "-X switches an extension that the files do not name" $ do
+          dir <- package "build-extension" [("src/A.curly", "module A (x)\n\nlet x = $(y) + z#\n")]
+          out <- fails 1 dir ["build"]
+          assertBool out ("syntax/extension-off" `isInfixOf` out)
+          _ <- succeeds dir ["build", "--check-output", "-X", "TemplateHaskell", "-XMagicHash"]
+          hs <- readFile (dir </> "gen/A.hs")
+          assertBool hs ("$(y) + z#" `isInfixOf` hs)
+          manifest <- readFile (dir </> "gen/.curly-manifest")
+          assertBool manifest ("extensions=TemplateHaskell,MagicHash" `isInfixOf` manifest)
+          off <- fails 1 dir ["build", "-X", "TemplateHaskell", "-XMagicHash", "-XNoTemplateHaskell"]
+          assertBool off ("syntax/extension-off" `isInfixOf` off)
+          bad <- fails 2 dir ["build", "-X"]
+          assertBool bad ("-X needs the name of an extension" `isInfixOf` bad)
+          bad' <- fails 2 dir ["build", "-Xmagic"]
+          assertBool bad' ("-X needs the name of an extension" `isInfixOf` bad')
+      , testCase "a file with preprocessor directives: line directives, and the directives in the first column" $ do
+          dir <- package "build-cpp" [("src/A.curly", "{-# LANGUAGE CPP #-}\nmodule A (x)\n\n#if FOO\nlet x = 1\n#else\nlet x = 2\n#endif\n")]
+          _ <- succeeds dir ["build", "--check-output"]
+          hs <- readFile (dir </> "gen/A.hs")
+          assertBool hs ("\n#line 1 \"src/A.curly\"\n" `isInfixOf` hs)
+          assertBool hs (all (`elem` lines hs) ["#if FOO", "#else", "#endif"])
+          assertBool hs (not ("{-# LINE" `isInfixOf` hs))
       , testCase "unknown options and missing directories" $ do
           dir <- package "build-usage" twoModules
           out <- fails 2 dir ["build", "--frobnicate"]
@@ -376,6 +398,18 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "pgmf-cpp" [("in.hs", "# 1 \"A.hs\"\n" ++ moduleA)]
           out <- fails 1 dir ["A.hs", "in.hs", "out.hs"]
           assertBool out ("pgmf/cpp" `isInfixOf` out)
+      , testCase "a file that switches CPP on is rejected; -X comes as an -optF argument" $ do
+          dir <- package "pgmf-extension" [ ("cpp.hs", "{-# LANGUAGE CPP #-}\n" ++ moduleA)
+                                          , ("th.hs", "module A (x)\n\nlet x = $(y)\n") ]
+          out <- fails 1 dir ["A.hs", "cpp.hs", "out.hs"]
+          assertBool out ("pgmf/cpp" `isInfixOf` out)
+          out' <- fails 1 dir ["A.hs", "th.hs", "out.hs", "-XCPP"]
+          assertBool out' ("pgmf/cpp" `isInfixOf` out')
+          off <- fails 1 dir ["A.hs", "th.hs", "out.hs"]
+          assertBool off ("syntax/extension-off" `isInfixOf` off)
+          _ <- succeeds dir ["A.hs", "th.hs", "out.hs", "--check-output", "-XTemplateHaskell"]
+          hs <- readFile (dir </> "out.hs")
+          assertBool hs ("$(y)" `isInfixOf` hs)
       , testCase "--positions=header and --check-output as -optF arguments" $ do
           dir <- package "pgmf-optf" [("in.hs", "{-# OPTIONS_GHC -F -pgmF curly #-}\n" ++ moduleA)]
           _ <- succeeds dir ["A.hs", "in.hs", "out.hs", "--positions=header", "--check-output"]
@@ -407,6 +441,17 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "check-error" [("src/A.curly", broken)]
           out <- fails 1 dir ["check", "src/A.curly"]
           assertBool out ("src/A.curly:" `isPrefixOf` out && ": error: [" `isInfixOf` out)
+      , testCase "-X: an extension from outside, and the file's own pragma after it" $ do
+          dir <- package "check-extension" [ ("src/A.curly", "module A (x)\n\nlet x = [q|not ( curly|]\n")
+                                           , ("src/B.curly", "{-# LANGUAGE NoQuasiQuotes #-}\nmodule B (x)\n\nlet x = [q|not ( curly|]\n") ]
+          out <- fails 1 dir ["check", "src/A.curly"]
+          assertBool out ("src/A.curly:3:9: error: [syntax/extension-off]" `isPrefixOf` out)
+          on <- succeeds dir ["check", "-X", "QuasiQuotes", "src/A.curly"]
+          on @?= ""
+          own <- fails 1 dir ["check", "-XQuasiQuotes", "src/B.curly"]
+          assertBool own ("syntax/extension-off" `isInfixOf` own)
+          help <- succeeds dir ["check", "--help"]
+          assertBool help ("-X EXT" `isInfixOf` help)
       , testCase "a lint warning: printed, exit code 0" $ do
           dir <- package "check-lint-warning" [("src/A.curly", withWarning)]
           out <- succeeds dir ["check", "src/A.curly"]

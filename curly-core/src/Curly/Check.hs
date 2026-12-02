@@ -11,6 +11,10 @@
 -- What is checked, by rule identifier:
 --
 -- [@E1/header@]            the first physical line is the @LINE 1@ pragma with the expected path
+--                          (under @CPP@ a @\#line 1@ directive, which the line of the automatic
+--                          @LANGUAGE@ pragma may precede; every other rule about @LINE@ pragmas
+--                          then holds for @\#line@ directives, and one may also stand directly
+--                          in front of a directive line of the source)
 -- [@E1/line-own-line@]     a @LINE@ pragma shares its physical line with something else
 -- [@E1/line-path@]         a @LINE@ pragma has another path than the header, or is malformed
 -- [@E1/line-section@]      a @LINE@ pragma outside the head of a function or binding with inline annotations
@@ -46,6 +50,7 @@ module Curly.Check
   ( Violation (..)
   , CheckOptions (..)
   , checkOutput
+  , checkOutputWith
   , renderViolation
   , sourceHashPrefix
   ) where
@@ -109,7 +114,7 @@ endOf t = let p = spanEnd (tokSpan t) in (posLine p, posCol p)
 facts :: ParseResult -> Facts
 facts parsed = Facts
   { fTokens = toks
-  , fRaw = [(startOf t, endOf t) | t <- toks, tokKind t == TkRawHs]
+  , fRaw = [(startOf t, endOf t) | t <- toks, tokKind t `elem` [TkRawHs, TkQuasiQuote]]
   , fDocs = S.fromList
       [ (posLine p, posCol p)
       | t <- toks, tr <- tokLeading t ++ tokTrailing t
@@ -157,11 +162,25 @@ sensitive = ["-", "!", "~", "@", "$", "$$", ".", "%", "?", "#"]
 -- The checker
 
 checkOutput :: CheckOptions -> Text -> Text -> [Violation]
-checkOutput opts source output = concat
-  [ header, linePragmas, columnPragmas, tokenPositions, order, layoutBraces, comments
+checkOutput = checkOutputWith []
+
+-- | 'checkOutput' for a file that was translated with extensions given from
+-- outside (@-X@ on the command line).
+checkOutputWith :: [Text] -> CheckOptions -> Text -> Text -> [Violation]
+checkOutputWith given opts source output = concat
+  [ header, linePragmas, lineDirectives, columnPragmas, tokenPositions, order, layoutBraces, comments
   , operators, occurrences, placeholders, updates, semicolonGuards, casesParams ]
   where
-    f = facts (parseModule source)
+    parsed = parseModuleWith given source
+    f = facts parsed
+    on e = S.member e (parseExtensions parsed)
+    cpp = on "CPP"
+    -- the lexical modes of the output are those of the source
+    lexOptions = defaultHsLexOptions
+      { hsCpp = cpp, hsQuasiQuotes = on "QuasiQuotes"
+      , hsThQuotes = on "TemplateHaskell" || on "TemplateHaskellQuotes"
+      , hsUnboxed = on "UnboxedTuples" || on "UnboxedSums", hsMultiline = on "MultilineStrings"
+      , hsMagicHash = on "MagicHash" }
     full = coPositions opts == PositionsFull
     outLines = T.splitOn "\n" output
     physLine n = case drop (n - 1) outLines of
@@ -173,9 +192,9 @@ checkOutput opts source output = concat
     -- to the first token of the module.
     switches = concat
       [ extensionSwitches (hsText t)
-      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsComment t) (hsLex defaultHsLexOptions output)
+      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex lexOptions output)
       , hsKind t == HsPragma ]
-    allToks = hsLex defaultHsLexOptions
+    allToks = hsLex lexOptions
       { hsRecursiveDo = switchedOn "RecursiveDo" switches, hsArrows = switchedOn "Arrows" switches } output
     inRaw t = any (\(s, e) -> (hsLine t, hsCol t) >= s && (hsLine t, hsCol t) < e) (fRaw f)
     -- what GHC's parser sees, with the raw blocks taken out
@@ -195,11 +214,28 @@ checkOutput opts source output = concat
     special s t = hsKind t == HsSpecial && hsText t == s
     violation rule t msg = Violation rule (hsPhysLine t) msg
 
-    expectedHeader = "{-# LINE 1 \"" <> coLinePath opts <> "\" #-}"
+    expectedHeader
+      | cpp = "#line 1 \"" <> coLinePath opts <> "\""
+      | otherwise = "{-# LINE 1 \"" <> coLinePath opts <> "\" #-}"
+    -- under CPP the automatic LANGUAGE pragma has the first line to itself
+    headerLine
+      | cpp, "{-# LANGUAGE " `T.isPrefixOf` physLine 1, "#-}" `T.isSuffixOf` physLine 1 = 2
+      | otherwise = 1 :: Int
 
     -- E1 -------------------------------------------------------------------
 
-    header = [ Violation "E1/header" 1 ("the first line must be " <> expectedHeader) | physLine 1 /= expectedHeader ]
+    header = [ Violation "E1/header" 1 ("the first line must be " <> expectedHeader) | physLine headerLine /= expectedHeader ]
+    lineDirectives = concat
+      [ case hsLineDirective t of
+          Just (n, path) -> concat
+            [ [ violation "E1/line-path" t "the path of `#line` differs from the file header" | path /= coLinePath opts ]
+            , [ violation "E1/line-section" t "`#line` may only appear inside the synthesized-signature section of a function head with inline annotations, or directly in front of a directive of the source"
+              | hsPhysLine t /= headerLine
+              , not ("#" `T.isPrefixOf` physLine (hsPhysLine t + 1))
+              , not full || not (any (\(a, b) -> n >= a && n <= b) (fSections f)) ]
+            ]
+          Nothing -> [violation "E1/line-path" t "malformed `#line` directive (it must be a line number followed by a quoted file name)"]
+      | t <- allToks, hsKind t == HsCppLine, "line" `T.isPrefixOf` T.stripStart (T.drop 1 (hsText t)) ]
 
     linePragmas = concat
       [ concat
@@ -227,9 +263,9 @@ checkOutput opts source output = concat
     tokenPositions = concatMap one (fTokens f)
       where
         one t
-          | not (isIdentKind k || isLiteralKind k || k == TkBacktick) = []
-          | found (l, c) = []
-          | k == TkBacktick, found (l, c + 1) = []
+          | not (isIdentKind k || isLiteralKind k || k `elem` [TkBacktick, TkLabel, TkImplicitParam]) = []
+          | not inner, found (l, c) = []
+          | k == TkBacktick || inner, found (l, c + 1) = []
           | not full, inSection = []
           -- E2 lets a piece drift where no pragma can stand in front of it:
           -- the operand that touches a prefix or tight symbol
@@ -240,7 +276,11 @@ checkOutput opts source output = concat
           where
             k = tokKind t
             (l, c) = startOf t
-            texts = if k == TkBacktick then [backtickBody t] else [tokText t]
+            -- the name of a label or an implicit parameter follows its symbol
+            inner = k `elem` [TkLabel, TkImplicitParam]
+            texts | k == TkBacktick = [backtickBody t]
+                  | inner = [T.drop 1 (tokText t)]
+                  | otherwise = [tokText t]
             found pos
               | full = any ((`elem` texts) . hsText) (M.findWithDefault [] pos at)
               | otherwise = False
@@ -335,8 +375,14 @@ checkOutput opts source output = concat
     occurrences =
       let key l = if full then l else 0
           src = M.fromListWith (++)
-            [ (key (fst (startOf t)), [(tokText t, expected t)])
-            | t <- fTokens f, tokOcc t /= OccNone, tokText t `elem` sensitive ]
+            ([ (key (fst (startOf t)), [(tokText t, expected t)])
+             | t <- fTokens f, tokOcc t /= OccNone, tokText t `elem` sensitive ]
+             -- the symbol of a label or an implicit parameter is a prefix occurrence
+             ++ [ (key (fst (startOf t)), [(T.take 1 (tokText t), HsPrefixOcc)])
+                | t <- fTokens f, tokKind t `elem` [TkLabel, TkImplicitParam] ]
+             -- the operator name a synthesized signature repeats
+             ++ [ (key (fst (startOf t)), [(tokText t, HsLooseOcc)])
+                | t <- fSigOps f, tokOcc t /= OccNone, tokText t `elem` sensitive ])
           out = M.fromListWith (++)
             [ (key (hsLine t), [(hsText t, hsOccurrence t)])
             | t <- codeOut, hsKind t `elem` [HsVarSym, HsReservedOp], hsText t `elem` sensitive ]

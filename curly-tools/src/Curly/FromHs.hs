@@ -14,6 +14,7 @@ module Curly.FromHs
   , Result (..)
   , fromHs
   , toHs
+  , toHsWith
   , RoundTrip (..)
   , roundTrip
   , cabalSettings
@@ -76,7 +77,6 @@ skipCategory s = case s of
   SkipAbandon a -> case a of
     AbNegationFixity{} -> "negation-unknown-fixity"
     AbRawNegation{} -> "negation-in-raw-block"
-    AbLexicalExtension e -> "lexical-extension:" <> e
     AbOther t -> "other:" <> t
 
 data Result = Result
@@ -102,7 +102,12 @@ fromHs opts path src
 
 -- | curly to Haskell with curly-core's emitter.
 toHs :: FilePath -> Text -> Either [(Text, Text)] Text
-toHs path src = case emitSource (defaultEmitOptions (T.pack path)) src of
+toHs = toHsWith []
+
+-- | 'toHs' with extensions that are on without being named in the file: the
+-- settings of the package the Haskell module came from.
+toHsWith :: [Text] -> FilePath -> Text -> Either [(Text, Text)] Text
+toHsWith exts path src = case emitSource (defaultEmitOptions (T.pack path)) { eoExtensions = exts } src of
   (_, Just r) -> Right (erText r)
   (diags, Nothing) -> Left [(diagRule d, renderDiagnostic path src d) | d <- diags, isError d]
 
@@ -115,7 +120,7 @@ data RoundTrip
 
 -- | @H → curly → H'@ and the comparison of the two trees.
 roundTrip :: Options -> FilePath -> Result -> RoundTrip
-roundTrip opts path (Result pd cv) = case toHs (path ++ ".curly") (cvText cv) of
+roundTrip opts path (Result pd cv) = case toHsWith (map T.pack (poExtensions (optParse opts))) (path ++ ".curly") (cvText cv) of
   Left diags -> CurlyRejected diags
   Right hs' ->
     -- the generated file is read with the extensions of the original (the

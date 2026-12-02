@@ -10,6 +10,7 @@ import System.Exit (ExitCode (..), exitWith)
 import System.IO (hPutStr, hPutStrLn, stderr, stdin, stdout)
 
 import Curly.Lint (LintConfig, defaultLintConfig, lintOption, lintOptionsHelp)
+import Curly.Pragma (extensionOption, extensionOptionHelp)
 import Curly.Lsp.Server
 import Paths_curly_lsp (version)
 
@@ -24,7 +25,7 @@ usage = unlines $
   , "      --stdio              accepted and ignored (stdio is the only transport)"
   , "      --version"
   , "  -h, --help"
-  ] ++ lintOptionsHelp
+  ] ++ extensionOptionHelp ++ lintOptionsHelp
 
 main :: IO ()
 main = do
@@ -32,18 +33,22 @@ main = do
   case args of
     _ | any (`elem` ["--help", "-h"]) args -> putStr usage
     ["--version"] -> putStrLn ("curly-lsp " ++ showVersion version)
-    _ -> case options args defaultLintConfig of
+    _ -> case options args (defaultLintConfig, []) of
       Left problem -> do
         hPutStrLn stderr ("curly-lsp: " ++ problem)
         hPutStr stderr usage
         exitWith (ExitFailure 2)
-      Right lint ->
-        serve (Config lint (T.pack (showVersion version))) stdin stdout >>= exitWith
+      Right (lint, exts) ->
+        serve (Config lint (T.pack (showVersion version)) exts) stdin stdout >>= exitWith
 
-options :: [String] -> LintConfig -> Either String LintConfig
-options [] lint = Right lint
-options ("--stdio" : rest) lint = options rest lint
-options (o : rest) lint = case lintOption o lint of
-  Just (Right lint') -> options rest lint'
-  Just (Left problem) -> Left problem
-  Nothing -> Left ("unknown option " ++ o)
+options :: [String] -> (LintConfig, [T.Text]) -> Either String (LintConfig, [T.Text])
+options [] (lint, exts) = Right (lint, reverse exts)
+options args@(o : rest) (lint, exts)
+  | Just result <- extensionOption args = case result of
+      Right (e, rest') -> options rest' (lint, e : exts)
+      Left problem -> Left problem
+  | o == "--stdio" = options rest (lint, exts)
+  | otherwise = case lintOption o lint of
+      Just (Right lint') -> options rest (lint', exts)
+      Just (Left problem) -> Left problem
+      Nothing -> Left ("unknown option " ++ o)

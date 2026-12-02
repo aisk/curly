@@ -1,0 +1,30 @@
+{-# LANGUAGE QuasiQuotes #-}
+/** Quasi-quotes as an expression, a pattern, a type and a declaration. */
+module Main (main)
+
+import Quoters (constant, named, text)
+
+[constant|answer 42|]
+
+/// The text of a quasi-quote is not curly: it is copied as it stands.
+let banner : String = [text|== a banner // not a comment,
+   over { two lines ==|]
+
+fn classify(s: String): [named|Int|] = match (s) {
+  [text|zero|] -> 0
+  [text|one|] -> 1
+  _ -> answer
+}
+
+[constant|
+  limit
+  7
+|]
+
+fn main(): IO<()> = {
+  putStrLn(banner)
+  print(map(classify, ["zero", "one", "many"]))
+  putStrLn([text|a | b |] ++ "]")
+  let wide = [Quoters.text|qualified|]
+  putStrLn(wide ++ show(limit + length([text||])))
+}

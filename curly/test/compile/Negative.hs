@@ -147,6 +147,26 @@ negativeCases =
       "  Fst<'(x, _)> = x" "  Fst<'(x, _)> = y" 17
   , Negative "n61" "type misspelt in a visible kind application" "Foreign"
       "Tag@(Type -> Type)<Maybe>" "Tag@(Type -> Typ)<Maybe>" 13
+  , Negative "n62" "type mismatch inside an unboxed tuple" "MagicHash"
+      "(# a +# b, a *# b #)" "(# a +# b, a *# True #)" 16
+  , Negative "n63" "undefined name next to labels" "Labels"
+      "[#a, #b, #c']" "[#a, #b, cc]" 9
+  , Negative "n64" "type misspelt in an implicit-parameter constraint" "ImplicitParams"
+      "where (?greeting : String) =" "where (?greeting : Strin) =" 19
+  , Negative "n65" "type variable misspelt after a linear arrow" "LinearTypes"
+      "(f: a %1 -> b, x: a)" "(f: a %1 -> bb, x: a)" 12
+  , Negative "n66" "undefined name after a quasi-quote over two lines" "QuasiQuotes"
+      "  _ -> answer\n" "  _ -> answr\n" 7
+  , Negative "n67" "undefined name inside a typed quotation bracket" "TemplateHaskell"
+      "$$([|| 40 + 2 ||])" "$$([|| 40 + twoo ||])" 12
+  , Negative "n68" "type mismatch in the argument of a splice" "TemplateHaskell"
+      "= $(power(3))(x)" "= $(power(True))(x)" 10
+  , Negative "n69" "undefined name in a name quote" "TemplateHaskell"
+      "$(describe('cube))" "$(describe('cub))" 11
+  , Negative "n70" "undefined name after a preprocessor conditional in a block" "Cpp"
+      "  putStrLn(describe((1 : Int)))" "  putStrLn(describ((1 : Int)))" 11
+  , Negative "n71" "type mismatch in a branch of a preprocessor conditional in a class body" "Cpp"
+      "  fn describe(_) = \"big\"" "  fn describe(_) = True" 19
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

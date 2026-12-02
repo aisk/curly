@@ -134,9 +134,40 @@ unitTests = testGroup "unit"
   , testCase "user fixities" $
       body h2010 { optConvert = ConvertOptions (M.fromList [("<%>", Fix 7 AssocL)]) } ["t a b = - a <%> b"]
         @?= Right ["fn t(a, b) = -(a <%> b)"]
-  , testCase "CPP and lexical extensions" $ do
+  , testCase "a module that uses CPP is left alone, one with another lexical extension is not" $ do
       convertText defaultOptions "{-# LANGUAGE CPP #-}\nmodule T where\n" @?= Left "cpp"
-      convertText defaultOptions "{-# LANGUAGE MagicHash #-}\nmodule T where\n" @?= Left "lexical-extension:MagicHash"
+      convertText (withExts ["CPP"]) "module T where\n" @?= Left "cpp"
+      either Just (const Nothing) (convertText defaultOptions "{-# LANGUAGE MagicHash #-}\nmodule T where\n") @?= Nothing
+  , testCase "MagicHash and unboxed tuples and sums" $ do
+      roundTripped (withExts ["MagicHash", "UnboxedTuples", "UnboxedSums"])
+        ["f x# = (# x#, 1# #)", "g :: (# Int | Bool #) -> Int#", "g (# _ | #) = -1#", "g (# | _ #) = 'c'# `seq` 2#", "h = (# #)"]
+        @?= Right ["fn f(x#) = (# x#, 1# #)", "g : (# Int | Bool #) -> Int#", "fn g((# _ | #)) = -1#", "fn g((# | _ #)) = 'c'# `seq` 2#", "let h = (##)"]
+  , testCase "an operator that starts with a hash keeps away from the parenthesis" $
+      roundTripped (withExts ["UnboxedTuples"]) ["t = (x # )", "u = ( # x)", "v = ( #. ) 1 2"]
+        @?= Right ["let t = (x # )", "let u = ( # x)", "let v = ( #. )(1, 2)"]
+  , testCase "overloaded labels" $ do
+      roundTripped (withExts ["OverloadedLabels"]) ["t = f #name (#a # #b)"] @?= Right ["let t = f(#name, #a # #b)"]
+      -- next to unboxed tuples `(#` cannot be followed by a label: the declaration stays Haskell
+      roundTripped (withExts ["OverloadedLabels", "UnboxedTuples"]) ["t = f #name"] @?= Right ["[hs|", "t = f #name", "|]"]
+  , testCase "implicit parameters" $ do
+      roundTripped (withExts ["ImplicitParams"]) ["t :: (?x :: Int, Show a) => a -> Int", "t _ = let ?y = ?x in u", "v = do { let { ?x = 1 }; w }"]
+        @?= Right ["fn t(_: a): Int where (?x : Int), Show<a> = { let ?y = ?x; u }", "fn v() { let ?x = 1; w }"]
+      -- two at once are bound side by side, which a block cannot say
+      roundTripped (withExts ["ImplicitParams"]) ["t = let { ?x = 1; ?y = 2 } in u"] @?= Right ["[hs|", "t = let { ?x = 1; ?y = 2 } in u", "|]"]
+  , testCase "linear arrows" $
+      roundTripped (withExts ["LinearTypes", "GADTs"]) ["t :: a %1 -> b %m -> (c %'Many -> d)", "t = u", "data B a where { B :: a %1 -> b -> B a }"]
+        @?= Right ["let t: a %1 -> b %m -> (c %'Many -> d) = u", "data B<a> where {", "  B : a %1 -> b -> B<a>", "}"]
+  , testCase "Template Haskell" $ do
+      roundTripped (withExts ["TemplateHaskell"]) ["mk ''T", "$(mk 'f)", "$mk2", "t = $(f 'x '(+) ''M.T) + $y + $$(z) + $$w"]
+        @?= Right ["$(mk(''T))", "$(mk('f))", "$mk2", "let t = $(f('x, '(+), ''M.T)) + $y + $$(z) + $$w"]
+      roundTripped (withExts ["TemplateHaskell"]) ["t = [| f x |]", "u = [t| Maybe Int |]", "v = [p| Just x |]", "w = [|| f x ||]", "q = [d| f :: Int -> Int; f x = x; data T = A |]"]
+        @?= Right ["let t = [| f(x) |]", "let u = [t| Maybe<Int> |]", "let v = [p| Just(x) |]", "let w = [|| f(x) ||]"
+                  , "let q = [d|", "  fn f(x: Int): Int = x", "  data T = A", "  |]"]
+      roundTripped (withExts ["TemplateHaskell"]) ["f :: $(t) -> $u", "f $(p) = 1"] @?= Right ["fn f($(p): $(t)): $u = 1"]
+  , testCase "quasi-quotes are copied as they stand" $
+      roundTripped (withExts ["QuasiQuotes"])
+        ["[decls|a b|]", "t :: [ty|Int|]", "t = [sql|select * -- from", "   \"t|] ++ [M.q||]", "f [pat| x y|] = 1"]
+        @?= Right ["[decls|a b|]", "let t: [ty|Int|] = [sql|select * -- from", "   \"t|] ++ [M.q||]", "fn f([pat| x y|]) = 1"]
   , testCase "signature and binding become one declaration" $
       body defaultOptions ["f :: Ord a => a -> [a] -> Bool", "f x ys = x `elem` ys", "g :: Int", "g = 1", "h :: Int -> Int", "h 0 = 1", "h n = n"]
         @?= Right [ "fn f(x: a, ys: [a]): Bool where Ord<a> = x `elem` ys", "let g: Int = 1"
@@ -209,6 +240,15 @@ unitTests = testGroup "unit"
   ]
   where
     withExts es = defaultOptions { optParse = defaultParseOptions { poExtensions = es } }
+
+-- | 'body' for declarations that also have to pass the round trip.
+roundTripped :: Options -> [Text] -> Either Text [Text]
+roundTripped opts ls = case fromHs opts "T.hs" src of
+  Left skip -> Left (skipCategory skip)
+  Right r -> case roundTrip opts "T.hs" r of
+    RoundTripOk -> body opts ls
+    other -> Left (T.pack (show other))
+  where src = T.unlines ("module T where" : ls)
 
 -- | Convert, change the curly text, and tell whether the round trip
 -- notices.

@@ -1,0 +1,33 @@
+{-# LANGUAGE LinearTypes, GADTs #-}
+/** Linear arrows in signatures, parameters and constructors. */
+module Main (main)
+
+swapL : (a, b) %1 -> (b, a)
+fn swapL((x, y)) = (y, x)
+
+/// A linear function as a parameter.
+fn applyL<a, b>(f: a %1 -> b, x: a): b = f(x)
+
+/// Multiplicity polymorphism.
+compose : (b %m -> c) -> (a %m -> b) -> a %m -> c
+fn compose(f, g) = x => f(g(x))
+
+data Box<a> where {
+  Box : a %1 -> Box<a>
+  Plain : a -> Box<a>
+}
+
+unbox : Box<a> %1 -> a
+fn unbox(Box(x)) = x
+fn unbox(Plain(x)) = x
+
+/// `%` with whitespace on both sides is an ordinary operator.
+fn (%)(a: Int, b: Int): Int = a `mod` b
+
+fn main(): IO<()> = {
+  print(swapL(((1 : Int), "one")))
+  print(applyL(swapL, ('a', True)))
+  print(compose(swapL, swapL)(((2 : Int), 'b')))
+  print(unbox(Box("boxed")) ++ unbox(Plain("!")))
+  print(17 % 5)
+}

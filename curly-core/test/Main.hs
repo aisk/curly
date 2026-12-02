@@ -13,6 +13,7 @@ import ExampleTests
 import Examples
 import GuideTests
 import EmitTests
+import ExtensionTests
 import LexerTests
 import LintTests
 import LosslessTests
@@ -40,6 +41,7 @@ main = do
     , checkTests
     , lintTests examples extras
     , pragmaTests
+    , extensionTests
     , propertyTests [(n, s) | (n, s) <- extras]
     , guideTests guides
     ]

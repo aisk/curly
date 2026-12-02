@@ -150,6 +150,11 @@ endsStatement condParen inFixity afterDot t = case tokKind t of
   TkPragma -> True
   TkPragmaClose -> True
   TkRawHs -> True
+  TkQuasiQuote -> True
+  TkLabel -> True
+  TkImplicitParam -> True
+  TkThClose -> True
+  TkCloseUnboxed -> True
   TkBacktick -> afterDot || inFixity
   k | isSymbolKind k -> inFixity
   _ -> False
@@ -164,7 +169,7 @@ continues prefix t = case tokKind t of
   TkSemi -> True
   TkSpread -> True
   TkKeyword -> tokText t `elem` ["else", "where", "deriving"]
-  k -> k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose]
+  k -> k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose, TkThClose, TkCloseUnboxed]
 
 -- What the oracle needs to know about the place in front of every token.
 data Place = Place
@@ -190,11 +195,14 @@ places = go [] False False Nothing
             TkOpenParen -> ((Round, cond) : stack, False)
             TkOpenBracket -> ((Square, False) : stack, False)
             TkOpenBrace -> ((Curly, False) : stack, False)
+            TkOpenUnboxed -> ((Round, False) : stack, False)
+            -- the declarations of a quotation are separated like those of a block
+            TkThOpen -> ((if tokText t == "[d|" then Curly else Square, False) : stack, False)
             TkTightLt -> ((Angle, False) : stack, False)
             TkPragmaOpen -> ((if pragmaName t == "RULES" then Rules else Content, False) : stack, False)
             -- the end of a pragma closes whatever is still open inside it
             TkPragmaClose -> (drop 1 (dropWhile ((`notElem` [Rules, Content]) . fst) stack), False)
-            k | k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle] ->
+            k | k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose, TkCloseUnboxed] ->
                   (drop 1 stack, maybe False snd (safeHead stack))
             _ -> (stack, False)
           afterDot = maybe False (\p -> tokText p == "." && tokOcc p == OccTight) prev
@@ -272,7 +280,7 @@ prop_lineBreak programs =
            expectSemi = semicolonBefore pl t
            -- an opening bracket or a dot at the start of a line is read differently
            -- by the parser although no semicolon is inserted
-           neutral = tokKind t `notElem` [TkOpenParen, TkOpenBracket, TkOpenBrace] && tokText t /= "."
+           neutral = tokKind t `notElem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkOpenUnboxed, TkThOpen] && tokText t /= "."
            here = name ++ ":" ++ show (posLine (spanStart (tokSpan t))) ++ ":" ++ show (posCol (spanStart (tokSpan t)))
        in label (if expectSemi then "semicolon predicted" else "no semicolon predicted") $
           counterexample here $

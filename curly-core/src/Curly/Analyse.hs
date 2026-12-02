@@ -33,7 +33,7 @@ data Analysis = Analysis
 -- | Parse, lint and, if that leaves no error, translate.
 analyseSource :: LintConfig -> EmitOptions -> Text -> Analysis
 analyseSource lint opts src =
-  let parsed = parseModule src
+  let parsed = parseModuleWith (eoExtensions opts) src
       diags = parseDiagnostics parsed ++ lintModule lint parsed
       (more, result)
         | any isError diags = ([], Nothing)

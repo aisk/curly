@@ -215,6 +215,10 @@ normImport i = case ideclQualified i of
   QualifiedPost -> i { ideclQualified = QualifiedPre }
   _ -> i
 
+-- A declaration splice with and without its `$`.
+normSpliceDecl :: SpliceDecl GhcPs -> SpliceDecl GhcPs
+normSpliceDecl (SpliceDecl x s _) = SpliceDecl x s DollarSplice
+
 normLayout :: LayoutInfo GhcPs -> LayoutInfo GhcPs
 normLayout _ = NoLayoutInfo
 
@@ -234,7 +238,7 @@ normalize scopes = pass2 . pass1 . maybe id rescope scopes . blankAnns
     pass1 = everywhere (mkT markE . mkT markP . mkT markT)
     pass2 :: HsModule GhcPs -> HsModule GhcPs
     pass2 = everywhere (mkT normE . mkT normP . mkT normT . mkT normCtxt . mkT normPatSyn . mkT normImport
-                        . mkT normLayout . mkT normSortKey . mkT normToken . mkT normComments)
+                        . mkT normSpliceDecl . mkT normLayout . mkT normSortKey . mkT normToken . mkT normComments)
 
 -- | The text that is compared.  'Just' scopes: the module was read under
 -- Haskell 2010 negation and is rescoped first.

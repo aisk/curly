@@ -42,6 +42,7 @@ module Curly.Emit.Monad
   , freshArg
   , report
   , recursiveDoOn
+  , emitExprNode
   , setRawSeparator
   , RawSeparator (..)
   , tokenPos
@@ -53,6 +54,7 @@ import qualified Data.IntSet as IS
 import Data.Text (Text)
 import qualified Data.Text as T
 
+import Curly.Cst (Node)
 import Curly.Diagnostic
 import Curly.Emit.Piece
 import Curly.Lexer (isSymChar)
@@ -64,6 +66,9 @@ data EmitEnv = EmitEnv
   , envRecursiveDo :: !Bool
     -- ^ @RecursiveDo@ is on in the generated file: @mdo@ and @rec@ are
     -- keywords in its raw blocks
+  , envExpr        :: Node -> E ()
+    -- ^ the walk over an expression, for the places where the walk over a
+    -- type meets one (a splice)
   }
 
 -- | What the walk has to know to place the @;@ after a raw declaration block
@@ -123,6 +128,10 @@ runE env walk =
 
 recursiveDoOn :: E Bool
 recursiveDoOn = E (\env st -> (envRecursiveDo env, st))
+
+-- | Emit an expression node from outside the expression walk.
+emitExprNode :: Node -> E ()
+emitExprNode n = E (\env st -> unE (envExpr env n) env st)
 
 report :: Diagnostic -> E ()
 report d = modify (\st -> st { stDiags = d : stDiags st })
@@ -255,9 +264,18 @@ tokenPiece t =
        OccPrefix -> p { pcPrefix = True, pcGlueNext = True }
        OccTight -> p { pcGlue = True, pcGlueNext = True }
        OccLoose -> p { pcSepNext = tokWsAfter t }
-       OccNone
-         | tokKind t == TkTick -> p { pcGlueNext = True }
-         | otherwise -> p
+       OccNone -> case tokKind t of
+         TkTick -> p { pcGlueNext = True }
+         -- a label or an implicit parameter must not touch an operand before
+         -- it, and `#)` must not become the hash of a MagicHash name
+         TkLabel -> p { pcPrefix = True }
+         TkImplicitParam -> p { pcPrefix = True }
+         TkCloseUnboxed -> p { pcPrefix = True }
+         -- verbatim text over several lines stays where it is
+         TkQuasiQuote -> p { pcForce = T.any (== '\n') (tokText t) }
+         -- a directive is a line of its own
+         TkCppDirective -> p { pcOwnLine = True, pcEndsLine = True }
+         _ -> p
 
 -- Mark the token as handled and write the Haddock comments around it.
 visit :: Token -> E () -> E ()
@@ -318,7 +336,11 @@ semicolon :: Token -> E ()
 semicolon t = do
   st <- get
   env <- E (\e s -> (e, s))
+  let before = envTokens env ! max (fst (bounds (envTokens env))) (tokIndex t - 1)
   case stRawSep st of
+    -- the separator after a preprocessor directive: the one before the
+    -- directive has ended the item, and the line of the directive is taken
+    _ | tokAuto t, tokKind before == TkCppDirective -> clearRawSep
     Nothing
       | tokAuto t -> emitPiece (trailPiece ";")
       | otherwise -> emitPiece (piece ";" (tokenPos t))

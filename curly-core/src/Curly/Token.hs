@@ -66,6 +66,15 @@ data TokenKind
   | TkPragmaOpen     -- ^ @{-\# SPECIALIZE@: the opening of a pragma whose content is curly tokens
   | TkPragmaClose    -- ^ the @\#-}@ that closes a 'TkPragmaOpen'
   | TkRawHs          -- ^ @[hs| ... |]@ or @[hs:TAG| ... |TAG]@, contents opaque
+  | TkQuasiQuote     -- ^ @[name| ... |]@ under @QuasiQuotes@, contents opaque
+  | TkLabel          -- ^ @\#name@ under @OverloadedLabels@
+  | TkImplicitParam  -- ^ @?name@ under @ImplicitParams@
+  | TkSplice         -- ^ a prefix @$@ or @$$@ under @TemplateHaskell@
+  | TkThOpen         -- ^ @[|@, @[e|@, @[d|@, @[t|@, @[p|@, @[||@ under @TemplateHaskellQuotes@
+  | TkThClose        -- ^ @|]@ or @||]@
+  | TkOpenUnboxed    -- ^ @(\#@ under @UnboxedTuples@ or @UnboxedSums@
+  | TkCloseUnboxed   -- ^ @\#)@
+  | TkCppDirective   -- ^ a preprocessor directive line under @CPP@, without its newline
   | TkOpenParen | TkCloseParen
   | TkOpenBracket | TkCloseBracket
   | TkOpenBrace | TkCloseBrace
@@ -137,10 +146,10 @@ isLiteralKind :: TokenKind -> Bool
 isLiteralKind k = k `elem` [TkInteger, TkFloat, TkChar, TkString]
 
 isCloser :: TokenKind -> Bool
-isCloser k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose]
+isCloser k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose, TkThClose, TkCloseUnboxed]
 
 isOpener :: TokenKind -> Bool
-isOpener k = k `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkPragmaOpen]
+isOpener k = k `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkPragmaOpen, TkThOpen, TkOpenUnboxed]
 
 tokIs :: TokenKind -> Token -> Bool
 tokIs k t = tokKind t == k

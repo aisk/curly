@@ -239,10 +239,14 @@ instead of being resolved one way:
 | `x @Int`, `x@ Int` | `syntax/unexpected-token` | `x@Int` |
 | `a<b`, `f(x)<3` | `syntax/angle-in-expression` | `a < b` |
 
-`$`, `$$`, `?`, `#` and `%` are classified in the same way, but at present
-they are ordinary operators in every position, except that a prefix `$x` or
-`?x` at the start of an operand is reported as an unsupported Template Haskell
-splice or implicit parameter.
+`$`, `$$`, `?`, `#` and `%` are classified in the same way. They are
+ordinary operators until an extension gives the prefix form a meaning: `$x`
+and `$$x` are splices under `TemplateHaskell`, `?x` is an implicit parameter
+under `ImplicitParams`, `#x` is a label under `OverloadedLabels`, and `%m` in
+a type is a multiplicity under `LinearTypes`. See
+[Extensions that change the lexing](#extensions-that-change-the-lexing).
+Without the extension, a prefix `$x` or `?x` at the start of an operand is an
+error that names it (`syntax/extension-off`).
 
 `<` has a rule of its own, which looks only at the left side: a `<` that
 directly follows an identifier, a literal, a backtick name, `)`, `]` or a
@@ -1693,7 +1697,9 @@ a `;`, and a rule may continue on the next line after its name, after
 `forall ... .` and around its `=`. Writing `::` where the pragma takes `:` is
 the error `syntax/pragma-double-colon`.
 
-Every other pragma is copied unchanged, whatever it contains.
+Every other pragma is copied unchanged, whatever it contains. In front of
+the `module` line every pragma belongs to the file header, whatever its name
+(`{-# HLINT ... #-}`, for example).
 
 ```curly
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -1734,20 +1740,387 @@ alone (`GADTs`, `TypeFamilies`, `TypeFamilyDependencies`, `RankNTypes`,
 `RoleAnnotations`, `CApiFFI`, `OverloadedStrings`, `StrictData`, ...).
 `GHC2021` as the default language is a good base.
 
-Two restrictions on the file header:
+One restriction on the file header: `NoLexicalNegation` is an error
+(`syntax/no-lexical-negation`), in a `LANGUAGE` pragma and as an `-X` flag in
+an `OPTIONS_GHC` pragma alike. The two are one list of switches, and the last
+one that names an extension decides.
 
-- `NoLexicalNegation` is an error (`syntax/no-lexical-negation`).
-- Switching on an extension that changes how source text is tokenised is
-  rejected (`unsupported/lexical-extension`), because curly's lexer does not
-  implement these modes: `CPP`, `TemplateHaskell`, `TemplateHaskellQuotes`,
-  `QuasiQuotes`, `MagicHash`, `UnboxedTuples`, `UnboxedSums`,
-  `OverloadedLabels`, `ImplicitParams`, `LinearTypes`, `MultilineStrings`,
-  `Arrows`, `StaticPointers`.
+## Extensions that change the lexing
 
-Both apply to a `LANGUAGE` pragma and to an `-X` flag in an `OPTIONS_GHC`
-pragma alike (`{-# OPTIONS_GHC -XMagicHash #-}` is rejected as
-`{-# LANGUAGE MagicHash #-}` is); the two are one list of switches, and the
-last one that names an extension decides.
+Some GHC extensions change how a file is split into tokens. curly's lexer
+follows them: with the extension on, the spelling means what it means in
+Haskell, and with the extension off it is read as before, as an operator or
+a bracket. Using a construct without its extension is an error that names
+the extension (`syntax/extension-off`).
+
+An extension is switched in three places, which form one list; the last
+switch that names an extension decides:
+
+- `-X EXT` on the command line of `curly check`, `curly build`, `curly-lsp`
+  or the `-pgmF` preprocessor, for what the cabal file turns on for the whole
+  package (`default-extensions`);
+- a `LANGUAGE` pragma in the file header;
+- an `-X` flag in an `OPTIONS_GHC` pragma in the file header.
+
+The file header ends at the `module` line or, in a file without one, at the
+first declaration. A pragma further down does not change the lexing.
+
+| Extension | What it adds |
+|---|---|
+| `MagicHash` | names and literals that end in `#` |
+| `UnboxedTuples`, `UnboxedSums` | the brackets `(#` and `#)` |
+| `OverloadedLabels` | `#name` |
+| `ImplicitParams` | `?name`, `let ?name = e` |
+| `LinearTypes` | `a %1 -> b`, `a %m -> b` |
+| `QuasiQuotes` | `[name\| text \|]` |
+| `TemplateHaskell` | splices, quotation brackets, name quotes |
+| `TemplateHaskellQuotes` | quotation brackets and name quotes; splices only inside a quotation |
+| `CPP` | preprocessor directives |
+| `MultilineStrings` | `"""` strings, copied to the output as they are |
+| `Arrows`, `StaticPointers`, `TransformListComp` | nothing; see [below](#extensions-without-a-notation) |
+
+`NegativeLiterals` changes nothing in curly: negation is always that of
+`LexicalNegation`.
+
+### `MagicHash` and unboxed tuples and sums
+
+Under `MagicHash` a name may end in `#`, and so may a literal: `1#`, `2##`,
+`'c'#`, `"s"#`, `1.5##`. The hash belongs to the token.
+
+Under `UnboxedTuples` or `UnboxedSums`, `(#` and `#)` are brackets, in
+expressions, patterns and types: `(# a, b #)`, `(# #)`, and for a sum
+`(# Int | Bool #)` with the alternatives `(# x | #)` and `(# | y #)`.
+
+```curly
+{-# LANGUAGE MagicHash, UnboxedTuples #-}
+module Unboxed (sumProd, divide)
+
+import GHC.Exts (Int(I#), Int#, quotRemInt#, (*#), (+#))
+
+fn sumProd(a: Int#, b: Int#): (# Int#, Int# #) = (# a +# b, a *# b #)
+
+fn divide(a: Int, b: Int): (Int, Int) = match ((a, b)) {
+  (I#(x#), I#(y#)) -> match (quotRemInt#(x#, y#)) {
+    (# q#, r# #) -> (I#(q#), I#(r#))
+  }
+}
+```
+
+```haskell
+sumProd :: Int# -> Int# -> (# Int#, Int# #)
+sumProd a b = (# a +# b, a *# b #)
+
+divide :: Int -> Int -> (Int, Int)
+divide a b = case ((a, b)) of {
+  (I# x#, I# y#) -> case (quotRemInt# x# y#) of {
+    (# q#, r# #) -> (I# q#, I# r#) } }
+```
+
+Two things to know:
+
+- A token that ends in `#` is not followed directly by a prefix symbol:
+  `x#-1` and `p#.f` are errors (`lex/after-magic-hash`). Write `x# - 1` and
+  `(p#).f`.
+- `(#` is the bracket whatever follows it, as in GHC. An operator section or
+  an operator name that starts with `#` needs a blank: `( # )`, `( #. x)`,
+  and a label in an argument list is written `f( #name)`.
+
+### Overloaded labels
+
+Under `OverloadedLabels`, `#name` is a label: one token, written without a
+blank and not directly after an operand.
+
+```curly
+{-# LANGUAGE OverloadedLabels #-}
+module Labels (width, both)
+
+let width = #width
+
+fn both(f) = (f(#left), f(#right))
+```
+
+The operator `#` is still there, with a blank on both sides (`a # b`).
+`a#b` is the error `lex/tight-label`, and `a #b`, a label directly after an
+operand, is `syntax/prefix-after-operand`: arguments go in parentheses. The
+name of a label is an identifier; the quoted form `#"any text"` is not
+available.
+
+### Implicit parameters
+
+Under `ImplicitParams`, `?name` is an implicit parameter. It is used like a
+variable, bound by a statement of a block, and declared by a constraint.
+
+```curly
+{-# LANGUAGE ImplicitParams #-}
+module Greeting (greet, formal)
+
+fn greet(who: String): String where (?greeting : String) = ?greeting ++ ", " ++ who
+
+fn formal(who: String): String = {
+  let title = "dear "
+  let ?greeting = "good day"
+  greet(title ++ who)
+}
+```
+
+```haskell
+greet :: (?greeting :: String) => String -> String
+greet who = ?greeting ++ ", " ++ who
+
+formal :: String -> String
+formal who = let { title = "dear " } in let { ?greeting = "good day" } in
+  greet (title ++ who)
+```
+
+- `let ?x = e` is a statement of a block, pure or monadic, and the parameter
+  is in scope in the statements after it. It is a group of its own: it is
+  not merged with the `let` statements around it, and it takes no type
+  annotation. Anywhere else, at the top level or in a `where`, it is the
+  error `syntax/implicit-param-binding`.
+- The constraint is `(?x : T)`, in its parentheses, in a signature, in a
+  `where` clause of a function head, or among other constraints:
+  `(?x : Int, Show<a>) => a -> String`.
+- The operator `?` needs a blank on both sides. `a?b` is
+  `lex/tight-implicit-param`, `a ?b` is `syntax/prefix-after-operand`.
+
+### Linear types
+
+Under `LinearTypes`, a `%` in front of a type marks the multiplicity of the
+arrow that follows: `a %1 -> b`, `a %m -> b`, `a %'Many -> b`. It is written
+as in Haskell, with a blank before the `%` and none after it, wherever a
+function type is written: in signatures, in inline annotations, and between
+the fields of a GADT constructor.
+
+```curly
+{-# LANGUAGE LinearTypes, GADTs #-}
+module Linear (swap, apply, Box(..))
+
+swap : (a, b) %1 -> (b, a)
+fn swap((x, y)) = (y, x)
+
+fn apply<a, b>(f: a %1 -> b, x: a): b = f(x)
+
+data Box<a> where {
+  Box : a %1 -> Box<a>
+}
+```
+
+In an expression `%` is an ordinary operator and wants a blank on both
+sides or on neither; `a %b` is `syntax/operator-spacing`.
+
+### Quasi-quotes
+
+Under `QuasiQuotes`, `[name|` starts a quasi-quote when nothing separates
+the bracket, the name and the bar. The name may be qualified. Everything up
+to the first `|]` is the text of the quote; it is not curly, and it is
+copied to the output character for character, line breaks included. A
+quasi-quote stands where an expression, a pattern or a type can stand, and
+at the top level as a declaration.
+
+```curly
+{-# LANGUAGE QuasiQuotes #-}
+module Queries (byName, Row, isAll)
+
+import Database.Quoters (row, sql)
+
+[row|name text, age int|]
+
+let byName = [sql|
+  select * from people   -- this is SQL, not curly
+  where name = ?
+|]
+
+fn isAll([sql|*|]) = True
+fn isAll(_) = False
+```
+
+`[hs|` is always a raw block. A list comprehension over a variable needs a
+blank, as in Haskell: `[x | let x <- xs]`. When `TemplateHaskell` is on as
+well, `[e|`, `[d|`, `[t|` and `[p|` are quotation brackets, not quasi-quotes.
+A quote that is not closed is `lex/unterminated-quasi-quote`.
+
+### Template Haskell
+
+Under `TemplateHaskell`:
+
+| | curly | Haskell |
+|---|---|---|
+| splice | `$name`, `$(f(x))` | `$name`, `$(f x)` |
+| typed splice | `$$name`, `$$(f(x))` | `$$name`, `$$(f x)` |
+| expression quotation | `[\| f(x) \|]`, `[e\| f(x) \|]` | `[\| f x \|]` |
+| typed quotation | `[\|\| f(x) \|\|]` | `[\|\| f x \|\|]` |
+| type quotation | `[t\| Maybe<Int> \|]` | `[t\| Maybe Int \|]` |
+| pattern quotation | `[p\| Just(x) \|]` | `[p\| Just x \|]` |
+| declaration quotation | `[d\| fn f(x) = x \|]` | `[d\| f x = x \|]` |
+| name quote | `'f`, `'Just`, `'(+)`, `''Maybe` | the same |
+
+What stands inside a splice or a quotation is curly notation and is
+translated like any other code, with its positions. A splice stands where an
+expression, a pattern or a type can stand, and at the top level as a
+declaration. The declarations of `[d| ... |]` are separated like the
+declarations of a file, by line breaks or `;`.
+
+```curly
+{-# LANGUAGE TemplateHaskell #-}
+module Generated (cube, names, Colour(..))
+
+import Gen (describe, mkConst, power)
+
+data Colour = Red | Green
+
+$(mkConst("seven", 7))
+
+$([d|
+  fn double(n: Int): Int = n * 2
+  let limit : Int = 10
+  |])
+
+fn cube(x: Int): Int = $(power(3))(x)
+
+let names : [String] = [$(describe('cube)), $(describe('Red)), $(describe(''Colour))]
+```
+
+```haskell
+data Colour = Red | Green
+
+$(mkConst "seven" 7)
+
+$([d|
+  double :: Int -> Int
+  double n = n * 2
+  limit :: Int
+  limit = 10
+  |])
+
+cube :: Int -> Int
+cube x = $(power 3) x
+
+names :: [String]
+names = [$(describe 'cube), $(describe 'Red), $(describe ''Colour)]
+```
+
+- A splice is the prefix form of `$`: no blank after it, and not directly
+  after an operand. `f $ x` and `f$x` are the operator, as before.
+  `f $x` is `syntax/prefix-after-operand`; write `f($x)`.
+- After `$` or `$$` comes a name or a parenthesis; anything else is
+  `syntax/splice-form`.
+- A declaration splice needs its `$`. The bare form of Haskell, a top-level
+  line `makeLenses(''T)`, is `syntax/bare-splice`: write `$(makeLenses(''T))`.
+- A character literal wins over a name quote: `'a'` is a character. The name
+  follows its tick directly (`' f` is `syntax/name-quote`).
+- `TemplateHaskellQuotes` gives the quotations and the name quotes. A splice
+  is then allowed inside a quotation, `[| $x + 1 |]`, and nowhere else.
+
+### CPP
+
+Under `CPP`, a line whose first character is `#`, followed by the name of a
+directive (`if`, `ifdef`, `ifndef`, `elif`, `else`, `endif`, `define`,
+`undef`, `include`, `error`, `warning`, `line`, `pragma`), is a preprocessor
+directive. A directive that ends in a backslash continues on the next line.
+The line is copied to the output unchanged, in the first column of a line of
+its own, and the lines around it keep their positions.
+
+A directive ends the statement before it and stands between the items of a
+sequence: between the pragmas of the file header, the imports, the
+declarations of a file, the members of a class or an instance, the
+constructors of a GADT-style declaration, the statements of a block and the
+alternatives of a `match`. Each branch of a conditional has to hold complete
+items.
+
+```curly
+{-# LANGUAGE CPP #-}
+module Compat (order, describe, limit)
+
+#if MIN_VERSION_base(4,8,0)
+import Data.List (sortOn)
+#else
+import Data.List (sortBy)
+import Data.Ord (comparing)
+#endif
+
+#define LIMIT 10
+
+let limit : Int = LIMIT
+
+#if MIN_VERSION_base(4,8,0)
+fn order(xs: [(Int, String)]): [(Int, String)] = sortOn(fst, xs)
+#else
+fn order(xs: [(Int, String)]): [(Int, String)] = sortBy(comparing(fst), xs)
+#endif
+
+fn describe(n: Int): String = match (n) {
+#ifdef WITH_ZERO
+  0 -> "zero"
+#endif
+  _ -> "something"
+}
+```
+
+```haskell
+#if MIN_VERSION_base(4,8,0)
+import Data.List (sortOn);
+#else
+import Data.List (sortBy);
+import Data.Ord (comparing);
+#endif
+
+#define LIMIT 10
+
+limit :: Int;
+limit = LIMIT;
+
+#if MIN_VERSION_base(4,8,0)
+order :: [(Int, String)] -> [(Int, String)];
+order xs = sortOn fst xs;
+#else
+order :: [(Int, String)] -> [(Int, String)];
+order xs = sortBy (comparing fst) xs;
+#endif
+
+describe :: Int -> String;
+describe n = case (n) of {
+#ifdef WITH_ZERO
+  0 -> "zero";
+#endif
+  _ -> "something"
+}
+```
+
+What curly does and does not do with the preprocessor:
+
+- curly does not run it and does not evaluate conditions. It reads the items
+  of every branch, so all branches have to be valid curly.
+- A directive inside parentheses, a list, type arguments or the middle of an
+  expression is the error `cpp/directive-position`. Move the conditional out
+  to whole declarations, statements or alternatives.
+- A block that contains a directive is translated to a `do` block with one
+  `let` per binding, also where it is pure (GHC accepts a `do` that ends in
+  an expression for any type). Bindings on the two sides of a directive
+  cannot refer to each other recursively, and the check for duplicate
+  definitions is off in such a block.
+- A macro without parameters is an identifier to curly and reaches the
+  preprocessor as written. A macro with parameters cannot be called from
+  curly code: `F(a, b)` is a curly call and comes out as `F a b`. Call it
+  inside a raw block.
+- The `#` has to be in the first column. `# define` with blanks after the
+  hash is read, a directive indented by blanks is not.
+- In the generated file the positions are given with `#line` directives
+  instead of `LINE` pragmas, because the preprocessor would not keep the
+  pragma on its line. `#include` is resolved by GHC from the generated file:
+  name the directory in `include-dirs`.
+- The `-pgmF` preprocessor cannot be used for such a file (`pgmf/cpp`); use
+  `curly build`.
+
+### Extensions without a notation
+
+Arrow notation (`Arrows`), `static` forms (`StaticPointers`) and the
+`then group by` family of comprehensions (`TransformListComp`) have no curly
+notation. Write them in a [raw block](#raw-blocks) and switch the extension
+on in the file header. While the extension is on, the words it reserves in
+Haskell cannot be used as names in the curly code of the file either
+(`lex/extension-keyword`): `proc` and the operators `-<`, `>-`, `-<<`, `>>-`
+under `Arrows`, `static` under `StaticPointers`, `by` and `using` under
+`TransformListComp`.
 
 ## Raw blocks
 
@@ -1863,8 +2236,11 @@ Rules:
   access. Inside a raw block write composition with spaces (`f . g`),
   parenthesise negations (`(-x) ^ 2` or `-(x ^ 2)`), and do not start a line
   of a `do` block with `- x`.
-- Extensions that the raw text needs are yours to enable. One that the file
-  header may not switch on (see above) can only be enabled in the cabal file.
+- Extensions that the raw text needs are yours to enable, in the file header
+  or in the cabal file. One that changes the lexing applies to the curly code
+  of the file as well (see
+  [Extensions that change the lexing](#extensions-that-change-the-lexing)),
+  and one that the cabal file enables has to be passed to curly with `-X`.
 - `[hs|` always starts a raw block, whatever extensions are on.
 
 Two more escape routes need no syntax: a `.curly` module is an ordinary
@@ -1874,19 +2250,18 @@ curly.
 
 ## Unsupported Haskell features
 
-The constructs below are not supported at present. Some are recognised and
-reported with an `unsupported/...` diagnostic instead of a generic syntax
-error. The usual way around is a raw declaration block, as in the previous
-section; where that does not work, the table says so.
+The constructs below are not supported at present. The usual way around is
+a raw block, as in the previous section; where that does not work, the table
+says so.
 
 | Haskell feature | Reported as | What to do |
 |---|---|---|
-| Template Haskell: splices, quotation brackets, name quotes | `unsupported/template-haskell` | raw block, with the extension enabled in the cabal file; or a `.hs` module |
-| Quasi-quotes `[name\| ... \|]` | `unsupported/template-haskell` | raw expression block in the tagged form, `[hs:Q\| [sql\| ... \|] \|Q]`, with `QuasiQuotes` enabled in the cabal file |
-| Implicit parameters | `unsupported/implicit-params` | raw block |
-| `MagicHash` names and literals, unboxed tuples and sums, overloaded labels | syntax error | raw block, or a `.hs` module |
-| Arrow notation, `TransformListComp`, `static` | not parsed | raw expression block |
-| Multiline strings (`"""`) | syntax error | an ordinary string literal |
+| Arrow notation, `TransformListComp`, `static` | not parsed | raw expression block, with the extension in the file header |
+| A declaration splice without `$` | `syntax/bare-splice` | `$(...)` |
+| A quoted label, `#"text"` | syntax error | raw expression block |
+| A preprocessor directive inside an expression or a bracket | `cpp/directive-position` | conditionals around whole declarations, statements or alternatives; or a raw block |
+| A call of a preprocessor macro with parameters | none: it is read as a curly call | raw block |
+| Several implicit parameters bound at once (`let ?x = 1; ?y = 2`) | `let ?x` statements bind one after the other | raw expression block |
 | `import M qualified` | syntax error | `import qualified M`, or a raw block among the imports |
 | Infix definitions (`a <+> b = ...`) | syntax error | `fn (<+>)(a, b) = ...` |
 | Infix head of a pattern synonym (`pattern x :> y = ...`) | syntax error | `pattern (:>)(x, y) = ...` |
@@ -1895,12 +2270,8 @@ section; where that does not work, the table says so.
 | Record construction or patterns with an operator constructor (`(:+:) { l = 1 }`) | syntax error | positional form, or a raw block |
 | Nested field update (`OverloadedRecordUpdate`) | not parsed | raw expression block |
 | Haddock section headings and named chunks in an export list | none: there is no syntax | not available |
-| CPP | `unsupported/lexical-extension` for the pragma | no workaround inside a `.curly` file: keep the module as `.hs` |
 | Literate Haskell, `.hs-boot` files | | write them in Haskell |
 
-When an extension from the list of rejected names is enabled from the cabal
-file for the sake of a raw block, GHC applies it to the whole generated file
-while curly's lexer knows nothing of it. Keep the
-curly code of such a file clear of the spellings the extension changes (for
-example `x#` under `MagicHash`, or `[x|` under `QuasiQuotes`), or move the
-code that needs the extension into a `.hs` module.
+When the cabal file enables an extension that changes the lexing, GHC
+applies it to the whole generated file. Tell curly with `-X`, so that both
+read the file the same way.

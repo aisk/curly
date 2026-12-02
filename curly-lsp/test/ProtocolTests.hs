@@ -188,6 +188,15 @@ diagnostics =
           cfg = defaultConfig { cfgLint = lint }
           (out, _) = runWith cfg (map framed [initialize [], didOpen a "curly" 1 "module A (s)\n\nlet s = g(() => 9)\n"])
       map summaries (published a out) @?= [[]]
+  , testCase "extensions: from the header of the file and from the server's command line" $ do
+      let src = "module A (s)\n\nlet s = $(t)\n"
+          rules cfg text = map (map (\(_, _, _, _, _, r) -> r) . summaries)
+                               (published a (fst (runWith cfg (map framed [initialize [], didOpen a "curly" 1 text]))))
+      rules defaultConfig src @?= [["syntax/extension-off"]]
+      rules defaultConfig { cfgExtensions = ["TemplateHaskell"] } src @?= [[]]
+      rules defaultConfig ("{-# LANGUAGE TemplateHaskell #-}\n" <> src) @?= [[]]
+      rules defaultConfig { cfgExtensions = ["TemplateHaskell"] } ("{-# LANGUAGE NoTemplateHaskell #-}\n" <> src)
+        @?= [["syntax/extension-off"]]
   , testCase "the last of several content changes counts; a change by range is not applied" $ do
       let change cs = notify "textDocument/didChange" (JObject
             [("textDocument", JObject [("uri", JString a), ("version", JInt 2)]), ("contentChanges", JArray cs)])

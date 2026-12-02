@@ -19,14 +19,17 @@ module Curly.Pragma
   , pragmaBody
     -- * Extension switches of the file header
   , extensionSwitches
+  , extensionSwitch
   , switchedOn
   , lexicalExtensions
+  , extensionOption
+  , extensionOptionHelp
     -- * Pragmas with curly content
   , contentPragmas
   , isContentPragma
   ) where
 
-import Data.Char (isAlphaNum, isSpace, isUpper)
+import Data.Char (isAlphaNum, isAscii, isSpace, isUpper)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -52,10 +55,14 @@ extensionSwitches text = case pragmaWord text of
   name | name `elem` ["OPTIONS_GHC", "OPTIONS"] ->
     [switch e | w <- T.words (pragmaBody text), Just e <- [T.stripPrefix "-X" w], not (T.null e)]
   _ -> []
-  where
-    switch e = case T.stripPrefix "No" e of
-      Just rest | Just (c, _) <- T.uncons rest, isUpper c -> (rest, False)
-      _ -> (e, True)
+  where switch = extensionSwitch
+
+-- | One extension name as it is written in a @LANGUAGE@ pragma or after
+-- @-X@: @Foo@ switches @Foo@ on, @NoFoo@ switches it off.
+extensionSwitch :: Text -> (Text, Bool)
+extensionSwitch e = case T.stripPrefix "No" e of
+  Just rest | Just (c, _) <- T.uncons rest, isUpper c -> (rest, False)
+  _ -> (e, True)
 
 -- | Is the extension on after these switches?  The last switch that names
 -- it decides; an extension nobody names is off.
@@ -64,13 +71,42 @@ switchedOn ext switches = case [on | (e, on) <- switches, e == ext] of
   [] -> False
   ons -> last ons
 
--- | Extensions that change how source text is split into tokens.  curly's
--- lexer has none of these modes, so a file header may not switch them on.
+-- | Extensions that change how source text is split into tokens.  The lexer
+-- has a mode for each of them; it is switched by the file header and by the
+-- extensions given on the command line.
 lexicalExtensions :: [Text]
 lexicalExtensions =
   [ "QuasiQuotes", "TemplateHaskell", "TemplateHaskellQuotes", "MagicHash", "UnboxedTuples"
   , "UnboxedSums", "OverloadedLabels", "ImplicitParams", "LinearTypes", "MultilineStrings"
-  , "Arrows", "StaticPointers", "CPP" ]
+  , "Arrows", "StaticPointers", "TransformListComp", "CPP" ]
+
+-- | The command line option that switches an extension from outside the
+-- file, for the extensions a build turns on for a whole package
+-- (@default-extensions@): @-X Ext@ or @-XExt@ at the front of the argument
+-- list.  The result is the name, as in a @LANGUAGE@ pragma, and the
+-- arguments that are left; 'Nothing' if the list starts with something
+-- else.
+extensionOption :: [String] -> Maybe (Either String (Text, [String]))
+extensionOption args = case args of
+  ("-X" : e : rest) | name e -> Just (Right (T.pack e, rest))
+  ("-X" : _) -> Just (Left "-X needs the name of an extension, as in a LANGUAGE pragma: -X TemplateHaskell")
+  (('-' : 'X' : e) : rest)
+    | name e -> Just (Right (T.pack e, rest))
+    | otherwise -> Just (Left ("-X needs the name of an extension, as in a LANGUAGE pragma, not `" ++ e ++ "`"))
+  _ -> Nothing
+  where
+    name e = case e of
+      (c : cs) -> isAscii c && isUpper c && all (\x -> isAscii x && isAlphaNum x) cs
+      [] -> False
+
+extensionOptionHelp :: [String]
+extensionOptionHelp =
+  [ "  -X EXT                   an extension that is on for the files without being named in"
+  , "                           their headers (the default-extensions of the package); it"
+  , "                           matters for the extensions that change how a file is split"
+  , "                           into tokens, such as TemplateHaskell, QuasiQuotes, MagicHash"
+  , "                           or CPP.  -X NoEXT switches one off.  May be repeated."
+  ]
 
 -- | The declaration pragmas whose content is a type or an expression and is
 -- therefore written in curly notation and translated.  Every other pragma

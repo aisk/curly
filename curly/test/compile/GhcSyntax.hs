@@ -20,7 +20,7 @@ import qualified GHC.Data.EnumSet as ES
 import GHC.Data.FastString
 import GHC.Data.StringBuffer
 import GHC.Driver.Flags (Language (..))
-import GHC.Driver.Session (flagSpecFlag, flagSpecName, languageExtensions, xFlags)
+import GHC.Driver.Session (flagSpecFlag, flagSpecName, impliedXFlags, languageExtensions, xFlags)
 import qualified GHC.LanguageExtensions as LE
 import qualified GHC.Parser as P
 import GHC.Parser.Lexer
@@ -39,10 +39,13 @@ data GhcToken = GhcToken
   , gtText :: !String   -- ^ source text; for @"other"@ the name of the token constructor
   } deriving (Eq, Show)
 
--- The extensions in force: GHC2021 plus the LANGUAGE pragmas of the file.
+-- The extensions in force: GHC2021 plus the LANGUAGE pragmas of the file,
+-- with the extensions those imply.
 extensions :: T.Text -> ES.EnumSet LE.Extension
-extensions src = ES.fromList (languageExtensions (Just GHC2021) ++ concatMap named pragmas)
+extensions src = foldl turnOn (ES.fromList (languageExtensions (Just GHC2021))) (concatMap named pragmas)
   where
+    turnOn set e = foldl (\s (_, on, e') -> if on then ES.insert e' s else ES.delete e' s)
+                         (ES.insert e set) [i | i@(e0, _, _) <- impliedXFlags, e0 == e]
     pragmas = concatMap names (T.splitOn "{-# LANGUAGE " src)
     names chunk = case T.breakOn "#-}" chunk of
       (body, rest) | not (T.null rest), T.length body < 400 -> map T.strip (T.splitOn "," body)
@@ -82,6 +85,13 @@ token (L sp t) = case sp of
       ITrational fl -> ("lit", st (fl_text fl))
       ITstring s _ -> ("lit", st s)
       ITchar s _ -> ("lit", st s)
+      -- MagicHash literals: the text is compared without the hashes
+      ITprimchar s _ -> ("lit", st s)
+      ITprimstring s _ -> ("lit", st s)
+      ITprimint s _ -> ("lit", st s)
+      ITprimword s _ -> ("lit", st s)
+      ITprimfloat fl -> ("lit", st (fl_text fl))
+      ITprimdouble fl -> ("lit", st (fl_text fl))
       _ -> ("other", takeWhile (not . isSpace) (show t))
     st (SourceText s) = s
     st NoSourceText = "?"

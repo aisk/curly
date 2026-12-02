@@ -2,7 +2,7 @@
 -- Grammar tests.
 --
 -- * The cases of @test/data/grammar-cases.txt@: one line of source each,
---   with whether it has to parse.
+--   with whether it has to parse, and with which extensions switched on.
 -- * Shape tests: the typed view ("Curly.Syntax") of small inputs.
 module ParserTests (parserTests, grammarCaseTests) where
 
@@ -12,6 +12,7 @@ import qualified Data.Text as T
 import Test.Tasty
 import Test.Tasty.HUnit
 
+import Curly.Cst (nodeSource)
 import Curly.Diagnostic
 import Curly.Parser
 import Curly.Syntax
@@ -21,12 +22,13 @@ import TestUtil
 -- | One test per line of the grammar case file.
 grammarCaseTests :: Text -> TestTree
 grammarCaseTests file = testGroup "grammar cases"
-  [ testCase (show n ++ ": " ++ T.unpack (T.unwords [expect, cat, body])) (check expect cat body)
+  [ testCase (show n ++ ": " ++ T.unpack (T.unwords [expectation, cat, body])) (check exts expect cat body)
   | (n, l) <- zip [1 :: Int ..] (T.lines file)
   , let (code, _) = T.breakOn " // " l
-  , (expect : cat : rest) <- [T.words code]
-  , expect `elem` ["ok", "no", "un"]
-  , let body = T.strip (T.drop (T.length expect + 1 + T.length cat + 1) (T.stripEnd code))
+  , (expectation : cat : rest) <- [T.words code]
+  , (expect : exts) <- [T.splitOn "+" expectation]
+  , expect `elem` ["ok", "no"]
+  , let body = T.strip (T.drop (T.length expectation + 1 + T.length cat + 1) (T.stripEnd code))
   , not (null rest)
   ]
   where
@@ -35,19 +37,16 @@ grammarCaseTests file = testGroup "grammar cases"
       "T" -> "v : " <> body <> "\n"
       "P" -> "let " <> body <> " = v\n"
       _ -> body <> "\n"
-    check expect cat body = do
+    check exts expect cat body = do
       let src = wrap cat body
-          errs = parseErrors src
+          parsed = parseModuleWith exts src
+          errs = filter isError (parseDiagnostics parsed)
           shown = T.unpack (renderDiagnostics "case" src errs)
       assertLossless src
+      assertBool "concatenating the leaves of the tree does not give back the source" (nodeSource (parseTree parsed) == src)
       case expect of
         "ok" -> assertBool ("unexpected errors:\n" ++ shown) (null errs)
-        "no" -> do
-          assertBool "expected a syntax error, got none" (not (null errs))
-          assertBool ("rejected only as unsupported:\n" ++ shown)
-            (not (all (("unsupported/" `T.isPrefixOf`) . diagRule) errs))
-        _ -> assertBool ("expected only unsupported/... errors:\n" ++ shown)
-               (not (null errs) && all (("unsupported/" `T.isPrefixOf`) . diagRule) errs)
+        _ -> assertBool "expected a syntax error, got none" (not (null errs))
 
 decls :: Text -> [Decl]
 decls = moduleDecls . moduleView . parseTree . parseModule

@@ -23,6 +23,7 @@
 --   follows the keyword, a pragma included.
 module Curly.Emit.Tree
   ( emitModuleTree
+  , emitExpr
   ) where
 
 import Control.Monad (forM, unless, when)
@@ -125,7 +126,9 @@ decl keepLet n = case nodeKind n of
   KDClass -> classLike n
   KDInstance -> classLike n
   KDPragma -> pragmaDecl n
-  -- KDFixity: token for token
+  KDSplice -> copyChildren expr n
+  KDImplicit -> implicitBinding n
+  -- KDFixity, and KDCpp (a directive line): token for token
   _ -> copyChildren (const (pure ())) n
   where
     sigPart c
@@ -269,6 +272,16 @@ letDecl keepLet n = do
     (Just p, Nothing) -> pattern_ PatAny p
     _ -> pure ()
   mapM_ rhsPart [c | CNode c <- kids, not (isPatKind (nodeKind c)), nodeKind c /= KTypeAnn]
+
+-- `let ?x = e`: always the only member of its `let` group, whose closing
+-- brace the block writes.
+implicitBinding :: Node -> E ()
+implicitBinding n = mapM_ part (nodeChildren n)
+  where
+    part c = case c of
+      CTok t | tokIsKw "let" t -> tok t >> lead "{"
+             | otherwise -> tok t
+      CNode e -> expr e
 
 -- `: type`
 typeAnn :: Node -> E ()
@@ -550,6 +563,12 @@ data BlockForm
 isDeclStmt :: Node -> Bool
 isDeclStmt = isDeclStmtKind . nodeKind
 
+-- Do two adjacent declaration statements belong to one `let` group?  An
+-- implicit-parameter binding is a group of its own: Haskell does not mix
+-- the two kinds of binding in one `let`.
+sameGroup :: Node -> Node -> Bool
+sameGroup a b = isDeclStmt a && isDeclStmt b && nodeKind a /= KDImplicit && nodeKind b /= KDImplicit
+
 -- | A pure block: declarations followed by one expression.  It is emitted
 -- as `(let { decls } in e)`, the braces of the block turning into the
 -- parentheses.
@@ -575,7 +594,7 @@ block form n
       (CNode s : rest)
         | isDeclStmt s -> do
             groupMember (not inGroup) s
-            let more = maybe False isDeclStmt (listToMaybe [m | CNode m <- rest])
+            let more = maybe False (sameGroup s) (listToMaybe [m | CNode m <- rest])
             unless more (trail "}")
             statements more rest
         | otherwise -> statement s >> statements False rest
@@ -583,7 +602,7 @@ block form n
 -- A declaration inside a `let` group; the first one opens the group.
 groupMember :: Bool -> Node -> E ()
 groupMember first s
-  | first, nodeKind s == KDLet = decl True s
+  | first, nodeKind s `elem` [KDLet, KDImplicit] = decl True s
   | first = lead "let {" >> decl False s
   | otherwise = decl False s
 
@@ -591,18 +610,21 @@ pureBlock :: Node -> E ()
 pureBlock n = walk (0 :: Int) (nodeChildren n)
   where
     declCount = length (childNodes n) - 1
+    decls = take declCount (childNodes n)
+    -- the group ends after the declaration with this index
+    closesAt k = k == declCount - 1 || not (sameGroup (decls !! k) (decls !! (k + 1)))
     walk k cs = case cs of
       [] -> pure ()
       (CTok t : rest)
         | tokKind t == TkOpenBrace -> tokAs "(" t >> walk k rest
         | tokKind t == TkCloseBrace -> tokAs ")" t >> walk k rest
-        -- no separator between the group and `in`, none after the result
-        | tokKind t == TkSemi, k >= declCount -> dropTok t >> walk k rest
+        -- no separator between a group and its `in`, none after the result
+        | tokKind t == TkSemi, k >= declCount || (k > 0 && closesAt (k - 1)) -> dropTok t >> walk k rest
         | otherwise -> tok t >> walk k rest
       (CNode s : rest)
         | k < declCount -> do
-            groupMember (k == 0) s
-            when (k == declCount - 1) (trail "} in")
+            groupMember (k == 0 || closesAt (k - 1)) s
+            when (closesAt k) (trail "} in")
             walk (k + 1) rest
         | otherwise -> expr s >> walk (k + 1) rest
 
@@ -626,7 +648,8 @@ atomic n = case nodeKind n of
   k -> k `elem`
     [ KEVar, KECon, KELit, KEWild, KEParen, KETyped, KETuple, KEUnit, KETupleCon, KEOpRef
     , KERightSection, KELeftSection, KEFieldSelector, KEList, KERange, KEListComp
-    , KERecordCon, KERecordUpdate, KEField, KERaw ]
+    , KERecordCon, KERecordUpdate, KEField, KERaw
+    , KELabel, KEImplicitParam, KEQuasiQuote, KESplice, KEQuote, KENameQuote, KEUnboxed ]
 
 callArgs :: Node -> [Node]
 callArgs n = concat [childNodes l | l <- childNodes n, nodeKind l == KArgList]
@@ -657,9 +680,15 @@ tightOperand e
   | atomic e = expr e
   | otherwise = parens (expr e)
 
+-- | An expression (for the walk over a type, which meets one in a splice).
+emitExpr :: Node -> E ()
+emitExpr = expr
+
 expr :: Node -> E ()
 expr n = case nodeKind n of
   KEOpSeq -> opSeq (nodeChildren n)
+  KENameQuote -> copyChildren emitName n
+  KEQuote -> quote n
   KENeg -> negation n
   KELambda -> lambda n
   KEIf -> mapM_ ifPart (nodeChildren n)
@@ -691,6 +720,25 @@ expr n = case nodeKind n of
     listCompPart c = case nodeKind c of
       KQuals -> copyChildren qualifier c
       _ -> expr c
+
+-- A quotation bracket.  Its content is translated like the same construct
+-- outside of it; the declarations of `[d| … |]` get the explicit braces
+-- every declaration list has in the output.
+--
+-- > [d| fn inc(x) = x + 1 |]
+-- > [d| {inc x = x + 1} |]
+quote :: Node -> E ()
+quote n = case map tokText (take 1 (childTokens n)) of
+  ["[d|"] -> mapM_ declPart (nodeChildren n)
+  ["[t|"] -> copyChildren (emitType TyAny) n
+  ["[p|"] -> copyChildren (pattern_ PatAny) n
+  _ -> copyChildren expr n
+  where
+    declPart c = case c of
+      CTok t | tokKind t == TkThOpen -> tok t >> trail "{"
+             | tokKind t == TkThClose -> trail "}" >> tok t
+             | otherwise -> tok t
+      CNode d -> topItem d
 
 -- A child of a generic expression node: an expression, or the type of
 -- `(e : T)`.
@@ -883,6 +931,7 @@ match n = mapM_ part (nodeChildren n)
              | tokKind t == TkOpenBrace -> layoutBrace t
              | otherwise -> tok t
       CNode m | nodeKind m == KAlt -> alternative m
+              | nodeKind m == KDCpp -> decl False m
               | otherwise -> expr m
 
 -- `match { alts }` is `\case { alts }`, `fn { clauses }` is `\cases { }`.
@@ -893,7 +942,8 @@ alternatives keyword n = mapM_ part (nodeChildren n)
       CTok t | tokKind t == TkKeyword -> tokAs keyword t
              | tokKind t == TkOpenBrace -> layoutBrace t
              | otherwise -> tok t
-      CNode m -> alternative m
+      CNode m | nodeKind m == KDCpp -> decl False m
+              | otherwise -> alternative m
 
 -- A `match` alternative or an `fn { }` clause: patterns, right-hand side,
 -- optional where clause.

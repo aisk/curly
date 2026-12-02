@@ -55,6 +55,9 @@ data Piece = Piece
     -- not just for diagnostics (multi-line raw blocks)
   , pcForceNext :: !Bool       -- ^ the next anchored piece is forced
   , pcEndsLine  :: !Bool       -- ^ a line comment: nothing may follow on the same physical line
+  , pcOwnLine   :: !Bool
+    -- ^ a preprocessor directive: it starts in the first column of a
+    -- physical line, whatever has been written on that line before
   } deriving (Eq, Show)
 
 -- | A piece anchored at a source position.
@@ -62,7 +65,7 @@ piece :: Text -> (Int, Int) -> Piece
 piece t pos = Piece
   { pcText = t, pcAnchor = Just pos, pcAttach = Trail, pcGlue = False, pcGlueNext = False
   , pcPrefix = False, pcSepNext = False, pcNoPragma = False, pcSig = False, pcForce = False
-  , pcForceNext = False, pcEndsLine = False }
+  , pcForceNext = False, pcEndsLine = False, pcOwnLine = False }
 
 leadPiece, trailPiece :: Text -> Piece
 leadPiece t = (piece t (0, 0)) { pcAnchor = Nothing, pcAttach = Lead }

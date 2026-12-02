@@ -3,7 +3,7 @@
 #   <expectation> <category> <source>          // comment
 #
 # expectation: ok = parses without errors; no = at least one error;
-#              un = recognised, reported as unsupported/... (outside the implemented scope)
+#              ok+Ext+Ext2, no+Ext = the same with these extensions switched on from outside
 # category:    E expression (wrapped as `let v = <source>`), T type (`v : <source>`),
 #              P pattern (`let <source> = v`), D declarations (as written)
 
@@ -141,10 +141,10 @@ ok E [ a , b .. c ]
 no E [ a , b , c .. ]
 ok E [ ( x , y ) | let x <- xs , let y = f ( x ) , p ( y ) | let z <- zs ]
 ok E {-# SCC "s" #-} f ( x )
-un E 'f + 'C + ''T
-un E $( mk ( ''T ) ) + $x
-un E [| f ( x ) + 1 |]
-un E [t| Maybe<Int> |]
+no E 'f + 'C + ''T
+no E $( mk ( ''T ) ) + $x
+no E [| f ( x ) + 1 |]
+no E [t| Maybe<Int> |]
 ok E [hs| raw |] ( x ) + [hs| raw |]
 
 # ---- blocks and statements ----
@@ -156,7 +156,7 @@ ok E { ( + ) ( a , b ) }
 ok E { fn g ( y ) = y ; g }
 ok E { fn { ( y ) -> y } }
 ok E { rec { let a <- b } ; c }
-un E { let ?x = 1 ; y }
+no E { let ?x = 1 ; y }
 ok E { ; ; a ; ; b ; }
 ok E { {-# PRAGMA x #-} ; x }                                // declaration-level pragma
 ok E { {-# SCC "s" #-} x }                                  // expression prefix pragma
@@ -195,7 +195,7 @@ ok T '( a , b )
 ok T a ':+ b ':: c
 ok T 'Just<a>
 ok T a %1 -> b                                               // without LinearTypes `%` is an ordinary type operator (extension switches are not part of this stage)
-un T ( ?x : Int ) => Int
+no T ( ?x : Int ) => Int
 ok T a `Either` b
 ok T ( `a` )                                                 // [D4]: the only reading left is "a type variable in parentheses"
 ok T `rec` -> `rec`
@@ -384,3 +384,117 @@ ok D default ( Integer , Double )
 ok D default ( Int , )
 no D default Int
 no D default ( Int ; Double )
+
+# ---- extensions that change the lexing: off they are operators and brackets, on they are tokens ----
+ok+TemplateHaskellQuotes E 'f + 'C + ''T + '( + ) + '`type` + 'M.f
+no+TemplateHaskellQuotes E ' f
+ok+TemplateHaskell E $( mk ( ''T ) ) + $x
+ok+TemplateHaskell E $$( e ) + $$x + $M.x
+ok+TemplateHaskell E f ( $x ) ( $( y ) )
+no+TemplateHaskell E f $x                          // a splice cannot follow an operand
+ok+TemplateHaskell E f $ x
+ok+TemplateHaskell E f$x                           // tight: the operator
+ok E f$x
+no+TemplateHaskell E $"s"
+no+TemplateHaskellQuotes E $x                      // quotations only, no splices
+ok+TemplateHaskellQuotes E [| $x + $( f ( y ) ) |]  // inside a quotation a splice is allowed
+no+TemplateHaskellQuotes D $( mk )
+ok+TemplateHaskell E [| f ( x ) + 1 |]
+ok+TemplateHaskellQuotes E [| f ( x ) + 1 |]
+ok+TemplateHaskell E [e| x => x |]
+ok+TemplateHaskell E [|| f ( x ) ||]
+ok+TemplateHaskell E [t| Maybe<Int> |]
+ok+TemplateHaskell E [p| ( x , Just ( y ) ) |]
+ok+TemplateHaskell E [d| fn f ( x ) = x ; let y = 1 ; data T = A | B |]
+ok+TemplateHaskell E [d| |]
+no+TemplateHaskell E [| f x |]                     // the content is curly notation
+no+TemplateHaskell E [d| f x = x |]
+no+TemplateHaskell E [| x ]
+no+TemplateHaskell E [t| 1 + |]
+ok+TemplateHaskell D $( mk ) ; $x ; fn f ( ) = 1 ; $$( e )
+no+TemplateHaskell D mk ( ''T )                    // a declaration splice needs its `$`
+no D $( mk )
+ok+TemplateHaskell T $( t ) -> $t
+ok+TemplateHaskell P $( p )
+ok+TemplateHaskell P ( $x , [ $( y ) ] )
+ok+QuasiQuotes E [sql| select 1 |] ( x ) + [M.q|a|] + [q||]
+ok+QuasiQuotes E [e| not ( curly |]                // without TemplateHaskell `e` is a quoter
+ok+QuasiQuotes+TemplateHaskell E [q| ( |] + [| x |]
+no+QuasiQuotes E [sql| select 1
+no+TemplateHaskell E [sql| select 1 |]
+ok+QuasiQuotes E [ x | let x <- xs ]               // with blanks: a list comprehension
+ok+QuasiQuotes T [ty| x |] -> Maybe<[ty|y|]>
+ok+QuasiQuotes P [pat| x |]
+ok+QuasiQuotes P Just ( [pat| x |] )
+ok+QuasiQuotes D [decls| a b |] ; let x = 1 ; [more||]
+ok+MagicHash E f# ( x# , 1# , 2## , 'c'# , "s"# , 1.5## , 0x1F# , M.g# )
+ok+MagicHash E x# +# y## *## 2.0##
+no+MagicHash E x#-1
+ok+MagicHash E x# - 1
+no+MagicHash E p#.f
+ok+MagicHash E ( p# ).f
+ok E x #-1
+ok+MagicHash P I# ( x# )
+ok+MagicHash P 1#
+ok+MagicHash T Int# -> T#<a> -> M.Word#
+ok+MagicHash D data T = MkT# ( Int# ) ; fn f# ( x# ) = x#
+ok+UnboxedTuples E (# a , b #)
+ok+UnboxedTuples E (# #)
+ok+UnboxedTuples E f ( (# a , g ( b ) #) )
+ok+UnboxedTuples P (# a , _ #)
+ok+UnboxedTuples T (# Int , Maybe<a> #) -> (# #)
+ok+UnboxedSums E (# | x #)
+ok+UnboxedSums E (# x | | #)
+ok+UnboxedSums T (# Int | Bool | (# #) #)
+ok+UnboxedSums P (# | y #)
+no+UnboxedTuples E (# a , b )
+no+UnboxedTuples E ( a , b #)
+no+UnboxedTuples E (# a b #)
+ok+OverloadedLabels E f ( #x , #y' ) + #Z
+ok+OverloadedLabels E [ #a , #b ]
+no+OverloadedLabels E a#x
+no+OverloadedLabels E a #x
+ok+OverloadedLabels E a # x
+ok E a#x
+ok E a # x
+no E f ( #x )
+ok+OverloadedLabels+MagicHash E x# + #lbl
+ok+ImplicitParams E ?x + f ( ?y )
+no+ImplicitParams E a?x
+no+ImplicitParams E a ?x
+ok+ImplicitParams E a ? x
+ok E a?x
+no E f ( ?x )
+ok+ImplicitParams E { let ?x = 1 ; y }
+ok+ImplicitParams E { let a = 1 ; let ?x = a ; let b = 2 ; ?x + b }
+no+ImplicitParams E { let ?x <- e ; y }
+no+ImplicitParams E { let ?x : Int = 1 ; y }
+no+ImplicitParams D let ?x = 1                     // only in a block
+ok+ImplicitParams T ( ?x : Int ) => Int
+ok+ImplicitParams T ( ?x : Int , Show<a> , ?y : a ) => Int
+no+ImplicitParams T ( ?x ) => Int
+no+ImplicitParams T ?x : Int => Int
+ok+ImplicitParams D fn f ( ) : Int where ( ?x : Int ) = ?x
+ok+LinearTypes T a %1 -> b
+ok+LinearTypes T a %m -> b %'Many -> c
+ok+LinearTypes T ( a %1 -> b ) -> [ a ] %1 -> [ b ]
+ok+LinearTypes T a % b
+ok+LinearTypes T a %( m ) -> b
+no+LinearTypes T a %1 b
+no+LinearTypes T a %1 => b
+ok+LinearTypes D data T where { C : a %1 -> T ; D : a -> b %m -> T }
+ok+LinearTypes D fn f ( g : a %1 -> b , x : a ) : b = g ( x )
+no+LinearTypes E 1 %2
+ok+LinearTypes E 1 % 2
+ok+LinearTypes E 1%2
+ok E 1 %2
+no+Arrows E proc
+no+Arrows E a -< b
+ok E proc + static + by + using + ( a -< b )
+no+StaticPointers E static
+no+TransformListComp E using ( by )
+ok+TransformListComp E group
+ok+MultilineStrings E """a "quoted" b""" ++ """"""
+no+MultilineStrings E """a
+ok E "" ++ "a"
+

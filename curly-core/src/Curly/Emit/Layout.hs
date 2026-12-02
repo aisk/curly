@@ -54,6 +54,9 @@ data LayoutOptions = LayoutOptions
   { loLinePath  :: !Text       -- ^ the path written into every @LINE@ pragma, verbatim
   , loPositions :: !Positions
   , loLanguage  :: ![Text]     -- ^ extensions of the automatic @LANGUAGE@ pragma
+  , loCpp       :: !Bool
+    -- ^ the output goes through the C preprocessor: lines are set with
+    -- @\#line@ directives, which survive it, instead of @LINE@ pragmas
   }
 
 data LayoutStats = LayoutStats
@@ -78,26 +81,45 @@ data L = L
 layoutPieces :: LayoutOptions -> [Piece] -> (Text, LayoutStats)
 layoutPieces opts pieces =
   let l0 = L mempty 1 1 '\n' [] False False False False (LayoutStats 0 0 0)
-      l1 = raw (linePragma 1 <> "\n" <> language) l0 { lLine = 0 }
-      l2 = flush (foldl step l1 { lLast = if null (loLanguage opts) then '\n' else ' ' } pieces)
+      l1 | loCpp opts, null (loLanguage opts) = raw (linePragma 1 <> "\n") l0 { lLine = 0 }
+         -- the automatic pragma on a line of its own in front of the directive
+         | loCpp opts = raw (language <> "\n" <> linePragma 1 <> "\n") l0 { lLine = -1 }
+         | otherwise = (raw (linePragma 1 <> "\n" <> language) l0 { lLine = 0 })
+                         { lLast = if null (loLanguage opts) then '\n' else ' ' }
+      l2 = flush (foldl step l1 pieces)
       l3 = if lLast l2 == '\n' then l2 else raw "\n" l2
   in (TL.toStrict (B.toLazyText (lOut l3)), lStats l3)
   where
     full = loPositions opts == PositionsFull
 
     linePragma :: Int -> Text
-    linePragma n = "{-# LINE " <> T.pack (show n) <> " \"" <> loLinePath opts <> "\" #-}"
+    linePragma n
+      | loCpp opts = "#line " <> T.pack (show n) <> " \"" <> loLinePath opts <> "\""
+      | otherwise = "{-# LINE " <> T.pack (show n) <> " \"" <> loLinePath opts <> "\" #-}"
 
     language
       | null (loLanguage opts) = ""
       | otherwise = "{-# LANGUAGE " <> T.intercalate ", " (loLanguage opts) <> " #-}"
 
     step l p = case pcAnchor p of
+      Just (ln, _) | pcOwnLine p -> ownLine l p ln
       Just pos | full || not (pcSig p) -> place l p pos
       _ | pcAttach p == Lead, pcAnchor p == Nothing, not (lGlue l) -> l { lPend = lPend l ++ [p] }
         | otherwise -> trail l p
 
     flush l = foldl trail l { lPend = [] } (lPend l)
+    -- A preprocessor directive: what is pending is written first, then the
+    -- directive at the start of a physical line that is its source line.
+    ownLine l0 p ln =
+      let l = breakLine (flush l0)
+          atStart = lCol l == 1 && lLast l == '\n'
+          l' | atStart && lLine l == ln = l
+             | ln > lLine l = raw (T.replicate (ln - lLine l) "\n") l
+             | otherwise =
+                 let moved = raw (linePragma ln <> "\n") (if atStart then l else raw "\n" l)
+                 in moved { lLine = ln, lCol = 1, lLast = '\n'
+                          , lStats = (lStats moved) { lsLinePragmas = lsLinePragmas (lStats moved) + 1 } }
+      in after p (raw (pcText p) l')
 
     -- A piece without a position of its own: written where the output stands.
     trail l0 p =
@@ -191,6 +213,7 @@ charSep a b prefix
   | a == '{' && b == '-' = 1                       -- "{-"
   | a == '-' && b == '}' = 1                       -- "-}"
   | prefix && closingChar a = 1                    -- prefix must not become tight (E4)
+  | a == '(' && b == '#' = 1                       -- "(#" opens an unboxed tuple
   | otherwise = 0
   where
     wordChar ch = isAlphaNum ch || ch == '_' || ch == '\'' || ch == '"'

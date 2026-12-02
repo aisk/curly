@@ -1,0 +1,28 @@
+{-# LANGUAGE ImplicitParams #-}
+/** Implicit parameters: uses, constraints and bindings. */
+module Main (main)
+
+fn greet(who: String): String where (?greeting : String) = ?greeting ++ ", " ++ who
+
+shout : (?greeting : String, ?times : Int) => String -> String
+fn shout(who) = concat(replicate(?times, greet(who) ++ "! "))
+
+/// A pure block: the binding scopes over the rest of it.
+fn formal(who: String): String = {
+  let title = "dear "
+  let ?greeting = "good day"
+  let line = greet(title ++ who)
+  line ++ "."
+}
+
+fn main(): IO<()> = {
+  let ?greeting = "hello"
+  putStrLn(greet("world"))
+  let ?times = 2
+  putStrLn(shout("you"))
+  let n = length(greet("x"))
+  let ?greeting = "bye"
+  print(n)
+  putStrLn(greet("all"))
+  putStrLn(formal("reader"))
+}

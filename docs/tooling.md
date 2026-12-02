@@ -38,6 +38,7 @@ UTF-8.
 | `--dump-tokens` | print the token stream, one token per line: index, span, kind, text, then for a whitespace-sensitive symbol its class (`prefix`, `tight`, `loose`) and the flags `ws-before`, `ws-after`, `first-on-line`. Automatic semicolons appear as `TkSemi auto`. |
 | `--dump-cst` | print the syntax tree, one node or token per line, indented |
 | `--gen-dir DIR` | also check that `DIR`, the output directory of `curly build`, holds output generated from the current content of each file (see below) |
+| `-X EXT` | an extension that is on without being named in the files; see [Extensions from the cabal file](#extensions-from-the-cabal-file) |
 | `--lint=...`, `--no-lint=...`, `--lint-warn=...`, `--lint-error=...` | see [Lint](#lint) |
 
 `--dump-tokens` is the quickest way to see how a line was split into
@@ -47,6 +48,28 @@ statements or whether a `-` was read as prefix or infix.
 found only when a file is translated (`emit/...`, `raw/...`), so a file
 without a syntax or lint error is translated too and the result is thrown
 away. `curly-lsp` does the same.
+
+### Extensions from the cabal file
+
+Some extensions change how curly splits a file into tokens: `TemplateHaskell`,
+`TemplateHaskellQuotes`, `QuasiQuotes`, `MagicHash`, `UnboxedTuples`,
+`UnboxedSums`, `OverloadedLabels`, `ImplicitParams`, `LinearTypes`, `CPP`,
+`MultilineStrings`, `Arrows`, `StaticPointers`, `TransformListComp`. curly
+reads them from the header of each file. One that the cabal file turns on
+for the whole package (`default-extensions`) is not in the file, so it has
+to be given on the command line:
+
+```sh
+curly build -X TemplateHaskell -X MagicHash
+curly check -XQuasiQuotes src/Queries.curly
+```
+
+`-X EXT` and `-XEXT` are the same; `-X NoEXT` switches an extension off; the
+option may be repeated. `curly check`, `curly build`, `curly-lsp` and the
+`-pgmF` preprocessor (`-optF -XEXT`) take it. A pragma in the file comes
+after the command line and wins. Any extension name is accepted, and the
+ones that do not concern the lexer are ignored. `curly build` records the
+list in its manifest.
 
 ## `curly build`
 
@@ -215,7 +238,9 @@ Limits:
   environment that compiles the package needs it, which makes this layout
   unsuitable for a library that is published as source.
 - No CPP. cpp would run before the preprocessor and damage curly source;
-  curly refuses input that starts with a cpp line marker (`pgmf/cpp`).
+  curly refuses input that starts with a cpp line marker, and a file that
+  switches `CPP` on (`pgmf/cpp`). Such a file needs `curly build`, whose
+  output GHC then preprocesses.
 - The `OPTIONS_GHC` pragma, and any `LANGUAGE` pragma, must come before the
   first curly comment. GHC reads the file header with Haskell's lexical
   rules, stops at `//`, and would not call the preprocessor at all.
@@ -324,7 +349,12 @@ reported as `internal/invariant` with the rule identifiers.
   `LINE` pragmas appear only inside the head of a function or binding with
   inline annotations; each stands alone on its physical line and carries the
   same path as the header. The mapped start positions of the declarations of
-  a body do not decrease. *Checked.*
+  a body do not decrease. In a file that switches `CPP` on, the preprocessor
+  would not leave a pragma on its line, so `#line n "path"` directives take
+  the place of the `LINE` pragmas: the automatic `LANGUAGE` pragma has the
+  first line to itself, `#line 1 "path"` follows, and a later `#line` may
+  also stand directly in front of a directive of the source, which is on a
+  line of its own in the first column. *Checked.*
 - **E2** Columns preserved. Every identifier and literal of the source is at
   its source column, restored with `COLUMN n` (n ≥ 1) where needed, with the
   exception for tokens that touch a sensitive symbol described above. Nothing
@@ -459,7 +489,7 @@ editor integrations should rely on. They fall into families:
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/tab` (warning) |
 | `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/angle-in-expression`, `syntax/brace-on-new-line`, `syntax/partial-annotation` |
-| `unsupported/...` | the parser, for Haskell features that are recognised but not supported | `unsupported/template-haskell`, `unsupported/implicit-params`, `unsupported/lexical-extension` |
+| `cpp/...` | the lexer, for preprocessor directives | `cpp/directive-position` |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `raw/...` | the emitter, for raw declaration blocks | `raw/dedent`, `raw/code-after-block` |
@@ -539,7 +569,7 @@ A top-level declaration that `from-hs` cannot translate is kept, as Haskell,
 in a raw block `[hs| ... |]`, and a line on standard error says how many and
 which. This covers what curly has no notation for (an operator constructor
 declared in prefix form, `type data`, datatype contexts, a visible kind
-application, linear arrows) and a few others: `mdo` and `rec`, parallel list
+application) and a few others: `mdo` and `rec`, parallel list
 comprehensions, a typed hole `_` in argument position, `WARNING` and
 `DEPRECATED` pragmas, pragmas that contain types (`SPECIALIZE`, `RULES`,
 `ANN`, `COMPLETE` with a result type; curly has a notation for these, but
@@ -550,11 +580,21 @@ are translated; the infix head of a pattern synonym comes out in prefix
 form, `pattern (:>)(x, y)`. An unsupported construct inside an
 expression takes its whole top-level declaration with it.
 
+The constructs of the extensions that change the lexing are translated to
+their curly notation: `MagicHash` names and literals, unboxed tuples and
+sums, overloaded labels, implicit parameters, linear arrows, quasi-quotes
+(copied as they stand), and Template Haskell splices, quotations and name
+quotes. A declaration splice written without `$` gets one. What stays raw:
+arrow notation and `static`, a `let` that binds several implicit parameters
+at once, and a label in a module that also has unboxed tuples or sums. When
+such an extension comes from the cabal file and not from the module, the
+converted file needs it too: pass it to curly with `-X`.
+
 A module is not converted, with a reason on standard error and exit code 2,
-when it uses CPP or is literate Haskell; when GHC's parser rejects it; when
-it has `LINE` or `COLUMN` pragmas (a generated file); when its `LANGUAGE`
-pragmas or the `-X` flags of its `OPTIONS_GHC` pragmas name an extension that curly rejects (`MagicHash`, `TemplateHaskell`,
-`QuasiQuotes`, ...); when the scope of a negation depends on an operator
+when it uses CPP (curly accepts directives, but `from-hs` does not convert
+around them) or is literate Haskell; when GHC's parser rejects it; when
+it has `LINE` or `COLUMN` pragmas (a generated file); when the scope of a
+negation depends on an operator
 whose fixity is not known (`from-hs` does not guess: give the fixity with
 `--fixities`); or when a declaration that has to go into a raw block contains
 a negation that reads differently under `LexicalNegation`.

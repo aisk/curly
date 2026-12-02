@@ -1,0 +1,44 @@
+{-# LANGUAGE MagicHash, UnboxedTuples, UnboxedSums #-}
+/** Unboxed values: names and literals with a hash, unboxed tuples and sums. */
+module Main (main)
+
+import GHC.Exts (Char(C#), Double(D#), Int(I#), Int#, ord#, quotRemInt#, (*#), (+#), (+##))
+
+/// Sum and product at once, without a pair on the heap.
+fn sumProd(a: Int#, b: Int#): (# Int#, Int# #) = (# a +# b, a *# b #)
+
+fn divMod'(a: Int, b: Int): (Int, Int) = match ((a, b)) {
+  (I#(x#), I#(y#)) -> match (quotRemInt#(x#, y#)) {
+    (# q#, r# #) -> (I#(q#), I#(r#))
+  }
+}
+
+fn code(c: Char): Int = match (c) {
+  C#(c#) -> I#(ord#(c#))
+}
+
+fn nudge(d: Double): Double = match (d) {
+  D#(d#) -> D#(d# +## 0.5##)
+}
+
+/// One alternative of an unboxed sum.
+fn pick(b: Bool): (# Int | Bool #) = if (b) (# 1 | #) else (# | True #)
+
+fn describe(s: (# Int | Bool #)): String = match (s) {
+  (# n | #) -> "number " ++ show(n)
+  (# | t #) -> "flag " ++ show(t)
+}
+
+fn main(): IO<()> = {
+  match (sumProd(3#, 4#)) {
+    (# s, p #) -> print((I#(s), I#(p)))
+  }
+  print(divMod'(17, 5))
+  print(code('a'))
+  print(I#(ord#('b'#)))
+  print(nudge(1.0))
+  let x# = 20#
+  print(I#(x# +# 1#) - 1)
+  putStrLn(describe(pick(True)))
+  putStrLn(describe(pick(False)))
+}

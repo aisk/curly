@@ -83,9 +83,14 @@ pattern synonyms; `foreign` and `default` declarations; types with `forall`,
 contexts and promoted constructors; pragmas; Haddock comments; raw Haskell
 blocks.
 
-Not supported, and reported as such by the parser: Template Haskell and
-quasi-quotes, implicit parameters, `MagicHash` and unboxed types, CPP. Most
-of them can be written in Haskell inside a raw block `[hs| ... |]`;
+The extensions that change how a file is read are followed when the file
+switches them on: Template Haskell and quasi-quotes, `MagicHash` and unboxed
+tuples and sums, overloaded labels, implicit parameters, linear arrows, and
+CPP directives between declarations, statements and alternatives.
+
+Not supported: arrow notation, `static` forms and `TransformListComp` (they
+go in a raw block `[hs| ... |]`), preprocessor directives inside an
+expression, and a few smaller things.
 [docs/language.md](docs/language.md) has the list and the way around each.
 
 curly's own diagnostics (syntax errors and lint findings) have messages in

@@ -16,9 +16,11 @@
 -- associated types, default signatures) and @instance@, standalone deriving;
 -- pattern synonyms; @foreign@ and @default@ declarations; declaration
 -- pragmas, with the content of @SPECIALIZE@, @RULES@, @ANN@ and @COMPLETE@,
--- and raw blocks.  Constructs outside this scope (Template Haskell, implicit
--- parameters) are recognised and reported with an @unsupported/...@
--- diagnostic.
+-- and raw blocks; and the constructs of the extensions that change the
+-- lexing (Template Haskell, quasi-quotes, implicit parameters, labels,
+-- unboxed tuples and sums, linear arrows, preprocessor directives), each
+-- only when its extension is on: without it the construct is reported with
+-- @syntax/extension-off@.
 --
 -- Syntax errors never stop the parser: it reports, skips to the
 -- next statement boundary or closing bracket, and continues, so one run
@@ -34,16 +36,18 @@
 module Curly.Parser
   ( ParseResult (..)
   , parseModule
+  , parseModuleWith
   , parseTokens
   , patBinders
   ) where
 
 import Control.Monad (unless, void, when)
 import Data.Array (Array, elems)
-import Data.Char (toUpper)
+import Data.Char (isAlpha, toUpper)
 import Data.List (sortOn)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
+import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -52,30 +56,37 @@ import Curly.Diagnostic
 import Curly.Lexer
 import Curly.Parser.Monad
 import Curly.Position
-import Curly.Pragma (extensionSwitches, lexicalExtensions)
+import Curly.Pragma (extensionSwitches)
 import Curly.Token
 
 data ParseResult = ParseResult
   { parseTree        :: Node             -- ^ root, kind 'KModule'; lossless
   , parseTokenArray  :: Array Int Token
   , parseDiagnostics :: [Diagnostic]     -- ^ lexer and parser diagnostics in source order
+  , parseExtensions  :: S.Set Text       -- ^ the extensions on in the file: given from outside and by its header
   }
 
 -- | Lex and parse a source file.
 parseModule :: Text -> ParseResult
-parseModule = parseTokens . lexSource
+parseModule = parseModuleWith []
+
+-- | Lex and parse a source file with extensions given from outside (the
+-- @-X@ options of the command line), written as in a @LANGUAGE@ pragma.
+parseModuleWith :: [Text] -> Text -> ParseResult
+parseModuleWith exts = parseTokens . lexSourceWith exts
 
 -- | Parse an already lexed file.
 parseTokens :: LexResult -> ParseResult
 parseTokens lx =
   let toks = lexTokens lx
-      ((), children, diags) = runP toks pModule
+      ((), children, diags) = runP (lexExtensions lx) toks pModule
       eof = [CTok t | t <- elems toks, tokKind t == TkEOF]
       root = Node KModule (children ++ eof)
   in ParseResult
        { parseTree = root
        , parseTokenArray = toks
        , parseDiagnostics = sortDiagnostics (lexDiagnostics lx ++ diags ++ duplicateLets root)
+       , parseExtensions = lexExtensions lx
        }
 
 -- ---------------------------------------------------------------------------
@@ -129,6 +140,8 @@ startsOperand t = case tokKind t of
   TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True; TkUnderscore -> True
   TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
   TkOpenBracket -> True; TkRawHs -> True; TkTick -> True; TkQDo -> True
+  TkLabel -> True; TkImplicitParam -> True; TkQuasiQuote -> True; TkSplice -> True
+  TkThOpen -> True; TkOpenUnboxed -> True
   TkKeyword -> tokText t `elem` ["if", "match", "fn", "mdo"]
   _ -> False
 
@@ -194,29 +207,61 @@ pModule = do
   rest <- atLimit
   unless rest skipToSync
 
+-- The file header: pragmas, and under CPP the directive lines among them.
+-- In front of a module header every directive belongs to the file header.
+-- Without one, the header ends after its last pragma and the directives
+-- that close the conditionals still open there; a directive further down
+-- stands between the declarations of the module body.
 headerPragmas :: P ()
 headerPragmas = do
-  t <- cur
-  case tokKind t of
-    TkSemi -> bump >> headerPragmas
-    TkPragma | pragmaName t `elem` filePragmas -> do
-      checkHeaderExtensions t
-      bumpAs KFilePragma
-      headerPragmas
-    _ -> pure ()
+  toks <- lookahead
+  let isFilePragma x = isK TkPragma x && pragmaName x `elem` filePragmas
+      -- in front of a module header every pragma is one of the file, whatever its name
+      anyRun = takeWhile (\x -> isK TkSemi x || isK TkCppDirective x || isK TkPragma x) toks
+      beforeModule = any (isKw "module") (take 1 (drop (length anyRun) toks))
+      run | beforeModule = anyRun
+          | otherwise = takeWhile (\x -> isK TkSemi x || isK TkCppDirective x || isFilePragma x) toks
+      uptoPragma = length run - length (takeWhile (not . isFilePragma) (reverse run))
+      depthThere = sum (map cppDepth (take uptoPragma run)) :: Int
+      closing d xs = case xs of
+        (x : more) | d > 0 -> 1 + closing (d + cppDepth x) more
+        _ -> 0 :: Int
+      count | beforeModule = length run
+            | uptoPragma == 0 = 0
+            | otherwise = uptoPragma + closing depthThere (drop uptoPragma run)
+  mapM_ (const one) [1 .. count]
+  where
+    one = do
+      t <- cur
+      case tokKind t of
+        TkSemi -> bump
+        TkPragma -> checkHeaderExtensions t >> bumpAs KFilePragma
+        _ -> bumpAs KFilePragma
+    cppDepth x
+      | not (isK TkCppDirective x) = 0
+      | cppWord x `elem` ["if", "ifdef", "ifndef"] = 1
+      | cppWord x == "endif" = -1
+      | otherwise = 0
+    cppWord = T.takeWhile isAlpha . T.dropWhile (\c -> c == ' ' || c == '\t') . T.drop 1 . tokText
 
--- The extensions a header pragma switches, by a @LANGUAGE@ name or by an
--- @-X@ flag in @OPTIONS_GHC@.  Extensions that change curly's own lexing are
--- not handled; switching LexicalNegation off is always an error.
+-- Switching LexicalNegation off is always an error; every other extension
+-- of a header pragma is GHC's business (the lexer has read the ones that
+-- change curly's lexing).
 checkHeaderExtensions :: Token -> P ()
 checkHeaderExtensions t = mapM_ check (extensionSwitches (tokText t))
   where
     check (e, on)
       | e == "LexicalNegation", not on = softError "syntax/no-lexical-negation" (tokSpan t)
           "curly's negation semantics are defined by `LexicalNegation`, which is unconditionally on in every file; `NoLexicalNegation` is not allowed"
-      | on, e `elem` lexicalExtensions = softError "unsupported/lexical-extension" (tokSpan t)
-          ("extension `" <> e <> "` changes curly's lexical syntax; the current implementation does not support its lexical mode yet")
       | otherwise = pure ()
+
+thQuotesOn :: P Bool
+thQuotesOn = (||) <$> extOn "TemplateHaskell" <*> extOn "TemplateHaskellQuotes"
+
+-- The message for a construct whose extension is off.
+extensionOff :: Text -> Text -> P ()
+extensionOff what ext = syntaxError "syntax/extension-off"
+  (what <> " needs the `" <> ext <> "` extension: switch it on with `{-# LANGUAGE " <> ext <> " #-}` in the file header or with `-X " <> ext <> "`")
 
 pModuleHeader :: P ()
 pModuleHeader = node KModuleHeader $ do
@@ -328,6 +373,8 @@ pTopItem st = do
           syntaxError "syntax/standalone-deriving" "standalone deriving is written `instance deriving …` (a line starting with `deriving` continues the previous declaration)"
           pure st
     TkRawHs -> bumpAs KDRaw >> pure st { tsPrev = Just KDRaw }
+    TkSplice -> node KDSplice (pSplice KESplice) >> decl KDSplice
+    TkQuasiQuote -> node KDSplice (bumpAs KEQuasiQuote) >> decl KDSplice
     TkOpenParen | afterImport, tokFirstOnLine t -> do
       syntaxError "syntax/newline-before-context-keyword"
         "the `(` of an import list cannot start a new line: put it on the same line as `import M`"
@@ -360,9 +407,11 @@ topLevelGarbage = do
   ahead <- lookahead
   let untilSemi = takeWhile (not . isK TkSemi) ahead
       hasEq = any (isSym "=") untilSemi
+  th <- extOn "TemplateHaskell"
   case () of
-    _ | isPrefixSym "$" t || isPrefixSym "$$" t ->
-          syntaxError "unsupported/template-haskell" "Template Haskell splices are not supported yet (outside the scope of the current implementation)"
+    _ | isPrefixSym "$" t || isPrefixSym "$$" t -> extensionOff "a splice (`$name`, `$(…)`)" "TemplateHaskell"
+      | th, isQVName t, not hasEq -> syntaxError "syntax/bare-splice"
+          "a declaration splice at the top level is written with its `$`: `$(makeLenses(''T))`; a bare expression is not a declaration in curly"
       | isQVName t && hasEq -> syntaxError "syntax/missing-let"
           "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
       | isKw "let" t || isKw "fn" t -> pure ()
@@ -563,9 +612,22 @@ pLet inBlock = do
   m <- mark
   bump
   t <- cur
-  if isPrefixSym "?" t || isSym "?" t
+  if isK TkImplicitParam t
     then do
-      syntaxError "unsupported/implicit-params" "implicit-parameter bindings (`let ?x = e`) are not supported yet (outside the scope of the current implementation)"
+      if inBlock
+        then do
+          bump
+          ok <- expectSym "="
+          when ok pExpr
+          wrapFrom m KDImplicit
+        else do
+          syntaxError "syntax/implicit-param-binding"
+            "an implicit parameter is bound in a block, for the statements that follow it: `{ let ?x = e; body }`"
+          wrapFrom m KDLet
+      pure False
+  else if isPrefixSym "?" t || isSym "?" t
+    then do
+      extensionOff "an implicit-parameter binding (`let ?x = e`)" "ImplicitParams"
       wrapFrom m KDLet
       pure False
     else do
@@ -873,6 +935,10 @@ pGadtCon = node KGadtCon $ do
                      else unexpected "`->` or the end of the constructor signature"
                 else arrows
     arrows = do
+      m <- cur
+      linear <- extOn "LinearTypes"
+      -- a linear field: `a %1 -> T`
+      when (linear && isPrefixSym "%" m) $ node KTMult (bump >> pAType)
       a <- cur
       when (isSym "->" a) $ do
         bump
@@ -1577,6 +1643,9 @@ exprSeq section = go 0
         t <- cur
         if isOpTok t
           then do
+            linear <- extOn "LinearTypes"
+            when (linear && isPrefixSym "%" t) $ softError "syntax/operator-spacing" (tokSpan t)
+              "with LinearTypes on, GHC reads a `%` that touches the operand after it as a multiplicity annotation: write the operator with whitespace on both sides (`a % b`) or on neither"
             bump
             t' <- cur
             if section && isK TkCloseParen t' then pure (n + 1, True) else go (n + 1)
@@ -1589,7 +1658,13 @@ checkAfterExpr = do
   br <- inBrackets
   let lineStartInBrackets = br && tokFirstOnLine t
   case () of
-    _ | isPrefixSym "-" t -> syntaxError "syntax/prefix-minus-after-operand"
+    _ | isK TkSplice t -> syntaxError "syntax/prefix-after-operand"
+          ("with TemplateHaskell on, a `" <> tokText t <> "` that touches what follows it is a splice, and a splice cannot follow an operand directly: write the operator with whitespace on both sides (`f $ x`), or pass the splice as an argument (`f($x)`)")
+      | isK TkLabel t -> syntaxError "syntax/prefix-after-operand"
+          "with OverloadedLabels on, a `#` that touches the name after it is a label, and a label cannot follow an operand directly: write the operator with whitespace on both sides (`a # b`), or pass the label as an argument (`a(#name)`)"
+      | isK TkImplicitParam t -> syntaxError "syntax/prefix-after-operand"
+          "with ImplicitParams on, a `?` that touches the name after it is an implicit parameter, which cannot follow an operand directly: write the operator with whitespace on both sides (`a ? b`), or pass the parameter as an argument (`a(?name)`)"
+      | isPrefixSym "-" t -> syntaxError "syntax/prefix-minus-after-operand"
           "a negation directly follows an operand: write subtraction as `a - b` (whitespace on both sides); to pass a negative argument write `f(-b)`"
       | isPrefixSym "!" t || isPrefixSym "~" t || isPrefixSym "." t -> syntaxError "syntax/operator-spacing"
           ("`" <> tokText t <> "` has whitespace on one side and none on the other: put whitespace on both sides of the operator, or on neither")
@@ -1824,18 +1899,26 @@ pPrimary = do
     TkUnderscore -> bumpAs KEWild
     k | isLiteralKind k -> bumpAs KELit
     TkRawHs -> bumpAs KERaw
+    TkLabel -> bumpAs KELabel
+    TkImplicitParam -> bumpAs KEImplicitParam
+    TkQuasiQuote -> bumpAs KEQuasiQuote
+    TkSplice -> pSplice KESplice
+    TkThOpen -> pQuote
+    TkOpenUnboxed -> pUnboxed KEUnboxed pExpr
     TkOpenParen -> pParenExpr
     TkOpenBracket
       | quoteBracket t1 -> do
-          syntaxError "unsupported/template-haskell"
-            "Template Haskell quotation brackets and quasi-quotes (`[| … |]`, `[name| … |]`) are not supported yet (outside the scope of the current implementation)"
+          extensionOff "a quotation bracket (`[| … |]`)" "TemplateHaskell"
           skipGroupAsError
       | otherwise -> do
           t2 <- peek 2
-          if isK TkVarId t1 && not (tokWsBefore t1) && isSym "|" t2 && not (tokWsBefore t2)
+          th <- thQuotesOn
+          let quasi = tokKind t1 `elem` [TkVarId, TkQVarId] && not (tokWsBefore t1) && isSym "|" t2 && not (tokWsBefore t2)
+          if quasi
             then do
-              syntaxError "unsupported/template-haskell"
-                "Template Haskell quotation brackets and quasi-quotes (`[| … |]`, `[name| … |]`) are not supported yet (outside the scope of the current implementation)"
+              if not th && tokText t1 `elem` ["e", "d", "t", "p"]
+                then extensionOff ("a quotation bracket (`[" <> tokText t1 <> "| … |]`)") "TemplateHaskell"
+                else extensionOff ("a quasi-quote (`[" <> tokText t1 <> "| … |]`)") "QuasiQuotes"
               skipGroupAsError
             else pListExpr
     TkOpenBrace
@@ -1849,11 +1932,18 @@ pPrimary = do
       | isKw "fn" t, isK TkOpenBrace t1 -> node KEFnCases $ do
           bump
           group (unexpected "`;`, a line break or `}`") $ void $ pSeqWith (unexpected "`;` or a line break") (\() -> pClause) ()
-    TkTick -> syntaxError "unsupported/template-haskell"
-      "Template Haskell name quotes (`'f`, `''T`) are not supported yet (outside the scope of the current implementation)"
-    _ | isPrefixSym "$" t || isPrefixSym "$$" t -> syntaxError "unsupported/template-haskell"
-          "Template Haskell splices are not supported yet (outside the scope of the current implementation)"
-      | isPrefixSym "?" t -> syntaxError "unsupported/implicit-params" "implicit parameters (`?x`) are not supported yet (outside the scope of the current implementation)"
+    TkTick -> do
+      th <- thQuotesOn
+      let named = not (tokWsBefore t1) && (tokKind t1 `elem` [TkVarId, TkQVarId, TkConId, TkQConId, TkBacktick])
+      case () of
+        _ | not th -> extensionOff "a name quote (`'f`, `''T`)" "TemplateHaskellQuotes"
+          | named -> node KENameQuote (bump >> bumpAs KName)
+          | isK TkOpenParen t1, not (tokWsBefore t1) -> node KENameQuote (bump >> pParenOp)
+          | otherwise -> syntaxError "syntax/name-quote"
+              "a name quote is `'name` for a value or a constructor and `''Name` for a type, the tick touching the name"
+    _ | isPrefixSym "$" t || isPrefixSym "$$" t -> extensionOff "a splice (`$name`, `$(…)`)" "TemplateHaskell"
+      | isPrefixSym "?" t -> extensionOff "an implicit parameter (`?x`)" "ImplicitParams"
+      | isPrefixSym "#" t -> extensionOff "a label (`#name`)" "OverloadedLabels"
       | otherwise -> syntaxError "syntax/expected-expression" ("expected an expression, found " <> describe t)
   where
     -- `[|` and `[||`: the bracket directly followed by a symbol starting with `|`
@@ -1868,6 +1958,49 @@ pPrimary = do
               pRecordUpdate
           | isK TkOpenBrace b -> pBlock BlockBody
           | otherwise -> unexpected "`{`"
+
+-- @splice ::= ('$' | '$$') (varid | '(' expr ')')@; the cursor is on the @$@.
+pSplice :: NodeKind -> P ()
+pSplice k = node k $ do
+  dollar <- cur
+  th <- extOn "TemplateHaskell"
+  inside <- inQuotation
+  unless (th || inside) $ softError "syntax/extension-off" (tokSpan dollar)
+    "a splice outside a quotation bracket needs the `TemplateHaskell` extension (`TemplateHaskellQuotes` allows a splice only inside a quotation): switch it on with `{-# LANGUAGE TemplateHaskell #-}` in the file header or with `-X TemplateHaskell`"
+  bump
+  t <- cur
+  case tokKind t of
+    TkVarId -> bumpAs KEVar
+    TkQVarId -> bumpAs KEVar
+    TkOpenParen -> node KEParen (group (unexpected "`)`") pExpr)
+    _ -> syntaxError "syntax/splice-form" "a splice is written `$name` or `$(expr)` (`$$name`, `$$(expr)` for a typed one)"
+
+-- @thquote@: the content of a quotation bracket is curly notation.
+pQuote :: P ()
+pQuote = node KEQuote $ quoted $ do
+  t <- cur
+  let close = if "||" `T.isSuffixOf` tokText t then "`||]`" else "`|]`"
+  case tokText t of
+    "[d|" -> group (unexpected ("`;`, a line break or " <> close)) $
+      void (pSeqWith (unexpected "`;` or a line break") pTopItem (TopState True Nothing))
+    "[t|" -> group (unexpected close) pType
+    "[p|" -> group (unexpected close) pPat
+    _ -> group (unexpected close) pExpr
+
+-- @(# x, y #)@, and one alternative of an unboxed sum: @(# x | #)@, @(# | x #)@
+-- (in a type every alternative is written).
+pUnboxed :: NodeKind -> P () -> P ()
+pUnboxed k item = node k $ group (unexpected "`,`, `|` or `#)`") loop
+  where
+    separator t = isK TkComma t || isSym "|" t
+    loop = do
+      t <- cur
+      end <- atLimit
+      unless end $ if separator t then bump >> loop else do
+        item
+        t' <- cur
+        end' <- atLimit
+        when (not end' && separator t') (bump >> loop)
 
 -- @'match' '(' expr ')' '{' seq(alt) '}'@ or @'match' '{' seq(alt) '}'@
 pMatch :: P ()
@@ -2159,6 +2292,9 @@ pAPat = do
     TkUnderscore -> bumpAs KPWild
     k | isLiteralKind k -> bumpAs KPLit
     TkRawHs -> bumpAs KPRaw
+    TkQuasiQuote -> bumpAs KPQuasiQuote
+    TkSplice -> pSplice KPSplice
+    TkOpenUnboxed -> pUnboxed KPUnboxed pPat
     TkOpenBracket -> node KPList $ group (leftoverIn "]") (commaList (isK TkCloseBracket) pPat)
     TkOpenParen
       | isK TkCloseParen t1 -> node KPUnit (group (pure ()) (pure ()))
@@ -2207,9 +2343,16 @@ pType = do
       m <- mark
       pBType
       a <- cur
+      linear <- extOn "LinearTypes"
       case () of
         _ | isSym "=>" a -> bump >> pType >> wrapFrom m KTQual
           | isSym "->" a -> bump >> pType >> wrapFrom m KTFun
+          -- a linear arrow: `a %1 -> b`, `a %m -> b`
+          | linear, isPrefixSym "%" a -> do
+              node KTMult (bump >> pAType)
+              ok <- expectSym "->"
+              when ok pType
+              wrapFrom m KTFun
           | otherwise -> pure ()
   setLast LType
 
@@ -2252,8 +2395,10 @@ pBType = do
     loop n = do
       t <- cur
       t1 <- peek 1
+      linear <- extOn "LinearTypes"
       case () of
         _ | isK TkTick t, isK TkConSym t1 -> bump >> bump >> pTApp >> loop (n + 1)
+          | linear, isPrefixSym "%" t -> pure n
           | isTySym t || isK TkBacktick t, not (tokOcc t == OccPrefix && tokText t `elem` ["~", "!"]) -> do
               when (tokText t `elem` ["<*>", "*>", "<*", "*"]) $ syntaxError "syntax/star-kind"
                 "write the kind `*` as `Type` (`*` next to an angle bracket fuses into the operators `<*>`, `*>`)"
@@ -2298,9 +2443,12 @@ pAType = do
     TkUnderscore -> bumpAs KTWild
     k | isLiteralKind k -> bumpAs KTLit
     TkRawHs -> bumpAs KTRaw
+    TkQuasiQuote -> bumpAs KTQuasiQuote
+    TkSplice -> pSplice KTSplice
+    TkOpenUnboxed -> pUnboxed KTUnboxed pType
     TkTick
-      | tokText t == "''" -> syntaxError "unsupported/template-haskell"
-          "Template Haskell name quotes (`''T`) are not supported yet (outside the scope of the current implementation)"
+      | tokText t == "''" -> syntaxError "syntax/expected-type"
+          "`''T` is a Template Haskell name quote, which is an expression and cannot stand where a type is expected"
       | isCon t1 -> node KTPromoted (bump >> bumpAs KTCon)
       | isK TkOpenBracket t1 || isK TkOpenParen t1 -> node KTPromoted (bump >> pAType)
       | otherwise -> syntaxError "syntax/expected-type" "`'` must be followed by a constructor name, `[` or `(` (the DataKinds promotion tick)"
@@ -2312,8 +2460,12 @@ pAType = do
           | isK TkComma t1 -> commas >> pure KTTupleCon
           | (isTySym t1 || isSym "->" t1), isK TkCloseParen t2 -> bump >> pure KTOpRef
           | isK TkTick t1, isK TkConSym t2 -> bump >> bump >> pure KTOpRef
+          | isK TkImplicitParam t1 -> do
+              implicit
+              c <- cur
+              if isK TkComma c then tupleRest >> pure KTTuple else pure KTParen
           | isPrefixSym "?" t1 -> do
-              syntaxError "unsupported/implicit-params" "implicit-parameter constraints (`(?x : T)`) are not supported yet (outside the scope of the current implementation)"
+              extensionOff "an implicit-parameter constraint (`(?x : T)`)" "ImplicitParams"
               pure KTParen
           | otherwise -> do
               pType
@@ -2326,9 +2478,17 @@ pAType = do
     _ -> syntaxError "syntax/expected-type" ("expected a type, found " <> describe t)
   where
     commas = cur >>= \c -> when (isK TkComma c) (bump >> commas)
+    -- an implicit-parameter constraint: `?x : type`, alone or among other constraints
+    implicit = node KTImplicit $ do
+      bump
+      ok <- expectSym ":"
+      when ok pType
+    element = do
+      x <- cur
+      if isK TkImplicitParam x then implicit else pType
     tupleRest = do
       c <- cur
-      when (isK TkComma c) (bump >> pType >> tupleRest)
+      when (isK TkComma c) (bump >> element >> tupleRest)
 
 -- ---------------------------------------------------------------------------
 -- Duplicate definitions in one let group
@@ -2342,12 +2502,19 @@ duplicateLets = go
     go n = here n ++ concatMap go (childNodes n)
     here n = case nodeKind n of
       KEBlock -> concatMap dupes (runs (childNodes n))
-      KDeclBody -> dupes (childNodes n)
-      KModule -> dupes (childNodes n)
+      KDeclBody -> conditional n
+      KModule -> conditional n
+      KEQuote -> conditional n
       _ -> []
-    runs ns = case dropWhile (not . isDeclStmtKind . nodeKind) ns of
+    -- the branches of a preprocessor conditional may define the same name
+    conditional n
+      | any ((== KDCpp) . nodeKind) (childNodes n) = []
+      | otherwise = dupes (childNodes n)
+    -- an implicit-parameter binding is a group of its own
+    grouped k = isDeclStmtKind k && k /= KDImplicit
+    runs ns = case dropWhile (not . grouped . nodeKind) ns of
       [] -> []
-      xs -> let (r, rest) = span (isDeclStmtKind . nodeKind) xs in r : runs rest
+      xs -> let (r, rest) = span (grouped . nodeKind) xs in r : runs rest
     dupes ds =
       let binders = sortOn tokIndex (concat [letBinders d | d <- ds, nodeKind d == KDLet])
           step (seen, out) t = case M.lookup (tokText t) seen of

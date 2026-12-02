@@ -35,6 +35,7 @@ module Curly.Emit
 
 import Data.Char (isSpace)
 import Data.Maybe (fromMaybe)
+import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -58,10 +59,14 @@ data EmitOptions = EmitOptions
   , eoPreprocessor :: !Bool
     -- ^ The input is a @-pgmF@ source: the options that made GHC call the
     -- preprocessor are removed from its @OPTIONS_GHC@ pragmas.
+  , eoExtensions   :: [Text]
+    -- ^ Extensions that are on from outside the file (@-X@ on the command
+    -- line), written as in a @LANGUAGE@ pragma.  They select the lexical
+    -- modes of the lexer; the file header is applied after them.
   } deriving (Eq, Show)
 
 defaultEmitOptions :: Text -> EmitOptions
-defaultEmitOptions path = EmitOptions path PositionsFull False
+defaultEmitOptions path = EmitOptions path PositionsFull False []
 
 data EmitResult = EmitResult
   { erText       :: !Text
@@ -74,7 +79,7 @@ data EmitResult = EmitResult
 -- is an error.
 emitSource :: EmitOptions -> Text -> ([Diagnostic], Maybe EmitResult)
 emitSource opts src =
-  let parsed = parseModule src
+  let parsed = parseModuleWith (eoExtensions opts) src
       diags = parseDiagnostics parsed
   in if any isError diags
        then (diags, Nothing)
@@ -102,9 +107,10 @@ emitModule opts parsed
     headerPragmas = [t | n <- childNodes root, nodeKind n == KFilePragma, t <- childTokens n]
     switches = [(e, True) | e <- exts]
                ++ concatMap (\t -> extensionSwitches (fromMaybe (tokText t) (filePragma t))) headerPragmas
-    env = EmitEnv (parseTokenArray parsed) (switchedOn "RecursiveDo" switches)
+    env = EmitEnv (parseTokenArray parsed) (switchedOn "RecursiveDo" switches) emitExpr
     (pieces, diags) = runE env (emitModuleTree filePragma root)
-    (text, stats) = layoutPieces (LayoutOptions (eoLinePath opts) (eoPositions opts) exts) pieces
+    cpp = S.member "CPP" (parseExtensions parsed)
+    (text, stats) = layoutPieces (LayoutOptions (eoLinePath opts) (eoPositions opts) exts cpp) pieces
 
 -- The text of a file header pragma without the options that select the
 -- preprocessor (@-F@, @-pgmF cmd@, @-optF arg@); empty if nothing is left.

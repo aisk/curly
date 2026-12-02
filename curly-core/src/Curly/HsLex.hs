@@ -43,6 +43,7 @@ module Curly.HsLex
   , hsPragmaName
   , hsPositionPragma
   , PositionPragma (..)
+  , hsLineDirective
   , hsLayoutKeyword
   , HsOccurrence (..)
   , hsOccurrence
@@ -66,7 +67,8 @@ data HsTokenKind
   | HsFloat
   | HsChar
   | HsString
-  | HsSpecial        -- ^ one of @( ) [ ] { } , ; \`@
+  | HsSpecial        -- ^ one of @( ) [ ] { } , ; \`@; with their options also the brackets
+                     --   of Template Haskell (@[|@, @[e|@, @|]@, ...) and @(\#@, @\#)@
   | HsTick           -- ^ a @'@ that does not start a character literal
   | HsPragma         -- ^ @{-\# ... \#-}@; for a pragma with content, its opening and its @\#-}@
   | HsLineComment    -- ^ @-- ...@ without the newline
@@ -96,10 +98,14 @@ data HsLexOptions = HsLexOptions
   , hsCpp         :: !Bool  -- ^ read lines starting with @#directive@ as one token
   , hsRecursiveDo :: !Bool  -- ^ @mdo@ and @rec@ are keywords
   , hsArrows      :: !Bool  -- ^ @proc@ and @rec@ are keywords
+  , hsThQuotes    :: !Bool  -- ^ read the quotation brackets of Template Haskell as brackets
+  , hsUnboxed     :: !Bool  -- ^ read @(\#@ and @\#)@ as brackets
+  , hsMultiline   :: !Bool  -- ^ read @\"\"\"@ as the delimiter of a multiline string
+  , hsMagicHash   :: !Bool  -- ^ a @\#@ directly after a character or string literal belongs to it
   } deriving (Eq, Show)
 
 defaultHsLexOptions :: HsLexOptions
-defaultHsLexOptions = HsLexOptions 1 1 False False False False
+defaultHsLexOptions = HsLexOptions 1 1 False False False False False False False False
 
 hsIsComment :: HsToken -> Bool
 hsIsComment t = hsKind t `elem` [HsLineComment, HsBlockComment]
@@ -131,9 +137,23 @@ hsPositionPragma t
            _ -> Nothing
   where readInt = T.foldl' (\a c -> a * 10 + digitToInt c) 0
 
--- | Comments and position pragmas: what GHC's parser never sees as a token.
+-- | Comments, position pragmas and preprocessor lines: what GHC's parser
+-- never sees as a token.
 hsIsTrivia :: HsToken -> Bool
-hsIsTrivia t = hsIsComment t || hsPositionPragma t /= Nothing
+hsIsTrivia t = hsIsComment t || hsPositionPragma t /= Nothing || hsKind t == HsCppLine
+
+-- | Decode a @\#line n "file"@ directive: the line number the next physical
+-- line gets, and the file name.
+hsLineDirective :: HsToken -> Maybe (Int, Text)
+hsLineDirective t
+  | hsKind t /= HsCppLine = Nothing
+  | otherwise =
+      let body = T.stripStart (T.drop 1 (hsText t))
+          (num, rest) = T.span isDigit (T.stripStart (T.drop 4 body))
+          file = T.strip rest
+      in if "line" `T.isPrefixOf` body && not (T.null num) && T.length file >= 2 && T.head file == '"' && T.last file == '"'
+           then Just (T.foldl' (\a c -> a * 10 + digitToInt c) 0 num, T.dropEnd 1 (T.drop 1 file))
+           else Nothing
 
 -- | Is this token a keyword that opens a layout block (@where@, @of@, @do@,
 -- @let@, the @case@ \/ @cases@ of a @\\case@, and @mdo@ and @rec@ where the
@@ -187,10 +207,15 @@ hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' T
         | c == '{', "-#" `T.isPrefixOf` rest -> pragma st
         | c == '{', "-" `T.isPrefixOf` rest -> token HsBlockComment (blockComment (sInput st)) st
         | c == '-', dashes st -> token HsLineComment (T.takeWhile (/= '\n') (sInput st)) st
-        | c == '"' -> token HsString (stringLit (sInput st)) st
+        | hsMultiline opts, "\"\"\"" `T.isPrefixOf` sInput st -> token HsString (multilineString (sInput st)) st
+        | c == '"' -> token HsString (hashed (stringLit (sInput st)) st) st
         | c == '\'' -> case charLit (sInput st) of
-            Just t -> token HsChar t st
+            Just t -> token HsChar (hashed t st) st
             Nothing -> token HsTick "'" st
+        | hsThQuotes opts, c == '[', Just t <- thOpening (sInput st) -> token HsSpecial t st
+        | hsThQuotes opts, c == '|', Just t <- thClosing (sInput st) -> token HsSpecial t st
+        | hsUnboxed opts, "(#" `T.isPrefixOf` sInput st -> token HsSpecial "(#" st
+        | hsUnboxed opts, c == '#', T.takeWhile isSymChar (sInput st) == "#", ")" `T.isPrefixOf` rest -> token HsSpecial "#)" st
         | hsQuasiQuotes opts, c == '[', Just t <- quasiQuote (sInput st) -> token HsQuasiQuote t st
         | c `elem` ("()[]{},;`" :: String) -> token HsSpecial (T.singleton c) st
         | isDigit c -> let (k, t) = number (sInput st) in token k t st
@@ -198,6 +223,10 @@ hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' T
         | isSymChar c -> let t = T.takeWhile isSymChar (sInput st) in token (symKind t) t st
         | otherwise -> token HsError (T.singleton c) st
 
+    -- MagicHash: the literal with the `#` that directly follows it
+    hashed t st
+      | hsMagicHash opts, "#" `T.isPrefixOf` T.drop (T.length t) (sInput st) = t <> "#"
+      | otherwise = t
     -- a run of two or more dashes that is the whole symbol string
     dashes st =
       let s = T.takeWhile isSymChar (sInput st)
@@ -233,7 +262,9 @@ hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' T
           st3 = case hsPositionPragma tok of
             Just (ColumnPragma n) -> st2 { sCol = n }
             Just (LinePragma n _) -> st2 { sLine = n - 1, sNextLine = Just n }
-            Nothing -> st2
+            Nothing -> case hsLineDirective tok of
+              Just (n, _) -> st2 { sNextLine = Just n }
+              Nothing -> st2
       in tok : go st3
 
     advance text st = T.foldl' step st { sInput = T.drop (T.length text) (sInput st) } text
@@ -373,6 +404,27 @@ blockComment input = T.take (go (0 :: Int) 0 input) input
       | otherwise = case T.uncons t of
           Nothing -> n
           Just (_, r) -> go depth (n + 1) r
+
+-- The opening and the closing brackets of Template Haskell quotations.
+thOpening, thClosing :: Text -> Maybe Text
+thOpening input = case filter (`T.isPrefixOf` input) ["[||", "[|", "[e||", "[e|", "[d|", "[t|", "[p|"] of
+  (t : _) -> Just t
+  [] -> Nothing
+thClosing input =
+  let run = T.takeWhile isSymChar input
+  in if run `elem` ["|", "||"] && "]" `T.isPrefixOf` T.drop (T.length run) input then Just (run <> "]") else Nothing
+
+-- A multiline string: up to the next unescaped triple quote.
+multilineString :: Text -> Text
+multilineString input = T.take (go 3 (T.drop 3 input)) input
+  where
+    go :: Int -> Text -> Int
+    go n t
+      | "\"\"\"" `T.isPrefixOf` t = n + 3
+      | otherwise = case T.uncons t of
+          Nothing -> n
+          Just ('\\', r) | Just (_, r') <- T.uncons r -> go (n + 2) r'
+          Just (_, r) -> go (n + 1) r
 
 quasiQuote :: Text -> Maybe Text
 quasiQuote input =

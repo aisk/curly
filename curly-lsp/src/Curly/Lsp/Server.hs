@@ -45,6 +45,7 @@ import Curly.Analyse
 import Curly.Diagnostic
 import Curly.Emit
 import Curly.Lint
+import Curly.Pragma (extensionOption)
 import Curly.Lsp.Framing
 import Curly.Lsp.Header
 import Curly.Lsp.Json
@@ -56,10 +57,13 @@ data Config = Config
     -- ^ from the command line of the server; a @.hs@ document adds the
     -- @-optF@ options of its own header
   , cfgVersion :: !Text
+  , cfgExtensions :: [Text]
+    -- ^ @-X@ on the command line of the server: extensions that are on
+    -- without being named in the file headers
   }
 
 defaultConfig :: Config
-defaultConfig = Config defaultLintConfig "0"
+defaultConfig = Config defaultLintConfig "0" []
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -235,7 +239,14 @@ analyse cfg uri language text = do
                               Just (Right l') -> l'
                               _ -> l)
                    (cfgLint cfg) options
-      analysis = analyseSource lint checkEmitOptions { eoPreprocessor = preprocessor } text
+      -- the `-X` options among the `-optF` arguments of the header
+      headerExtensions args = case extensionOption args of
+        Just (Right (e, rest)) -> e : headerExtensions rest
+        _ -> case args of
+          (_ : rest) -> headerExtensions rest
+          [] -> []
+      exts = cfgExtensions cfg ++ headerExtensions (map T.unpack options)
+      analysis = analyseSource lint checkEmitOptions { eoPreprocessor = preprocessor, eoExtensions = exts } text
   pure (sortDiagnostics (anDiagnostics analysis))
 
 publish :: Text -> Maybe Integer -> [Value] -> Value

@@ -29,7 +29,7 @@ import Control.Monad
 import Control.Monad.Except
 import Control.Monad.Reader
 import Control.Monad.State.Strict
-import Data.Char (isAlpha, isDigit, isSpace, toUpper)
+import Data.Char (isAlpha, isAlphaNum, isDigit, isSpace, toUpper)
 import Data.Data (Data, cast, gmapQ)
 import Data.List (sortOn)
 import qualified Data.List.NonEmpty as NE
@@ -56,7 +56,7 @@ import GHC.Types.SrcLoc
 import GHC.Types.Var (Specificity (..))
 import Language.Haskell.Syntax.Basic (FieldLabelString (..))
 
-import Curly.Pragma (extensionSwitches, lexicalExtensions)
+import Curly.Pragma (extensionSwitches)
 
 import Curly.FromHs.Doc
 import Curly.FromHs.Fixity
@@ -85,7 +85,6 @@ data Abandon
   = AbNegationFixity (Int, Int) Text   -- ^ the scope of a negation depends on this operator, whose fixity is unknown
   | AbRawNegation (Int, Int)           -- ^ a declaration that must stay raw contains a negation that
                                        --   @LexicalNegation@ reads differently
-  | AbLexicalExtension Text            -- ^ an extension that changes curly's lexing; curly-core rejects the file
   | AbOther Text
   deriving (Eq, Show)
 
@@ -95,7 +94,6 @@ describeAbandon a = case a of
     pos l c <> "the scope of a negation depends on the fixity of `" <> op <> "`, which is not known"
   AbRawNegation (l, c) ->
     pos l c <> "a declaration that stays raw Haskell has a negation that LexicalNegation reads differently"
-  AbLexicalExtension e -> "the file enables " <> e <> ", which changes curly's lexing (not supported by curly-core yet)"
   AbOther t -> t
   where pos l c = T.pack (show l) <> ":" <> T.pack (show c) <> ": "
 
@@ -209,7 +207,6 @@ rdrText :: RdrName -> M Text
 rdrText r = do
   let occ = rdrOcc r
   when (isReserved occ) (unsupported ("the name " <> occ <> " is reserved for the emitter"))
-  when (T.any (== '#') occ && not (isSym r)) (unsupported "MagicHash name")
   pure $ case r of
     Qual m _ -> T.pack (moduleNameString m) <> "." <> occ
     Exact _ | occ == "List" -> "[]"   -- the type constructor written @[]@
@@ -243,14 +240,21 @@ infixName r
 -- | A name used as an expression.
 varExpr :: RdrName -> M Doc
 varExpr r
-  | isSym r = (\t -> text ("(" <> t <> ")")) <$> symText r
+  | isSym r = parenSym <$> symText r
   | needsEscape r = (\t -> text ("(`" <> t <> "`)")) <$> rdrText r
   | otherwise = text <$> rdrText r
+
+-- | An operator in parentheses.  A hash directly after the parenthesis
+-- would make the bracket of an unboxed tuple where those are switched on.
+parenSym :: Text -> Doc
+parenSym t
+  | "#" `T.isPrefixOf` t = text ("( " <> t <> " )")
+  | otherwise = text ("(" <> t <> ")")
 
 -- | A name in a binding position or any other non-expression name position.
 binderName :: RdrName -> M Doc
 binderName r
-  | isSym r = (\t -> text ("(" <> t <> ")")) <$> symText r
+  | isSym r = parenSym <$> symText r
   | needsEscape r = (\t -> text ("`" <> t <> "`")) <$> rdrText r
   | otherwise = text <$> rdrText r
 
@@ -492,7 +496,6 @@ checkHeaderPragmas = do
   forM_ cs $ \c -> case cmKind c of
     BlockComment | "{-#" `T.isPrefixOf` cmText c ->
       forM_ (extensionSwitches (cmText c)) $ \(e, on) -> do
-        when (on && e `elem` lexicalExtensions) (abandon (AbLexicalExtension e))
         when (not on && e == "LexicalNegation") (abandon (AbOther "the file says NoLexicalNegation"))
     _ -> pure ()
 
@@ -716,7 +719,14 @@ declDoc (L l d) = case d of
   WarningD{} -> unsupported "WARNING/DEPRECATED pragma"
   AnnD{} -> unsupported "ANN pragma"
   RuleD{} -> unsupported "RULES pragma"
-  SpliceD{} -> unsupported "Template Haskell splice"
+  SpliceD _ (SpliceDecl _ (L _ s) _) -> case s of
+    HsQuasiQuote{} -> spliceDoc (locA l) s
+    -- with or without its `$` in the source: curly wants it written
+    HsUntypedSpliceExpr _ e -> do
+      -- GHC's parser reads any expression at the top level as a splice
+      exts <- asks (pdExtensions . envParsed)
+      unless (ES.member LE.TemplateHaskell exts) (unsupported "declaration splice in a module without TemplateHaskell")
+      (text "$" <>) <$> spliceBody e
   DocD{} -> unsupported "documentation declaration"
   RoleAnnotD _ (RoleAnnotDecl _ (L _ name) roles) -> do
     n <- binderName name
@@ -1163,10 +1173,11 @@ gadtConDoc c = case c of
     r <- ty tOp res
     body <- case args of
       PrefixConGADT fields -> do
-        fs <- forM fields $ \(HsScaled arrow t) -> case arrow of
-          HsUnrestrictedArrow _ -> fieldType tOp t
-          _ -> unsupported "linear arrow"
-        pure (hcat (punctuate (text " -> ") (fs ++ [r])))
+        fs <- forM fields $ \(HsScaled arrow t) -> do
+          f <- fieldType tOp t
+          a <- arrowDoc arrow
+          pure (f <> a)
+        pure (hcat (fs ++ [r]))
       RecConGADT (L _ fields) _ -> do
         fs <- fieldsDoc fields
         pure (fs <+> text "->" <+> r)
@@ -1461,20 +1472,23 @@ tyN lt@(L _ t) = case t of
     as <- mapM tyArg args
     pure (tApp, h <> text "<" <> commaSep as <> text ">")
   HsAppKindTy{} -> unsupported "visible kind application"
-  HsFunTy _ arrow a b -> case arrow of
-    HsUnrestrictedArrow _ -> do
-      ad <- ty tOp a
-      bd <- ty tTop b
-      pure (tTop, ad <> text " -> " <> bd)
-    _ -> unsupported "linear arrow"
+  HsFunTy _ arrow a b -> do
+    ad <- ty tOp a
+    ar <- arrowDoc arrow
+    bd <- ty tTop b
+    pure (tTop, ad <> ar <> bd)
   HsListTy _ e -> do
     d <- ty tTop e
     pure (tAtom, text "[" <> d <> text "]")
   HsTupleTy _ HsBoxedOrConstraintTuple ts -> do
     ds <- mapM (ty tTop) ts
     pure (tAtom, text "(" <> commaSep ds <> text ")")
-  HsTupleTy{} -> unsupported "unboxed tuple type"
-  HsSumTy{} -> unsupported "unboxed sum type"
+  HsTupleTy _ HsUnboxedTuple ts -> do
+    ds <- mapM (ty tTop) ts
+    pure (tAtom, unboxed (commaSep ds))
+  HsSumTy _ ts -> do
+    ds <- mapM (ty tTop) ts
+    pure (tAtom, unboxed (hcat (punctuate (text " | ") ds)))
   HsOpTy _ prom a (L _ op) b -> do
     ad <- ty tApp a
     o <- tyOpName prom op
@@ -1485,6 +1499,7 @@ tyN lt@(L _ t) = case t of
     pure (tOp, ad <+> o <+> bd)
   HsParTy _ inner -> case unLoc inner of
     HsKindSig{} -> tyN inner
+    HsIParamTy{} -> tyN inner
     _ -> do
       d <- ty tTop inner
       pure (tAtom, text "(" <> d <> text ")")
@@ -1510,12 +1525,64 @@ tyN lt@(L _ t) = case t of
   HsStarTy{} -> unsupported "the kind *"
   HsBangTy{} -> unsupported "strictness mark outside a constructor field"
   HsRecTy{} -> unsupported "record type outside a constructor"
-  HsIParamTy{} -> unsupported "implicit parameter constraint"
-  HsSpliceTy{} -> unsupported "type splice"
+  HsIParamTy _ (L _ (HsIPName n)) t' -> do
+    d <- ty tTop t'
+    pure (tAtom, text ("(?" <> T.pack (unpackFS n) <> " : ") <> d <> text ")")
+  HsSpliceTy _ s -> (,) tAtom <$> spliceDoc (getLocA lt) s
   XHsType{} -> unsupported "type form"
   where
     collect (L _ (HsAppTy _ f a)) acc = collect f (a : acc)
     collect f acc = (f, acc)
+
+-- | The arrow of a function type, with its multiplicity.
+arrowDoc :: HsArrow GhcPs -> M Doc
+arrowDoc a = case a of
+  HsUnrestrictedArrow _ -> pure (text " -> ")
+  HsLinearArrow _ -> pure (text " %1 -> ")
+  HsExplicitMult _ m _ -> do
+    d <- ty tAtom m
+    pure (text " %" <> d <> text " -> ")
+
+-- | The brackets of an unboxed tuple or sum.
+unboxed :: Doc -> Doc
+unboxed d
+  | isEmptyDoc d = text "(# #)"
+  | otherwise = text "(# " <> d <> text " #)"
+
+-- | One alternative of an unboxed sum: its position and the number of alternatives.
+sumAlt :: Int -> Int -> Doc -> Doc
+sumAlt alt arity d =
+  unboxed (text (T.replicate (alt - 1) "| ") <> d <> text (T.replicate (arity - alt) " |"))
+
+-- | A splice: @$name@, @$(expression)@, or a quasi-quote, which is copied
+-- from the source as it stands.
+spliceDoc :: SrcSpan -> HsUntypedSplice GhcPs -> M Doc
+spliceDoc sp s = case s of
+  HsUntypedSpliceExpr _ e -> (text "$" <>) <$> spliceBody e
+  HsQuasiQuote{} -> do
+    t <- sourceOf sp
+    unless ("[" `T.isPrefixOf` t && "|]" `T.isSuffixOf` t) (unsupported "quasi-quote whose text is not found in the source")
+    pure (text t)
+
+spliceBody :: LHsExpr GhcPs -> M Doc
+spliceBody e = case unLoc e of
+  HsVar _ (L _ r) | not (isSym r), not (needsEscape r) -> text <$> rdrText r
+  HsPar _ _ inner _ -> paren inner
+  _ -> paren e
+  where
+    paren x = do
+      d <- expr nSeq x
+      pure (text "(" <> d <> text ")")
+
+-- | A literal; a primitive one is copied from the source with its hashes.
+litAt :: SrcSpan -> HsLit GhcPs -> M Doc
+litAt sp l = case l of
+  HsChar{} -> litDoc l
+  HsString{} -> litDoc l
+  _ -> do
+    t <- sourceOf sp
+    when (T.any isSpace t || not ("#" `T.isSuffixOf` t)) (unsupported "primitive literal")
+    pure (text t)
 
 -- | An argument inside angle brackets: a whole type; an operator type gets
 -- parentheses because a @>@ inside would close the bracket.
@@ -1568,7 +1635,7 @@ overLitDoc (OverLit _ v) = do
   pure (text (T.pack s))
 
 patN :: LPat GhcPs -> M (Int, Doc)
-patN (L _ p) = case p of
+patN (L lp p) = case p of
   WildPat _ -> pure (pAtom, text "_")
   VarPat _ (L _ r) -> (,) pAtom <$> plainVar "pattern variable" r
   LazyPat _ q -> do
@@ -1593,7 +1660,9 @@ patN (L _ p) = case p of
   TuplePat _ ps Boxed -> do
     ds <- mapM (pat pTop) ps
     pure (pAtom, text "(" <> commaSep ds <> text ")")
-  TuplePat{} -> unsupported "unboxed tuple pattern"
+  TuplePat _ ps Unboxed -> do
+    ds <- mapM (pat pTop) ps
+    pure (pAtom, unboxed (commaSep ds))
   ConPat _ (L _ con) details -> case details of
     PrefixCon tyArgs args -> do
       unless (null tyArgs) (unsupported "type argument in a constructor pattern")
@@ -1626,15 +1695,19 @@ patN (L _ p) = case p of
     d <- pat pTop q
     td <- ty tTop t
     pure (pAtom, text "(" <> d <> text " : " <> td <> text ")")
-  LitPat _ l -> (,) pAtom <$> litDoc l
+  LitPat _ l -> do
+    d <- litAt (locA lp) l
+    pure (if isNegativeDoc d then pCon else pAtom, d)
   NPat _ (L _ l) neg _ -> do
     d <- overLitDoc l
     pure $ case neg of
       Nothing -> (if isNegativeDoc d then pCon else pAtom, d)
       Just _ -> (pCon, text "-" <> d)
   NPlusKPat{} -> unsupported "n+k pattern"
-  SumPat{} -> unsupported "unboxed sum pattern"
-  SplicePat{} -> unsupported "pattern splice"
+  SumPat _ q alt arity -> do
+    d <- pat pTop q
+    pure (pAtom, sumAlt alt arity d)
+  SplicePat _ s -> (,) pAtom <$> spliceDoc (locA lp) s
 
 isNegativeDoc :: Doc -> Bool
 isNegativeDoc d = "-" `T.isPrefixOf` render d
@@ -1722,6 +1795,8 @@ chainN first rest = do
       pure (nSeq, hsep ds)
   where
     build lexNeg e ops = case unLoc e of
+      -- `-1#` written tightly is one literal to GHC, not a negation
+      NegApp _ (L _ (HsLit _ l)) _ | primitive l -> unsupported "negation of a primitive literal"
       NegApp _ inner _
         | lexNeg -> (SegNeg inner [] :) <$> continue lexNeg ops
         | otherwise -> do
@@ -1737,6 +1812,10 @@ chainN first rest = do
       _ -> (SegOperand e :) <$> continue lexNeg ops
     continue _ [] = pure []
     continue lexNeg ((op, e) : more) = (SegOp op :) <$> build lexNeg e more
+    primitive l = case l of
+      HsChar{} -> False
+      HsString{} -> False
+      _ -> True
     seg lvl s = case s of
       SegOperand e -> expr lvl e
       SegOp op -> opDoc op
@@ -1761,7 +1840,9 @@ exprN' le@(L _ e) = case e of
   HsOverLit _ l -> do
     d <- overLitDoc l
     pure (if isNegativeDoc d then nNeg else nPrim, d)
-  HsLit _ l -> (,) nPrim <$> litDoc l
+  HsLit _ l -> do
+    d <- litAt (getLocA le) l
+    pure (if isNegativeDoc d then nNeg else nPrim, d)
   HsLam _ (MG _ (L _ [L _ (Match _ _ pats (GRHSs _ [L _ (GRHS _ [] body)] (EmptyLocalBinds _)))])) ->
     withPats pats $ do
       params <- case pats of
@@ -1791,18 +1872,25 @@ exprN' le@(L _ e) = case e of
   SectionL _ x op -> do
     (_, xd) <- uncurry chainN (flattenOps x)
     o <- opDoc op
-    pure (nPrim, text "(" <> xd <+> o <> text ")")
+    -- `#)` would close an unboxed tuple
+    pure (nPrim, text "(" <> xd <+> o <> text (if T.strip (render o) == "#" then " )" else ")"))
   SectionR _ op x -> do
     o <- opDoc op
     xd <- expr nSeq x
-    pure (nPrim, text "(" <> o <+> xd <> text ")")
+    pure (nPrim, text (if "#" `T.isPrefixOf` render o then "( " else "(") <> o <+> xd <> text ")")
   ExplicitTuple _ args Boxed -> do
     ds <- forM args $ \a -> case a of
       Present _ x -> expr nSeq x
       Missing _ -> pure emptyDoc
     pure (nPrim, listed "(" ")" ds)
-  ExplicitTuple{} -> unsupported "unboxed tuple"
-  ExplicitSum{} -> unsupported "unboxed sum"
+  ExplicitTuple _ args Unboxed -> do
+    ds <- forM args $ \a -> case a of
+      Present _ x -> expr nSeq x
+      Missing _ -> unsupported "unboxed tuple section"
+    pure (nPrim, unboxed (commaSep ds))
+  ExplicitSum _ alt arity x -> do
+    d <- expr nSeq x
+    pure (nPrim, sumAlt alt arity d)
   ExplicitList _ xs -> do
     ds <- mapM (expr nSeq) xs
     pure (nPrim, listed "[" "]" ds)
@@ -1862,7 +1950,9 @@ exprN' le@(L _ e) = case e of
     pure (nPrim, text "{ ..." <> td <> text ", " <> commaSep fs <> text " }")
   RecordUpd{} -> unsupported "OverloadedRecordUpdate"
   HsGetField _ x (L _ (DotFieldOcc _ (L _ (FieldLabelString f)))) -> do
-    xd <- expr nPost x
+    xd0 <- expr nPost x
+    -- a dot directly after a hash is refused under MagicHash
+    let xd = if "#" `T.isSuffixOf` T.strip (render xd0) then text "(" <> xd0 <> text ")" else xd0
     pure (nPost, xd <> text "." <> text (T.pack (unpackFS f)))
   HsProjection _ flds -> do
     let names = [T.pack (unpackFS f) | L _ (DotFieldOcc _ (L _ (FieldLabelString f))) <- NE.toList flds]
@@ -1891,13 +1981,45 @@ exprN' le@(L _ e) = case e of
     pure (nPrim, text "[" <> d <> text "]")
   OpApp{} -> exprN le
   NegApp{} -> exprN le
-  HsOverLabel{} -> unsupported "overloaded label"
-  HsIPVar{} -> unsupported "implicit parameter"
+  HsOverLabel{} -> do
+    t <- sourceOf (getLocA le)
+    let name = T.drop 1 t
+    unless ("#" `T.isPrefixOf` t && not (T.null name) && T.all (\c -> isAlphaNum c || c == '_' || c == '\'') name)
+      (unsupported "overloaded label that is not an identifier")
+    -- `(#` is the bracket of an unboxed tuple, whatever follows it
+    exts <- asks (pdExtensions . envParsed)
+    when (ES.member LE.UnboxedTuples exts || ES.member LE.UnboxedSums exts)
+      (unsupported "overloaded label in a file with unboxed tuples or sums")
+    pure (nPrim, text t)
+  HsIPVar _ (HsIPName n) -> pure (nPrim, text ("?" <> T.pack (unpackFS n)))
   HsRecSel{} -> unsupported "record selector node"
-  HsTypedBracket{} -> unsupported "Template Haskell"
-  HsUntypedBracket{} -> unsupported "Template Haskell"
-  HsTypedSplice{} -> unsupported "Template Haskell"
-  HsUntypedSplice{} -> unsupported "Template Haskell or quasi-quote"
+  HsTypedBracket _ x -> do
+    d <- expr nSeq x
+    pure (nPrim, text "[|| " <> d <> text " ||]")
+  HsUntypedBracket _ q -> case q of
+    ExpBr _ x -> do
+      d <- expr nSeq x
+      pure (nPrim, text "[| " <> d <> text " |]")
+    PatBr _ p -> do
+      d <- pat pTop p
+      pure (nPrim, text "[p| " <> d <> text " |]")
+    TypBr _ t -> do
+      d <- ty tTop t
+      pure (nPrim, text "[t| " <> d <> text " |]")
+    DecBrL _ ds -> do
+      items <- topDecls ds
+      pure (nPrim, if null items then text "[d| |]" else vcat [text "[d|", indent (vcat items), indent (text "|]")])
+    DecBrG{} -> unsupported "renamed declaration quotation"
+    VarBr _ isValue (L _ r) -> do
+      case r of
+        Exact _ -> unsupported "name quote of built-in syntax"
+        _ -> pure ()
+      n <- binderName r
+      pure (nPrim, text (if isValue then "'" else "''") <> n)
+  HsTypedSplice _ x -> do
+    d <- spliceBody x
+    pure (nPrim, text "$$" <> d)
+  HsUntypedSplice _ s -> (,) nPrim <$> spliceDoc (getLocA le) s
   HsProc{} -> unsupported "arrow notation"
   HsStatic{} -> unsupported "static pointer"
   HsPragE{} -> unsupported "expression pragma"
@@ -2060,6 +2182,13 @@ blockOf bs = braces True <$> stmts S.empty bs
   where
     stmts _ [] = pure []
     stmts run (s : rest) = case s of
+      -- an implicit parameter: a statement of its own, in scope after it
+      BLet sp (HsIPBinds _ (IPBinds _ bindings)) -> case bindings of
+        [L _ (IPBind _ (L _ (HsIPName n)) e)] -> do
+          d <- lineItem sp ((text ("let ?" <> T.pack (unpackFS n) <> " = ") <>) <$> expr nSeq e)
+          ds <- stmts S.empty rest
+          pure (d : ds)
+        _ -> unsupported "several implicit parameters bound at once"
       BLet sp binds -> do
         let bound = S.fromList (map rdrOcc (collectLocalBinders CollNoDictBinders binds))
             mentioned = mentionedNames binds

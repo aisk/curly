@@ -77,6 +77,9 @@ compile ghc name src flags = do
   let dir = workDir </> name
   createDirectoryIfMissing True dir
   writeText (dir </> "Main.curly") src
+  -- the Haskell modules some of the programs import (quasi-quoters, Template Haskell functions)
+  helpers <- filter ((== ".hs") . takeExtension) <$> listDirectory helperDir
+  forM_ helpers $ \h -> copyFile (helperDir </> h) (dir </> h)
   case emit "Main.curly" src of
     Left err -> assertFailure ("emission failed:\n" ++ err)
     Right hs -> do
@@ -102,7 +105,7 @@ data Fidelity = Fidelity { fTotal :: !Int, fMissed :: [String] }
 fidelity :: FilePath -> Text -> Either String Fidelity
 fidelity name src = do
   hs <- emit name src
-  toks <- ghcTokens name hs
+  toks <- ghcTokens name (withoutDirectives hs)
   let at = M.fromListWith (++) [((gtLine t, gtCol t), [t]) | t <- toks]
       here pos = M.findWithDefault [] pos at
       all' = elems (parseTokenArray (parseModule src))
@@ -115,6 +118,7 @@ fidelity name src = do
             (l, c) = (posLine p, posCol p)
             text = T.unpack (if tokKind t == TkBacktick then backtickBody t else tokText t)
             same g = (gtKind g `elem` ["id", "lit", "sym"] && gtText g == text)
+                     || (gtKind g == "lit" && isLiteralKind (tokKind t) && dropHashes (gtText g) == dropHashes text)
                      -- words GHC lexes as keywords in some positions: `as`, `qualified`, `forall`, ...
                      || (gtKind g == "other" && gtText g == "IT" ++ text)
                      -- the calling convention of a foreign declaration: ITccallconv, ITjavascriptcallconv
@@ -124,6 +128,7 @@ fidelity name src = do
         in any same (here (l, c))
            || (tokKind t == TkBacktick && any same (here (l, c + 1)))
            || (isLiteralKind (tokKind t) && any negative (here (l, c - 1)))
+      dropHashes = reverse . dropWhile (== '#') . reverse
       describe t = let p = spanStart (tokSpan t)
                    in name ++ ":" ++ show (posLine p) ++ ":" ++ show (posCol p) ++ " " ++ T.unpack (tokText t)
   pure (Fidelity (length wanted) [describe t | t <- wanted, not (found t)])
@@ -195,11 +200,11 @@ main = do
     , testGroup "GHC's parser accepts the emitted files"
         [ testCase name $ case emit (fileOf name) src of
             Left err -> assertFailure err
-            Right hs -> maybe (pure ()) assertFailure (ghcParses (fileOf name) hs)
+            Right hs -> maybe (pure ()) assertFailure (ghcParses (fileOf name) (withoutDirectives hs))
         | (name, src) <- corpus ++ cells, name `notElem` map fst parseExceptions ]
     , testCase "GHC's parser: every listed exception still fails" $
         [ name | (name, src) <- corpus ++ cells, name `elem` map fst parseExceptions
-        , Right hs <- [emit (fileOf name) src], Nothing <- [ghcParses (fileOf name) hs] ] @?= []
+        , Right hs <- [emit (fileOf name) src], Nothing <- [ghcParses (fileOf name) (withoutDirectives hs)] ] @?= []
     , testCaseInfo "positions: every identifier and literal at its curly line and column" $ do
         results <- forM (corpus ++ cells) $ \(name, src) -> case fidelity (fileOf name) src of
           Left err | name `elem` map fst parseExceptions -> pure (Fidelity 0 [])
@@ -227,6 +232,21 @@ main = do
         ]
     ]
 
+-- GHC's lexer on its own does not run the preprocessor.  For a file that
+-- uses CPP the directive lines are blanked out, which leaves the items of
+-- all branches: more than the compiler sees, but each at its position.
+-- The `#line` directives stay; the lexer reads them itself.
+withoutDirectives :: Text -> Text
+withoutDirectives hs
+  | "{-# LANGUAGE CPP #-}" `T.isInfixOf` hs = T.unlines (map blank (T.lines hs))
+  | otherwise = hs
+  where
+    blank l | "#" `T.isPrefixOf` l, not ("#line" `T.isPrefixOf` l) = ""
+            | otherwise = l
+
+helperDir :: FilePath
+helperDir = goldenDir </> "extra" </> "helpers"
+
 -- The file name for the LINE pragma: cells are named by their code.
 fileOf :: String -> FilePath
 fileOf name = if takeExtension name == ".curly" then name else "cell.curly"
@@ -234,11 +254,11 @@ fileOf name = if takeExtension name == ".curly" then name else "cell.curly"
 -- Emitted files GHC's parser cannot accept, with the reason.
 parseExceptions :: [(String, String)]
 parseExceptions =
-  [ ("raw-blocks.curly", "the raw block uses arrow notation; a file cannot turn Arrows on yet")
+  [ ("raw-blocks.curly", "the raw block uses arrow notation, and the fragment does not turn Arrows on")
   , ("other-declarations.curly", "the capi calling convention needs CApiFFI, which the fragment does not turn on")
   , ("patterns: @a", "a type abstraction is not a pattern of its own")
-  , ("types: a %1 -> b", "needs LinearTypes, which a file cannot turn on yet")
-  , ("types: a %m -> b", "needs LinearTypes, which a file cannot turn on yet")
+  , ("types: a %1 -> b", "needs LinearTypes, which the fragment does not turn on")
+  , ("types: a %m -> b", "needs LinearTypes, which the fragment does not turn on")
   ]
 
 -- ---------------------------------------------------------------------------

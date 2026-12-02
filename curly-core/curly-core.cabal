@@ -67,6 +67,7 @@ test-suite fast
         CheckTests
         LintTests
         PragmaTests
+        ExtensionTests
         PropertyTests
     build-depends:
         base,

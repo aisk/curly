@@ -80,6 +80,9 @@ data NodeKind
   | KDFixity           -- ^ @infixl 6 ops@
   | KDPragma           -- ^ a declaration-level pragma: one opaque token, or @{-\# NAME content \#-}@
   | KDRaw              -- ^ a raw block in declaration position
+  | KDCpp              -- ^ a preprocessor directive line between items
+  | KDSplice           -- ^ a declaration splice: @$(e)@, @$name@ or a quasi-quote at declaration level
+  | KDImplicit         -- ^ @let ?x = expr@ in a block
   | KDData             -- ^ @data head [= constrs | { fields } | [: kind] [where { gadtcons }]] derivings@
   | KDNewtype
   | KDTypeAlias        -- ^ @type head = type@
@@ -160,6 +163,13 @@ data NodeKind
   | KERightSection | KELeftSection
   | KEFieldSelector    -- ^ @(.x.y)@
   | KEList | KERange | KEListComp
+  | KELabel            -- ^ @\#name@
+  | KEImplicitParam    -- ^ @?name@
+  | KEQuasiQuote       -- ^ @[name| ... |]@
+  | KESplice           -- ^ @$name@, @$(e)@, @$$name@, @$$(e)@
+  | KEQuote            -- ^ @[| e |]@, @[e| e |]@, @[|| e ||]@, @[d| decls |]@, @[t| type |]@, @[p| pat |]@
+  | KENameQuote        -- ^ @'name@ or @''Type@
+  | KEUnboxed          -- ^ @(\# a, b \#)@ or one alternative of an unboxed sum
   | KERaw              -- ^ raw block in expression position
   | KEPragma           -- ^ @{-\# SCC ... \#-} e@
   -- patterns
@@ -170,7 +180,9 @@ data NodeKind
   | KPRecord           -- ^ @Con { fieldpats }@
   | KFieldPat          -- ^ @name [= pat]@
   | KPAs | KPBang | KPLazy | KPTypeAbs
-  | KPParen | KPTuple | KPUnit | KPSig | KPView | KPList | KPRaw
+  | KPParen | KPTuple | KPUnit | KPSig | KPView | KPList
+  | KPQuasiQuote | KPSplice | KPUnboxed
+  | KPRaw
   -- types
   | KTCon | KTVar | KTLit | KTWild
   | KTForall           -- ^ @forall binders. type@ or @forall binders -> type@
@@ -186,6 +198,10 @@ data NodeKind
   | KTOpRef            -- ^ @(op)@, @(->)@
   | KTTupleCon         -- ^ @(,)@
   | KTPromoted         -- ^ @'Con@, @'[a, b]@, @'(a, b)@
+  | KTMult             -- ^ @%m@ in front of the arrow of a linear function type
+  | KTImplicit         -- ^ @?x : type@, in parentheses or among the constraints of a tuple
+  | KTQuasiQuote | KTSplice
+  | KTUnboxed          -- ^ @(\# a, b \#)@ or @(\# a | b \#)@
   | KTRaw
   -- errors
   | KError             -- ^ tokens that could not be parsed
@@ -195,7 +211,7 @@ isExprKind, isPatKind, isTypeKind, isDeclKind :: NodeKind -> Bool
 isExprKind k = (k >= KEVar && k <= KEPragma && k `notElem` exprParts) || k == KError
   where exprParts = [KArgList, KFieldBind, KAlt, KArrowRhs, KGuardAlt, KClause, KPatList]
 isPatKind k = (k >= KPVar && k <= KPRaw && k /= KFieldPat) || k == KError
-isTypeKind k = (k >= KTCon && k <= KTRaw && k `notElem` [KTvBinder, KTypeArgs, KTypeArg]) || k == KError
+isTypeKind k = (k >= KTCon && k <= KTRaw && k `notElem` [KTvBinder, KTypeArgs, KTypeArg, KTMult]) || k == KError
 isDeclKind k = (k >= KDSig && k <= KDInstance) || k == KImport || k == KError
 
 -- | Statement kinds that are declarations.  Consecutive declaration
@@ -203,7 +219,7 @@ isDeclKind k = (k >= KDSig && k <= KDInstance) || k == KImport || k == KError
 -- duplicate bindings per group and the emitter merges the group into one
 -- Haskell @let@.
 isDeclStmtKind :: NodeKind -> Bool
-isDeclStmtKind k = k `elem` [KDLet, KDFn, KDSig, KDFixity, KDPragma, KDRaw]
+isDeclStmtKind k = k `elem` [KDLet, KDFn, KDSig, KDFixity, KDPragma, KDRaw, KDImplicit]
 
 -- ---------------------------------------------------------------------------
 -- Queries

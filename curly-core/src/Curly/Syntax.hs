@@ -235,6 +235,9 @@ data Decl
   | DFixity Node Token (Maybe Token) [Token]   -- ^ keyword, precedence, operators
   | DPragma Node Token
   | DRaw Node Token
+  | DCpp Node Token                            -- ^ a preprocessor directive line
+  | DSplice Node Expr                          -- ^ a declaration splice or a quasi-quote
+  | DImplicit Node Token Expr                  -- ^ @let ?x = e@
   | DData Node DataDecl
   | DNewtype Node DataDecl
   | DTypeAlias Node Type Type                  -- ^ head, right-hand side
@@ -445,6 +448,7 @@ data ForeignDecl = ForeignDecl
 declNode :: Decl -> Node
 declNode d = case d of
   DSig n _ _ -> n; DLet n _ _ _ -> n; DFn n _ -> n; DFixity n _ _ _ -> n; DPragma n _ -> n; DRaw n _ -> n
+  DCpp n _ -> n; DSplice n _ -> n; DImplicit n _ _ -> n
   DData n _ -> n; DNewtype n _ -> n; DTypeAlias n _ _ -> n; DClass n _ -> n; DInstance n _ -> n
   DKindSig n _ _ -> n; DTypeFamily n _ -> n; DDataFamily n _ _ -> n; DTypeInstance n _ -> n
   DDataInstance n _ _ -> n; DRole n _ _ -> n; DDeriving n _ -> n; DPatSyn n _ -> n; DPatSynSig n _ _ -> n
@@ -532,6 +536,11 @@ declView n = case nodeKind n of
     [] -> DError n
   KDPragma -> maybe (DError n) (DPragma n) (listToMaybe (childTokens n))
   KDRaw -> maybe (DError n) (DRaw n) (listToMaybe (childTokens n))
+  KDCpp -> maybe (DError n) (DCpp n) (listToMaybe (childTokens n))
+  KDSplice -> DSplice n (firstExpr n)
+  KDImplicit -> case [t | t <- childTokens n, tokKind t == TkImplicitParam] of
+    (t : _) -> DImplicit n t (firstExpr n)
+    [] -> DError n
   KDData -> DData n (dataView n)
   KDNewtype -> DNewtype n (dataView n)
   KDTypeAlias -> case types n of
@@ -827,13 +836,30 @@ data Expr
   | ERange Node [Expr] (Maybe Expr)         -- ^ one or two elements before @..@, optional upper bound
   | EListComp Node Expr [[Qual]]
   | ERaw Node Token
+  | ELabel Node Token                       -- ^ @\#name@
+  | EImplicitParam Node Token               -- ^ @?name@
+  | EQuasiQuote Node Token
+  | ESplice Node Token Expr                 -- ^ the @$@ or @$$@, and the name or the parenthesised expression
+  | EQuote Node Token Quote                 -- ^ the opening bracket and the content
+  | ENameQuote Node Token [Token]           -- ^ the tick (@'@ or @''@) and the tokens of the name
+  | EUnboxed Node [Expr]                    -- ^ the components that are written
   | EPragma Node Token Expr
   | EError Node
   | EMissing
   deriving Show
 
+-- | The content of a quotation bracket.
+data Quote
+  = QuoteExpr Expr
+  | QuoteDecls [Decl]
+  | QuoteType Type
+  | QuotePat Pat
+  deriving Show
+
 exprNode :: Expr -> Maybe Node
 exprNode e = case e of
+  ELabel n _ -> Just n; EImplicitParam n _ -> Just n; EQuasiQuote n _ -> Just n; ESplice n _ _ -> Just n
+  EQuote n _ _ -> Just n; ENameQuote n _ _ -> Just n; EUnboxed n _ -> Just n
   EVar n _ -> Just n; ECon n _ -> Just n; ELit n _ -> Just n; EWild n -> Just n; EOpSeq n _ -> Just n
   ENeg n _ -> Just n; ELambda n _ _ -> Just n; EIf n _ _ _ -> Just n; EMultiIf n _ -> Just n
   ECall n _ _ -> Just n; ETrailing n _ _ -> Just n; EField n _ _ -> Just n; ETypeApp n _ _ -> Just n
@@ -951,6 +977,17 @@ exprView n = case nodeKind n of
   KEListComp -> EListComp n (firstExpr n)
     [ map qualView (kindsOf isQualKind q) | q <- kindsOf (== KQuals) n ]
   KERaw -> leaf ERaw
+  KELabel -> leaf ELabel
+  KEImplicitParam -> leaf EImplicitParam
+  KEQuasiQuote -> leaf EQuasiQuote
+  KESplice -> leaf (\m t -> ESplice m t (firstExpr m))
+  KEQuote -> leaf $ \m t -> EQuote m t $ case tokText t of
+    "[d|" -> QuoteDecls (map declView (kindsOf (\k -> isDeclKind k && k /= KError) m))
+    "[t|" -> QuoteType (firstType m)
+    "[p|" -> QuotePat (firstPat m)
+    _ -> QuoteExpr (firstExpr m)
+  KENameQuote -> leaf (\m t -> ENameQuote m t (concatMap nodeTokens (childNodes m)))
+  KEUnboxed -> EUnboxed n (exprs n)
   KEPragma -> case childTokens n of
     (p : _) -> EPragma n p (firstExpr n)
     [] -> EError n
@@ -988,12 +1025,16 @@ data Pat
   | PView Node Expr Pat
   | PList Node [Pat]
   | PRaw Node Token
+  | PQuasiQuote Node Token
+  | PSplice Node Token Expr
+  | PUnboxed Node [Pat]
   | PError Node
   | PMissing
   deriving Show
 
 patNode :: Pat -> Maybe Node
 patNode p = case p of
+  PQuasiQuote n _ -> Just n; PSplice n _ _ -> Just n; PUnboxed n _ -> Just n
   PVar n _ -> Just n; PCon n _ -> Just n; PLit n _ -> Just n; PWild n -> Just n; PInfix n _ -> Just n
   PNeg n _ -> Just n; PConApp n _ _ _ -> Just n; PRecord n _ _ _ -> Just n; PAs n _ _ -> Just n
   PBang n _ -> Just n; PLazy n _ -> Just n; PTypeAbs n _ -> Just n; PParen n _ -> Just n; PTuple n _ -> Just n
@@ -1032,6 +1073,9 @@ patView n = case nodeKind n of
     [] -> PError n
   KPList -> PList n (pats n)
   KPRaw -> leaf PRaw
+  KPQuasiQuote -> leaf PQuasiQuote
+  KPSplice -> leaf (\m t -> PSplice m t (case kindsOf isExprKind m of (e : _) -> exprView e; [] -> EMissing))
+  KPUnboxed -> PUnboxed n (pats n)
   _ -> PError n
   where
     leaf con = maybe (PError n) (con n) (listToMaybe (childTokens n))
@@ -1062,6 +1106,7 @@ data Type
   | TForall Node [TvBinder] Bool Type   -- ^ True for the visible form @forall a -> t@
   | TQual Node Type Type                -- ^ @ctx => t@
   | TFun Node Type Type
+  | TLinearFun Node Type Type Type      -- ^ @a %m -> b@: argument, multiplicity, result
   | TInfix Node [OpItem Type]
   | TApp Node Type [TypeArg]
   | TKindApp Node Type Type             -- ^ @T\@k@
@@ -1074,12 +1119,18 @@ data Type
   | TTupleCon Node Int
   | TPromoted Node Type                 -- ^ @'T@, @'[..]@, @'(..)@
   | TRaw Node Token
+  | TImplicit Node Token Type           -- ^ @(?x : t)@
+  | TQuasiQuote Node Token
+  | TSplice Node Token Expr
+  | TUnboxed Node [Type]                -- ^ the components of a tuple, or the alternatives of a sum
   | TError Node
   | TMissing
   deriving Show
 
 typeNode :: Type -> Maybe Node
 typeNode t = case t of
+  TLinearFun n _ _ _ -> Just n; TImplicit n _ _ -> Just n; TQuasiQuote n _ -> Just n; TSplice n _ _ -> Just n
+  TUnboxed n _ -> Just n
   TCon n _ -> Just n; TVar n _ -> Just n; TLit n _ -> Just n; TWild n -> Just n; TForall n _ _ _ -> Just n
   TQual n _ _ -> Just n; TFun n _ _ -> Just n; TInfix n _ -> Just n; TApp n _ _ -> Just n; TKindApp n _ _ -> Just n
   TParen n _ -> Just n; TTuple n _ -> Just n; TUnit n -> Just n; TList n _ -> Just n; TKindSig n _ _ -> Just n
@@ -1112,7 +1163,9 @@ typeView n = case nodeKind n of
         body = case [typeView c | CNode c <- after, isTypeKind (nodeKind c)] of (t : _) -> t; [] -> TMissing
     in TForall n (mapMaybe tvBinder [c | CNode c <- before]) visible body
   KTQual -> two TQual
-  KTFun -> two TFun
+  KTFun -> case firstKind KTMult n of
+    Just m -> two (\f a b -> TLinearFun f a (firstType m) b)
+    Nothing -> two TFun
   KTInfix -> TInfix n (opItems typeView n)
   KTApp -> TApp n (firstType n) (maybe [] (map arg . childNodes) (firstKind KTypeArgs n))
   KTKindApp -> two TKindApp
@@ -1125,6 +1178,12 @@ typeView n = case nodeKind n of
   KTTupleCon -> TTupleCon n (length [() | t <- childTokens n, tokKind t == TkComma] + 1)
   KTPromoted -> TPromoted n (firstType n)
   KTRaw -> leaf TRaw
+  KTImplicit -> case [t | t <- childTokens n, tokKind t == TkImplicitParam] of
+    (t : _) -> TImplicit n t (firstType n)
+    [] -> TError n
+  KTQuasiQuote -> leaf TQuasiQuote
+  KTSplice -> leaf (\m t -> TSplice m t (case kindsOf isExprKind m of (e : _) -> exprView e; [] -> EMissing))
+  KTUnboxed -> TUnboxed n (types n)
   _ -> TError n
   where
     leaf con = maybe (TError n) (con n) (listToMaybe (childTokens n))

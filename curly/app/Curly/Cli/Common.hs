@@ -77,7 +77,7 @@ translate lint checkResult display opts (src, validUtf8) = do
         Nothing -> pure Failed
         Just r
           | checkResult
-          , vs@(_ : _) <- checkOutput (CheckOptions (eoLinePath opts) (eoPositions opts)) src (erText r) -> do
+          , vs@(_ : _) <- checkOutputWith (eoExtensions opts) (CheckOptions (eoLinePath opts) (eoPositions opts)) src (erText r) -> do
               mapM_ (TIO.hPutStrLn stderr . renderViolation (display ++ " (output)")) vs
               hPutStrLn stderr (display ++ ": error: [internal/invariant]\n    the generated Haskell violates the emit invariants (" ++ T.unpack (T.intercalate ", " (map vRule vs)) ++ "); this is a bug in curly, please report it")
               pure Failed

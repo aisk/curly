@@ -23,6 +23,9 @@ module Curly.Parser.Monad
   ( -- * Monad
     P
   , runP
+  , extOn
+  , inQuotation
+  , quoted
   , Last (..)
     -- * Cursor
   , cur
@@ -60,6 +63,7 @@ module Curly.Parser.Monad
 
 import Control.Monad (unless, when)
 import Data.Array (Array, bounds, (!))
+import qualified Data.Set as S
 import Data.Text (Text)
 
 import Curly.Cst
@@ -83,6 +87,8 @@ data PS = PS
   , psLimit    :: !Int         -- index of the closer of the innermost bracket group (or of EOF)
   , psInBrackets :: !Bool      -- the innermost group is ( ) or [ ] rather than { }
   , psLast     :: !Last
+  , psExts     :: !(S.Set Text)  -- the extensions the lexer found switched on
+  , psQuotes   :: !Int           -- the number of quotation brackets around the position
   }
 
 newtype P a = P { unP :: Array Int Token -> PS -> (a, PS) }
@@ -100,15 +106,31 @@ instance Monad P where
 
 -- | Run a parser over a token array that ends with 'TkEOF'.  Returns the
 -- children of the root and the diagnostics in the order reported.
-runP :: Array Int Token -> P a -> (a, [Child], [Diagnostic])
-runP toks p =
+runP :: S.Set Text -> Array Int Token -> P a -> (a, [Child], [Diagnostic])
+runP exts toks p =
   let s0 = PS { psPos = 0, psFrame = [], psFrameLen = 0, psFrames = [], psDiags = [], psDiagN = 0
-              , psPanic = False, psLimit = snd (bounds toks), psInBrackets = False, psLast = LNone }
+              , psPanic = False, psLimit = snd (bounds toks), psInBrackets = False, psLast = LNone, psExts = exts, psQuotes = 0 }
   in case unP (absorbErrors >> p) toks s0 of
        (a, s) -> (a, reverse (psFrame s), reverse (psDiags s))
 
 get :: P PS
 get = P $ \_ s -> (s, s)
+
+-- | Is the extension on in this file (by its header or from outside)?
+extOn :: Text -> P Bool
+extOn e = S.member e . psExts <$> get
+
+-- | Is the position inside a quotation bracket?
+inQuotation :: P Bool
+inQuotation = (> 0) . psQuotes <$> get
+
+-- | Run a parser for the content of a quotation bracket.
+quoted :: P a -> P a
+quoted p = do
+  modify (\s -> s { psQuotes = psQuotes s + 1 })
+  r <- p
+  modify (\s -> s { psQuotes = psQuotes s - 1 })
+  pure r
 
 modify :: (PS -> PS) -> P ()
 modify f = P $ \_ s -> ((), f s)
@@ -282,7 +304,8 @@ group leftover body = do
   bump
   s0 <- get
   let m = tokMatch open
-      bracketed = tokKind open /= TkOpenBrace
+      -- the declarations of `[d| … |]` are separated like those in braces
+      bracketed = not (tokKind open == TkOpenBrace || (tokKind open == TkThOpen && tokText open == "[d|"))
   if m < 0
     then do
       modify $ \s -> s { psInBrackets = bracketed }
@@ -345,7 +368,11 @@ pSeqWith leftover item = loop
     loop st = do
       skipSemis
       end <- atLimit
-      if end then pure st else do
+      t0 <- cur
+      if end then pure st
+      -- a preprocessor directive stands between items, whatever the items are
+      else if tokKind t0 == TkCppDirective then bumpAs KDCpp >> loop st
+      else do
         clearPanic
         st' <- item st
         t <- cur

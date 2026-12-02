@@ -110,10 +110,19 @@ pragmaTests = testGroup "pragmas and extensions"
       , testCase "the last switch decides" $
           map (`switchedOn` [("A", True), ("B", True), ("B", False), ("C", False), ("C", True)]) ["A", "B", "C", "D"]
             @?= [True, False, True, False]
-      , testCase "-X in OPTIONS_GHC: a lexical extension is refused" $
-          diagAt "{-# OPTIONS_GHC -Wall -XMagicHash #-}\nlet x = 1\n" @?= [("unsupported/lexical-extension", 1, 1)]
-      , testCase "-X in OPTIONS: a lexical extension is refused" $
-          diagAt "{-# OPTIONS -XTemplateHaskell #-}\nlet x = 1\n" @?= [("unsupported/lexical-extension", 1, 1)]
+      , testCase "-X in OPTIONS_GHC switches a lexical mode like a LANGUAGE pragma" $
+          diagAt "{-# OPTIONS_GHC -Wall -XMagicHash #-}\nlet x = y# +# 1#\n" @?= []
+      , testCase "-X in OPTIONS switches a lexical mode" $
+          diagAt "{-# OPTIONS -XTemplateHaskell #-}\nlet x = $(y)\n" @?= []
+      , testCase "a later pragma switches a mode off again" $
+          diagAt "{-# LANGUAGE TemplateHaskell #-}\n{-# LANGUAGE NoTemplateHaskell #-}\nlet x = $(y)\n" @?= [("syntax/extension-off", 3, 9)]
+      , testCase "in front of the module header a pragma of any name belongs to the file header" $ do
+          diagAt "{-# LANGUAGE GADTs #-}\n{-# HLINT ignore \"Use camelCase\" #-}\n\nmodule M (x)\n\nimport Data.List\n\nlet x = 1\n" @?= []
+          case emitSource (defaultEmitOptions "M.curly") "{-# HLINT ignore \"Use camelCase\" #-}\nmodule M (x)\nlet x = 1\n" of
+            (_, Just r) -> assertBool (T.unpack (erText r)) ("{-# HLINT ignore \"Use camelCase\" #-}\nmodule M (x) where" `T.isInfixOf` erText r)
+            (ds, Nothing) -> assertFailure (show (map diagRule ds))
+      , testCase "a pragma after the first declaration is not a header pragma" $
+          diagAt "let a = 1\n{-# LANGUAGE TemplateHaskell #-}\nlet x = $(y)\n" @?= [("syntax/extension-off", 3, 9)]
       , testCase "-XNoLexicalNegation is refused" $
           diagAt "{-# OPTIONS_GHC -XNoLexicalNegation #-}\nlet x = 1\n" @?= [("syntax/no-lexical-negation", 1, 1)]
       , testCase "other flags, other extensions and switching one off are fine" $
