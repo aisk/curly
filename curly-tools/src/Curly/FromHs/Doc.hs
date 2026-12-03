@@ -18,6 +18,7 @@ module Curly.FromHs.Doc
   , isEmptyDoc
   , isSingleLine
   , hasComment
+  , hasVerbatim
   , width
   , (<+>)
   , hcat
@@ -76,6 +77,11 @@ isSingleLine (Doc ls) = length ls <= 1
 hasComment :: Doc -> Bool
 hasComment (Doc ls) = any (not . null . lnComments) ls
 
+-- | Does the document hold a line that is written as it is (a raw block, a
+-- preprocessor directive)?
+hasVerbatim :: Doc -> Bool
+hasVerbatim (Doc ls) = any ((< 0) . lnIndent) ls
+
 -- | The width of the code of a single-line document.
 width :: Doc -> Int
 width (Doc ls) = maximum (0 : map (T.length . lnCode) ls)
@@ -115,7 +121,7 @@ indent (Doc ls) = Doc [if lnIndent l < 0 then l else l { lnIndent = lnIndent l +
 braces :: Bool -> [Doc] -> Doc
 braces _ [] = text "{}"
 braces allowInline items
-  | allowInline, all isSingleLine items, not (any hasComment items)
+  | allowInline, all isSingleLine items, not (any hasComment items), not (any hasVerbatim items)
   , sum (map width items) + 2 * length items <= 60, length items <= 2 =
       text "{ " <> hcat (punctuate (text "; ") items) <> text " }"
   | otherwise = vcat [text "{", indent (vcat items), text "}"]

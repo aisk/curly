@@ -41,6 +41,7 @@ import Timed
 
 import Curly.FromHs
 import Curly.FromHs.Corpus
+import Curly.FromHs.Cpp
 import Curly.FromHs.Fixity
 import Curly.HsLex
 
@@ -79,6 +80,22 @@ commandLineTests work = testGroup "curly-tools command line"
   , testCase "corpus counts the files below a path" $ do
       (code, out, _) <- tool ["corpus", "test/corpus/Basics.hs"]
       assertBool out (code == ExitSuccess && "1 files, 1 converted by from-hs" `isInfixOf` out)
+  , testCase "from-hs --verify on a module with CPP runs the preprocessor" $ do
+      let dir = work </> "cli"
+      createDirectoryIfMissing True dir
+      TIO.writeFile (dir </> "WithCpp.hs") (T.unlines
+        ["{-# LANGUAGE CPP #-}", "module WithCpp where", "#if __GLASGOW_HASKELL__ >= 800", "f = 1", "#else", "f = 2", "#endif"])
+      (code, out, err) <- tool ["from-hs", "--no-cabal", "--verify", "--stdout", dir </> "WithCpp.hs"]
+      assertBool (out ++ err) (code == ExitSuccess && "#if __GLASGOW_HASKELL__ >= 800\nlet f = 1\n#else\nlet f = 2\n#endif" `isInfixOf` out)
+  , testCase "a module that is not converted: exit code 2 and the reason, also for an extension GHC does not know" $ do
+      let dir = work </> "cli"
+      createDirectoryIfMissing True dir
+      TIO.writeFile (dir </> "Header.hs") (T.unlines
+        ["{-# LANGUAGE CPP #-}", "module Header", "  ( f", "#if X", "  , g", "#endif", "  ) where", "f = 1"])
+      TIO.writeFile (dir </> "Unknown.hs") "{-# LANGUAGE NoSuchExtension #-}\nmodule Unknown where\n"
+      rs <- mapM (\f -> tool ["from-hs", "--no-cabal", "--stdout", dir </> f]) ["Header.hs", "Unknown.hs"]
+      assertBool (show rs) (all (\(code, out, err) -> code == ExitFailure 2 && null out && "not converted" `isInfixOf` err) rs)
+      assertBool (show rs) (any (\(_, _, err) -> "line 4 is inside the module header" `isInfixOf` err) rs)
   ]
   where
     tool args = do
@@ -290,10 +307,105 @@ unitTests = testGroup "unit"
   , testCase "user fixities" $
       body h2010 { optConvert = ConvertOptions (M.fromList [("<%>", Fix 7 AssocL)]) } ["t a b = - a <%> b"]
         @?= Right ["fn t(a, b) = -(a <%> b)"]
-  , testCase "a module that uses CPP is left alone, one with another lexical extension is not" $ do
-      convertText defaultOptions "{-# LANGUAGE CPP #-}\nmodule T where\n" @?= Left "cpp"
-      convertText (withExts ["CPP"]) "module T where\n" @?= Left "cpp"
+  , testCase "fixities follow the imports" $ do
+      let neg imports decl = body h2010 (imports ++ [decl])
+          decls n = fmap (drop n)
+      -- the same name, another fixity, depending on the module it comes from
+      decls 2 (neg ["import Data.List ((\\\\))", "import Data.Bits"] "t a b c = (- a .^. b, - a .&. b, - a \\\\ c)")
+        @?= Right ["fn t(a, b, c) = (-a .^. b, -(a .&. b), -a \\\\ c)"]
+      decls 1 (neg ["import Data.Map"] "t a b = - a \\\\ b") @?= Right ["fn t(a, b) = -(a \\\\ b)"]
+      neg ["import Data.List", "import Data.Map"] "t a b = - a \\\\ b" @?= Left "negation-unknown-fixity"
+      neg ["import Data.Aeson", "import Control.Lens"] "t a b = - a .= b" @?= Left "negation-unknown-fixity"
+      -- an import list without the operator, a hiding list with it, a qualified import
+      neg ["import Data.Bits ((.|.))"] "t a b = - a .&. b" @?= Left "negation-unknown-fixity"
+      neg ["import Data.Bits hiding ((.&.))", "import Y"] "t a b = - a .&. b" @?= Left "negation-unknown-fixity"
+      neg ["import qualified Data.Bits as B"] "t a b = - a .&. b" @?= Left "negation-unknown-fixity"
+      decls 1 (neg ["import qualified Data.Bits as B"] "t a b = - a B..&. b") @?= Right ["fn t(a, b) = -(a B..&. b)"]
+      -- named in the import list of its module: an unknown import next to it changes nothing
+      decls 2 (neg ["import Data.Bits ((.&.))", "import Z"] "t a b = - a .&. b") @?= Right ["fn t(a, b) = -(a .&. b)"]
+      -- not imported from its module, but an unknown module may export it again
+      decls 1 (neg ["import Z"] "t a b = - a `shiftL` b") @?= Right ["fn t(a, b) = -(a `shiftL` b)"]
+      -- unless well-known modules disagree about it (Data.Bits and QuickCheck)
+      neg ["import Z"] "t a b = - a .&. b" @?= Left "negation-unknown-fixity"
+  , testCase "fixity resolution" $ do
+      let view m items = ImportView m m False items
+      resolveFixity [view "Prelude" ImportAll] Nothing "+" @?= Resolved (Fix 6 AssocL)
+      resolveFixity [view "Prelude" ImportAll, view "Data.List" ImportAll] Nothing "\\\\" @?= Resolved (Fix 5 AssocN)
+      resolveFixity [view "Prelude" ImportAll, view "Data.Map" (ImportOnly ["\\\\"] False)] Nothing "\\\\" @?= Resolved (Fix 9 AssocL)
+      resolveFixity [view "Prelude" ImportAll, view "Data.List" ImportAll, view "Data.Set" ImportAll] Nothing "\\\\" @?= Conflicting
+      resolveFixity [view "Prelude" ImportAll, view "Data.Bits" (ImportHiding [".&."])] Nothing ".&." @?= NotVisible
+      resolveFixity [view "Prelude" ImportAll, view "Data.Bits" (ImportHiding [".&."]), view "X" ImportAll] Nothing ".&." @?= Replaced
+      resolveFixity [view "Prelude" ImportAll] Nothing "<%>" @?= NotVisible
+      resolveFixity [view "Prelude" ImportAll, view "X" ImportAll] Nothing "<%>" @?= NotKnown
+      resolveFixity [ImportView "Data.Bits" "B" True ImportAll] (Just "B") ".&." @?= Resolved (Fix 7 AssocL)
+      resolveFixity [ImportView "Data.Bits" "B" True ImportAll] Nothing ".&." @?= NotVisible
+  , testCase "a module with a lexical extension is converted, CPP from the settings included" $ do
       either Just (const Nothing) (convertText defaultOptions "{-# LANGUAGE MagicHash #-}\nmodule T where\n") @?= Nothing
+      either Just (const Nothing) (convertText (withExts ["CPP"]) "module T where\nf = 1\n") @?= Nothing
+  , testCase "CPP: directives between top-level items are copied" $
+      cpp [ "import A", "#if X", "import B", "#else", "import C", "#endif", ""
+          , "f :: Int", "#ifdef Y", "f = 1", "#else", "f = 2", "#endif" ]
+        @?= Right [ "import A", "#if X", "import B", "#else", "import C", "#endif"
+                  , "f : Int", "#ifdef Y", "let f = 1", "#else", "let f = 2", "#endif" ]
+  , testCase "CPP: directives between the items of a body, between alternatives and between statements" $
+      cpp [ "class C a where", "  m :: a", "#if X", "  n :: a", "#endif"
+          , "g x = case x of", "#if X", "  1 -> 2", "#endif", "  _ -> 3"
+          , "h = do", "  a", "#if X", "  b", "#endif", "  c"
+          , "k x = y", "  where", "#if X", "    y = x", "#else", "    y = 0", "#endif" ]
+        @?= Right [ "class C<a> {", "  m : a", "#if X", "  n : a", "#endif", "}"
+                  , "fn g(x) = match (x) {", "#if X", "  1 -> 2", "#endif", "  _ -> 3", "}"
+                  , "fn h() {", "  a", "#if X", "  b", "#endif", "  c", "}"
+                  , "fn k(x) = y", "  where {", "#if X", "    let y = x", "#else", "    let y = 0", "#endif", "  }" ]
+  , testCase "CPP: a directive anywhere else keeps its declaration as Haskell" $ do
+      cpp ["k = x +", "#if X", "  1", "#else", "  2", "#endif", "l = 1"]
+        @?= Right ["[hs|", "k = x +", "#if X", "  1", "#else", "  2", "#endif", "|]", "let l = 1"]
+      cpp ["data D = A", "#if X", "  | B", "#endif", "l = 1"]
+        @?= Right ["[hs|", "data D = A", "#if X", "  | B", "#endif", "|]", "let l = 1"]
+      -- the two branches do not read as one declaration
+      cpp ["f :: Int -> Int", "f x =", "#if X", "  x", "#else", "  let y = x", "  in y", "#endif", "", "g = 1"]
+        @?= Right ["f : Int -> Int", "[hs|", "f x =", "#if X", "  x", "#else", "  let y = x", "  in y", "#endif", "|]", "let g = 1"]
+  , testCase "CPP: a macro that is not a single token keeps the declarations that use it as Haskell" $
+      cpp ["#define TWICE(x) (x + x)", "#define ONE 1", "l = TWICE(1)", "m = ONE + 1"]
+        @?= Right ["#define TWICE(x) (x + x)", "#define ONE 1", "[hs|", "l = TWICE(1)", "|]", "let m = ONE + 1"]
+  , testCase "CPP: an import after the declarations of another branch" $
+      cpp ["#if X", "f = 1", "#endif", "#if Y", "import D", "#endif"]
+        @?= Right ["#if X", "let f = 1", "#endif", "#if Y", "[hs|", "import D", "|]", "#endif"]
+  , testCase "CPP: what is not converted, with the reason" $ do
+      let reason = either id (const "converted") . convertText defaultOptions . T.unlines . ("{-# LANGUAGE CPP #-}" :)
+      reason ["module T", "  ( f", "#if X", "  , g", "#endif", "  ) where", "f = 1"] @?= "cpp: directive inside the module header"
+      reason ["module T where", "import A", "  ( f", "#if X", "  , g", "#endif", "  )"] @?= "cpp: directive inside an import"
+      reason ["module T where", "#include \"Other.hs\""] @?= "cpp: #include of Haskell source"
+      reason ["#if X", "module T where", "#else", "module T (f) where", "#endif", "f = 1"] @?= "cpp: several module headers"
+      -- a conditional that begins between two declarations and ends inside one
+      reason ["module T where", "#if X", "f x = y", "#else", "f x = z", "#endif", "  where y = x"] @?= "cpp: directive inside a function or value definition"
+  , testCase "CPP: the pieces of a file" $ do
+      splitPieces "a\n#if X\n#define F(x) \\\n  x\nb\n #if\n#endif\n"
+        @?= [Code 1 ["a"], Directives 2 ["#if X", "#define F(x) \\", "  x"], Code 5 ["b", " #if"], Directives 7 ["#endif"]]
+      riskyMacros (macrosOf "#define A 1\n#define B(x) x\n#define C a b\n#define D\n") @?= ["B", "C", "D"]
+      includesOf "#include \"a.h\"\n#include <b.h>\n# include \"c.hs\"\n" @?= ["a.h", "c.hs"]
+      looseMinus ["f = a - b", "g = \"x-y\" -- -", "h = a-b"] @?= Nothing
+      looseMinus ["f = a - b", "g = (- b)"] @?= Just 1
+      looseMinus ["f = a -b"] @?= Just 0
+  , testCase "CPP: the round trip runs the preprocessor on both sides" $ do
+      let src = T.unlines
+            [ "{-# LANGUAGE CPP #-}", "module T where", "#define ONE 1", "f :: Int"
+            , "#if __GLASGOW_HASKELL__ >= 800", "f = ONE + 1", "#else", "f = 2", "#endif"
+            , "g = x +", "#if MIN_VERSION_base(4,0,0)", "  1", "#else", "  2", "#endif" ]
+      case fromHs defaultOptions "T.hs" src of
+        Left skip -> assertFailure (T.unpack (describeSkip skip))
+        Right r -> do
+          -- without the preprocessor there is nothing to compare
+          case roundTrip defaultOptions "T.hs" r of
+            NotPreprocessed _ -> pure ()
+            other -> assertFailure (show other)
+          ok <- roundTripIO defaultOptions "T.hs" r
+          ok @?= RoundTripOk
+          -- a change in the branch that is compiled is noticed, one in the other branch is not
+          let change old new = r { rsConverted = (rsConverted r) { cvText = T.replace old new (cvText (rsConverted r)) } }
+          live <- roundTripIO defaultOptions "T.hs" (change "ONE + 1" "ONE + 2")
+          assertBool (show live) (case live of { AstDiffers _ -> True; _ -> False })
+          dead <- roundTripIO defaultOptions "T.hs" (change "let f = 2" "let f = 3")
+          dead @?= RoundTripOk
   , testCase "MagicHash and unboxed tuples and sums" $ do
       roundTripped (withExts ["MagicHash", "UnboxedTuples", "UnboxedSums"])
         ["f x# = (# x#, 1# #)", "g :: (# Int | Bool #) -> Int#", "g (# _ | #) = -1#", "g (# | _ #) = 'c'# `seq` 2#", "h = (# #)"]
@@ -303,8 +415,35 @@ unitTests = testGroup "unit"
         @?= Right ["let t = (x # )", "let u = ( # x)", "let v = ( #.)(1, 2)"]
   , testCase "overloaded labels" $ do
       roundTripped (withExts ["OverloadedLabels"]) ["t = f #name (#a # #b)"] @?= Right ["let t = f(#name, #a # #b)"]
-      -- next to unboxed tuples `(#` cannot be followed by a label: the declaration stays Haskell
-      roundTripped (withExts ["OverloadedLabels", "UnboxedTuples"]) ["t = f #name"] @?= Right ["[hs|", "t = f #name", "|]"]
+      -- next to unboxed tuples `(#` cannot be followed by a label
+      roundTripped (withExts ["OverloadedLabels", "UnboxedTuples"]) ["t = f #name"] @?= Right ["let t = f( #name)"]
+  , testCase "unboxed tuple sections" $
+      roundTripped (withExts ["UnboxedTuples", "TupleSections"]) ["s = (# 1, #)", "t = (# , 2 #) 1"]
+        @?= Right ["let s = (# 1, #)", "let t = (#, 2 #)(1)"]
+  , testCase "the pragmas RULES, ANN and COMPLETE" $ do
+      roundTripped defaultOptions
+        [ "{-# RULES \"map/map\" forall f g xs. map f (map g xs) = map (f . g) xs #-}"
+        , "{-# RULES", "\"a\" [2] forall (x :: Int) y. foo x y = bar y", "\"b\" [~1] foo2 = bar", "  #-}"
+        , "{-# RULES \"tv\" forall a. forall (x :: a). idd x = x #-}" ]
+        @?= Right [ "{-# RULES \"map/map\" forall f g xs. map(f, map(g, xs)) = map(f . g, xs) #-}"
+                  , "{-# RULES", "\"a\" [2] forall (x : Int) y. foo(x, y) = bar(y)", "\"b\" [~1] foo2 = bar", "  #-}"
+                  , "{-# RULES \"tv\" forall a. forall (x : a). idd(x) = x #-}" ]
+      -- a rule that is never active has no curly form
+      roundTripped defaultOptions ["{-# RULES \"never\" [~] forall x. idd x = x #-}"]
+        @?= Right ["[hs|", "{-# RULES \"never\" [~] forall x. idd x = x #-}", "|]"]
+      roundTripped defaultOptions ["{-# ANN f (Just \"note\") #-}", "{-# ANN type T \"note\" #-}", "{-# ANN module \"note\" #-}"]
+        @?= Right ["{-# ANN f (Just(\"note\")) #-}", "{-# ANN type T \"note\" #-}", "{-# ANN module \"note\" #-}"]
+      roundTripped (withExts ["PatternSynonyms"]) ["{-# COMPLETE P, Q :: T #-}", "{-# SPECIALIZE", "    f :: Double -> Double #-}"]
+        @?= Right ["{-# COMPLETE P, Q : T #-}", "{-# SPECIALIZE f : Double -> Double #-}"]
+  , testCase "kind applications, families without equations or with an operator name, promoted operators" $
+      roundTripped (withExts ["TypeFamilies", "DataKinds", "PolyKinds", "TypeApplications", "TypeOperators"])
+        [ "k :: T @Type Int -> Proxy @k a", "k = undefined", "type family F a where {}", "type family (+) a b"
+        , "type instance (+) a b = Int", "type instance PK @k a = Int", "ff :: '(:) a b -> '[ 'Just 'True ]", "ff = undefined" ]
+        @?= Right [ "let k: T@Type<Int> -> Proxy@k<a> = undefined", "type family F<a> where {}", "type family (+)<a, b>"
+                  , "type instance (+)<a, b> = Int", "type instance PK@k<a> = Int", "let ff: '(::)<a, b> -> '[ 'Just<'True>] = undefined" ]
+  , testCase "a splice as the first type argument keeps away from the bracket" $
+      roundTripped (withExts ["TemplateHaskell"]) ["a = (x :: Gen $ty)", "b = (x :: Gen ($ty -> Int))"]
+        @?= Right ["let a = (x : Gen< $ty>)", "let b = (x : Gen< $ty -> Int>)"]
   , testCase "implicit parameters" $ do
       roundTripped (withExts ["ImplicitParams"]) ["t :: (?x :: Int, Show a) => a -> Int", "t _ = let ?y = ?x in u", "v = do { let { ?x = 1 }; w }"]
         @?= Right ["fn t(_: a): Int where (?x : Int), Show<a> = { let ?y = ?x; u }", "fn v() { let ?x = 1; w }"]
@@ -337,8 +476,8 @@ unitTests = testGroup "unit"
         @?= Right [ "fn t(xs) = match (xs) {", "  [] -> 0", "  (y :: _) -> y", "}", "let u = (x, y) => x + y"
                   , "fn v(m) {", "  let x <- m", "  let y = x", "  pure(y)", "}", "let w = read@Int(\"1\")" ]
   , testCase "declarations outside the subset stay raw" $
-      body defaultOptions ["data G = (:+) Int Int", "{-# ANN f \"no\" #-}"]
-        @?= Right ["[hs|", "data G = (:+) Int Int", "|]", "[hs|", "{-# ANN f \"no\" #-}", "|]"]
+      body (withExts ["DatatypeContexts"]) ["data G = (:+) Int Int", "data Eq a => H a = H a"]
+        @?= Right ["[hs|", "data G = (:+) Int Int", "|]", "[hs|", "data Eq a => H a = H a", "|]"]
   , testCase "typed holes, equality constraints, type arguments of patterns" $
       body defaultOptions
         [ "h xs = map _ xs", "e :: (a ~ b, Eq a) => a -> b -> Bool", "e x y = x == y"
@@ -400,9 +539,11 @@ unitTests = testGroup "unit"
   , testCase "foreign and default declarations" $
       body defaultOptions
         [ "foreign import ccall unsafe \"math.h sin\" c_sin :: Double -> Double", "foreign import ccall \"&\" (+++) :: Ptr Int"
-        , "foreign export ccall hsAdd :: Int -> Int -> Int", "default (Integer, Double)" ]
+        , "foreign export ccall hsAdd :: Int -> Int -> Int", "default (Integer, Double)"
+        , "foreign import ccall unsafe", "    \"math.h cos\" -- the cosine", "    c_cos :: Double -> Double" ]
         @?= Right [ "foreign import ccall unsafe \"math.h sin\" c_sin : Double -> Double", "foreign import ccall \"&\" (+++) : Ptr<Int>"
-                  , "foreign export ccall hsAdd : Int -> Int -> Int", "default (Integer, Double)" ]
+                  , "foreign export ccall hsAdd : Int -> Int -> Int", "default (Integer, Double)"
+                  , "foreign import ccall unsafe \"math.h cos\" c_cos : Double -> Double", "// the cosine" ]
   , testCase "the comparer sees a wrong negation scope" $ do
       tampered h2010 "t a b = - a * b\n" "-(a * b)" "-a * b" @?= True
       tampered h2010 "t a b c = a + b * c\n" "a + b * c" "(a + b) * c" @?= True
@@ -416,6 +557,8 @@ unitTests = testGroup "unit"
   ]
   where
     withExts es = defaultOptions { optParse = defaultParseOptions { poExtensions = es } }
+    -- the body of a module with CPP
+    cpp ls = filter (not . T.null) . drop 2 . T.lines <$> convertText defaultOptions (T.unlines ("{-# LANGUAGE CPP #-}" : "module T where" : ls))
 
 -- | 'body' for declarations that also have to pass the round trip.
 roundTripped :: Options -> [Text] -> Either Text [Text]
@@ -465,6 +608,7 @@ describeOutcome o = case o of
   GhcRejects m -> "GHC rejects the emitted Haskell:\n" ++ m
   Differs d -> "the round trip differs:\n" ++ d
   Crashed m -> "exception: " ++ m
+  Unverified m -> "converted, not compared: " ++ m
 
 handwrittenEndToEnd :: FilePath -> [FilePath] -> TestTree
 handwrittenEndToEnd work names = testCaseInfo "hand-written corpus, compiled and run" $ do
@@ -603,7 +747,8 @@ data Corpus = Corpus
 fromCabal :: FilePath -> IO Options
 fromCabal file = do
   (lang, exts) <- cabalSettings file
-  pure defaultOptions { optParse = defaultParseOptions { poLanguage = lang, poExtensions = exts } }
+  dirs <- cabalIncludeDirs file
+  pure defaultOptions { optParse = defaultParseOptions { poLanguage = lang, poExtensions = exts }, optIncludeDirs = dirs }
 
 negationDir :: FilePath
 negationDir = "test/data/negation"
@@ -723,12 +868,13 @@ corpusTests work negation report = testGroup "real sources" (map one (corpora wo
           failures =
             [ frPath f ++ ": " ++ describeOutcome (frOutcome f)
             | f <- reports
-            , case frOutcome f of { Pass -> False; NotConverted _ -> False; _ -> True }
+            , case frOutcome f of { Pass -> False; NotConverted _ -> False; Unverified _ -> False; _ -> True }
             , outcomeCategory (frOutcome f) `notElem` known f ]
+          unverified = [frPath f ++ ": " ++ m | f <- reports, Unverified m <- [frOutcome f]]
       modifyIORef report (text :)
       writeFile (work </> ("summary-" ++ filter (\ch -> ch == '-' || isDigit ch || ch `elem` ['a' .. 'z']) (map dash (cpName c)) <.> "txt")) text
       unless (null failures) (assertFailure (unlines (take 20 failures) ++ show (length failures) ++ " unexpected failure(s)"))
-      pure text
+      pure (text ++ unlines (map ("  not compared: " ++) unverified))
     dash ch = if ch == ' ' then '-' else ch
 
 -- ---------------------------------------------------------------------------

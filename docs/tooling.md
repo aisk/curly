@@ -825,7 +825,7 @@ accepts.
 | `--language LANG` | `Haskell98`, `Haskell2010` or `GHC2021` (default: from the cabal file, else `GHC2021`) |
 | `--no-cabal` | do not read `default-language` and `default-extensions` from the nearest `.cabal` file |
 | `--fixities FILE` | a file of fixity declarations, one per line (`infixl 6 +.`), that take precedence over the built-in table |
-| `--verify` | translate the result back to Haskell and compare the two syntax trees |
+| `--verify` | translate the result back to Haskell and compare the two syntax trees (for a module with CPP: after the preprocessor has run on both) |
 
 Besides the token-level rewriting (calls, lambdas, `match`, blocks for
 `let ... in` and pure `do`, spread updates, the swapped colons, backtick
@@ -840,26 +840,55 @@ escapes), it does the following:
 - Negation is rewritten for `LexicalNegation`. In Haskell 2010 a prefix minus
   has the precedence of binary minus (`- a * b` is `-(a * b)`), while curly's
   binds tightest. `from-hs` works out the scope of each negation from the
-  fixities of the operators after it and adds parentheses. Fixities come from
-  the module's own declarations, a built-in table of well-known operators,
-  and `--fixities`.
+  fixities of the operators after it and adds parentheses (see
+  [Fixities](#fixities) below).
 
 A top-level declaration that `from-hs` cannot translate is kept, as Haskell,
-in a raw block `[hs| ... |]`, and a line on standard error says how many and
-which. This covers what curly has no notation for (an operator constructor
-declared in prefix form, `type data`, datatype contexts, a visible kind
-application, record syntax with an operator constructor, n+k patterns) and
-a few others: `TransformListComp` qualifiers, and the pragmas `RULES`, `ANN`
-and `COMPLETE` with a result type (curly has a notation for these, but
-`from-hs` does not produce it yet). `mdo` and `rec` blocks, qualified `do`,
-parallel list comprehensions, typed holes, type arguments of constructor
-patterns, `SCC` pragmas in expressions, and the pragmas `WARNING`,
-`DEPRECATED` and `SPECIALIZE` are translated. GADT-style declarations, families and
-their instances, class bodies with associated types, standalone deriving,
-pattern synonyms, `foreign` and `default` declarations and role annotations
-are translated; the infix head of a pattern synonym comes out in prefix
-form, `pattern (:>)(x, y)`. An unsupported construct inside an
-expression takes its whole top-level declaration with it.
+in a raw block `[hs| ... |]`, and a line on standard error says how many,
+on which lines, and why. An unsupported construct inside an expression takes
+its whole top-level declaration with it. Everything curly has a notation for
+is translated:
+
+- declarations: functions and values, `data` and `newtype` in both styles,
+  type synonyms, classes and instances with associated types and defaults,
+  families and their instances (closed families too, also without
+  equations; an operator family written in prefix form), standalone
+  deriving, pattern synonyms (the infix head comes out in prefix form,
+  `pattern (:>)(x, y)`), `foreign` and `default` declarations, role
+  annotations, kind signatures, fixity declarations;
+- pragmas: `INLINE` and its relatives, `SPECIALIZE`, `WARNING`,
+  `DEPRECATED`, `MINIMAL`, `COMPLETE` (with a result type too), `ANN`,
+  `RULES` (phases, type and term binders), `SCC` in expressions, overlap
+  pragmas, `UNPACK`;
+- expressions and patterns: `mdo` and `rec` blocks, qualified `do`, parallel
+  list comprehensions, typed holes, type arguments of constructor patterns,
+  view patterns, tuple sections (unboxed ones too);
+- types: visible kind applications (`T @k a` becomes `T@k<a>`), promoted
+  constructors and operators, linear arrows, implicit parameters;
+- the constructs of the extensions that change the lexing: `MagicHash` names
+  and literals, unboxed tuples and sums, overloaded labels, quasi-quotes
+  (copied as they stand), and Template Haskell splices, quotations and name
+  quotes. A declaration splice written without `$` gets one.
+
+What stays raw is what curly has no notation for:
+
+| Construct | Example |
+|---|---|
+| an operator constructor declared in prefix form, an operator as a field name | `data T = (:+) Int Int` |
+| `type data`, datatype contexts | `data Eq a => T a = ...` |
+| the kind `*` | `type T = Type -> *` |
+| inferred type variables in a `forall`, an explicit `forall` in a data instance | `forall {k} (a :: k). ...` |
+| a family whose result is named without an injectivity annotation | `type family F a = r` |
+| n+k patterns | `f (n + 1) = ...` |
+| arrow notation, `static`, `TransformListComp` qualifiers | `proc x -> ...` |
+| a `let` that binds several implicit parameters at once | `let { ?x = 1; ?y = 2 } in ...` |
+| a name quote of built-in syntax | `'[]` |
+| a rule that is never active | `{-# RULES "r" [~] ... #-}` |
+| `CTYPE` pragmas | `data {-# CTYPE "unsigned" #-} T = ...` |
+| a qualified `mdo`, `OverloadedRecordUpdate` | `M.mdo { ... }` |
+
+When a lexical extension comes from the cabal file and not from the module,
+the converted file needs it too: pass it to curly with `-X`.
 
 Documentation comments keep their place: `-- |` becomes `///`, and a `-- ^`
 after a constructor, a field or an argument of a signature becomes `//^`
@@ -868,32 +897,152 @@ signature, one argument a line, and is not folded into the annotations of
 the `fn`. The section headings (`-- * ...`) and named chunks of an export
 list become ordinary comments, since curly has no notation for them.
 
-The constructs of the extensions that change the lexing are translated to
-their curly notation: `MagicHash` names and literals, unboxed tuples and
-sums, overloaded labels, implicit parameters, linear arrows, quasi-quotes
-(copied as they stand), and Template Haskell splices, quotations and name
-quotes. A declaration splice written without `$` gets one. What stays raw:
-arrow notation and `static`, a `let` that binds several implicit parameters
-at once, and a label in a module that also has unboxed tuples or sums. When
-such an extension comes from the cabal file and not from the module, the
-converted file needs it too: pass it to curly with `-X`.
+#### Fixities
 
-A module is not converted, with a reason on standard error and exit code 2,
-when it uses CPP (curly accepts directives, but `from-hs` does not convert
-around them) or is literate Haskell; when GHC's parser rejects it; when
-it has `LINE` or `COLUMN` pragmas (a generated file); when the scope of a
-negation depends on an operator
-whose fixity is not known (`from-hs` does not guess: give the fixity with
-`--fixities`); or when a declaration that has to go into a raw block contains
-a negation that reads differently under `LexicalNegation`.
+The scope of a Haskell 2010 negation depends on the fixity of the operators
+after it. `from-hs` takes the fixity of an operator from, in this order:
+
+1. `--fixities`;
+2. a fixity declaration of the module (a local one inside its `where` or
+   `let`); a binding of the module without a declaration is `infixl 9`;
+3. a built-in table of the operators of well-known modules (the Prelude,
+   `base`, `containers`, `filepath`, `lens`, `aeson`, QuickCheck and
+   others), each entry with the modules that export the operator.
+
+The table is read through the imports of the module. An entry applies when
+an import can bring the operator into scope from one of its modules: the
+import is not `hiding` it, has no import list or names it there, and is
+unqualified for an unqualified use or carries the qualifier of a qualified
+one. So `\\` is `infix 5` next to `import Data.List` and `infixl 9` next to
+`import Data.Map`, and `import Prelude hiding ((^))` takes the `^` of the
+Prelude out of the picture. An import of a module the table does not know
+may re-export anything; next to one, an operator that the table knows under
+one fixity only keeps that fixity.
+
+`from-hs` does not guess. The module is not converted, and the message names
+the operator and the position, when the scope of a negation depends on an
+operator
+
+- that is in no table and comes from an import (give the fixity with
+  `--fixities`);
+- that two imported modules of the table declare on different sides of the
+  negation (`.=` of `lens` and of `aeson`); modules that agree on the side
+  are no conflict;
+- that the module hides from its well-known home and takes from elsewhere;
+- that no import can bring into scope.
+
+There is no way to write the negation so that it is right under every
+fixity: under `LexicalNegation`, which every curly file has on, a prefix
+minus always binds tighter than any operator, so parentheses have to go
+either around the operand alone or around the whole operator expression,
+and which of the two is the question.
+
+`--verify` cannot catch a wrong fixity. GHC's parser does not resolve
+fixities, so the two syntax trees are compared after `from-hs` has applied
+its own reading to both. What does catch one is compiling and running both
+sides, which the test suite does for its own programs.
+
+#### Modules with CPP
+
+A module that uses the preprocessor is converted around its directives.
+curly accepts a directive between declarations, between the members of a
+class, instance or `where` body, between statements and between the
+alternatives of a `match`, and reads the items of every branch; `from-hs`
+produces exactly that. The file is cut at its directive lines, every part in
+between is parsed with GHC's parser, and the directive lines are copied to
+where they stood:
+
+```haskell
+{-# LANGUAGE CPP #-}
+f :: Int
+#if MIN_VERSION_base(4,8,0)
+f = 1
+#else
+f = 2
+#endif
+
+g x = case x of
+#ifdef WINDOWS
+  '\\' -> True
+#endif
+  '/' -> True
+  _ -> False
+```
+
+```curly
+{-# LANGUAGE CPP #-}
+f : Int
+#if MIN_VERSION_base(4,8,0)
+let f = 1
+#else
+let f = 2
+#endif
+
+fn g(x) = match (x) {
+#ifdef WINDOWS
+  '\\' -> True
+#endif
+  '/' -> True
+  _ -> False
+}
+```
+
+Every branch is converted, not only the one the preprocessor would select.
+The rest follows from what is Haskell before the preprocessor has run:
+
+- A directive anywhere else in a declaration (inside an expression, between
+  the constructors of a `data` declaration, between guards) keeps that
+  declaration as raw Haskell, directives included.
+- A top-level item that GHC's parser refuses because its branches do not
+  read as one declaration is kept as raw Haskell in the same way.
+- A declaration that uses a macro which is not a single token (one with
+  parameters, or one whose body is more than a name or a literal) is kept as
+  raw Haskell. The macros are those the file defines with `#define` and
+  those of the files it includes with `#include "file.h"`, looked up next to
+  the module and in the `include-dirs` of the cabal file. A macro from a
+  header that is not found is not known and is read as the name it looks
+  like.
+- An import that follows declarations of another branch is kept as raw
+  Haskell: curly takes an import after a declaration only in that form.
+- In a `let` block, bindings on the two sides of a directive do not see each
+  other in curly; a group whose bindings do is kept raw with its
+  declaration.
+
+The module is not converted, with the reason and the line on standard
+error, when
+
+- a directive stands inside the module header (an export list with
+  conditional entries) or inside an import;
+- a conditional begins between two declarations and ends inside one, or the
+  other way round;
+- the module header is written in more than one branch;
+- the file includes Haskell source (`#include "Common.hs"`);
+- a directive stands inside a comment, or a part is not lexically Haskell
+  before the preprocessor has run.
+
+`--verify` runs `ghc -E` on the original and on the Haskell generated from
+the curly file, and compares the two syntax trees. `ghc` has to be on the
+`PATH`; the `MIN_VERSION_` and `VERSION_` macros of packages that `ghc` does
+not define itself are taken as satisfied. This checks the branches that the
+default settings select and no others; a branch that is not selected has
+been converted with the same code, but is compared with nothing. When the
+preprocessor fails on the original (a system header that is missing), the
+result is reported as converted and not compared.
+
+#### Modules that are not converted
+
+Besides the cases of the two sections above, a module is left alone, with a
+reason on standard error and exit code 2, when it is literate Haskell; when
+GHC's parser rejects it or does not know one of its extensions; when it has
+`LINE` or `COLUMN` pragmas (a generated file); or when a declaration that
+has to go into a raw block contains a negation that reads differently under
+`LexicalNegation`.
 
 Limits:
 
-- There is no import analysis. Fixities are looked up by name, so an operator
-  imported from elsewhere that shares its name with a well-known one but has
-  a different fixity gives a wrong negation scope without any message, and
-  `--verify` does not catch it. Local bindings and `import Prelude hiding`
-  are taken into account.
+- An operator that reaches the module through an import the table does not
+  know, and that shares its name with a well-known operator of another
+  fixity, gives a wrong negation scope without any message.
 - A negative literal changes from `negate (fromInteger 5)` to
   `fromInteger (-5)`. The standard numeric types cannot tell; a `Num`
   instance that builds syntax trees can.
@@ -973,5 +1122,6 @@ directories, with the settings of the nearest `.cabal` file) it runs `from-hs`
 and the round trip of `--verify`, and prints one summary: how many files were
 converted, how many of the results curly accepts, how many are equivalent
 after the round trip, how many declarations stayed raw blocks, and the
-reasons for whatever failed. `--details` adds, on standard error, each file that did
+reasons for whatever failed. Modules with CPP are compared after `ghc -E`,
+one run of it per side and file. `--details` adds, on standard error, each file that did
 not pass with its reason.

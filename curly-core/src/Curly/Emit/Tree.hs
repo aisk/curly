@@ -531,10 +531,11 @@ deriving_ n = walk False (nodeChildren n)
 rawDecl :: Token -> E ()
 rawDecl t = do
   recursiveDo <- recursiveDoOn
+  cpp <- cppOn
   let parts = splitRaw (tokText t)
       start = advanceText (rawOpen parts) (spanStart (tokSpan t))
       end = spanEnd (tokSpan t)
-      rd = completeSemicolons recursiveDo (posLine start, posCol start) (rawContent parts)
+      rd = completeSemicolons recursiveDo cpp (posLine start, posCol start) (rawContent parts)
       lastLine = T.takeWhileEnd (/= '\n') (rawContent parts)
       closeCol = posCol end - T.length (rawClose parts)
       closeOwn = T.any (== '\n') (rawContent parts) && T.all (\c -> c == ' ' || c == '\t') lastLine

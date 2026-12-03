@@ -107,7 +107,7 @@ emitModule opts parsed
     headerPragmas = [t | n <- childNodes root, nodeKind n == KFilePragma, t <- childTokens n]
     switches = [(e, True) | e <- exts]
                ++ concatMap (\t -> extensionSwitches (fromMaybe (tokText t) (filePragma t))) headerPragmas
-    env = EmitEnv (parseTokenArray parsed) (switchedOn "RecursiveDo" switches) emitExpr
+    env = EmitEnv (parseTokenArray parsed) (switchedOn "RecursiveDo" switches) cpp emitExpr
     (pieces, diags) = runE env (emitModuleTree filePragma root)
     cpp = S.member "CPP" (parseExtensions parsed)
     (text, stats) = layoutPieces (LayoutOptions (eoLinePath opts) (eoPositions opts) exts cpp) pieces

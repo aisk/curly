@@ -22,6 +22,7 @@ library
     exposed-modules:
         Curly.FromHs
         Curly.FromHs.Fixity
+        Curly.FromHs.Cpp
         Curly.FromHs.Doc
         Curly.FromHs.Parse
         Curly.FromHs.Convert
@@ -37,6 +38,7 @@ library
         directory,
         filepath,
         mtl,
+        process,
         ghc         ==9.6.*,
         ghc-boot,
         curly-core

@@ -35,6 +35,9 @@ data Outcome
   | GhcRejects String           -- ^ converted and emitted, but GHC does not parse the emitted Haskell
   | Differs String              -- ^ the round trip changed the syntax tree
   | Crashed String              -- ^ an exception in from-hs or the comparer
+  | Unverified String
+    -- ^ a module with CPP: converted and accepted by curly, but the
+    --   preprocessor does not give an original to compare with
   | Pass
   deriving (Eq, Show)
 
@@ -58,6 +61,7 @@ outcomeCategory o = case o of
   GhcRejects _ -> "ghc rejects the emitted Haskell"
   Differs _ -> "round trip differs"
   Crashed _ -> "crash"
+  Unverified _ -> "cpp: converted, not compared (the preprocessor fails on the original)"
   Pass -> "pass"
   where
     safeHead xs = case xs of { (x : _) -> Just x; [] -> Nothing }
@@ -65,18 +69,22 @@ outcomeCategory o = case o of
 
 runFile :: (FilePath -> IO Options) -> FilePath -> IO FileReport
 runFile optionsFor path = do
-  opts <- optionsFor path
+  opts0 <- optionsFor path
   src <- TE.decodeUtf8With TE.lenientDecode <$> BS.readFile path
+  includes <- resolveIncludes (optIncludeDirs opts0) path src
+  let opts = opts0 { optIncludes = includes }
   r <- try $ case fromHs opts path src of
     Left skip -> pure (FileReport path (NotConverted skip) 0 [] Nothing (0, 0))
     Right res -> do
       let cv = rsConverted res
       _ <- evaluate (T.length (cvText cv))
-      outcome <- evaluate $ case roundTrip opts path res of
+      rt <- roundTripIO opts path res
+      outcome <- evaluate $ case rt of
         RoundTripOk -> Pass
         CurlyRejected ds -> CurlyRejects ds
         GeneratedRejected msg -> GhcRejects msg
         AstDiffers d -> Differs d
+        NotPreprocessed msg -> Unverified msg
       _ <- evaluate (length (show outcome))
       pure (FileReport path outcome (cvDecls cv) (cvRaw cv) (Just (cvText cv)) (commentsKept (pdComments (rsParsed res)) (cvText cv)))
   case r of
@@ -132,6 +140,7 @@ summarize frs = Summary
       Pass -> True
       Differs _ -> True
       GhcRejects _ -> True
+      Unverified _ -> True
       _ -> False
     tally xs = sortOn (Down . snd) (M.toList (M.fromListWith (+) [(x, 1 :: Int) | x <- xs]))
 

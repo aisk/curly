@@ -357,8 +357,11 @@ pTopItem :: TopState -> P TopState
 pTopItem st = do
   t <- cur
   t1 <- peek 1
+  t3 <- peek 3
   let afterImport = tsPrev st == Just KImport
       decl k = pure st { tsSeenDecl = True, tsPrev = Just k }
+      -- `(<+>) : T` and `(<+>), (<->) : T`: the signature of an operator, not a list of entities
+      operatorSig = isSym ":" t3 || isK TkComma t3
   case tokKind t of
     TkKeyword
       | isKw "import" t -> do
@@ -383,11 +386,11 @@ pTopItem st = do
     TkRawHs -> bumpAs KDRaw >> pure st { tsPrev = Just KDRaw }
     TkSplice -> node KDSplice (pSplice KESplice) >> decl KDSplice
     TkQuasiQuote -> node KDSplice (bumpAs KEQuasiQuote) >> decl KDSplice
-    TkOpenParen | afterImport, tokFirstOnLine t -> do
+    TkOpenParen | afterImport, tokFirstOnLine t, not operatorSig -> do
       syntaxError "syntax/newline-before-context-keyword"
         "the `(` of an import list cannot start a new line: put it on the same line as `import M`"
       pure st
-    TkOpenParen | tsPrev st == Just KModuleHeader, tokFirstOnLine t -> do
+    TkOpenParen | tsPrev st == Just KModuleHeader, tokFirstOnLine t, not operatorSig -> do
       syntaxError "syntax/newline-before-context-keyword"
         "the `(` of an export list cannot start a new line: put it on the same line as `module M`"
       pure st

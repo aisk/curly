@@ -53,7 +53,15 @@ decls = moduleDecls . moduleView . parseTree . parseModule
 
 parserTests :: TestTree
 parserTests = testGroup "typed view"
-  [ testCase "module header, imports, items in order" $ do
+  [ testCase "an operator signature on the line after an import or the module header" $ do
+      parseRules "import M\n(<+>) : Int -> Int -> Int\nfn (<+>)(a, b) = a\n" @?= []
+      parseRules "import M\n(<+>), (<->) : Int -> Int -> Int\n" @?= []
+      parseRules "module M\n(<+>) : Int -> Int -> Int\n" @?= []
+      length (decls "import M\n(<+>), (<->) : Int -> Int -> Int\n") @?= 1
+      -- an entity list on a line of its own is still refused
+      parseRules "import M\n((<+>), f)\n" @?= ["syntax/newline-before-context-keyword"]
+      parseRules "module M\n(f, g)\n" @?= ["syntax/newline-before-context-keyword"]
+  , testCase "module header, imports, items in order" $ do
       let m = moduleView (parseTree (parseModule
                 "{-# LANGUAGE GADTs #-}\nmodule A.B (f, T(..), module C) \nimport qualified Data.Map as M\nimport D hiding (x)\nlet f = 1\n"))
       length (modFilePragmas m) @?= 1

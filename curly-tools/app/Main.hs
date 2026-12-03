@@ -7,7 +7,7 @@
 -- > curly-tools corpus [--details] PATH...      from-hs and its round trip over many files, counted
 module Main (main) where
 
-import Control.Exception (IOException, try)
+import Control.Exception (IOException, SomeException, evaluate, try)
 import Control.Monad (forM, unless, when)
 import qualified Data.ByteString as BS
 import Data.List (stripPrefix)
@@ -51,8 +51,10 @@ usage = unlines
   , "  -X EXT            an extension that is on without being named in the file (repeatable)"
   , ""
   , "A declaration from-hs cannot translate is kept as a raw block [hs| ... |]."
-  , "A module is left alone (exit code 2) when it uses CPP, or when a negation's"
-  , "scope depends on an operator of unknown fixity (give it with --fixities)."
+  , "A module with CPP is converted around its directives; --verify then runs"
+  , "`ghc -E` on both sides.  A module is left alone (exit code 2) when a directive"
+  , "stands in the module header or in an import, or when a negation's scope"
+  , "depends on an operator of unknown fixity (give it with --fixities)."
   , ""
   , "corpus writes nothing.  It runs from-hs with --verify on every .hs file below"
   , "the paths (files or directories; the settings of the nearest .cabal file"
@@ -136,6 +138,7 @@ corpusCommand args = do
         GhcRejects m -> hPutStrLn stderr m
         Differs d -> hPutStrLn stderr d
         Crashed m -> hPutStrLn stderr m
+        Unverified m -> hPutStrLn stderr m
         Pass -> pure ()
     pure r
   putStr (renderSummary "corpus" (summarize reports))
@@ -143,7 +146,8 @@ corpusCommand args = do
 optionsForFile :: FilePath -> IO Options
 optionsForFile file = do
   (lang, exts) <- cabalSettings file
-  pure defaultOptions { optParse = defaultParseOptions { poLanguage = lang, poExtensions = exts } }
+  dirs <- cabalIncludeDirs file
+  pure defaultOptions { optParse = defaultParseOptions { poLanguage = lang, poExtensions = exts }, optIncludeDirs = dirs }
 
 parseArgs :: [String] -> Cfg -> IO Cfg
 parseArgs args c = case args of
@@ -182,16 +186,25 @@ fromHsCommand c = do
     Just l -> hPutStrLn stderr ("curly-tools: unknown language " ++ l) >> exitFailure
   oks <- forM (cFiles c) $ \file -> do
     (cabalLang, cabalExts) <- if cCabal c then cabalSettings file else pure (Nothing, [])
+    dirs <- if cCabal c then cabalIncludeDirs file else pure []
+    src <- readUtf8 file
+    includes <- resolveIncludes dirs file src
     let opts = defaultOptions
           { optParse = defaultParseOptions
               { poLanguage = maybe cabalLang Just lang, poExtensions = cabalExts ++ cExts c }
-          , optConvert = defaultConvertOptions { coFixities = fixities } }
-    src <- readUtf8 file
-    case fromHs opts file src of
-      Left skip -> do
+          , optConvert = defaultConvertOptions { coFixities = fixities }
+          , optIncludes = includes, optIncludeDirs = dirs }
+    -- GHC throws when the file header names an extension it does not have
+    converted <- try (evaluate (fromHs opts file src))
+    case converted of
+      Left e -> do
+        hPutStrLn stderr (file ++ ": not converted: GHC does not read the file header: "
+                          ++ unwords (words (show (e :: SomeException))))
+        pure False
+      Right (Left skip) -> do
         hPutStrLn stderr (file ++ ": not converted: " ++ T.unpack (describeSkip skip))
         pure False
-      Right r -> do
+      Right (Right r) -> do
         let cv = rsConverted r
             out = cvText cv
         if cStdout c then TIO.putStr out
@@ -200,8 +213,9 @@ fromHsCommand c = do
           hPutStrLn stderr (file ++ ": " ++ show (length (cvRaw cv)) ++ " of " ++ show (cvDecls cv)
                             ++ " declarations kept as raw Haskell: "
                             ++ T.unpack (T.intercalate "; " [T.pack (show l) <> ": " <> w | (l, w) <- cvRaw cv]))
-        if not (cVerify c) then pure True else case roundTrip opts file r of
+        if not (cVerify c) then pure True else roundTripIO opts file r >>= \rt -> case rt of
           RoundTripOk -> pure True
+          NotPreprocessed msg -> hPutStrLn stderr (file ++ ": the round trip was not checked: " ++ msg) >> pure False
           CurlyRejected ds -> do
             hPutStrLn stderr (file ++ ": curly does not accept the result:")
             mapM_ (TIO.hPutStr stderr . snd) ds

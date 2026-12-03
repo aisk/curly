@@ -80,11 +80,13 @@ data RawDecl = RawDecl
 -- | Apply rules 1–4 and 6 to the content of a raw declaration block that
 -- starts at the given mapped line and column.  @recursiveDo@: the file
 -- switches on @RecursiveDo@, so @mdo@ and @rec@ are keywords in the block.
-completeSemicolons :: Bool -> (Int, Int) -> Text -> RawDecl
-completeSemicolons recursiveDo (line, col) content0 =
+-- @cpp@: the file switches on @CPP@, so a line that starts with a directive
+-- is left to the preprocessor and takes no part in the layout.
+completeSemicolons :: Bool -> Bool -> (Int, Int) -> Text -> RawDecl
+completeSemicolons recursiveDo cpp (line, col) content0 =
   let content = blankFinalComment content0
       toks = filter (not . hsIsTrivia)
-        (hsLex defaultHsLexOptions { hsStartLine = line, hsStartCol = col, hsRecursiveDo = recursiveDo } content)
+        (hsLex defaultHsLexOptions { hsStartLine = line, hsStartCol = col, hsRecursiveDo = recursiveDo, hsCpp = cpp } content)
   in case toks of
        [] -> RawDecl content Nothing False []
        (t0 : _) ->

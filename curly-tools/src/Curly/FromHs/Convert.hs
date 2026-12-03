@@ -23,6 +23,7 @@ module Curly.FromHs.Convert
   , Abandon (..)
   , describeAbandon
   , convertModule
+  , convertFragments
   ) where
 
 import Control.Monad
@@ -31,10 +32,11 @@ import Control.Monad.Reader
 import Control.Monad.State.Strict
 import Data.Char (isAlpha, isAlphaNum, isDigit, isSpace, toUpper)
 import Data.Data (Data, cast, gmapQ)
+import qualified Data.IntMap.Strict as IM
 import Data.List (sortOn)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, isNothing)
 import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -58,6 +60,7 @@ import Language.Haskell.Syntax.Basic (FieldLabelString (..))
 
 import Curly.Pragma (extensionSwitches)
 
+import Curly.FromHs.Cpp (Directive, blankDirectives, directiveDepth, looseMinus, mentions)
 import Curly.FromHs.Doc
 import Curly.FromHs.Fixity
 import Curly.FromHs.Parse
@@ -82,18 +85,25 @@ data Converted = Converted
 
 -- | Why a module is left as @.hs@.
 data Abandon
-  = AbNegationFixity (Int, Int) Text   -- ^ the scope of a negation depends on this operator, whose fixity is unknown
+  = AbNegationFixity (Int, Int) Text Resolution
+    -- ^ the scope of a negation depends on this operator, whose fixity is not known, and why
   | AbRawNegation (Int, Int)           -- ^ a declaration that must stay raw contains a negation that
                                        --   @LexicalNegation@ reads differently
+  | AbDirective Int                    -- ^ the line of a preprocessor directive that is not between the items of a sequence
   | AbOther Text
   deriving (Eq, Show)
 
 describeAbandon :: Abandon -> Text
 describeAbandon a = case a of
-  AbNegationFixity (l, c) op ->
-    pos l c <> "the scope of a negation depends on the fixity of `" <> op <> "`, which is not known"
+  AbNegationFixity (l, c) op why ->
+    pos l c <> "the scope of a negation depends on the fixity of `" <> op <> "`, " <> case why of
+      Conflicting -> "which well-known modules declare differently, and the imports do not say which one it is"
+      Replaced -> "which the module hides from where it is usually defined and takes from elsewhere"
+      NotVisible -> "which no import is known to bring into scope"
+      _ -> "which is not known"
   AbRawNegation (l, c) ->
     pos l c <> "a declaration that stays raw Haskell has a negation that LexicalNegation reads differently"
+  AbDirective l -> "the preprocessor directive at line " <> T.pack (show l) <> " is not between declarations, statements or alternatives"
   AbOther t -> t
   where pos l c = T.pack (show l) <> ":" <> T.pack (show c) <> ": "
 
@@ -106,13 +116,28 @@ data Env = Env
   , envLexNeg :: !Bool                -- ^ the source is written under LexicalNegation
   , envLocal  :: M.Map Text Fix       -- ^ operators bound by enclosing local scopes
   , envModule :: M.Map Text Fix       -- ^ names bound at the top level of the module
-  , envDb     :: FixityDb
+  , envUser   :: FixityDb             -- ^ fixities given by the user: they decide for an imported name
+  , envImports :: [ImportView]
+  , envName   :: Maybe Text           -- ^ the name of the module
+  , envMacros :: [Text]               -- ^ preprocessor macros that do not stand for a single token
+  , envInDecl :: !Bool
+    -- ^ inside a top-level declaration, which can be kept as raw Haskell
+  , envLateImports :: !Bool
+    -- ^ a piece of a module with CPP that follows declarations of another
+    --   piece: curly takes an import there only as raw Haskell
   }
 
 data St = St
   { stComments :: [Comment]
   , stNeg      :: M.Map (Int, Int) Int
   , stRaw      :: [(Int, Text)]
+  , stChunks   :: [(Int, [Text])]
+    -- ^ top-level items that are kept as raw Haskell because they are not
+    --   Haskell before the preprocessor has run: the first line, the text
+  , stDirs     :: [Directive]
+    -- ^ the preprocessor directives inside the declarations that are being
+    --   converted, in source order: each has to be claimed by the sequence
+    --   of items it stands in
   }
 
 type M = ReaderT Env (StateT St (Either Failure))
@@ -135,34 +160,70 @@ attempt m = do
     Right (a, st') -> put st' >> pure (Right a)
 
 convertModule :: ConvertOptions -> Parsed -> Either Abandon Converted
-convertModule opts pd =
-  case runStateT (runReaderT (moduleDoc m) env) (St (pdComments pd) M.empty []) of
-    Left (Abandoned a) -> Left a
-    Left (Unsupported why) -> Left (AbOther ("unsupported outside a declaration: " <> why))
-    Right (doc, st) -> Right Converted
-      { cvText = render doc
-      , cvDecls = length (hsmodDecls m)
-      , cvRaw = reverse (stRaw st)
-      , cvNegScopes = stNeg st
-      }
+convertModule opts pd = case convertFragments opts [] [(pd, [], [])] of
+  Left a -> Left a
+  Right (c : _) -> Right c
+  Right [] -> Left (AbOther "nothing to convert")
+
+-- | Convert the pieces of one module that were parsed separately (the runs
+-- of top-level items between preprocessor directives).  The names the
+-- module binds and its imports are those of all pieces together.  A
+-- declaration that mentions one of the given macros is kept as raw Haskell.
+-- Each piece comes with the directives inside its declarations, and with
+-- the top-level items that could not be parsed (their first line and their
+-- text); the piece was parsed with the lines of both emptied.
+convertFragments :: ConvertOptions -> [Text] -> [(Parsed, [Directive], [(Int, [Text])])] -> Either Abandon [Converted]
+convertFragments opts macros pieces = mapM one (zip pieces declsBefore)
   where
-    L _ m = pdModule pd
-    env = Env
+    pds = [pd | (pd, _, _) <- pieces]
+    declsBefore = scanl (||) False [not (null (hsmodDecls m)) | m <- mods]
+    mods = [unLoc (pdModule pd) | pd <- pds]
+    implicitPrelude = all (ES.member LE.ImplicitPrelude . pdExtensions) pds
+    one ((pd, dirs, chunks), late) =
+      let L _ m = pdModule pd
+      in case runStateT (runReaderT (moduleDoc m) (env pd) { envLateImports = late }) (St (pdComments pd) M.empty [] chunks dirs) of
+           Left (Abandoned a) -> Left a
+           Left (Unsupported why) -> Left (AbOther ("unsupported outside a declaration: " <> why))
+           Right (doc, st) -> Right Converted
+             { cvText = render doc
+             , cvDecls = length (hsmodDecls m) + length chunks
+             , cvRaw = reverse (stRaw st)
+             , cvNegScopes = stNeg st
+             }
+    env pd = Env
       { envParsed = pd
       , envLexNeg = ES.member LE.LexicalNegation (pdExtensions pd)
       , envLocal = M.empty
-      , envModule = moduleFixities m
-      , envDb = M.union (coFixities opts) (foldr M.delete builtinFixities hidden)
+      , envModule = M.unions (map moduleFixities mods)
+      , envUser = coFixities opts
+      , envImports = importViews implicitPrelude (concatMap hsmodImports mods)
+      , envName = case [n | Just (L _ n) <- map hsmodName mods] of
+          (n : _) -> Just (T.pack (moduleNameString n))
+          [] -> Nothing
+      , envMacros = macros
+      , envLateImports = False
+      , envInDecl = False
       }
-    -- a name hidden from the Prelude comes from somewhere else when it is
-    -- used: the built-in table does not describe it
-    hidden =
-      [ rdrOcc n
-      | L _ i <- hsmodImports m
-      , moduleNameString (unLoc (ideclName i)) == "Prelude"
-      , Just (EverythingBut, L _ ies) <- [ideclImportList i]
-      , L _ ie <- ies
-      , n <- ieNames ie ]
+
+-- | The imports of a module as the fixity resolution sees them, the
+-- implicit import of the Prelude included.
+importViews :: Bool -> [LImportDecl GhcPs] -> [ImportView]
+importViews implicitPrelude imports =
+  [ImportView "Prelude" "Prelude" False ImportAll | implicitPrelude, "Prelude" `notElem` map ivModule explicit] ++ explicit
+  where
+    explicit =
+      [ ImportView name (maybe name (T.pack . moduleNameString . unLoc) (ideclAs i)) (ideclQualified i /= NotQualified) items
+      | L _ i <- imports
+      , let name = T.pack (moduleNameString (unLoc (ideclName i)))
+            items = case ideclImportList i of
+              Nothing -> ImportAll
+              Just (Exactly, L _ ies) -> ImportOnly (concatMap (names . unLoc) ies) (any (dots . unLoc) ies)
+              Just (EverythingBut, L _ ies) -> ImportHiding (concatMap (names . unLoc) ies) ]
+    names ie = map rdrOcc (ieNames ie)
+    dots ie = case ie of
+      IEThingAll{} -> True
+      IEThingWith _ _ IEWildcard{} _ -> True
+      _ -> False
 
 -- ---------------------------------------------------------------------------
 -- Generic queries (no syb in the boot libraries)
@@ -314,17 +375,30 @@ withLocalBinds binds = case binds of
   HsValBinds _ (ValBinds _ _ sigs) -> withBinders (fixitySigs sigs) (collectLocalBinders CollNoDictBinders binds)
   _ -> id
 
-lookupFix :: RdrName -> M (Maybe Fix)
+lookupFix :: RdrName -> M (Either Resolution Fix)
 lookupFix r = do
   env <- ask
-  let occ = rdrOcc r
   pure $ case r of
-    Unqual _ -> case M.lookup occ (envLocal env) of
-      Just f -> Just f
-      Nothing -> case M.lookup occ (envModule env) of
-        Just f -> Just f
-        Nothing -> M.lookup occ (envDb env)
-    _ -> M.lookup occ (envDb env)
+    Unqual _ | Just f <- M.lookup (rdrOcc r) (envLocal env) -> Right f
+    _ -> topLevelFix env r
+
+-- | The fixity of a name that no local binding shadows: bound by the module
+-- itself, given by the user, or imported.
+topLevelFix :: Env -> RdrName -> Either Resolution Fix
+topLevelFix env r = case r of
+  Unqual _ | Just f <- own -> Right f
+           | otherwise -> imported Nothing
+  Qual q _ | Just (T.pack (moduleNameString q)) == envName env, Just f <- own -> Right f
+           | otherwise -> imported (Just (T.pack (moduleNameString q)))
+  _ -> imported Nothing
+  where
+    occ = rdrOcc r
+    own = M.lookup occ (envModule env)
+    imported q = case M.lookup occ (envUser env) of
+      Just f -> Right f
+      Nothing -> case resolveFixity (envImports env) q occ of
+        Resolved f -> Right f
+        other -> Left other
 
 -- ---------------------------------------------------------------------------
 -- Comments and items
@@ -389,14 +463,18 @@ takeComments place at = do
   st <- get
   let (before, after) = span (\c -> cmStart c < at) (stComments st)
   put st { stComments = after }
-  pure (go False Nothing before)
+  cpp <- asks (ES.member LE.Cpp . pdExtensions . envParsed)
+  pure (go cpp False Nothing before)
   where
-    go _ _ [] = []
-    go inDoc prev (c : cs) =
+    go _ _ _ [] = []
+    go cpp inDoc prev (c : cs) =
       let adjacent = maybe False (\p -> fst (cmStart c) == p + 1) prev
           gap = maybe False (\p -> fst (cmStart c) > p + 1) prev
           (inDoc', t) = commentText place (inDoc && adjacent) c
-      in [emptyDoc | gap] ++ commentLine t : go inDoc' (Just (fst (cmEnd c))) cs
+          -- the preprocessor joins a line that ends in a backslash with the
+          -- next one: that has to be an empty line, as it is in the source
+          joins = cpp && cmKind c == LineComment && "\\" `T.isSuffixOf` cmText c
+      in [emptyDoc | gap] ++ commentLine t : [emptyDoc | joins] ++ go cpp (inDoc' && not joins) (Just (fst (cmEnd c))) cs
 
 -- | A comment that follows a position on the same line.
 takeTrailing :: (Int, Int) -> M [Text]
@@ -475,12 +553,15 @@ guardLineStart d = case T.uncons (T.stripStart (firstLine d)) of
     firstLine = T.takeWhile (/= '\n') . render
 
 -- | Items one below the other; a blank line of the source between two items
--- is kept as one blank line.
+-- is kept as one blank line.  The preprocessor directives between the items
+-- are written between them.
 itemsV :: [(SrcSpan, M Doc)] -> M [Doc]
-itemsV = go Nothing
+itemsV = go 0 Nothing
   where
-    go _ [] = pure []
-    go prevEnd ((sp, act) : rest) = do
+    go depth prevEnd [] = directivesAfter prevEnd depth
+    go depth prevEnd' ((sp, act) : rest) = do
+      let prevEnd = fmap fst prevEnd'
+      (dirs, depth') <- directivesBefore (isNothing prevEnd) depth sp
       pending <- gets stComments
       let start = posOf sp
           firstLine = case pending of
@@ -490,8 +571,110 @@ itemsV = go Nothing
       d <- lineItem sp act
       -- comments inside the item that nothing took
       left <- maybe (pure []) takeLeftover (spanEnd sp)
-      ds <- go (fmap fst (spanEnd sp)) rest
-      pure ([emptyDoc | blank] ++ d : map indent left ++ ds)
+      directivesClaimed sp
+      ds <- go depth' (spanEnd sp) rest
+      pure (dirs ++ [emptyDoc | blank, null dirs] ++ d : map indent left ++ ds)
+
+-- | A sequence whose items take care of their own comments, with the
+-- directives between them.
+sequenceWithDirectives :: [(SrcSpan, M Doc)] -> M [Doc]
+sequenceWithDirectives = go Nothing 0
+  where
+    go prevEnd depth [] = directivesAfter prevEnd depth
+    go prevEnd depth ((sp, act) : rest) = do
+      (dirs, depth') <- directivesBefore (isNothing prevEnd) depth sp
+      d <- act
+      directivesClaimed sp
+      ds <- go (spanEnd sp) depth' rest
+      pure (dirs ++ d : ds)
+
+-- | The directives in front of an item of a sequence, each after the
+-- comments that precede it.  The number counts the conditionals that the
+-- sequence has open.  In front of the first item only the directives after
+-- the word that opens the sequence belong to it.
+directivesBefore :: Bool -> Int -> SrcSpan -> M ([Doc], Int)
+directivesBefore first depth sp = case spanStart sp of
+  Nothing -> pure ([], depth)
+  Just (line, _) -> go depth
+    where
+      go d = do
+        dirs <- gets stDirs
+        ls <- asks (pdLines . envParsed)
+        case dirs of
+          (x@(l, _) : _) | l < line, not first || opensSequence ls l -> do
+            (doc, d') <- takeDirective d x
+            (more, d'') <- go d'
+            pure (doc ++ more, d'')
+          _ -> pure ([], d)
+
+-- | Is the code in front of the line the word that opens a sequence of
+-- items?
+opensSequence :: IM.IntMap Text -> Int -> Bool
+opensSequence ls l = case dropWhile skipped [T.strip (IM.findWithDefault "" k ls) | k <- [l - 1, l - 2 .. 1]] of
+  (t : _) -> any (`isWordSuffixOf` code t) ["where", "of", "do", "mdo", "rec", "let", "\\case", "\\cases", "{"]
+  [] -> False
+  where
+    skipped t = passable (IM.fromList [(1, t)]) 1 1
+    code t = T.stripEnd (fst (T.breakOn " --" t))
+    w `isWordSuffixOf` t = case T.stripSuffix w t of
+      Just before -> T.null before || not (isIdChar (T.last before)) || not (isIdChar (T.head w))
+      Nothing -> False
+    isIdChar c = isAlphaNum c || c == '_' || c == '\''
+
+-- | Do the lines hold nothing but blanks, line comments and directives?
+passable :: IM.IntMap Text -> Int -> Int -> Bool
+passable ls from to = all ok [T.strip (IM.findWithDefault "" k ls) | k <- [from .. to]]
+  where ok t = T.null t || "--" `T.isPrefixOf` t || "#" `T.isPrefixOf` t
+
+-- | After the last item of a sequence: the directives that close the
+-- conditionals the sequence has open.  Code between the item and such a
+-- directive is in the conditional and not in the sequence.
+directivesAfter :: Maybe (Int, Int) -> Int -> M [Doc]
+directivesAfter end depth
+  | depth <= 0 = pure []
+  | otherwise = do
+      dirs <- gets stDirs
+      ls <- asks (pdLines . envParsed)
+      let tailOk (l, c) = let t = T.strip (T.drop (c - 1) (IM.findWithDefault "" l ls)) in T.null t || "--" `T.isPrefixOf` t
+          reaches l = maybe True (\e -> tailOk e && passable ls (fst e + 1) (l - 1)) end
+      case dirs of
+        (x@(l, _) : _) | directiveDepth x /= Just 1, reaches l -> do
+          (doc, d') <- takeDirective depth x
+          more <- directivesAfter Nothing d'
+          pure (doc ++ more)
+        (x : _) -> misplaced (fst x)
+        [] -> abandon (AbOther "a preprocessor conditional is not closed where it was opened")
+
+-- | A directive where curly has no place for one: the declaration around
+-- it is kept as raw Haskell, and outside a declaration the module is not
+-- converted.
+misplaced :: Int -> M a
+misplaced l = do
+  inDecl <- asks envInDecl
+  if inDecl
+    then unsupported "preprocessor directive that is not between declarations, statements or alternatives"
+    else abandon (AbDirective l)
+
+takeDirective :: Int -> Directive -> M ([Doc], Int)
+takeDirective depth x@(l, ls) = do
+  depth' <- case directiveDepth x of
+    Just k | depth + k >= 0 -> pure (depth + k)
+    Nothing | depth > 0 -> pure depth
+    _ -> misplaced l
+  cs <- takeLeading (l, 1)
+  modify (\st -> st { stDirs = drop 1 (stDirs st) })
+  pure (cs ++ [verbatimLines (map (T.dropWhileEnd (== '\r')) ls)], depth')
+
+-- | After an item: a directive inside it that no sequence has taken stands
+-- where curly has no place for one.
+directivesClaimed :: SrcSpan -> M ()
+directivesClaimed sp = case spanEnd sp of
+  Nothing -> pure ()
+  Just (line, _) -> do
+    dirs <- gets stDirs
+    case dirs of
+      ((l, _) : _) | l <= line -> misplaced l
+      _ -> pure ()
 
 -- ---------------------------------------------------------------------------
 -- Module
@@ -513,6 +696,8 @@ moduleDoc m = do
   hdr <- case hsmodName m of
     Nothing -> pure []
     Just (L l name) -> do
+      macro <- maybe (pure False) (usesMacro . getLocA) (hsmodExports m)
+      when macro (abandon (AbOther "the export list uses a preprocessor macro that is not a single token"))
       d <- item (locA l) (pure emptyDoc)   -- the comments and pragmas of the file header
       w <- case hsmodDeprecMessage (hsmodExt m) of
         Nothing -> pure emptyDoc
@@ -523,14 +708,45 @@ moduleDoc m = do
         Nothing -> pure emptyDoc
         Just (L _ ies) -> (text " " <>) <$> entityList ies
       pure [d <> text ("module " <> T.pack (moduleNameString name)) <> w <> e]
-  imps <- itemsV [(locA l, importDoc i) | L l i <- hsmodImports m]
+  -- a directive in the module header
+  let firstItem = minimum ((maxBound, maxBound) : map posOf ([locA l | L l _ <- hsmodImports m] ++ [locA l | L l _ <- hsmodDecls m]))
+  inHeader <- gets (takeWhile ((< fst firstItem) . fst) . stDirs)
+  case inHeader of
+    ((l, _) : _) | not (null hdr) -> abandon (AbDirective l)
+    _ -> pure ()
+  -- an item that was not parsed is written as a declaration
+  let headerEnd = maximum (0 : [fst e | Just e <- [spanEnd . getLocA =<< hsmodName m, spanEnd . getLocA =<< hsmodExports m]])
+      lastImport = maximum (0 : [fst e | L l _ <- hsmodImports m, Just e <- [spanEnd (locA l)]])
+  early <- gets (filter ((<= max headerEnd lastImport) . fst) . stChunks)
+  unless (null early) (abandon (AbOther "a part of the module header or of the imports is not Haskell before the preprocessor has run"))
+  imps <- itemsV [(locA l, importItem (locA l) i) | L l i <- hsmodImports m]
   decls <- topDecls (hsmodDecls m)
+  unclaimed <- gets stDirs
+  case unclaimed of
+    ((l, _) : _) -> abandon (AbDirective l)
+    [] -> pure ()
   rest <- takeLeading (maxBound, maxBound)
   let sections = filter (not . null) [hdr, imps, decls, rest]
   pure (vcat (concat (punctuateBlank sections)))
   where
     punctuateBlank (a : b : more) = (a ++ [emptyDoc]) : punctuateBlank (b : more)
     punctuateBlank xs = xs
+
+importItem :: SrcSpan -> ImportDecl GhcPs -> M Doc
+importItem sp i = do
+  macro <- usesMacro sp
+  when macro (abandon (AbOther "an import uses a preprocessor macro that is not a single token"))
+  late <- asks envLateImports
+  if late then rawDecl sp "import after the declarations of another branch of a preprocessor conditional" i else importDoc i
+
+-- | Does the source text of a node mention a macro that is not a single token?
+usesMacro :: SrcSpan -> M Bool
+usesMacro sp = do
+  env <- ask
+  pure $ case (envMacros env, spanStart sp, spanEnd sp) of
+    -- a directive is for the preprocessor in any case
+    (ms@(_ : _), Just s, Just e) -> mentions ms (blankDirectives (sliceSpan (envParsed env) s e))
+    _ -> False
 
 -- | An export or import list: on one line when short, else one entry per line.
 entityList :: [LIE GhcPs] -> M Doc
@@ -595,31 +811,57 @@ topDecls = itemsV' . group
     group (d : rest) = (getLocA d, Right d) : group rest
     group [] = []
     itemsV' gs = fmap concat (goItems Nothing gs)
-    goItems _ [] = pure []
+    goItems _ [] = (: []) <$> chunksBefore maxBound
     goItems prevEnd ((sp, g) : rest) = do
+      chunks <- chunksBefore (fst (posOf sp))
+      between <- gets (any (\(l, _) -> maybe False ((l <=) . fst) (spanEnd sp)) . stChunks)
       pending <- gets stComments
       let start = posOf sp
           firstLine = case pending of
             (c : _) | cmStart c < start -> fst (cmStart c)
             _ -> fst start
           blank = maybe False (\p -> firstLine > p + 1) prevEnd
+      macro <- usesMacro sp
       ds <- case g of
         Right d -> (: []) <$> topDecl d
         Left (d1, d2, sig, bind) -> do
-          r <- attempt (lineItem sp (inlineFn (getLocA d1) sig bind))
+          r <- if macro || between then pure (Left "") else attempt (local (\e -> e { envInDecl = True }) (lineItem sp (inlineFn (getLocA d1) sig bind) <* directivesClaimed sp))
           case r of
             Right d -> pure [d]
             Left _ -> do
               a <- topDecl d1
+              mid <- chunksBefore (fst (posOf (getLocA d2)))
               b <- topDecl d2
-              pure [a, b]
+              pure (a : mid ++ [b])
       left <- maybe (pure []) takeLeftover (spanEnd sp)
+      directivesClaimed sp
       more <- goItems (fmap fst (spanEnd sp)) rest
-      pure (([emptyDoc | blank] ++ ds ++ map indent left) : more)
+      pure (chunks : ([emptyDoc | blank] ++ ds ++ map indent left) : more)
+
+-- | The unparsed top-level items in front of a line, as raw blocks, each
+-- after the comments in front of it.
+chunksBefore :: Int -> M [Doc]
+chunksBefore line = do
+  chunks <- gets stChunks
+  case chunks of
+    ((l, ls) : more) | l < line -> do
+      lexNeg <- asks envLexNeg
+      unless lexNeg $ forM_ (looseMinus ls) $ \i -> abandon (AbRawNegation (l + i, 1))
+      let body = T.unlines ls
+          (open, close) = if "|]" `T.isInfixOf` body then ("[hs:RAW|", "|RAW]") else ("[hs|", "|]")
+      when ("|RAW]" `T.isInfixOf` body) (abandon (AbOther "raw declaration contains |RAW]"))
+      cs <- takeLeading (l, 1)
+      modify (\st -> st { stChunks = more, stRaw = (l, "not Haskell before the preprocessor has run") : stRaw st })
+      rest <- chunksBefore line
+      pure (cs ++ [emptyDoc, verbatimLines ([open] ++ map (T.dropWhileEnd (== '\r')) ls ++ [close]), emptyDoc] ++ rest)
+    _ -> pure []
 
 topDecl :: LHsDecl GhcPs -> M Doc
 topDecl ld@(L l _) = do
-  r <- attempt (lineItem sp (declDoc ld))
+  macro <- usesMacro sp
+  r <- if macro
+    then pure (Left "use of a preprocessor macro that is not a single token")
+    else attempt (local (\e -> e { envInDecl = True }) (lineItem sp (declDoc ld) <* directivesClaimed sp))
   case r of
     Right doc -> pure doc
     Left why -> lineItem sp (rawDecl sp why ld)
@@ -634,15 +876,32 @@ rawDecl sp why node = do
     (Just s, Just e) -> pure (s, e)
     _ -> abandon (AbOther "declaration without a source position")
   pd <- asks envParsed
+  -- the directives inside the declaration are part of its text, and so are
+  -- the ones after it that close the conditionals it opens
+  dirs <- gets stDirs
+  let (inside, after) = span ((<= fst e) . fst) dirs
+      closing d xs = case xs of
+        (x : more) | d > 0, Just k <- directiveDepth x, k <= 0 -> x : closing (d + k) more
+                   | d > 0, Nothing <- directiveDepth x -> x : closing d more
+        _ -> []
+      opened = sum [k | x <- inside, Just k <- [directiveDepth x]]
+      closers' = closing opened after
+      end = case reverse closers' of
+        ((l, dls) : _) -> Just (l + length dls - 1)
+        [] -> Nothing
+  modify (\st -> st { stDirs = drop (length inside + length closers') dirs })
   let -- GHC's span of a declaration written with explicit braces can stop
       -- short of the closing brace
       closers = T.takeWhile (\c -> c == '}' || c == ' ' || c == ';') (sliceSpan pd e (fst e, maxBound))
       extra = T.length (T.dropWhileEnd (/= '}') closers)
-      body = T.replicate (snd s - 1) " " <> sliceSpan pd s (fst e, snd e + extra)
+      body = T.replicate (snd s - 1) " " <> case end of
+        Nothing -> sliceSpan pd s (fst e, snd e + extra)
+        Just l -> sliceSpan pd s (l, maxBound)
       ls = T.lines body
       (open, close) = if "|]" `T.isInfixOf` body then ("[hs:RAW|", "|RAW]") else ("[hs|", "|]")
   when ("|RAW]" `T.isInfixOf` body) (abandon (AbOther "raw declaration contains |RAW]"))
   dropCommentsWithin sp
+  forM_ end $ \l -> modify (\st -> st { stComments = filter (\c -> cmStart c < s || fst (cmStart c) > l) (stComments st) })
   modify (\st -> st { stRaw = (fst s, why) : stRaw st })
   pure (verbatimLines ([open] ++ ls ++ [close]))
 
@@ -655,11 +914,7 @@ checkRawNegation :: Data a => a -> M ()
 checkRawNegation node = do
   env <- ask
   let fixOf :: LHsExpr GhcPs -> Maybe Fix
-      fixOf (L _ (HsVar _ (L _ r))) = case r of
-        Unqual _ -> case M.lookup (rdrOcc r) (envModule env) of
-          Just f -> Just f
-          Nothing -> M.lookup (rdrOcc r) (envDb env)
-        _ -> M.lookup (rdrOcc r) (envDb env)
+      fixOf (L _ (HsVar _ (L _ r))) = either (const Nothing) Just (topLevelFix env r)
       fixOf _ = Nothing
       bad :: forall d. Data d => d -> [(Int, Int)]
       bad = everything q
@@ -726,8 +981,8 @@ declDoc (L l d) = case d of
   ForD _ f -> foreignDoc (locA l) f
   -- names and strings only: the same in curly
   WarningD{} -> text <$> sourceOf (locA l)
-  AnnD{} -> unsupported "ANN pragma"
-  RuleD{} -> unsupported "RULES pragma"
+  AnnD _ (HsAnnotation _ prov e) -> annDoc prov e
+  RuleD _ (HsRules _ rules) -> rulesDoc rules
   SpliceD _ (SpliceDecl _ (L _ s) _) -> case s of
     HsQuasiQuote{} -> spliceDoc (locA l) s
     -- with or without its `$` in the source: curly wants it written
@@ -741,6 +996,55 @@ declDoc (L l d) = case d of
     n <- binderName name
     rs <- mapM (sourceOf . getLocA) roles
     pure (hsep (text "type role" : n : map text rs))
+
+-- | @{-# ANN target expression #-}@; the expression is an operand.
+annDoc :: AnnProvenance GhcPs -> LHsExpr GhcPs -> M Doc
+annDoc prov e = do
+  target <- case prov of
+    ValueAnnProvenance (L _ n) -> binderName n
+    TypeAnnProvenance (L _ n) -> (text "type " <>) <$> binderName n
+    ModuleAnnProvenance -> pure (text "module")
+  d <- expr nPost e
+  pure (text "{-# ANN " <> target <+> d <> text " #-}")
+
+-- | A @RULES@ pragma: one rule on the line of the pragma, several one a line.
+rulesDoc :: [LRuleDecl GhcPs] -> M Doc
+rulesDoc rules = do
+  rs <- mapM (ruleDoc . unLoc) rules
+  pure $ case rs of
+    [r] | isSingleLine r -> text "{-# RULES " <> r <> text " #-}"
+    _ -> vcat ([text "{-# RULES"] ++ rs ++ [text "  #-}"])
+
+ruleDoc :: RuleDecl GhcPs -> M Doc
+ruleDoc (HsRule (_, src) (L _ name) act tyvs tmvs lhs rhs) = do
+  let nm = case src of
+        SourceText s -> T.pack s
+        NoSourceText -> T.pack (show (unpackFS name))
+      num n = T.pack (show n)
+  phase <- case act of
+    AlwaysActive -> pure []
+    ActiveBefore _ n -> pure [text ("[~" <> num n <> "]")]
+    ActiveAfter _ n -> pure [text ("[" <> num n <> "]")]
+    NeverActive -> unsupported "rule that is never active"
+    FinalActive -> unsupported "rule that is active in the final phase only"
+  tys <- case tyvs of
+    Nothing -> pure []
+    Just bs -> do
+      bds <- mapM (forallBinder . unLoc) bs
+      pure [text "forall " <> hsep bds <> text "."]
+  tms <- if null tmvs && null tys then pure [] else do
+    bds <- forM tmvs $ \(L _ b) -> case b of
+      RuleBndr _ (L _ v) -> plainVar "rule variable" v
+      RuleBndrSig _ (L _ v) (HsPS _ t) -> do
+        vd <- plainVar "rule variable" v
+        td <- ty tTop t
+        pure (text "(" <> vd <> text " : " <> td <> text ")")
+    pure [text "forall " <> hsep bds <> text "."]
+  let bound = [v | L _ b <- tmvs, v <- case b of { RuleBndr _ (L _ v) -> [v]; RuleBndrSig _ (L _ v) _ -> [v] }]
+  withBinders [] bound $ do
+    l <- expr nSeq lhs
+    r <- expr nSeq rhs
+    pure (hsep ([text nm] ++ phase ++ tys ++ tms ++ [l, text "=", r]))
 
 -- | @instance deriving [strategy] head@
 derivDeclDoc :: DerivDecl GhcPs -> M Doc
@@ -768,11 +1072,20 @@ foreignDoc sp f = do
     _ -> unsupported "node without a source position"
   pd <- asks envParsed
   let before = T.strip (sliceSpan pd s n)
-      spec = T.strip (fromMaybe before (T.stripSuffix "(" before))
-      (ws, str) = T.breakOn "\"" spec
-      wordsOk = all (T.all (\c -> isAlpha c || c == '_')) (T.words ws)
-      strOk = T.null str || (T.count "\"" str == 2 && T.last str == '"')
-  unless (wordsOk && strOk && not (T.any (== '\n') spec)) (unsupported "foreign declaration form")
+      (ws, rest) = T.breakOn "\"" (T.strip (fromMaybe before (T.stripSuffix "(" before)))
+      -- the entity string, and what follows it: nothing, or a comment
+      (str, after) = case T.uncons rest of
+        Just ('"', body) -> let (lit, more) = stringEnd body in ("\"" <> lit, more)
+        _ -> ("", rest)
+      stringEnd t = case T.break (\c -> c == '"' || c == '\\') t of
+        (a, b) -> case T.uncons b of
+          Just ('"', more) -> (a <> "\"", more)
+          Just ('\\', more) -> let (x, y) = stringEnd (T.drop 1 more) in (a <> "\\" <> T.take 1 more <> x, y)
+          _ -> (a, "")
+      wordsOk = not (null (T.words ws)) && all (T.all (\c -> isAlpha c || c == '_')) (T.words ws)
+      afterOk = all (\l -> T.null l || "--" `T.isPrefixOf` l) (map T.strip (T.lines after))
+      spec = T.unwords (T.words ws ++ [str | not (T.null str)])
+  unless (wordsOk && afterOk && not (T.any (== '\n') str)) (unsupported "foreign declaration form")
   nd <- binderName name
   td <- sigType (fd_sig_ty f)
   pure (text spec <+> nd <> text " : " <> td)
@@ -812,6 +1125,10 @@ declGroupWith others binds sigs =
                    pure (vcat [a, b])
           ) : go rest
     go (DSig ls : rest) = (getLocA ls, sigItem ls) : go rest
+    -- the clauses of a function are items of their own: a directive can
+    -- stand between them
+    go (DBind (L _ FunBind{ fun_matches = MG _ (L _ ms@(_ : _ : _)) }) : rest) =
+      [(locA l, clauseDoc Nothing m) | L l m <- ms] ++ go rest
     go (DBind (L l b) : rest) = (locA l, bindDoc b) : go rest
     go [] = []
 
@@ -877,19 +1194,23 @@ sigItem (L l s) = case s of
   MinimalSig{} -> text <$> sourceOf (locA l)
   SCCFunSig{} -> text <$> sourceOf (locA l)
   CompleteMatchSig _ _ Nothing -> text <$> sourceOf (locA l)
+  CompleteMatchSig _ (L _ names) (Just (L _ t)) -> do
+    ns <- mapM (binderName . unLoc) names
+    td <- binderName t
+    pure (text "{-# COMPLETE " <> commaSep ns <> text " : " <> td <> text " #-}")
   -- the words in front of the types are kept, the types are translated
   SpecSig _ _ ts _ -> do
     src <- sourceOf (locA l)
     let (hd, rest) = T.breakOn "::" src
-    when (T.null rest || "\n" `T.isInfixOf` hd) (unsupported "SPECIALIZE pragma layout")
+    when (T.null rest) (unsupported "SPECIALIZE pragma layout")
     ds <- mapM sigType ts
-    pure (text (T.stripEnd hd) <> text " : " <> commaSep ds <> text " #-}")
+    pure (text (T.unwords (T.words hd)) <> text " : " <> commaSep ds <> text " #-}")
   SpecInstSig _ t -> do
     src <- sourceOf (locA l)
     let (hd, rest) = T.breakOn "instance" src
-    when (T.null rest || "\n" `T.isInfixOf` hd) (unsupported "SPECIALIZE instance pragma layout")
+    when (T.null rest) (unsupported "SPECIALIZE instance pragma layout")
     d <- sigType t
-    pure (text hd <> text "instance " <> d <> text " #-}")
+    pure (text (T.unwords (T.words hd)) <> text " instance " <> d <> text " #-}")
   _ -> sigDoc s
 
 bindDoc :: HsBind GhcPs -> M Doc
@@ -1178,7 +1499,7 @@ dataDefnDoc inst shorthand hd defn = do
   body <- case cons of
     [] -> pure start
     _ | all isGadt cons -> do
-          cs <- forM cons (\(L l c) -> docItem (locA l) (gadtConDoc c))
+          cs <- sequenceWithDirectives [(locA l, docItem (locA l) (gadtConDoc c)) | L l c <- cons]
           pure ((start <> text " where") <+> braces False cs)
       | isJust (dd_kindSig defn) -> unsupported "kind signature on a declaration with ordinary constructors"
     [L l (ConDeclH98 _ (L _ cn) False [] Nothing (RecCon (L _ fields)) _)]
@@ -1246,7 +1567,7 @@ famDeclDoc top (FamilyDecl _ info _ (L _ name) tvs fx (L _ res) inj) = do
     ClosedTypeFamily (Just eqns) -> do
       ds <- itemsV [(locA l, famEqnDoc "" e) | L l e <- eqns]
       pure ((start <> text " where") <+> braces False ds)
-    ClosedTypeFamily Nothing -> unsupported "closed type family without equations"
+    ClosedTypeFamily Nothing -> pure (start <> text " where {}")
     _ -> pure start
 
 -- | The left-hand side of a family instance: explicit binders and the head.
@@ -1258,22 +1579,17 @@ famHead eq = do
     HsOuterExplicit{ hso_bndrs = bs } -> do
       bds <- mapM (forallBinder . unLoc) bs
       pure (text "forall " <> hsep bds <> text ". ")
-  args <- fmap concat $ forM (feqn_pats eq) $ \a -> case a of
-    HsValArg t -> pure [t]
-    HsTypeArg{} -> unsupported "visible kind application in a family instance"
-    HsArgPar{} -> pure []
+  let args = concat [case a of { HsValArg t -> [Right t]; HsTypeArg _ k -> [Left k]; HsArgPar{} -> [] } | a <- feqn_pats eq]
   hd <- case (feqn_fixity eq, args) of
-    (Infix, [a, b]) -> do
+    (Infix, [Right a, Right b]) -> do
       ad <- ty tApp a
       bd <- ty tApp b
       op <- tyOpName NotPromoted name
       pure (ad <+> op <+> bd)
     (Infix, _) -> unsupported "infix family instance head with more than two arguments"
     (Prefix, _) -> do
-      when (isSym name) (unsupported "operator family in prefix form")
       n <- binderName name
-      as <- mapM tyArg args
-      pure (n <> if null as then emptyDoc else text "<" <> commaSep as <> text ">")
+      tyApplied n args
   pure (fa, hd)
 
 famEqnDoc :: Text -> TyFamInstEqn GhcPs -> M Doc
@@ -1478,9 +1794,7 @@ tyName prom r = do
   d <- binderName r
   case prom of
     NotPromoted -> pure d
-    IsPromoted
-      | isSym r -> unsupported "promoted operator in prefix form"
-      | otherwise -> pure (text "'" <> d)
+    IsPromoted -> pure (text "'" <> d)
 
 tyOpName :: PromotionFlag -> RdrName -> M Doc
 tyOpName prom r = do
@@ -1503,12 +1817,8 @@ tyN lt@(L _ t) = case t of
     b <- ty tTop body
     pure (tTop, c <> text " => " <> b)
   HsTyVar _ prom (L _ r) -> (,) tAtom <$> tyName prom r
-  HsAppTy{} -> do
-    let (hd, args) = collect lt []
-    h <- ty tAtom hd
-    as <- mapM tyArg args
-    pure (tApp, h <> text "<" <> commaSep as <> text ">")
-  HsAppKindTy{} -> unsupported "visible kind application"
+  HsAppTy{} -> applied
+  HsAppKindTy{} -> applied
   HsFunTy _ arrow a b -> do
     ad <- ty tOp a
     ar <- arrowDoc arrow
@@ -1546,10 +1856,10 @@ tyN lt@(L _ t) = case t of
     pure (tAtom, text "(" <> ad <> text " : " <> kd <> text ")")
   HsExplicitListTy _ prom ts -> do
     ds <- mapM (ty tTop) ts
-    pure (tAtom, text (case prom of { IsPromoted -> "'["; NotPromoted -> "[" }) <> commaSep ds <> text "]")
+    pure (tAtom, text (case prom of { IsPromoted -> "'["; NotPromoted -> "[" }) <> tickGap ds <> commaSep ds <> text "]")
   HsExplicitTupleTy _ ts -> do
     ds <- mapM (ty tTop) ts
-    pure (tAtom, text "'(" <> commaSep ds <> text ")")
+    pure (tAtom, text "'(" <> tickGap ds <> commaSep ds <> text ")")
   HsTyLit _ lit -> case lit of
     HsNumTy (SourceText s) _ -> pure (tAtom, text (T.pack s))
     HsNumTy NoSourceText n -> pure (tAtom, text (T.pack (show n)))
@@ -1568,8 +1878,34 @@ tyN lt@(L _ t) = case t of
   HsSpliceTy _ s -> (,) tAtom <$> spliceDoc (getLocA lt) s
   XHsType{} -> unsupported "type form"
   where
-    collect (L _ (HsAppTy _ f a)) acc = collect f (a : acc)
+    applied = do
+      let (hd, args) = collect lt []
+      h <- ty tAtom hd
+      (,) tApp <$> tyApplied h args
+    -- `'['A` would start with the character literal '['
+    tickGap ds = case ds of
+      (d : _) | "'" `T.isPrefixOf` render d -> text " "
+      _ -> emptyDoc
+    collect (L _ (HsAppTy _ f a)) acc = collect f (Right a : acc)
+    collect (L _ (HsAppKindTy _ f k)) acc = collect f (Left k : acc)
     collect f acc = (f, acc)
+
+-- | A type applied to arguments: a kind argument is @\@k@, a run of type
+-- arguments one bracket.
+tyApplied :: Doc -> [Either (LHsKind GhcPs) (LHsType GhcPs)] -> M Doc
+tyApplied h args = case args of
+  [] -> pure h
+  Left k : rest -> do
+    kd <- ty tAtom k
+    tyApplied (h <> text "@" <> kd) rest
+  _ -> do
+    let (run, rest) = span (either (const False) (const True)) args
+    as <- mapM tyArg [t | Right t <- run]
+    -- `<$` would be read as an operator
+    let open = case as of
+          (d : _) | "$" `T.isPrefixOf` render d -> "< "
+          _ -> "<"
+    tyApplied (h <> text open <> commaSep as <> text ">") rest
 
 -- | The arrow of a function type, with its multiplicity.
 arrowDoc :: HsArrow GhcPs -> M Doc
@@ -1804,10 +2140,10 @@ opDoc op = case unLoc op of
   HsVar _ (L _ r) -> infixName r
   _ -> unsupported "operator that is not a name"
 
-opFix :: LHsExpr GhcPs -> M (Maybe Fix)
+opFix :: LHsExpr GhcPs -> M (Either Resolution Fix)
 opFix op = case unLoc op of
   HsVar _ (L _ r) -> lookupFix r
-  _ -> pure Nothing
+  _ -> pure (Left NotKnown)
 
 opNameText :: LHsExpr GhcPs -> Text
 opNameText op = case unLoc op of
@@ -1840,10 +2176,11 @@ chainN first rest = do
         | lexNeg -> (SegNeg inner [] :) <$> continue lexNeg ops
         | otherwise -> do
             fixes <- mapM (opFix . fst) ops
-            case negationScope fixes of
+            case negationScope (map (either (const Nothing) Just) fixes) of
               NegUnknown j -> do
                 let op = fst (ops !! j)
-                abandon (AbNegationFixity (posOf (getLocA op)) (opNameText op))
+                    why = either id (const NotKnown) (fixes !! j)
+                abandon (AbNegationFixity (posOf (getLocA op)) (opNameText op) why)
               NegScope k -> do
                 modify (\st -> st { stNeg = M.insert (posOf (getLocA e)) k (stNeg st) })
                 let (inside, after) = splitAt k ops
@@ -1925,7 +2262,7 @@ exprN' le@(L _ e) = case e of
   ExplicitTuple _ args Unboxed -> do
     ds <- forM args $ \a -> case a of
       Present _ x -> expr nSeq x
-      Missing _ -> unsupported "unboxed tuple section"
+      Missing _ -> pure emptyDoc
     pure (nPrim, unboxed (commaSep ds))
   ExplicitSum _ alt arity x -> do
     d <- expr nSeq x
@@ -2025,11 +2362,11 @@ exprN' le@(L _ e) = case e of
     let name = T.drop 1 t
     unless ("#" `T.isPrefixOf` t && not (T.null name) && T.all (\c -> isAlphaNum c || c == '_' || c == '\'') name)
       (unsupported "overloaded label that is not an identifier")
-    -- `(#` is the bracket of an unboxed tuple, whatever follows it
+    -- `(#` is the bracket of an unboxed tuple, whatever follows it: the
+    -- label keeps a blank in front of it
     exts <- asks (pdExtensions . envParsed)
-    when (ES.member LE.UnboxedTuples exts || ES.member LE.UnboxedSums exts)
-      (unsupported "overloaded label in a file with unboxed tuples or sums")
-    pure (nPrim, text t)
+    let unboxedOn = ES.member LE.UnboxedTuples exts || ES.member LE.UnboxedSums exts
+    pure (nPrim, text (if unboxedOn then " " <> t else t))
   HsIPVar _ (HsIPName n) -> pure (nPrim, text ("?" <> T.pack (unpackFS n)))
   HsRecSel{} -> unsupported "record selector node"
   HsTypedBracket _ x -> do
@@ -2225,15 +2562,28 @@ letChain e = case unLoc e of
 -- later group rebinds a name the earlier ones bind or mention), the rest of
 -- the block goes into a nested block.
 blockOf :: [BStmt] -> M Doc
-blockOf bs = braces True <$> stmts S.empty bs
+blockOf bs = braces True <$> stmts Nothing 0 S.empty bs
   where
-    stmts _ [] = pure []
-    stmts run (s : rest) = case s of
+    spanOf s = case s of
+      BLet sp _ -> sp
+      BBind sp _ _ -> sp
+      BExpr sp _ -> sp
+      BRec sp _ -> sp
+    -- the directives between the statements; the number counts the
+    -- conditionals that are open
+    stmts prevEnd depth _ [] = directivesAfter prevEnd depth
+    stmts prevEnd depth run (s : rest) = do
+      (dirs, depth') <- directivesBefore (isNothing prevEnd) depth (spanOf s)
+      ds <- stmt depth' (if null dirs then run else S.empty) s rest
+      pure (dirs ++ ds)
+    done s = directivesClaimed (spanOf s)
+    stmt depth run s rest = case s of
       -- an implicit parameter: a statement of its own, in scope after it
       BLet sp (HsIPBinds _ (IPBinds _ bindings)) -> case bindings of
         [L _ (IPBind _ (L _ (HsIPName n)) e)] -> do
           d <- lineItem sp ((text ("let ?" <> T.pack (unpackFS n) <> " = ") <>) <$> expr nSeq e)
-          ds <- stmts S.empty rest
+          done s
+          ds <- stmts (spanEnd (spanOf s)) depth S.empty rest
           pure (d : ds)
         _ -> unsupported "several implicit parameters bound at once"
       BLet sp binds -> do
@@ -2241,19 +2591,28 @@ blockOf bs = braces True <$> stmts S.empty bs
             mentioned = mentionedNames binds
         if not (S.null run) && not (S.null (S.intersection bound run))
           then do
+            when (depth > 0) (abandon (AbOther "a block inside a preprocessor conditional rebinds a name of the block"))
             inner <- blockOf (s : rest)
             pure [text "; " <> inner]
           else withLocalBinds binds $ do
+            -- curly ends a group of declarations at a directive: bindings
+            -- on its two sides do not see each other
+            inside <- gets (map fst . takeWhile (\(l, _) -> maybe False ((l <=) . fst) (spanEnd sp)) . stDirs)
+            when (not (null inside) && not (independent inside binds))
+              (unsupported "a let group divided by a preprocessor directive, with bindings that depend on each other")
             d <- lineItem sp (vcat <$> localDecls binds)
-            ds <- stmts (S.unions [run, bound, mentioned]) rest
+            done s
+            ds <- stmts (spanEnd (spanOf s)) depth (S.unions [run, bound, mentioned]) rest
             pure (d : ds)
       BBind sp p e -> do
         d <- lineItem sp (bindQual p e)
-        ds <- withPats [p] (stmts S.empty rest)
+        done s
+        ds <- withPats [p] (stmts (spanEnd (spanOf s)) depth S.empty rest)
         pure (d : ds)
       BExpr sp e -> do
         d <- lineItem sp (expr nSeq e)
-        ds <- stmts S.empty rest
+        done s
+        ds <- stmts (spanEnd (spanOf s)) depth S.empty rest
         pure (d : ds)
       -- the names of a `rec` are in scope in all of it and after it
       BRec sp ss -> withBinders [] (concatMap (collectLStmtBinders CollNoDictBinders) ss) $ do
@@ -2263,8 +2622,22 @@ blockOf bs = braces True <$> stmts S.empty bs
           BodyStmt _ e _ _ -> pure (BExpr (locA l) e)
           _ -> unsupported "statement form in a rec block"
         d <- lineItem sp ((text "rec " <>) . braces True <$> recStmts S.empty inner)
-        ds <- stmts S.empty rest
+        done s
+        ds <- stmts (spanEnd (spanOf s)) depth S.empty rest
         pure (d : ds)
+    -- the lines of the directives in the group; none may stand between the
+    -- clauses of one function
+    independent :: [Int] -> HsLocalBinds GhcPs -> Bool
+    independent dirLines binds = case binds of
+      HsValBinds _ (ValBinds _ bs sigs) ->
+        let each = [(S.fromList (map rdrOcc (collectHsBindsBinders CollNoDictBinders (unitBag b))), mentionedNames b) | b <- bagToList bs]
+            allBound = S.unions (map fst each)
+            whole b = case (spanStart (getLocA b), spanEnd (getLocA b)) of
+              (Just st, Just e) -> not (any (\l -> l > fst st && l <= fst e) dirLines)
+              _ -> False
+        in null sigs && all whole (bagToList bs)
+           && and [S.null (S.intersection used (S.difference allBound own)) | (own, used) <- each]
+      _ -> False
     recStmts _ [] = pure []
     recStmts run (s : rest) = case s of
       BLet sp binds -> do

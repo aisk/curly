@@ -42,6 +42,7 @@ module Curly.Emit.Monad
   , freshArg
   , report
   , recursiveDoOn
+  , cppOn
   , emitExprNode
   , setRawSeparator
   , RawSeparator (..)
@@ -66,6 +67,8 @@ data EmitEnv = EmitEnv
   , envRecursiveDo :: !Bool
     -- ^ @RecursiveDo@ is on in the generated file: @mdo@ and @rec@ are
     -- keywords in its raw blocks
+  , envCpp         :: !Bool
+    -- ^ @CPP@ is on: a raw block can hold preprocessor directives
   , envExpr        :: Node -> E ()
     -- ^ the walk over an expression, for the places where the walk over a
     -- type meets one (a splice)
@@ -128,6 +131,9 @@ runE env walk =
 
 recursiveDoOn :: E Bool
 recursiveDoOn = E (\env st -> (envRecursiveDo env, st))
+
+cppOn :: E Bool
+cppOn = E (\env st -> (envCpp env, st))
 
 -- | Emit an expression node from outside the expression walk.
 emitExprNode :: Node -> E ()

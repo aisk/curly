@@ -97,8 +97,13 @@ pragmaTests = testGroup "pragmas and extensions"
       , testCase "... and not after NoRecursiveDo" $
           fmap (const ()) (emitted "{-# LANGUAGE RecursiveDo, NoRecursiveDo #-}\nfn `rec`(x: Int): Int = x\n") @?= Right ()
       , testCase "a raw block: no braces are put after a name rec" $ do
-          let decl = completeSemicolons False (1, 1) "f rec = rec\ng = 1\n"
+          let decl = completeSemicolons False False (1, 1) "f rec = rec\ng = 1\n"
           rdText decl @?= "f rec = rec\n;{-# COLUMN 1 #-}g = 1\n"
+      , testCase "a raw block: a preprocessor directive takes no part in the layout" $ do
+          let content = "f = a\n  where\n#if X\n    a = 1\n#else\n    a = 2\n#endif\ng = 1\n"
+          rdText (completeSemicolons False True (1, 1) content)
+            @?= "f = a\n  where\n#if X\n    a = 1\n#else\n    a = 2\n#endif\n;{-# COLUMN 1 #-}g = 1\n"
+          rdDedent (completeSemicolons False True (1, 3) ("f = a\n#if X\n  g = 1\n#endif\n")) @?= []
       , testCase "a raw block that uses a name rec is translated and passes the checker" $
           checked "[hs|\nf :: Int -> Int\nf rec = rec + 1\ng :: Int\ng = f 1\n|]\n" @?= []
       ]

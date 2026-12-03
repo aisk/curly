@@ -20,6 +20,7 @@ module Curly.FromHs.Parse
   , defaultParseOptions
   , ParseFailure (..)
   , parseHaskell
+  , parseFragment
   , extensionsOf
   , sliceSpan
   , spanStart
@@ -49,6 +50,8 @@ import GHC.Types.SrcLoc
 import GHC.Utils.Error (DiagOpts (..), pprMessages)
 import GHC.Utils.Outputable (defaultSDocContext, showSDocUnsafe)
 
+import Curly.FromHs.Cpp (blankDirectives)
+
 data CommentKind = LineComment | BlockComment
   deriving (Eq, Show)
 
@@ -72,10 +75,11 @@ data ParseOptions = ParseOptions
   { poLanguage   :: !(Maybe Language)   -- ^ 'Nothing': what @ghc@ uses on its own (GHC2021)
   , poExtensions :: [String]            -- ^ names as in a @LANGUAGE@ pragma, @NoX@ included
   , poPosPragmas :: !Bool               -- ^ honour @LINE@ and @COLUMN@ (for generated files)
+  , poPreprocessed :: !Bool             -- ^ the text is the output of the preprocessor: @CPP@ is not a reason to refuse it
   } deriving (Eq, Show)
 
 defaultParseOptions :: ParseOptions
-defaultParseOptions = ParseOptions Nothing [] False
+defaultParseOptions = ParseOptions Nothing [] False False
 
 data ParseFailure
   = UsesCpp
@@ -105,7 +109,9 @@ extensionsOf :: ParseOptions -> Text -> ES.EnumSet LE.Extension
 extensionsOf po src =
   let base = ES.fromList (languageExtensions (Just (maybe GHC2021 id (poLanguage po))))
       given = foldl' applyExtension base (poExtensions po)
-      buf = stringBufferFromByteString (TE.encodeUtf8 src)
+      -- the header is read before the preprocessor runs: the pragmas of all
+      -- branches count, and a directive line is not a token
+      buf = stringBufferFromByteString (TE.encodeUtf8 (blankDirectives src))
       (_, opts) = getOptions (mkOpts given True) buf "<from-hs>"
       names = concatMap (optionExts . unLoc) opts
   in foldl' applyExtension given names
@@ -118,17 +124,27 @@ extensionsOf po src =
 -- | Parse a module; the comments come from a separate run of the lexer.
 parseHaskell :: ParseOptions -> FilePath -> Text -> Either ParseFailure Parsed
 parseHaskell po path src
-  | ES.member LE.Cpp exts = Left UsesCpp
-  | otherwise = case unP P.parseModule st of
-      POk st' m
-        | errorsFound (getPsErrorMessages st') -> Left (ParseError (messages st'))
-        | otherwise -> Right (Parsed m comments exts src (IM.fromList (zip [1 ..] (T.lines src))))
-      PFailed st' -> Left (ParseError (messages st'))
+  | ES.member LE.Cpp exts && not (poPreprocessed po) = Left UsesCpp
+  | otherwise = case parseFragment exts (poPosPragmas po) path 1 src of
+      Right (m, comments) -> Right (Parsed m comments exts src (IM.fromList (zip [1 ..] (T.lines src))))
+      Left msg -> Left (ParseError msg)
   where
     exts = extensionsOf po src
-    opts = mkOpts exts (poPosPragmas po)
+
+-- | Parse a piece of a file that starts at the given line as a module of
+-- its own: a module header and its body, or imports and declarations
+-- without a header.
+parseFragment :: ES.EnumSet LE.Extension -> Bool -> FilePath -> Int -> Text
+              -> Either String (Located (HsModule GhcPs), [Comment])
+parseFragment exts posPragmas path line src = case unP P.parseModule st of
+  POk st' m
+    | errorsFound (getPsErrorMessages st') -> Left (messages st')
+    | otherwise -> Right (m, comments)
+  PFailed st' -> Left (messages st')
+  where
+    opts = mkOpts exts posPragmas
     buf = stringBufferFromByteString (TE.encodeUtf8 src)
-    start = mkRealSrcLoc (mkFastString path) 1 1
+    start = mkRealSrcLoc (mkFastString path) line 1
     st = initParserState opts buf start
     messages s = showSDocUnsafe (pprMessages (defaultDiagnosticOpts @PsMessage) (getPsErrorMessages s))
     comments = case lexTokenStream opts buf start of
