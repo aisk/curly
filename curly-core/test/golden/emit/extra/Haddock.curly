@@ -1,0 +1,67 @@
+{-# OPTIONS_GHC -haddock -Winvalid-haddock #-}
+// Documentation comments in every place Haddock reads them; GHC checks
+// the places (-Winvalid-haddock).
+/// Module header documentation.
+/// Second line.
+module Main (
+  /// The entry point.
+  main,
+  T(..), R(..), C(..),
+  /// Functions.
+  f, g, N(..), G(..), h, S,
+)
+
+/// A data type.
+data T
+  /// first constructor
+  = A(/** the number */ Int, /** the flag */ Bool)
+  /// second
+  | B
+  | D //^ third, documented after it
+
+/// Record.
+data R = R {
+  /// field one
+  one: Int,
+  two: Bool, //^ field two
+}
+
+/// A class.
+class C<a> {
+  /// a method
+  meth : a -> Int
+  /// another
+  other : a -> a
+  fn other(x) = x
+}
+
+/// An instance.
+instance C<Int> { fn meth(x) = x }
+
+/// Function with argument docs.
+f : Int //^ the argument
+  -> Bool //^ the flag
+  -> Int //^ the result
+fn f(x, _) = x
+
+/// Inline.
+fn g(/** dropped */ x: Int): Int = x
+
+/// A newtype.
+newtype N = N(Int) //^ con
+
+/// GADT.
+data G where {
+  /// con doc
+  MkG : Int -> G
+}
+
+/// type synonym
+type S = Int
+
+/** Block doc
+    for h. */
+h : S
+let h = 1
+
+fn main(): IO<()> = print(f(g(meth((1 : Int))), True) + h)

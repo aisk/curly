@@ -50,6 +50,7 @@
 -- [@lex/tight-label@]             @a\#x@ under OverloadedLabels
 -- [@lex/tight-implicit-param@]    @a?x@ under ImplicitParams
 -- [@lex/after-magic-hash@]        @x\#-1@, @p\#.f@ under MagicHash
+-- [@lex/unicode-syntax@]          @→@, @∀@ and the other reserved symbols of UnicodeSyntax
 -- [@lex/extension-keyword@]       @proc@, @static@, @by@, @using@ and the arrow
 --                                 operators where their extension reserves them
 -- [@cpp/directive-position@]      a preprocessor directive inside brackets
@@ -152,6 +153,14 @@ sensitiveSymbols = ["-", "!", "~", "@", "$", "$$", ".", "%", "?", "#"]
 reservedOps :: [Text]
 reservedOps = ["=", ":", "|", "<-", "->", "=>", "@", "\\", ".."]
 
+-- The symbols GHC reads as reserved ones under @UnicodeSyntax@, with what
+-- they stand for in curly.
+unicodeSyntax :: [(Text, Text)]
+unicodeSyntax =
+  [ ("\8759", "`:` (Haskell's `::`)"), ("\8658", "`=>`"), ("\8594", "`->`"), ("\8592", "`<-`")
+  , ("\8704", "`forall`"), ("\9733", "the kind `Type`")
+  , ("\10521", "`-<`"), ("\10522", "`>-`"), ("\10523", "`-<<`"), ("\10524", "`>>-`") ]
+
 -- N1: keywords that cannot occur inside a type argument list.
 declKeywords :: [Text]
 declKeywords = ["fn", "let", "data", "newtype", "type", "class", "instance", "import"]
@@ -201,7 +210,12 @@ thQuotesOn st = extOn "TemplateHaskell" st || extOn "TemplateHaskellQuotes" st
 unboxedOn st = extOn "UnboxedTuples" st || extOn "UnboxedSums" st
 
 applySwitches :: [(Text, Bool)] -> S.Set Text -> S.Set Text
-applySwitches sw set = foldl (\acc (e, on) -> if on then S.insert e acc else S.delete e acc) set sw
+applySwitches sw set = foldl switch set sw
+  where
+    -- an extension switched off explicitly is remembered as @NoFoo@
+    switch acc (e, on)
+      | on = S.insert e (S.delete ("No" <> e) acc)
+      | otherwise = S.insert ("No" <> e) (S.delete e acc)
 
 addDiag :: Diagnostic -> LS -> LS
 addDiag d st = st { lsDiags = d : lsDiags st }
@@ -334,6 +348,9 @@ symbol st
   | extOn "Arrows" st, s `elem` ["-<", ">-", "-<<", ">>-"] =
       emitTok TkVarSym len $ addDiag (mkError "lex/extension-keyword" (spanOfLen st len)
         ("`" <> s <> "` is reserved by the Arrows extension, which this file switches on; arrow notation is written in a raw block `[hs| … |]`")) st
+  | extOn "UnicodeSyntax" st, Just ascii <- lookup s unicodeSyntax =
+      emitTok TkVarSym len $ addDiag (mkError "lex/unicode-syntax" (spanOfLen st len)
+        ("`" <> s <> "` is the `UnicodeSyntax` spelling of " <> ascii <> ", and this file switches that extension on; curly reads only the ASCII spellings of reserved symbols: write " <> ascii <> " (operators with Unicode names are fine)")) st
   | s `elem` reservedOps = emitTok TkReservedOp len st
   | T.head s == ':' = emitTok TkConSym len st
   | otherwise = emitTok TkVarSym len st

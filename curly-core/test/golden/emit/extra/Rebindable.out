@@ -1,0 +1,2 @@
+(102,101,Str "abc",95,Just 101,[101,102,103,104,105])
+(Str "hundred",Str "other")

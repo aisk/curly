@@ -223,6 +223,64 @@ ruleCases =
         -- reported by the js-operator rule
       , "let v = a === b\n"
       ]
+  , RuleCase "tuple-trailing-comma"
+      [ ("let v = (\n  a,\n  b,\n)\n", [(3, 4)])
+      , ("let v = f((a,\n  b,))\n", [(2, 4)])
+      , (block ["pure((", "  1,", "  2,", "))"], [(4, 6)])
+      ]
+      [ -- a section on one line is written on purpose
+        "let v = (a, b,)\n"
+      , "let v = (\n  a,\n  b\n)\n"
+        -- more than the last component is left out
+      , "let v = (,\n  a,\n)\n"
+      , "let v = (a, ,\n  )\n"
+        -- a trailing comma that is dropped: argument lists, lists, records
+      , "let v = f(\n  a,\n  b,\n)\n"
+      , "let v = [\n  a,\n  b,\n]\n"
+      ]
+  , RuleCase "tuple-param-lambda"
+      [ ("let v = map((a, b) => a + b, zip(xs, ys))\n", [(1, 13)])
+      , ("let v = map((k, v) => k, M.toList(m))\n", [(1, 13)])
+      , ("let v = filter((a, b) => a > b, [(1, 2), (3, 4)])\n", [(1, 16)])
+      , ("let v = forM_(zip3(as, bs, cs), (a, b, c) => print(a))\n", [(1, 33)])
+      ]
+      [ "let v = map(((a, b)) => a + b, zip(xs, ys))\n"
+      , "let v = zipWith((a, b) => a + b, xs, ys)\n"
+      , "let v = foldl((acc, x) => acc + x, 0, xs)\n"
+        -- one parameter
+      , "let v = map(p => fst(p), zip(xs, ys))\n"
+        -- the tuples have another size
+      , "let v = foldr((a, b) => a, 0, [(1, 2, 3)])\n"
+      , "let v = map((a, b) => a, [1, 2])\n"
+      ]
+  , RuleCase "pure-block-statement"
+      [ ("fn f(x: Int): Int {\n  print(x)\n  x + 1\n}\n", [(2, 3)])
+      , ("fn f(x: Int): Int = {\n  let y = x\n  log(y)\n  y\n}\n", [(3, 3)])
+      , ("fn f(x: Int): (Int, Int) {\n  check(x)\n  (x, x)\n}\n", [(2, 3)])
+      , ("fn f(x: Int): Int -> Bool {\n  check(x)\n  even\n}\n", [(2, 3)])
+      ]
+      [ "fn f(x: Int): IO<Int> {\n  print(x)\n  pure(x + 1)\n}\n"
+      , "fn f<m>(x: Int): m<Int> where Monad<m> {\n  step(x)\n  pure(x)\n}\n"
+        -- a bind says the block is monadic, whatever the type is called
+      , "fn f(x: Int): Parser {\n  let y <- item\n  skip(y)\n  done\n}\n"
+        -- only declarations before the value
+      , "fn f(x: Int): Int {\n  let y = x\n  y + 1\n}\n"
+        -- no inline annotation: nothing is known about the type
+      , "fn f(x) {\n  print(x)\n  x + 1\n}\n"
+        -- the result of the function type is an application
+      , "fn f(x: Int): Int -> IO<()> {\n  check(x)\n  print\n}\n"
+        -- a syntax error in the block: the statements are not what they seem
+      , "fn f(x: Int): Int {\n  let y = g x\n  y\n}\n"
+        -- a nested block is somebody else's
+      , "fn f(x: Int): Int = run {\n  step(x)\n  done\n}\n"
+      ]
+  , RuleCase "export-doc-heading"
+      [ ("module M (\n  /// * Queries\n  f,\n  /// $notes\n  g,\n)\n", [(2, 3), (4, 3)])
+      , ("module M (\n  f, /// ** Sub\n  g,\n)\n", [(2, 6)])
+      ]
+      [ "module M (\n  /// The queries.\n  f,\n  // * a plain comment\n  g,\n)\n"
+      , "module M (f)\n\n/// * a list item in the documentation of f\nlet f = 1\n"
+      ]
   , RuleCase "newline-open-paren"
       [ (block ["foo(1)", "(a, b)"], [(3, 3)])
       , (block ["let x <- get", "(put)(x)"], [(3, 3)])
@@ -294,13 +352,22 @@ lintTests examples programs = testGroup "lint"
         , ("L3", "unit-call-pure", SevError), ("L4", "shadowing-let", SevError)
         , ("L5", "return-not-last", SevWarning), ("L6", "empty-parens", SevWarning)
         , ("L7", "nullary-lambda", SevWarning), ("L8", "hole-in-operator-arg", SevWarning)
-        , ("L10", "js-operator", SevWarning), ("L13", "negation-precedence", SevWarning)
+        , ("L9", "tuple-trailing-comma", SevWarning)
+        , ("L10", "js-operator", SevWarning), ("L11", "tuple-param-lambda", SevInfo)
+        , ("L12", "pure-block-statement", SevInfo), ("L13", "negation-precedence", SevWarning)
         , ("L14", "pun-in-trailing-block", SevWarning), ("L15", "trailing-lambda-scope", SevWarning)
-        , ("L16", "constraint-in-return-type", SevWarning), ("L17", "glued-operator", SevWarning) ]
+        , ("L16", "constraint-in-return-type", SevWarning), ("L17", "glued-operator", SevWarning)
+        , ("L18", "export-doc-heading", SevWarning) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]
       sev "let v = () => 1\n" @?= [("lint/nullary-lambda", SevWarning)]
+      sev "let v = map((a, b) => a, zip(xs, ys))\n" @?= [("lint/tuple-param-lambda", SevInfo)]
+  , testCase "a remark is printed as info and does not fail anything" $ do
+      let src = "let v = map((a, b) => a, zip(xs, ys))\n"
+          ds = lintSource defaultLintConfig src
+      map isError ds @?= [False]
+      assertBool "the header says info" (any (": info: [lint/tuple-param-lambda]" `T.isInfixOf`) (map (renderDiagnostic "A.curly" src) ds))
   , testGroup "messages"
       [ testCase "the advice is written with the names of the source" $ do
           let msgs src = map diagMessage (lintSource defaultLintConfig src)
@@ -354,6 +421,10 @@ lintTests examples programs = testGroup "lint"
             Just (Right (LintConfig ModeDefault (M.fromList [("let-call-unit", LevelError)])))
           opt "--lint-warn=L1" @?=
             Just (Right (LintConfig ModeDefault (M.fromList [("cons-as-annotation", LevelWarning)])))
+          opt "--lint-info=L1" @?=
+            Just (Right (LintConfig ModeDefault (M.fromList [("cons-as-annotation", LevelInfo)])))
+          opt "--lint-warn=L11" @?=
+            Just (Right (LintConfig ModeDefault (M.fromList [("tuple-param-lambda", LevelWarning)])))
           opt "--check" @?= Nothing
           opt "src" @?= Nothing
           either (const True) (const False) <$> opt "--lint=loud" @?= Just True

@@ -18,12 +18,16 @@
 -- [@L6 empty-parens@]            @e()()@, @Nothing()@, @3()@
 -- [@L7 nullary-lambda@]          @() => e@
 -- [@L8 hole-in-operator-arg@]    @_@ as an operand inside an argument: @map(_ + 1, xs)@
+-- [@L9 tuple-trailing-comma@]    a trailing comma in a tuple over several lines: a tuple section
 -- [@L10 js-operator@]            the operators @!=@, @!==@, @===@, and a prefix @!@ where an expression is expected
+-- [@L11 tuple-param-lambda@]     (info) @(a, b) => e@ as an argument next to a list of tuples
+-- [@L12 pure-block-statement@]   (info) an expression statement in the middle of a block without a bind, in a function whose result type is not an application
 -- [@L13 negation-precedence@]    @-x ^ 2@, @-x \`div\` y@
 -- [@L14 pun-in-trailing-block@]  @p { age }@
 -- [@L15 trailing-lambda-scope@]  a trailing block that starts with a lambda and has more statements
 -- [@L16 constraint-in-return-type@] @fn f\<a>(x: a): Show\<a> => String@
 -- [@L17 glued-operator@]         an unknown operator that starts with @=>@, @->@, @<-@ or @=@: @x=>-x@
+-- [@L18 export-doc-heading@]     @\/\/\/ * Heading@ or @\/\/\/ $chunk@: Haddock headings and named chunks have no notation
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 -- [@N6 newline-pragma@]          a line break after a pragma that modifies what follows (@UNPACK@, @SCC@, ...)
@@ -94,12 +98,16 @@ lintRules =
   , LintRule "L6" "empty-parens" SevWarning "empty parentheses that do nothing: e()(), Nothing(), 3()"
   , LintRule "L7" "nullary-lambda" SevWarning "() => e is e"
   , LintRule "L8" "hole-in-operator-arg" SevWarning "_ inside an argument is a typed hole, not a placeholder"
+  , LintRule "L9" "tuple-trailing-comma" SevWarning "(a, b,) over several lines is a tuple section, not a tuple"
   , LintRule "L10" "js-operator" SevWarning "!=, !==, === and prefix ! are not Haskell operators"
+  , LintRule "L11" "tuple-param-lambda" SevInfo "(a, b) => e takes two arguments, not one pair"
+  , LintRule "L12" "pure-block-statement" SevInfo "an expression statement in a block of a pure function"
   , LintRule "L13" "negation-precedence" SevWarning "-x ^ 2 is (-x) ^ 2 in curly"
   , LintRule "L14" "pun-in-trailing-block" SevWarning "p { age } passes age to p"
   , LintRule "L15" "trailing-lambda-scope" SevWarning "a lambda in a trailing block ends at the first statement"
   , LintRule "L16" "constraint-in-return-type" SevWarning "a constraint arrow in an inline return type"
   , LintRule "L17" "glued-operator" SevWarning "x=>-x has the operator =>-, not a lambda: a space is missing"
+  , LintRule "L18" "export-doc-heading" SevWarning "/// * Heading, /// $chunk: no notation for Haddock headings and chunks"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   , LintRule "N6" "newline-pragma" SevWarning "a line break after UNPACK, SCC, OVERLAPPING, ... ends the statement"
@@ -114,7 +122,7 @@ findLintRule s = listToMaybe [r | r <- lintRules, key `elem` [lrName r, T.toLowe
 -- ---------------------------------------------------------------------------
 -- Configuration
 
-data LintLevel = LevelOff | LevelWarning | LevelError
+data LintLevel = LevelOff | LevelInfo | LevelWarning | LevelError
   deriving (Eq, Ord, Show)
 
 -- | What happens to the rules without a level of their own.
@@ -144,12 +152,13 @@ lintLevel cfg r = case M.lookup (lrName r) (lcRules cfg) of
     ModeDefault -> case lrSeverity r of
       SevError -> LevelError
       SevWarning -> LevelWarning
+      SevInfo -> LevelInfo
 
 -- | Interpret one command line argument: 'Nothing' if it is not a lint
 -- option, @Left@ with a message if it is one and is wrong.
 --
 -- > --lint=off|warn|default|error
--- > --no-lint=RULE[,RULE...]   --lint-warn=RULE[,...]   --lint-error=RULE[,...]
+-- > --no-lint=RULE[,RULE...]   --lint-info=RULE[,...]   --lint-warn=RULE[,...]   --lint-error=RULE[,...]
 lintOption :: String -> LintConfig -> Maybe (Either String LintConfig)
 lintOption arg cfg = case break (== '=') arg of
   ("--lint", '=' : v) -> Just $ case v of
@@ -159,6 +168,7 @@ lintOption arg cfg = case break (== '=') arg of
     "error" -> Right cfg { lcMode = ModeError }
     _ -> Left ("--lint=" ++ v ++ ": expected off, warn, default or error")
   ("--no-lint", '=' : v) -> Just (setAll LevelOff v)
+  ("--lint-info", '=' : v) -> Just (setAll LevelInfo v)
   ("--lint-warn", '=' : v) -> Just (setAll LevelWarning v)
   ("--lint-error", '=' : v) -> Just (setAll LevelError v)
   _ -> Nothing
@@ -177,13 +187,14 @@ lintOptionsHelp =
   , "                           lint rules without a level of their own: not run; all"
   , "                           warnings; at their own level (default); all errors"
   , "      --no-lint=RULE[,RULE...]"
+  , "      --lint-info=RULE[,RULE...]"
   , "      --lint-warn=RULE[,RULE...]"
   , "      --lint-error=RULE[,RULE...]"
-  , "                           turn rules off, or report them as warnings or as errors;"
+  , "                           turn rules off, or report them as remarks, warnings or errors;"
   , "                           an error fails the command.  RULE is a name or a code:"
   ] ++
   [ "                             " ++ pad 4 (T.unpack (lrCode r)) ++ pad 27 (T.unpack (lrName r))
-      ++ (if lrSeverity r == SevError then "error  " else "warning") ++ "  " ++ T.unpack (lrSummary r)
+      ++ (case lrSeverity r of { SevError -> "error  "; SevWarning -> "warning"; SevInfo -> "info   " }) ++ "  " ++ T.unpack (lrSummary r)
   | r <- lintRules ] ++
   [ "                           In a source file, `// curly-ignore: RULE, RULE` turns rules"
   , "                           off for its line, or for the next line if it stands alone."
@@ -228,6 +239,7 @@ lintModule cfg parsed
         then Nothing
         else case lintLevel cfg rule of
           LevelOff -> Nothing
+          LevelInfo -> Just (mkInfo (lintRuleId rule) sp msg)
           LevelWarning -> Just (mkWarning (lintRuleId rule) sp msg)
           LevelError -> Just (mkError (lintRuleId rule) sp msg)
 
@@ -303,7 +315,9 @@ plainVar n = case (nodeKind n, childTokens n) of
 
 localRules :: Ctx -> Node -> [Finding]
 localRules ctx n = case nodeKind n of
-  KECall -> unitCallPure n ++ emptyParens n
+  KECall -> unitCallPure n ++ emptyParens n ++ tupleParamLambda n
+  KETuple -> tupleTrailingComma n
+  KModuleHeader -> exportDocHeading n
   KELambda -> nullaryLambda n
   KArgList -> holeInOperatorArg n
   KEOpSeq -> negationPrecedence n ++ jsOperators ctx n ++ gluedOperators ctx n ++ newlineBacktick ctx n
@@ -311,7 +325,7 @@ localRules ctx n = case nodeKind n of
   KERightSection -> jsOperators ctx n ++ gluedOperators ctx n
   KEOpRef -> jsOperators ctx n
   KETrailing -> punInTrailingBlock n ++ trailingLambdaScope n
-  KDFn -> constraintInReturnType n
+  KDFn -> constraintInReturnType n ++ pureBlockStatement n
   KEBlock -> letCallUnit n ++ returnNotLast n ++ newlineStatements n
   KModule -> newlineStatements n
   KDeclBody -> newlineStatements n
@@ -386,6 +400,104 @@ holeInOperatorArg al =
         let rest = tokText op <> " " <> nodeText r
         in "here write `(" <> rest <> ")` or `x => x " <> rest <> "`"
       _ -> "here write a section (e.g. `(+ 1)`) or a lambda (e.g. `x => x + 1`)"
+
+-- L9: a tuple over several lines whose last component is left out.  With
+-- a trailing comma dropped everywhere else, `(a,⏎ b,⏎)` looks like a tuple
+-- and is a section.
+tupleTrailingComma :: Node -> [Finding]
+tupleTrailingComma n = case reverse (nodeChildren n) of
+  (CTok close : CTok comma : _)
+    | tokKind close == TkCloseParen, tokKind comma == TkComma
+    , (open : _) <- childTokens n
+    , posLine (spanStart (tokSpan open)) < posLine (spanStart (tokSpan close))
+    , not (leadingGap (nodeChildren n)), not (innerGap (nodeChildren n)) ->
+        [ Finding "tuple-trailing-comma" (tokSpan comma)
+            "the comma before the `)` makes this a tuple section (a function that waits for the last component), not a tuple with a trailing comma: remove the comma" ]
+  _ -> []
+  where
+    -- other components are left out as well: a section written on purpose
+    leadingGap cs = case cs of
+      (CTok _ : CTok c : _) -> tokKind c == TkComma
+      _ -> False
+    innerGap cs = or [tokKind a == TkComma && tokKind b == TkComma | (CTok a, CTok b) <- zip cs (drop 1 cs)]
+
+-- L11: a lambda with a parenthesised list of two or more parameters, passed
+-- next to an argument that is a list of tuples (a literal one, or the result
+-- of a function that is known to return one).
+tupleParamLambda :: Node -> [Finding]
+tupleParamLambda n = case callParts n of
+  Just (_, _, args) ->
+    [ Finding "tuple-param-lambda" (spanOf ps)
+        ("`" <> nodeText ps <> " => …` takes " <> count (length params) <> " arguments; to take apart one tuple write `(" <> nodeText ps <> ") => …`")
+    | lam <- args, nodeKind lam == KELambda
+    , (ps : _) <- [childNodes lam], nodeKind ps == KParamList
+    , let params = [p | p <- childNodes ps, nodeKind p == KParam]
+    , length params >= 2
+    , any (tupleList (length params)) [a | a <- args, nodeKind a /= KELambda]
+    ]
+  Nothing -> []
+  where
+    count k = case k of { 2 -> "two"; 3 -> "three"; _ -> T.pack (show k) }
+    tupleList k a = case nodeKind a of
+      KEList -> case exprChildren a of
+        [] -> False
+        es -> all (\e -> nodeKind e == KETuple && length (exprChildren e) == k) es
+      KECall | Just (f, _, _) <- callParts a, KEVar <- nodeKind f, [t] <- childTokens f ->
+        T.takeWhileEnd (/= '.') (tokText t) `elem` pairLists k
+      _ -> False
+    pairLists k
+      | k == 2 = ["zip", "toList", "assocs", "toAscList", "toDescList", "indexed"]
+      | k == 3 = ["zip3"]
+      | otherwise = []
+
+-- L12: the body block of a function with inline annotations has no bind,
+-- has an expression statement before its last statement, and the result
+-- type is not an application (`IO<()>`, `m<a>`).  Such a block is a
+-- `let … in`, where the statement cannot stand.
+pureBlockStatement :: Node -> [Finding]
+pureBlockStatement fn =
+  [ Finding "pure-block-statement" (spanOf stmt)
+      ("this block has no `let p <- e`, and the result type `" <> nodeText ty <> "` does not look like the type of an action: a block in a pure function is a `let … in`, where an expression statement that is not the last one cannot stand (it needs a monad)")
+  | Just ann <- [firstOfKind KTypeAnn fn]
+  , (ty : _) <- [[c | c <- childNodes ann, isTypeKind (nodeKind c)]]
+  , not (applied ty)
+  , Just body <- [bodyBlock]
+  , not (any ((`elem` [KSBind, KSRec, KDImplicit, KDCpp]) . nodeKind) (childNodes body))
+    -- a syntax error cuts a statement in two
+  , not (any ((== KError) . nodeKind) (childNodes body))
+  , (stmt : _) <- [[s | s <- drop 1 (reverse (childNodes body)), isExprKind (nodeKind s), nodeKind s /= KError]]
+  ]
+  where
+    bodyBlock = case [c | c <- childNodes fn, nodeKind c `elem` [KEBlock, KEqRhs]] of
+      (b : _) | nodeKind b == KEBlock -> Just b
+              | [e] <- exprChildren b, nodeKind e == KEBlock -> Just e
+      _ -> Nothing
+    -- the result of the type, behind `forall`, a context, arrows and parentheses
+    applied ty = case nodeKind ty of
+      KTApp -> True
+      KTVar -> True
+      KTRaw -> True
+      KTSplice -> True
+      KTQuasiQuote -> True
+      KError -> True
+      k | k `elem` [KTForall, KTQual, KTFun, KTParen]
+        , (r : _) <- reverse [c | c <- childNodes ty, isTypeKind (nodeKind c)] -> applied r
+      _ -> False
+
+-- L18: a documentation comment in the export list that starts like a
+-- section heading (`*`) or names a chunk (`$name`), and a named chunk
+-- anywhere.  curly writes both as ordinary `-- |` comments.
+exportDocHeading :: Node -> [Finding]
+exportDocHeading hdr =
+  [ Finding "export-doc-heading" (triviaSpan tr)
+      ("Haddock section headings (`-- * …`) and named chunks (`-- $name`) have no curly notation: this comment becomes an ordinary documentation comment, `-- |" <> T.take 20 (T.drop 3 (triviaText tr))
+        <> "`; write a plain `//` comment here, or write the module in Haskell if its documentation needs sections")
+  | el <- childNodes hdr, nodeKind el == KEntityList
+  , t <- nodeTokens el
+  , tr <- tokLeading t ++ tokTrailing t, triviaKind tr == TrDocLine
+  , let body = T.stripStart (T.drop 3 (triviaText tr))
+  , "*" `T.isPrefixOf` body || "$" `T.isPrefixOf` body
+  ]
 
 -- L10: the JavaScript spellings of comparison.
 jsOperators :: Ctx -> Node -> [Finding]

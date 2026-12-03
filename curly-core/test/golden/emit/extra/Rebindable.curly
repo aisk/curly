@@ -1,0 +1,19 @@
+{-# LANGUAGE RebindableSyntax, OverloadedStrings #-}
+// RebindableSyntax: literals, `if` and blocks use the names in scope.  The
+// helper module defines them: fromInteger adds a hundred, ifThenElse takes
+// the other branch.
+module Main (main)
+
+import Prelude hiding (fromInteger)
+import Rebound (fromInteger, ifThenElse, fromString, Str(..))
+
+fn pick(c: Bool): Int = if (c) 1 else 2
+fn name(): Str = "abc"
+fn negative(): Int = -5
+fn block(): Maybe<Int> { let x <- Just(1); Just(x) }
+fn guarded(n: Int): Str = if { | n == 0 -> "hundred"; | otherwise -> "other" }
+
+fn main(): IO<()> {
+  print((pick(True), pick(False), name(), negative(), block(), [1, 2 .. 5]))
+  print((guarded(0), guarded(1)))
+}

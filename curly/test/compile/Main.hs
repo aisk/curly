@@ -7,8 +7,9 @@
 --   byte, the output of a translation written by hand
 --   (@program-reference.hs@).
 -- * __parses__: GHC's parser accepts every golden output.
--- * __positions__: every identifier and literal of the source is reported
---   by GHC's lexer at its @.curly@ line and column.
+-- * __positions__: every identifier, literal, operator and reserved symbol
+--   of the source is reported by GHC's lexer at its @.curly@ line and
+--   column ('symbolExemptions' lists the symbols that are not copied).
 -- * __diagnostics__: a type error planted in a @.curly@ file is reported by
 --   GHC at the line and column of the offending curly token.
 -- * __examples__: the two example packages build and run with cabal.
@@ -27,6 +28,7 @@ import Control.Monad (forM, forM_, unless, when)
 import Data.Array (elems)
 import qualified Data.ByteString as BS
 import Data.List (isInfixOf, sort)
+import qualified Data.IntSet as IS
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -40,6 +42,7 @@ import System.Process
 import Test.Tasty
 import Test.Tasty.HUnit
 
+import Curly.Cst
 import Curly.Emit
 import ExampleStubs
 import Curly.Parser
@@ -78,7 +81,7 @@ compile ghc name src flags = do
   createDirectoryIfMissing True dir
   writeText (dir </> "Main.curly") src
   -- the Haskell modules some of the programs import (quasi-quoters, Template Haskell functions)
-  helpers <- filter ((== ".hs") . takeExtension) <$> listDirectory helperDir
+  helpers <- filter ((`elem` [".hs", ".hs-boot"]) . takeExtension) <$> listDirectory helperDir
   forM_ helpers $ \h -> copyFile (helperDir </> h) (dir </> h)
   case emit "Main.curly" src of
     Left err -> assertFailure ("emission failed:\n" ++ err)
@@ -87,18 +90,30 @@ compile ghc name src flags = do
       (code, out, err) <- run dir ghc (["-v0", "-outputdir", "build", "Main.hs"] ++ flags)
       pure (dir, code, out ++ err)
 
+-- | Flags a program cannot set for itself.  GHC warns that the @SOURCE@
+-- pragma of an import is unnecessary when the modules form no cycle, and
+-- takes the flag for that warning from the command line only.
+programFlags :: FilePath -> [String]
+programFlags name
+  | "SourceImport" `isInfixOf` name = ["-Wno-unused-imports"]
+  | otherwise = []
+
 compileAndRun :: String -> FilePath -> Text -> IO String
 compileAndRun ghc name src = do
-  (dir, code, msgs) <- compile ghc name src ["-Wall", "-Werror", "-o", "main"]
+  (dir, code, msgs) <- compile ghc name src (["-Wall", "-Werror", "-rtsopts", "-o", "main"] ++ programFlags name)
   when (code /= ExitSuccess || not (null msgs)) $ assertFailure ("GHC:\n" ++ msgs)
-  (rc, out, err) <- run dir ("." </> "main") []
+  -- a heap limit: a test program that does not terminate must fail, not fill the memory
+  (rc, out, err) <- run dir ("." </> "main") ["+RTS", "-M512m", "-RTS"]
   when (rc /= ExitSuccess) $ assertFailure ("the program failed:\n" ++ err)
   pure out
 
 -- ---------------------------------------------------------------------------
 -- Positions
 
-data Fidelity = Fidelity { fTotal :: !Int, fMissed :: [String] }
+data Fidelity = Fidelity
+  { fTotal :: !Int, fMissed :: [String]             -- identifiers and literals
+  , fSymTotal :: !Int, fSymMissed :: [String]       -- operators and reserved symbols
+  , fSymExempt :: !Int }
 
 -- | Compare the identifiers and literals of a source with what GHC's lexer
 -- reports for the translation.
@@ -108,7 +123,8 @@ fidelity name src = do
   toks <- ghcTokens name (withoutDirectives hs)
   let at = M.fromListWith (++) [((gtLine t, gtCol t), [t]) | t <- toks]
       here pos = M.findWithDefault [] pos at
-      all' = elems (parseTokenArray (parseModule src))
+      parsed = parseModule src
+      all' = elems (parseTokenArray parsed)
       -- `INLINE` after `{-# SPECIALIZE` is part of the pragma's opening to GHC
       modifier before t = tokKind before == TkPragmaOpen && T.toUpper (tokText t) `elem` ["INLINE", "NOINLINE"]
       wanted = [t | (before, t) <- zip (take 1 all' ++ all') all', relevant (tokKind t), not (modifier before t)]
@@ -131,7 +147,77 @@ fidelity name src = do
       dropHashes = reverse . dropWhile (== '#') . reverse
       describe t = let p = spanStart (tokSpan t)
                    in name ++ ":" ++ show (posLine p) ++ ":" ++ show (posCol p) ++ " " ++ T.unpack (tokText t)
-  pure (Fidelity (length wanted) [describe t | t <- wanted, not (found t)])
+      -- operators and reserved symbols
+      exempt = symbolExemptions (parseTree parsed)
+      symbols = [t | t <- all', isSymbolToken t]
+      checked = [t | t <- symbols, not (IS.member (tokIndex t) exempt)]
+      foundSym t =
+        let p = spanStart (tokSpan t)
+            (l, c) = (posLine p, posCol p)
+            text = T.unpack (tokText t)
+            same g = (gtKind g == "sym" && gtText g == symbolSpelling t)
+                     || (gtKind g == "other" && gtText g `elem` reservedTokens t)
+            -- under LexicalNegation `-1` is one literal that starts at the minus
+            negative g = text == "-" && gtKind g == "lit" && take 1 (gtText g) == "-"
+        in any (\g -> same g || negative g) (here (l, c))
+  pure Fidelity
+    { fTotal = length wanted, fMissed = [describe t | t <- wanted, not (found t)]
+    , fSymTotal = length checked, fSymMissed = [describe t | t <- checked, not (foundSym t)]
+    , fSymExempt = length symbols - length checked }
+
+-- The tokens of the second check: operators and reserved symbols.
+isSymbolToken :: Token -> Bool
+isSymbolToken t = tokKind t `elem` [TkVarSym, TkConSym, TkQVarSym, TkQConSym, TkReservedOp]
+
+-- What GHC's lexer calls an operator of the source.
+symbolSpelling :: Token -> String
+symbolSpelling t = case T.unpack (tokText t) of
+  "::" -> ":"
+  s -> s
+
+-- The names of GHC's reserved tokens that a curly symbol may come out as.
+-- `:` and `::` are swapped; the `=>` of a lambda is written `->`.
+reservedTokens :: Token -> [String]
+reservedTokens t = case T.unpack (tokText t) of
+  "=" -> ["ITequal"]
+  ":" -> ["ITdcolon"]
+  "::" -> ["ITcolon"]
+  "|" -> ["ITvbar"]
+  "<-" -> ["ITlarrow"]
+  "->" -> ["ITrarrow"]
+  "=>" -> ["ITdarrow", "ITrarrow"]
+  "@" -> ["ITat", "ITtypeApp"]
+  ".." -> ["ITdotdot"]
+  "." -> ["ITdot", "ITproj"]
+  "-" -> ["ITminus", "ITprefixminus"]
+  "!" -> ["ITbang"]
+  "~" -> ["ITtilde"]
+  "*" -> ["ITstar"]
+  "%" -> ["ITpercent"]
+  _ -> []
+
+-- | The symbols of the source that the second check leaves out, by token
+-- index: those the translation does not copy.
+--
+-- * The @:@ of an inline annotation in a function head, @fn f(x: A): R@.
+--   The head becomes a signature and a clause, @f :: A -> R; f x@: the
+--   types are copied to the signature, the colons between them are not
+--   (the signature has one @::@ and arrows of its own).
+-- * The @=>@ of a lambda without parameters, @() => e@, which is @e@.
+symbolExemptions :: Node -> IS.IntSet
+symbolExemptions root = IS.fromList (map tokIndex (go root))
+  where
+    go n = here n ++ concatMap go (childNodes n)
+    here n = case nodeKind n of
+      KDFn -> concatMap colons (annotations n)
+      KELambda | (ps : _) <- childNodes n, nodeKind ps == KParamList, null (childNodes ps) ->
+        [t | t <- childTokens n, tokIsSym "=>" t]
+      _ -> []
+    annotations fn =
+      [a | a <- childNodes fn, nodeKind a == KTypeAnn]
+      ++ [a | pl <- childNodes fn, nodeKind pl == KParamList, p <- childNodes pl, nodeKind p == KParam
+            , a <- childNodes p, nodeKind a == KTypeAnn]
+    colons a = [t | t <- childTokens a, tokIsSym ":" t]
 
 -- ---------------------------------------------------------------------------
 
@@ -205,16 +291,21 @@ main = do
     , testCase "GHC's parser: every listed exception still fails" $
         [ name | (name, src) <- corpus ++ cells, name `elem` map fst parseExceptions
         , Right hs <- [emit (fileOf name) src], Nothing <- [ghcParses (fileOf name) (withoutDirectives hs)] ] @?= []
-    , testCaseInfo "positions: every identifier and literal at its curly line and column" $ do
+    , testCaseInfo "positions: every identifier, literal, operator and reserved symbol at its curly line and column" $ do
         results <- forM (corpus ++ cells) $ \(name, src) -> case fidelity (fileOf name) src of
-          Left err | name `elem` map fst parseExceptions -> pure (Fidelity 0 [])
+          Left err | name `elem` map fst parseExceptions -> pure (Fidelity 0 [] 0 [] 0)
                    | otherwise -> assertFailure (name ++ ": " ++ err)
           Right f -> pure f
         let total = sum (map fTotal results)
             missed = concatMap fMissed results
+            symTotal = sum (map fSymTotal results)
+            symMissed = concatMap fSymMissed results
         unless (null missed) $ assertFailure (unlines (take 40 missed))
-        pure (show (total - length missed) ++ " of " ++ show total ++ " tokens in "
-              ++ show (length results) ++ " files at their source position")
+        unless (null symMissed) $ assertFailure (unlines ("operators and reserved symbols:" : take 400 symMissed))
+        pure (show (total - length missed) ++ " of " ++ show total ++ " identifiers and literals and "
+              ++ show (symTotal - length symMissed) ++ " of " ++ show symTotal ++ " operators and reserved symbols in "
+              ++ show (length results) ++ " files at their source position ("
+              ++ show (sum (map fSymExempt results)) ++ " symbols exempt: not copied by the translation)")
     , testGroup ("diagnostics: " ++ ghc ++ " reports a planted error at the curly token")
         [ testCase (negName c ++ ": " ++ negWhat c) $ do
             base <- maybe (assertFailure ("no program " ++ negProgram c)) pure

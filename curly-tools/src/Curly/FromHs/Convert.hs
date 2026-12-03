@@ -408,6 +408,11 @@ takeTrailing at = do
       pure [snd (commentText Trailing False c)]
     _ -> pure []
 
+commentsWithin :: SrcSpan -> M [Comment]
+commentsWithin sp = case (spanStart sp, spanEnd sp) of
+  (Just s, Just e) -> gets (filter (\c -> cmStart c >= s && cmStart c < e) . stComments)
+  _ -> pure []
+
 dropCommentsWithin :: SrcSpan -> M ()
 dropCommentsWithin sp = case (spanStart sp, spanEnd sp) of
   (Just s, Just e) -> modify (\st -> st { stComments = filter (\c -> cmStart c < s || cmStart c >= e) (stComments st) })
@@ -440,14 +445,17 @@ docItem sp act = case (spanStart sp, spanEnd sp) of
     d <- act
     trail <- takeTrailing e
     pending <- gets stComments
-    let isCaret c = cmKind c == LineComment && " ^" `T.isPrefixOf` T.dropWhile (== '-') (cmText c)
+    pd <- asks envParsed
+    let ownLine c = T.all isSpace (sliceSpan pd (fst (cmStart c), 1) (cmStart c))
+        isCaret c = cmKind c == LineComment && " ^" `T.isPrefixOf` T.dropWhile (== '-') (cmText c)
                     && T.length (T.takeWhile (== '-') (cmText c)) == 2
         isPlain c = cmKind c == LineComment && not (any (`T.isPrefixOf` T.dropWhile (== '-') (cmText c)) [" ^", " |"])
         continuation prevLine cs = case cs of
           (c : rest) | isPlain c, fst (cmStart c) == prevLine + 1 -> c : continuation (prevLine + 1) rest
           _ -> []
         (first, start) = case (trail, pending) of
-          ([], c : _) | isCaret c -> ([c], Just (fst (cmStart c)))
+          -- on the line after the item; a later one belongs to something else
+          ([], c : _) | isCaret c, fst (cmStart c) == fst e + 1, ownLine c -> ([c], Just (fst (cmStart c)))
           ([t], _) | "//^" `T.isPrefixOf` t -> ([], Just (fst e))
           _ -> ([], Nothing)
         more = maybe [] (\l -> continuation l (drop (length first) pending)) start
@@ -598,7 +606,7 @@ topDecls = itemsV' . group
       ds <- case g of
         Right d -> (: []) <$> topDecl d
         Left (d1, d2, sig, bind) -> do
-          r <- attempt (lineItem sp (inlineFn sig bind))
+          r <- attempt (lineItem sp (inlineFn (getLocA d1) sig bind))
           case r of
             Right d -> pure [d]
             Left _ -> do
@@ -716,7 +724,8 @@ declDoc (L l d) = case d of
     ds <- mapM (ty tTop) ts
     pure (text "default (" <> commaSep ds <> text ")")
   ForD _ f -> foreignDoc (locA l) f
-  WarningD{} -> unsupported "WARNING/DEPRECATED pragma"
+  -- names and strings only: the same in curly
+  WarningD{} -> text <$> sourceOf (locA l)
   AnnD{} -> unsupported "ANN pragma"
   RuleD{} -> unsupported "RULES pragma"
   SpliceD _ (SpliceDecl _ (L _ s) _) -> case s of
@@ -794,7 +803,7 @@ declGroupWith others binds sigs =
     go (DSig ls@(L _ sig) : DBind lb@(L _ bind) : rest)
       | Just _ <- inlineCandidate sig bind =
           ( combineSrcSpans (getLocA ls) (getLocA lb)
-          , do r <- attempt (inlineFn sig bind)
+          , do r <- attempt (inlineFn (getLocA ls) sig bind)
                case r of
                  Right d -> pure d
                  Left _ -> do
@@ -833,8 +842,8 @@ sigDoc s = case s of
   InlineSig{} -> verbatim
   MinimalSig{} -> verbatim
   SCCFunSig{} -> verbatim
-  SpecSig{} -> unsupported "SPECIALIZE pragma"
-  SpecInstSig{} -> unsupported "SPECIALIZE instance pragma"
+  SpecSig{} -> verbatim
+  SpecInstSig{} -> verbatim
   PatSynSig _ names t -> do
     ns <- mapM (binderName . unLoc) names
     td <- sigType t
@@ -844,8 +853,21 @@ sigDoc s = case s of
   where
     typeSig names t = do
       ns <- mapM (binderName . unLoc) names
-      td <- sigType t
-      pure (commaSep ns <> text " : " <> td)
+      documented <- commentsWithin (getLocA t)
+      case t of
+        -- arguments with `-- ^` comments: one argument a line, each with its comment
+        L _ (HsSig _ HsOuterImplicit{} body)
+          | not (null documented), parts@(_ : _ : _) <- arrowParts body -> do
+              ds <- mapM (\part -> docItem (getLocA part) (ty tOp part)) parts
+              case ds of
+                (d : rest) -> pure (vcat ((commaSep ns <> text " : " <> d) : map (\r -> indent (text "-> " <> r)) rest))
+                [] -> unsupported "signature without a type"
+        _ -> do
+          td <- sigType t
+          pure (commaSep ns <> text " : " <> td)
+    arrowParts t = case unLoc t of
+      HsFunTy _ (HsUnrestrictedArrow _) a r -> a : arrowParts r
+      _ -> [t]
     verbatim = unsupported "pragma signature outside a located context"
 
 -- | Pragmas are written as they are in the source.
@@ -855,6 +877,19 @@ sigItem (L l s) = case s of
   MinimalSig{} -> text <$> sourceOf (locA l)
   SCCFunSig{} -> text <$> sourceOf (locA l)
   CompleteMatchSig _ _ Nothing -> text <$> sourceOf (locA l)
+  -- the words in front of the types are kept, the types are translated
+  SpecSig _ _ ts _ -> do
+    src <- sourceOf (locA l)
+    let (hd, rest) = T.breakOn "::" src
+    when (T.null rest || "\n" `T.isInfixOf` hd) (unsupported "SPECIALIZE pragma layout")
+    ds <- mapM sigType ts
+    pure (text (T.stripEnd hd) <> text " : " <> commaSep ds <> text " #-}")
+  SpecInstSig _ t -> do
+    src <- sourceOf (locA l)
+    let (hd, rest) = T.breakOn "instance" src
+    when (T.null rest || "\n" `T.isInfixOf` hd) (unsupported "SPECIALIZE instance pragma layout")
+    d <- sigType t
+    pure (text hd <> text "instance " <> d <> text " #-}")
   _ -> sigDoc s
 
 bindDoc :: HsBind GhcPs -> M Doc
@@ -996,10 +1031,13 @@ splitSig (HsSig _ bndrs body) n = do
         Just (a : as, res)
       _ -> Nothing
 
-inlineFn :: Sig GhcPs -> HsBind GhcPs -> M Doc
-inlineFn sig bind = case inlineCandidate sig bind of
+inlineFn :: SrcSpan -> Sig GhcPs -> HsBind GhcPs -> M Doc
+inlineFn sigSpan sig bind = case inlineCandidate sig bind of
   Nothing -> unsupported "not an inline candidate"
   Just (t, m) -> do
+    -- `-- ^` comments on the arguments stay where Haddock reads them: in a signature
+    documented <- commentsWithin sigSpan
+    unless (null documented) (unsupported "signature with documented arguments")
     ss <- maybe (unsupported "signature shape") pure (splitSig t (length (m_pats m)))
     tvs <- traverse (mapM (headBinder . unLoc)) (ssTyVars ss)
     args <- mapM (ty tTop . stripParTy) (ssArgs ss)
@@ -1343,7 +1381,6 @@ derivingDoc (HsDerivingClause _ strat (L _ tys)) = do
 classDoc :: TyClDecl GhcPs -> M Doc
 classDoc ClassDecl{ tcdCtxt = cxt, tcdLName = L _ name, tcdTyVars = tvs, tcdFixity = fx, tcdFDs = fds
                   , tcdSigs = sigs, tcdMeths = meths, tcdATs = ats, tcdATDefs = atdefs } = do
-  when (fx == Infix) (unsupported "infix class head")
   hd <- typeHead name tvs fx
   cx <- case cxt of
     Nothing -> pure emptyDoc
@@ -1447,7 +1484,7 @@ tyName prom r = do
 
 tyOpName :: PromotionFlag -> RdrName -> M Doc
 tyOpName prom r = do
-  d <- infixName r
+  d <- if rdrOcc r == "~" then pure (text "~") else infixName r
   pure (case prom of { IsPromoted -> text "'" <> d; NotPromoted -> d })
 
 tyN :: LHsType GhcPs -> M (Int, Doc)
@@ -1665,11 +1702,13 @@ patN (L lp p) = case p of
     pure (pAtom, unboxed (commaSep ds))
   ConPat _ (L _ con) details -> case details of
     PrefixCon tyArgs args -> do
-      unless (null tyArgs) (unsupported "type argument in a constructor pattern")
       when (isSym con) (unsupported "operator constructor in prefix form in a pattern")
-      c <- binderName con
+      c0 <- binderName con
+      tas <- forM tyArgs $ \(HsConPatTyArg _ (HsPS _ t)) -> (text "@" <>) <$> ty tAtom t
+      let c = c0 <> hcat tas
       ds <- mapM (pat pTop . stripParPat) args
-      pure $ if null ds then (pAtom, c) else (pCon, c <> text "(" <> commaSep ds <> text ")")
+      -- with type arguments the parentheses are written also when they are empty
+      pure $ if null ds && null tas then (pAtom, c) else (pCon, c <> text "(" <> commaSep ds <> text ")")
     RecCon (HsRecFields flds dd) -> do
       when (isSym con) (unsupported "operator constructor with record syntax")
       c <- binderName con
@@ -2022,7 +2061,14 @@ exprN' le@(L _ e) = case e of
   HsUntypedSplice _ s -> (,) nPrim <$> spliceDoc (getLocA le) s
   HsProc{} -> unsupported "arrow notation"
   HsStatic{} -> unsupported "static pointer"
-  HsPragE{} -> unsupported "expression pragma"
+  HsPragE _ (HsPragSCC _ lit) e -> do
+    d <- expr nPrim e
+    let name = case sl_st lit of
+          SourceText t -> T.pack t
+          -- written without quotes
+          NoSourceText -> T.pack (unpackFS (sl_fs lit))
+    -- in parentheses: what the pragma covers does not depend on what follows
+    pure (nPrim, text "({-# SCC " <> text name <> text " #-} " <> d <> text ")")
   where
     startsUpper t = case T.uncons t of
       Just (c, _) -> isAlpha c && c == toUpper c && not (c == '_')
@@ -2090,9 +2136,9 @@ argDoc :: LHsExpr GhcPs -> M Doc
 argDoc a = do
   let inner = stripPar a
   case unLoc inner of
-    HsUnboundVar _ r | rdrOcc r == "_" -> unsupported "typed hole `_` in argument position"
-    _ -> pure ()
-  expr nSeq inner
+    -- a bare `_` would be a placeholder; in parentheses it is the hole
+    HsUnboundVar _ r | rdrOcc r == "_" -> pure (text "(_)")
+    _ -> expr nSeq inner
 
 altDoc :: Bool -> Match GhcPs (LHsExpr GhcPs) -> M Doc
 altDoc cases (Match _ _ pats rhs) = withPats pats $ do
@@ -2126,6 +2172,7 @@ data BStmt
   = BLet SrcSpan (HsLocalBinds GhcPs)
   | BBind SrcSpan (LPat GhcPs) (LHsExpr GhcPs)
   | BExpr SrcSpan (LHsExpr GhcPs)
+  | BRec SrcSpan [ExprLStmt GhcPs]
 
 blockDoc :: [ExprLStmt GhcPs] -> M Doc
 blockDoc stmts = do
@@ -2140,7 +2187,7 @@ blockDoc stmts = do
         | i == n -> pure (tailOf (locA l) e)
         | otherwise -> pure [BExpr (locA l) e]
       LastStmt _ e _ _ -> pure (tailOf (locA l) e)
-      RecStmt{} -> unsupported "rec block"
+      RecStmt{ recS_stmts = L _ ss } -> pure [BRec (locA l) ss]
       _ -> unsupported "statement form"
     -- `do { …; let ds in e }` continues the block
     tailOf sp e = case unLoc e of
@@ -2208,4 +2255,29 @@ blockOf bs = braces True <$> stmts S.empty bs
         d <- lineItem sp (expr nSeq e)
         ds <- stmts S.empty rest
         pure (d : ds)
+      -- the names of a `rec` are in scope in all of it and after it
+      BRec sp ss -> withBinders [] (concatMap (collectLStmtBinders CollNoDictBinders) ss) $ do
+        inner <- forM ss $ \(L l st) -> case st of
+          LetStmt _ binds@HsValBinds{} -> pure (BLet (locA l) binds)
+          BindStmt _ p e -> pure (BBind (locA l) p e)
+          BodyStmt _ e _ _ -> pure (BExpr (locA l) e)
+          _ -> unsupported "statement form in a rec block"
+        d <- lineItem sp ((text "rec " <>) . braces True <$> recStmts S.empty inner)
+        ds <- stmts S.empty rest
+        pure (d : ds)
+    recStmts _ [] = pure []
+    recStmts run (s : rest) = case s of
+      BLet sp binds -> do
+        let bound = S.fromList (map rdrOcc (collectLocalBinders CollNoDictBinders binds))
+        -- two adjacent lets are one group in curly: the same name twice cannot be written
+        unless (S.null (S.intersection bound run)) (unsupported "rec block that binds a name twice")
+        d <- withLocalBinds binds (lineItem sp (vcat <$> localDecls binds))
+        (d :) <$> recStmts (S.union run bound) rest
+      BBind sp p e -> do
+        d <- lineItem sp (bindQual p e)
+        (d :) <$> recStmts S.empty rest
+      BExpr sp e -> do
+        d <- lineItem sp (expr nSeq e)
+        (d :) <$> recStmts S.empty rest
+      BRec{} -> unsupported "nested rec block"
 

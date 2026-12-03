@@ -197,6 +197,61 @@ cases =
   , only "lex/extension-keyword" 2 9 "{-# LANGUAGE TransformListComp #-}\nlet x = by\n"
   , only "cpp/directive-position" 3 1 "{-# LANGUAGE CPP #-}\nlet x = (1 +\n#if X\n  2)\n"
   , only "lex/unterminated-string" 2 9 "{-# LANGUAGE MultilineStrings #-}\nlet x = \"\"\"abc\n"
+    -- Haskell notation that curly leaves out, each with a message of its own
+  , only "syntax/import-qualified-post" 1 18 "import Data.List qualified as L\n"
+  , only "syntax/import-qualified-post" 1 18 "import Data.List qualified\n"
+  , only "syntax/infix-definition" 1 6 "fn a <+> b = a + b\n"
+  , only "syntax/infix-definition" 1 6 "fn a `plus` b = a + b\n"
+  , only "syntax/infix-definition" 1 3 "a <+> b = a + b\n"
+  , only "syntax/infix-definition" 1 29 "fn f(x) = x <+> x where { a <+> b = a + b }\n"
+  , only "syntax/infix-definition" 1 16 "fn f() { let x `plus` y = x + y; 1 `plus` 2 }\n"
+  , only "syntax/infix-definition" 1 8 "fn f(a `plus` b) = a\n"
+  , only "syntax/operator-in-pattern" 1 16 "fn f() { let x <+> y = x + y; 1 <+> 2 }\n"
+  , only "syntax/operator-binding" 1 6 "let (<+>) = (+)\n"
+  , only "syntax/n-plus-k-pattern" 1 8 "fn f(n + 1) = n\n"
+  , only "syntax/or-pattern" 1 25 "fn f(x) = match (x) { (1; 2) -> 0; _ -> 1 }\n"
+  , only "syntax/operator-constructor-prefix" 1 7 "fn f((:%) { l = a }) = a\n"
+  , only "syntax/operator-constructor-prefix" 1 7 "fn f((:%)(a, b)) = a\n"
+  , among "syntax/operator-constructor-record" 1 10 "let x = (:+:) { l = 1 }\n"
+  , only "syntax/datatype-context" 1 12 "data Eq<a> => T<a> = T(a)\n"
+  , only "syntax/datatype-context" 1 15 "newtype Eq<a> => T<a> = T(a)\n"
+  , only "syntax/declaration-head-pragma" 1 6 "data {-# CTYPE \"foo\" #-} T = T\n"
+  , only "syntax/type-data" 1 6 "type data U = A | B\n"
+  , only "syntax/pattern-infix-head" 1 9 "pattern x :> y = (x, y)\n"
+  , only "syntax/named-default" 1 9 "default Num (Int)\n"
+  , only "syntax/module-where" 1 10 "module M where\nlet x = 1\n"
+  , only "syntax/body-where" 1 12 "class C<a> where { f : a }\n"
+  , only "syntax/body-where" 1 17 "instance C<Int> where { let f = 1 }\n"
+  , only "syntax/qualified-mdo" 1 10 "fn f() = M.mdo { pure(1) }\n"
+  , only "syntax/nested-field-update" 1 20 "fn u(a) = { ...a, b.n = 2 }\n"
+  , only "syntax/quoted-label" 2 9 "{-# LANGUAGE OverloadedLabels #-}\nlet x = #\"a b\"\n"
+  , only "syntax/linear-let" 2 15 "{-# LANGUAGE LinearTypes #-}\nfn f(y) { let %1 x = y; x }\n"
+  , only "syntax/type-application-spacing" 1 11 "let x = f @Int\n"
+  , only "syntax/haskell-syntax" 1 9 "let f = \\x -> x\n"
+  , only "syntax/haskell-syntax" 1 9 "let f = \\case { 1 -> 2 }\n"
+  , only "syntax/haskell-syntax" 1 11 "fn f(x) = case x of { 1 -> 2 }\n"
+  , only "syntax/haskell-syntax" 1 10 "fn f() = do { pure(1) }\n"
+  , only "syntax/haskell-syntax" 1 9 "let x = let y = 1 in y\n"
+  , only "syntax/haskell-syntax" 1 12 "fn f() = g(type Int)\n"
+  , only "syntax/haskell-syntax" 2 27 "{-# LANGUAGE TransformListComp #-}\nlet x = [a | let a <- xs, then reverse]\n"
+  , among "lex/unicode-syntax" 2 14 "{-# LANGUAGE UnicodeSyntax #-}\nf : Int -> a \8594 a\n"
+  , among "lex/unicode-syntax" 2 5 "{-# LANGUAGE UnicodeSyntax #-}\nf : \8704 a. a -> a\n"
+  , only "syntax/star-kind" 1 21 "type T = Proxy<(a : *)>\n"
+  , only "syntax/star-kind" 1 13 "p : Proxy<3 * 4>\n"
+  ]
+
+-- Inputs that look like the cases above and are accepted.
+accepted :: [(String, Text)]
+accepted =
+  [ ("a Unicode operator without UnicodeSyntax", "fn (\8853)(a, b) = a + b\nlet y = 1 \8853 2\n")
+  , ("an arrow-shaped operator without UnicodeSyntax", "let y = a \8594 b\n")
+  , ("a Unicode operator with UnicodeSyntax", "{-# LANGUAGE UnicodeSyntax #-}\nlet y = 1 \8853 2\n")
+  , ("the type operator * under NoStarIsType", "{-# LANGUAGE NoStarIsType #-}\np : Proxy<3 * 4>\n")
+  , ("a prefix operator in a declaration head", "data (:*:)<a, b> = a :*: b\ntype (<~)<a, b> = b -> a\nclass (<:)<a, b> { up : a -> b }\n")
+  , ("a constructor in backticks between patterns", "fn f(a `Cons` b) = a\n")
+  , ("a negative literal at the start of a parenthesised pattern", "fn h((-1, [-2, -3])) = 1\nfn g((-1)) = 1\n")
+  , ("a qualified name that ends in mdo", "let x = M.mdo(1)\n")
+  , ("a where clause after a class body is not confused with a body", "fn f(x) = y where { let y = x }\n")
   ]
 
 negativeTests :: TestTree
@@ -209,6 +264,8 @@ negativeTests = testGroup "targeted diagnostics"
           else assertBool ("expected " ++ show want ++ " among " ++ show got) (want `elem` got)
           assertLossless (cSrc c)
       | (i, c) <- zip [1 :: Int ..] cases ]
+  , testGroup "accepted"
+      [ testCase name (diagAt src @?= []) | (name, src) <- accepted ]
   , testGroup "recovery: several errors in one run"
       [ testCase "one error per broken declaration, the rest is parsed" $
           diagAt "let a = f x\nlet b = 1\nx : Map k\nfn g(y) = if (y) 1\nlet c = 2\n"

@@ -338,11 +338,13 @@ number :: Text -> (HsTokenKind, Text)
 number input =
   let (whole, r1) = T.span (\c -> isAlphaNum c || c == '_') input
       hex = "0x" `T.isPrefixOf` T.toLower whole
-      -- a decimal exponent swallowed by the span above: 1e10, 1e-3
+      expDigit c = isDigit c || c == '_'
+      -- an exponent swallowed by the span above, with its sign: 1e-3, 0xAp-1
       expSign = case T.unsnoc whole of
-        Just (_, e) | not hex, e `elem` ['e', 'E'], Just (s, r) <- T.uncons r1, s `elem` ['+', '-']
+        Just (_, e) | if hex then e `elem` ['p', 'P'] else e `elem` ['e', 'E']
+                    , Just (s, r) <- T.uncons r1, s `elem` ['+', '-']
                     , Just (d, _) <- T.uncons r, isDigit d ->
-          let ds = T.takeWhile isDigit r in Just (T.cons s ds)
+          let ds = T.takeWhile expDigit r in Just (T.cons s ds)
         _ -> Nothing
       frac = case T.uncons r1 of
         Just ('.', r) | Just (d, _) <- T.uncons r, isDigit d || (hex && isHexDigit d) ->
@@ -351,7 +353,7 @@ number input =
               sign = case (T.unsnoc body, T.uncons after) of
                 (Just (_, e), Just (s, r')) | e `elem` ['e', 'E', 'p', 'P'], s `elem` ['+', '-']
                                             , Just (d', _) <- T.uncons r', isDigit d' ->
-                  T.cons s (T.takeWhile isDigit r')
+                  T.cons s (T.takeWhile expDigit r')
                 _ -> ""
           in Just ("." <> body <> sign)
         _ -> Nothing

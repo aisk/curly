@@ -43,7 +43,7 @@ module Curly.Parser
 
 import Control.Monad (unless, void, when)
 import Data.Array (Array, elems)
-import Data.Char (isAlpha, toUpper)
+import Data.Char (isAlpha, isUpper, toUpper)
 import Data.List (sortOn)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
@@ -271,6 +271,11 @@ pModuleHeader = node KModuleHeader $ do
   when (isK TkPragma t) bump
   t' <- cur
   when (isK TkOpenParen t') pEntityList
+  w <- cur
+  when (isKw "where" w) $ do
+    softError "syntax/module-where" (tokSpan w)
+      "the module header has no `where`: the rest of the file is the module body"
+    node KError bump
 
 pModId :: P ()
 pModId = do
@@ -338,6 +343,9 @@ pImport = node KImport $ do
   opt (isCtxKw "qualified")
   opt (isK TkString)
   pModId
+  q <- cur
+  when (isCtxKw "qualified" q) $ syntaxError "syntax/import-qualified-post"
+    "`qualified` comes before the module name: `import qualified M` or `import qualified M as N` (the `import M qualified` order of `ImportQualifiedPost` is not available)"
   t <- cur
   when (isCtxKw "as" t) (bump >> pModId)
   opt (isCtxKw "hiding")
@@ -412,6 +420,7 @@ topLevelGarbage = do
     _ | isPrefixSym "$" t || isPrefixSym "$$" t -> extensionOff "a splice (`$name`, `$(…)`)" "TemplateHaskell"
       | th, isQVName t, not hasEq -> syntaxError "syntax/bare-splice"
           "a declaration splice at the top level is written with its `$`: `$(makeLenses(''T))`; a bare expression is not a declaration in curly"
+      | isQVName t, hasEq, (op : _) <- drop 1 untilSemi, isDefinedOp op -> infixDefinition op
       | isQVName t && hasEq -> syntaxError "syntax/missing-let"
           "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
       | isKw "let" t || isKw "fn" t -> pure ()
@@ -630,6 +639,12 @@ pLet inBlock = do
       extensionOff "an implicit-parameter binding (`let ?x = e`)" "ImplicitParams"
       wrapFrom m KDLet
       pure False
+  else if isPrefixSym "%" t
+    then do
+      syntaxError "syntax/linear-let"
+        "a multiplicity on a `let` binding (`let %1 x = e` under `LinearTypes`) has no curly notation: write the enclosing expression in a raw block `[hs| … |]`"
+      wrapFrom m KDLet
+      pure False
     else do
       pPat
       pOptTypeAnn
@@ -686,7 +701,9 @@ pWhereDecl = do
     t <- cur
     ahead <- lookahead
     if isQVName t && any (isSym "=") (takeWhile (not . isK TkSemi) ahead)
-      then syntaxError "syntax/missing-let" "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
+      then case drop 1 ahead of
+        (op : _) | isDefinedOp op -> infixDefinition op
+        _ -> syntaxError "syntax/missing-let" "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
       else syntaxError "syntax/expected-declaration"
              ("expected a declaration (`let`, `fn`, a signature, fixity, pragma), found " <> describe t)
 
@@ -714,6 +731,7 @@ pFnNamed builder = do
     p <- cur
     if isK TkOpenParen p && not (tokFirstOnLine p)
       then pParamList
+      else if isDefinedOp p then infixDefinition p
       else unexpected "a parameter list `(`"
     r <- cur
     r1 <- peek 1
@@ -759,6 +777,28 @@ pFnNamed builder = do
       when (isSym "|" t) $ do
         node KGuardRhs (bump >> pQuals >> expectSym "=" >>= \ok -> when ok pExpr)
         guards
+
+-- An operator between the operands of a definition head: Haskell's infix
+-- definition form.
+isDefinedOp :: Token -> Bool
+isDefinedOp t = tokKind t `elem` [TkVarSym, TkConSym, TkBacktick] && tokOcc t /= OccPrefix
+
+-- Is the name between the backticks a constructor name (as opposed to a
+-- function name)?
+backtickIsCon :: Token -> Bool
+backtickIsCon t = case T.uncons (T.takeWhileEnd (/= '.') (backtickBody t)) of
+  Just (c, _) -> isUpper c
+  Nothing -> False
+
+infixDefinition :: Token -> P ()
+infixDefinition op = syntaxErrorAt "syntax/infix-definition" (tokSpan op)
+  ("a function or an operator is defined in prefix form: " <> example <> "; the infix form of a definition (" <> infixForm <> ") is not available")
+  where
+    name = if tokKind op == TkBacktick then backtickBody op else tokText op
+    example | tokKind op == TkBacktick = "`fn " <> name <> "(a, b) = …`"
+            | otherwise = "`fn (" <> name <> ")(a, b) = …`"
+    infixForm | tokKind op == TkBacktick = "``a `" <> name <> "` b = …``"
+              | otherwise = "`a " <> name <> " b = …`"
 
 pGenerics :: P ()
 pGenerics = node KGenerics $ angleGroup $ loop
@@ -837,11 +877,13 @@ pData = do
       | otherwise -> do
           node KDData $ do
             bump
+            headPragma
             pBType
             t <- cur
             t' <- peek 1
             case () of
-              _ | isSym "=" t -> bump >> pConstrs
+              _ | isSym "=>" t -> datatypeContext
+                | isSym "=" t -> bump >> pConstrs
                 | isKw "where" t -> pGadtWhere
                 | isSym ":" t -> pKindThenBody
                 | isK TkOpenBrace t, not (tokFirstOnLine t) -> pShorthand False t'
@@ -855,11 +897,13 @@ pNewtype = do
   if isKw "instance" t1 then pDataInstance else do
     node KDNewtype $ do
       bump
+      headPragma
       pBType
       t <- cur
       t' <- peek 1
       case () of
-        _ | isSym "=" t -> bump >> pConstr
+        _ | isSym "=>" t -> datatypeContext
+          | isSym "=" t -> bump >> pConstr
           | isKw "where" t -> pGadtWhere
           | isSym ":" t -> pKindThenBody
           | isK TkOpenBrace t, not (tokFirstOnLine t) -> pShorthand True t'
@@ -867,6 +911,17 @@ pNewtype = do
       pDerivings
     checkDataDecl
     checkNewtypeGadt
+
+-- Two forms of Haskell's declaration head that have no curly notation.
+datatypeContext :: P ()
+datatypeContext = syntaxError "syntax/datatype-context"
+  "a datatype context (`data Eq a => T a`, the deprecated `DatatypeContexts`) is not supported: put the constraint on the functions that need it, or on a constructor (`data T<a> = Eq<a> => MkT(a)`)"
+
+headPragma :: P ()
+headPragma = do
+  t <- cur
+  when (isK TkPragma t) $ syntaxError "syntax/declaration-head-pragma"
+    ("a pragma between the keyword and the name of a type (`" <> pragmaName t <> "`) has no curly notation: write the declaration in a raw block `[hs| … |]`")
 
 -- @':' kind ['where' '{' seq(gadtcon) '}']@: a declaration with a kind
 -- signature has GADT-style constructors or none.
@@ -1149,8 +1204,9 @@ checkDataDecl = do
 checkHead :: Node -> P ()
 checkHead hd = case nodeKind hd of
   KTCon -> pure ()
+  KTOpRef -> pure ()
   KTApp -> case childNodes hd of
-    (f : args) | nodeKind f == KTCon -> mapM_ checkArgs args
+    (f : args) | nodeKind f `elem` [KTCon, KTOpRef] -> mapM_ checkArgs args
     _ -> bad hd
   KTInfix -> mapM_ checkOperand (childNodes hd)
   _ -> bad hd
@@ -1180,6 +1236,10 @@ pTypeDecl = do
     _ | isCtxKw "family" t1 -> pTypeFamily
       | isKw "instance" t1 -> pTypeInstance
       | isCtxKw "role" t1 -> pRole
+      | isKw "data" t1 -> do
+          bump
+          syntaxError "syntax/type-data"
+            "`type data` declarations (the `TypeData` extension) have no curly notation: write the declaration in a raw block, `[hs| type data T = A | B |]`"
       | otherwise -> do
           m <- mark
           bump
@@ -1310,6 +1370,7 @@ pClass = do
       bump
       fundeps
     t' <- cur
+    when (isKw "where" t') $ bodyWhere "class" "class C<a> { … }"
     when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody pClassMember
   checkClassHead
   where
@@ -1377,12 +1438,18 @@ pInstance = do
       when (isK TkPragma p) bump
       pInstHead
       t' <- cur
+      when (isKw "where" t') $ bodyWhere "instance" "instance C<T> { … }"
       when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody $ do
         d <- cur
         case () of
           _ | isKw "type" d -> pTypeInstance
             | isKw "data" d || isKw "newtype" d -> pDataInstance
             | otherwise -> pWhereDecl
+
+-- Haskell's `where` after a class or instance head.
+bodyWhere :: Text -> Text -> P ()
+bodyWhere what example = syntaxError "syntax/body-where"
+  ("the body of " <> (if what == "instance" then "an " else "a ") <> what <> " is written in braces directly after the head, without `where`: `" <> example <> "`")
 
 -- @itype ::= ['forall' {tvb} '.'] [btype '=>'] btype@
 pInstHead :: P ()
@@ -1470,6 +1537,11 @@ pPattern = do
       case () of
         _ | isK TkConId t -> bumpAs KName >> pure True
           | isK TkOpenParen t, isK TkConSym t1 -> pParenOp >> pure True
+          | isVName t, isK TkConSym t1 || isK TkBacktick t1 -> do
+              syntaxError "syntax/pattern-infix-head"
+                ("the head of a pattern synonym is written in prefix form, the name first and the parameters in parentheses: `pattern "
+                 <> (if isK TkBacktick t1 then backtickBody t1 else "(" <> tokText t1 <> ")") <> "(x, y) = …`")
+              pure False
           | otherwise -> do
               unexpected "the name of a pattern synonym (an upper-case name, or a constructor operator in parentheses)"
               pure False
@@ -1526,6 +1598,9 @@ pDefault = node KDDefault $ do
   t <- cur
   if isK TkOpenParen t
     then group (leftoverIn ")") (commaList (isK TkCloseParen) pType)
+    else if isCon t
+      then syntaxError "syntax/named-default"
+        "a default declaration for a named class (`default Num (Int)`, the `NamedDefaults` extension) has no curly notation: write it in a raw block `[hs| … |]`"
     else unexpected "`(` (a default declaration lists types: `default (Integer, Double)`)"
 
 -- ---------------------------------------------------------------------------
@@ -1668,6 +1743,8 @@ checkAfterExpr = do
           "a negation directly follows an operand: write subtraction as `a - b` (whitespace on both sides); to pass a negative argument write `f(-b)`"
       | isPrefixSym "!" t || isPrefixSym "~" t || isPrefixSym "." t -> syntaxError "syntax/operator-spacing"
           ("`" <> tokText t <> "` has whitespace on one side and none on the other: put whitespace on both sides of the operator, or on neither")
+      | isSym "@" t -> syntaxError "syntax/type-application-spacing"
+          "a type application is written without white space around the `@`: `f@Int(x)`, `show@(Maybe<Int>)(x)`"
       | isSym "<-" t -> syntaxError "syntax/stray-bind-arrow"
           "`<-` is only for `let p <- e`; to compare with a negative number write `a < -1`"
       | (isK TkOpenParen t || isK TkOpenBrace t) && lineStartInBrackets ->
@@ -1755,6 +1832,15 @@ suffixes m bare placeholder = do
           wrapFrom m KERecordCon
           closed "syntax/suffix-after-record" "a record construction cannot be directly followed by a call, field access or trailing block; parenthesise it first"
         else do
+          c <- lastChild
+          case c of
+            Just (CNode (Node KEVar [CTok q])) | isK TkQVarId q, ".mdo" `T.isSuffixOf` tokText q ->
+              softError "syntax/qualified-mdo" (tokSpan q)
+                ("a qualified `mdo` block (`" <> tokText q <> " { … }`) has no curly notation: write it in a raw block `[hs| … |]`; `mdo { … }` and the qualified `M.do { … }` are available")
+            Just (CNode (Node KEOpRef [_, CTok o, _])) | tokKind o `elem` [TkConSym, TkQConSym] ->
+              softError "syntax/operator-constructor-record" (tokSpan o)
+                ("record syntax with an operator constructor (`(" <> tokText o <> ") { … }`) has no curly notation: apply the constructor to its fields in order, or write the expression in a raw block `[hs| … |]`")
+            _ -> pure ()
           case placeholder of
             Just sp -> softError "syntax/placeholder-trailing-block" sp
               "a call containing the placeholder `_` cannot be followed by a trailing block: pass the block as an ordinary argument `f(_, x, { … })`, or parenthesise the call `(f(_, x))({ … })`"
@@ -1870,6 +1956,8 @@ pRecordUpdate = do
           | isSym ".." t -> syntaxError "syntax/update-wildcard" "`..` cannot be used in a record update"
           | isQVName t, isSym ":" t1 -> syntaxError "syntax/record-colon"
               "record construction and update use `=`: `{ ...p, steps = 0 }`; `:` is only for declaring a field's type"
+          | isQVName t, isTightSym "." t1 -> syntaxErrorAt "syntax/nested-field-update" (tokSpan t1)
+              "a nested field in a record update (`r { a.b = v }` under `OverloadedRecordUpdate`) has no curly notation: nest the updates, `{ ...r, a = { ...r.a, b = v } }`, or write the update in a raw block `[hs| … |]`"
           | isQVName t -> do
               node KFieldBind $ do
                 bumpAs KName
@@ -1943,9 +2031,25 @@ pPrimary = do
               "a name quote is `'name` for a value or a constructor and `''Name` for a type, the tick touching the name"
     _ | isPrefixSym "$" t || isPrefixSym "$$" t -> extensionOff "a splice (`$name`, `$(…)`)" "TemplateHaskell"
       | isPrefixSym "?" t -> extensionOff "an implicit parameter (`?x`)" "ImplicitParams"
-      | isPrefixSym "#" t -> extensionOff "a label (`#name`)" "OverloadedLabels"
+      | isPrefixSym "#" t -> do
+          labels <- extOn "OverloadedLabels"
+          if labels && isK TkString t1
+            then syntaxError "syntax/quoted-label"
+                   "a quoted label (`#\"text\"`) has no curly notation: write it in a raw block, `[hs| #\"text\" |]`"
+            else extensionOff "a label (`#name`)" "OverloadedLabels"
+      | Just msg <- haskellForm t t1 -> syntaxError "syntax/haskell-syntax" msg
       | otherwise -> syntaxError "syntax/expected-expression" ("expected an expression, found " <> describe t)
   where
+    -- Haskell notation where an expression is expected
+    haskellForm x x1
+      | isSym "\\" x, isKw "case" x1 = Just "Haskell's `\\case` is written `match { pat -> e }` (and `\\cases` is `fn { (p, q) -> e }`)"
+      | isSym "\\" x = Just "a lambda is written with `=>`: `x => e`, or `(x, y) => e` for several parameters; `\\` is not used"
+      | isKw "case" x = Just "Haskell's `case e of` is written `match (e) { pat -> e }`"
+      | isKw "do" x = Just "a `do` block is written as a block in braces, without the keyword: `{ a; b }` (a qualified `M.do { … }` keeps its keyword)"
+      | isKw "let" x = Just "Haskell's `let … in e` is written as a block: `{ let x = …; e }`"
+      | isKw "type" x = Just "a type passed as an argument (`f (type T)`, the `RequiredTypeArguments` extension) has no curly notation: write the call in a raw block `[hs| … |]`"
+      | isKw "then" x = Just "`then` is not used: a conditional is `if (c) a else b`; the `then` qualifiers of `TransformListComp` have no curly notation and go in a raw block `[hs| … |]`"
+      | otherwise = Nothing
     -- `[|` and `[||`: the bracket directly followed by a symbol starting with `|`
     quoteBracket x = not (tokWsBefore x) && (isSym "|" x || isK TkVarSym x && "||" `T.isPrefixOf` tokText x)
     mdo = node KEMDo $ do
@@ -2219,17 +2323,24 @@ pPat = do
   n <- loop (0 :: Int)
   when (n > 0) (wrapFrom m KPInfix)
   t <- cur
+  t1 <- peek 1
   case () of
     _ | isK TkTightLt t -> syntaxError "syntax/angle-in-expression"
           "angle brackets are only for types; a type application in a pattern is written `Con@Type(x)`"
       | tokKind t `elem` [TkVarId, TkConId, TkQConId, TkUnderscore] || isLiteral t ->
           syntaxError "syntax/pattern-juxtaposition" "the arguments of a constructor pattern go in parentheses: `Just(x)`, `Node(l, v, r)`"
+      | isK TkVarSym t, tokText t == "+", isK TkInteger t1 -> syntaxError "syntax/n-plus-k-pattern"
+          "n+k patterns are not supported (GHC has them only as the deprecated `NPlusKPatterns`): match a variable and use a guard, `n | n >= 1`"
+      | isK TkBacktick t, not (backtickIsCon t) -> infixDefinition t
+      | isK TkVarSym t || isK TkQVarSym t, tokOcc t /= OccPrefix
+      , not (any (`T.isPrefixOf` tokText t) ["=", "<-", "->"]) -> syntaxError "syntax/operator-in-pattern"
+          ("`" <> tokText t <> "` is not a constructor operator, so it cannot stand between two patterns (constructor operators start with `:`); an operator is defined in prefix form, `fn (" <> tokText t <> ")(a, b) = …`, not as `a " <> tokText t <> " b = …`")
       | otherwise -> pure ()
   setLast LPat
   where
     loop n = do
       t <- cur
-      if isConOp t then bump >> pCPat >> loop (n + 1) else pure n
+      if isConOp t && (not (isK TkBacktick t) || backtickIsCon t) then bump >> pCPat >> loop (n + 1) else pure n
 
 pCPat :: P ()
 pCPat = do
@@ -2283,6 +2394,7 @@ pAPat :: P ()
 pAPat = do
   t <- cur
   t1 <- peek 1
+  t2 <- peek 2
   case tokKind t of
     k | k `elem` [TkVarId, TkBacktick] -> do
       m <- mark
@@ -2302,6 +2414,14 @@ pAPat = do
           pExpr
           ok <- expectSym "->"
           when ok pPat
+      | tokKind t1 `elem` [TkVarSym, TkQVarSym], isK TkCloseParen t2 -> do
+          syntaxErrorAt "syntax/operator-binding" (tokSpan t1)
+            ("an operator is not a pattern: define it with `fn`, as in `fn (" <> tokText t1 <> ")(a, b) = …` or `fn (" <> tokText t1 <> ")() = e`, and give a parameter an ordinary name, which can be used as an operator in backticks")
+          skipGroupAsError
+      | tokKind t1 `elem` [TkConSym, TkQConSym] -> do
+          syntaxErrorAt "syntax/operator-constructor-prefix" (tokSpan t1)
+            ("in a pattern an operator constructor is written between its operands, `a " <> tokText t1 <> " b`; its prefix form and its record form (`(" <> tokText t1 <> ") { … }`) have no curly notation (write the pattern in a raw block `[hs| … |]`)")
+          skipGroupAsError
       | otherwise -> do
           m <- mark
           kind <- group (leftoverIn ")") $ do
@@ -2310,6 +2430,10 @@ pAPat = do
             case () of
               _ | isK TkComma c -> tupleRest >> pure KPTuple
                 | isSym ":" c -> bump >> pType >> pure KPSig
+                | isK TkSemi c -> do
+                    syntaxError "syntax/or-pattern"
+                      "an or-pattern (`(p1; p2)`, the `OrPatterns` extension) has no curly notation: write one alternative for each pattern, or the pattern in a raw block `[hs| … |]`"
+                    pure KPParen
                 | otherwise -> pure KPParen
           wrapFrom m kind
     _ | isPrefixSym "!" t -> node KPBang (bump >> pAPat)
@@ -2400,8 +2524,9 @@ pBType = do
         _ | isK TkTick t, isK TkConSym t1 -> bump >> bump >> pTApp >> loop (n + 1)
           | linear, isPrefixSym "%" t -> pure n
           | isTySym t || isK TkBacktick t, not (tokOcc t == OccPrefix && tokText t `elem` ["~", "!"]) -> do
-              when (tokText t `elem` ["<*>", "*>", "<*", "*"]) $ syntaxError "syntax/star-kind"
-                "write the kind `*` as `Type` (`*` next to an angle bracket fuses into the operators `<*>`, `*>`)"
+              noStar <- extOn "NoStarIsType"
+              when (tokText t `elem` ["<*>", "*>", "<*"] || tokText t == "*" && not noStar) $ syntaxError "syntax/star-kind"
+                "write the kind `*` as `Type` (`*` next to an angle bracket fuses into the operators `<*>`, `*>`); the type operator `*` of `GHC.TypeLits` needs `NoStarIsType` in the file header"
               bump
               pTApp
               loop (n + 1)
@@ -2475,7 +2600,11 @@ pAType = do
                   | isSym ":" c -> bump >> pType >> pure KTKindSig
                   | otherwise -> pure KTParen
       wrapFrom m kind
-    _ -> syntaxError "syntax/expected-type" ("expected a type, found " <> describe t)
+    _ | isSym "*" t -> syntaxError "syntax/star-kind"
+          "write the kind `*` as `Type` (`*` next to an angle bracket fuses into the operators `<*>`, `*>`); the type operator `*` of `GHC.TypeLits` needs `NoStarIsType` in the file header"
+      | tokText t == "\8704" -> syntaxError "syntax/expected-type"
+          "expected a type, found `\8704`: the `UnicodeSyntax` spellings of reserved words are not available, write `forall`"
+      | otherwise -> syntaxError "syntax/expected-type" ("expected a type, found " <> describe t)
   where
     commas = cur >>= \c -> when (isK TkComma c) (bump >> commas)
     -- an implicit-parameter constraint: `?x : type`, alone or among other constraints

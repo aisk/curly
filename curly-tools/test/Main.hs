@@ -181,8 +181,28 @@ unitTests = testGroup "unit"
         @?= Right [ "fn t(xs) = match (xs) {", "  [] -> 0", "  (y :: _) -> y", "}", "let u = (x, y) => x + y"
                   , "fn v(m) {", "  let x <- m", "  let y = x", "  pure(y)", "}", "let w = read@Int(\"1\")" ]
   , testCase "declarations outside the subset stay raw" $
-      body defaultOptions ["data G = (:+) Int Int", "{-# DEPRECATED f \"no\" #-}"]
-        @?= Right ["[hs|", "data G = (:+) Int Int", "|]", "[hs|", "{-# DEPRECATED f \"no\" #-}", "|]"]
+      body defaultOptions ["data G = (:+) Int Int", "{-# ANN f \"no\" #-}"]
+        @?= Right ["[hs|", "data G = (:+) Int Int", "|]", "[hs|", "{-# ANN f \"no\" #-}", "|]"]
+  , testCase "typed holes, equality constraints, type arguments of patterns" $
+      body defaultOptions
+        [ "h xs = map _ xs", "e :: (a ~ b, Eq a) => a -> b -> Bool", "e x y = x == y"
+        , "p (Just @t x) = (x :: t)", "q (Nothing @Int) = 0" ]
+        @?= Right [ "fn h(xs) = map((_), xs)", "fn e(x: a, y: b): Bool where a ~ b, Eq<a> = x == y"
+                  , "fn p(Just@t(x)) = (x : t)", "fn q(Nothing@Int()) = 0" ]
+  , testCase "rec blocks, SCC pragmas, pragma declarations" $
+      body (withExts ["RecursiveDo"])
+        [ "k = do", "  rec a <- f b", "      let b = g a", "  pure a"
+        , "c x = {-# SCC \"c\" #-} x + 1"
+        , "{-# DEPRECATED c \"no\" #-}", "{-# SPECIALIZE INLINE d :: Int -> [Int] #-}" ]
+        @?= Right [ "fn k() { rec { let a <- f(b); let b = g(a) }; pure(a) }"
+                  , "fn c(x) = ({-# SCC \"c\" #-} (x + 1))"
+                  , "{-# DEPRECATED c \"no\" #-}", "{-# SPECIALIZE INLINE d : Int -> [Int] #-}" ]
+  , testCase "a `-- ^` comment documents the item it follows, and no other" $
+      body defaultOptions
+        [ "data A = A Int", "data B = B", "  { x :: Int -- ^ the x", "  , y :: Int", "  -- ^ the y", "  }"
+        , "f :: Int -- ^ the argument", "  -> Int -- ^ the result", "f = id", "class a <: b where", "  up :: a -> b" ]
+        @?= Right [ "data A = A(Int)", "data B", "  = B {", "    x: Int,  //^ the x", "    y: Int,  //^ the y", "  }"
+                  , "f : Int  //^ the argument", "  -> Int  //^ the result", "let f = id", "class a <: b {", "  up : a -> b", "}" ]
   , testCase "GADTs and kind signatures" $
       body defaultOptions
         [ "data G a where", "  A, B :: Int -> G Int", "  C :: forall a. Show a => { f :: !a } -> G a", "  deriving (Show)"
@@ -351,7 +371,7 @@ endToEnd dir flags opts programs = do
       ghc args = readCreateProcessWithExitCode ((proc "ghc" args) { cwd = Just dir }) ""
       base = ["-v0", "-w", "-O0", "-outputdir", "obj"] ++ flags
   (_, _, errs) <- if null sources then pure (ExitSuccess, "", "")
-                  else ghc (["--make", "-fkeep-going", "-j4"] ++ base ++ sources)
+                  else ghc (["--make", "-fkeep-going", "-j2"] ++ base ++ sources)
   writeFile (dir </> "compile.log") errs
   built <- fmap M.fromList $ forM live $ \i -> do
     okA <- doesFileExist (dir </> "obj" </> "A" ++ show i <.> "o")
@@ -670,7 +690,7 @@ selfHost work handwritten = testCaseInfo "curly-core rebuilt from its round trip
   outs <- forM ["orig", "rt"] $ \side -> do
     writeFile (dir </> side </> "Driver.hs") selfHostDriver
     (code, _, err) <- readCreateProcessWithExitCode
-      ((proc "ghc" (["--make", "-v0", "-w", "-O0", "-j4", "-isrc", "-outputdir", "obj"] ++ lang ++ map ("-X" ++) exts ++ ["Driver.hs", "-o", "driver"]))
+      ((proc "ghc" (["--make", "-v0", "-w", "-O0", "-j2", "-isrc", "-outputdir", "obj"] ++ lang ++ map ("-X" ++) exts ++ ["Driver.hs", "-o", "driver"]))
         { cwd = Just (dir </> side) }) ""
     if code /= ExitSuccess then pure (Left err) else do
       (_, out, _) <- readCreateProcessWithExitCode (proc (dir </> side </> "driver") ins) ""

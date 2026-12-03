@@ -1,0 +1,20 @@
+{-# LANGUAGE ApplicativeDo #-}
+// ApplicativeDo: a block of binds needs Applicative only.
+module Main (main)
+
+newtype V<a> = V(Maybe<a>) deriving (Show)
+instance Functor<V> { fn fmap(f, V(m)) = V(fmap(f, m)) }
+instance Applicative<V> { fn pure(x) = V(Just(x)); fn (<*>)(V(f), V(x)) = V(f <*> x) }
+
+fn ado1(): V<Int> {
+  let x <- V(Just(1))
+  let y <- V(Just(2))
+  pure(x + y)
+}
+fn ado2(): V<Int> {
+  let x <- V(Just(1))
+  let z = 10
+  let y <- V(Just(2))
+  pure(x + y + z)
+}
+fn main(): IO<()> { print(ado1()); print(ado2()) }

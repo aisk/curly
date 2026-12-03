@@ -15,6 +15,7 @@ module Curly.Diagnostic
   , Diagnostic (..)
   , mkError
   , mkWarning
+  , mkInfo
   , isError
   , sortDiagnostics
   , renderDiagnostic
@@ -27,7 +28,9 @@ import qualified Data.Text as T
 
 import Curly.Position
 
-data Severity = SevError | SevWarning
+-- | 'SevInfo' is for the lint rules that are heuristics with a real chance
+-- of being wrong: a remark, printed as @info@.
+data Severity = SevError | SevWarning | SevInfo
   deriving (Eq, Ord, Show)
 
 data Diagnostic = Diagnostic
@@ -42,6 +45,9 @@ mkError = Diagnostic SevError
 
 mkWarning :: Text -> Span -> Text -> Diagnostic
 mkWarning = Diagnostic SevWarning
+
+mkInfo :: Text -> Span -> Text -> Diagnostic
+mkInfo = Diagnostic SevInfo
 
 isError :: Diagnostic -> Bool
 isError d = diagSeverity d == SevError
@@ -64,6 +70,7 @@ renderDiagnostic file src d = T.unlines (header : body ++ excerpt)
     sev = case diagSeverity d of
       SevError   -> "error"
       SevWarning -> "warning"
+      SevInfo    -> "info"
     header = T.concat
       [ T.pack file, ":", tshow (posLine s), ":", tshow (posCol s), ": ", sev
       , ": [", diagRule d, "]" ]

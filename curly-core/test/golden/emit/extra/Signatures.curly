@@ -1,0 +1,131 @@
+{-# LANGUAGE RankNTypes, ImpredicativeTypes, ScopedTypeVariables, TypeFamilies, GADTs, DataKinds #-}
+{-# LANGUAGE AllowAmbiguousTypes, PartialTypeSignatures #-}
+{-# OPTIONS_GHC -Wno-partial-type-signatures -fdefer-typed-holes -Wno-typed-holes #-}
+// Signatures: partial type signatures, typed holes, higher-rank types,
+// equality constraints, type applications, local signatures.
+module Main (main)
+
+import Data.Kind (Type)
+import Data.Proxy (Proxy(..))
+import Data.Type.Equality ((:~:)(Refl), type (~~))
+import GHC.TypeLits (natVal, symbolVal)
+
+// partial type signatures
+
+inc : _ -> Int
+fn inc(x) = x + 1
+
+same : _ => a -> a -> Bool
+fn same(x, y) = x == y
+
+fn pair(x: Int, y: _): _ = (x, y)
+
+isJust : Maybe<_> -> Bool
+fn isJust(Just(_)) = True
+fn isJust(Nothing) = False
+
+shown : (Show<a>, _) => a -> String
+fn shown(x) = show(x == x)
+
+// typed holes: the program compiles with deferred holes and never runs them
+
+fn holeOperand(x: Int): Int = x + _
+fn holeNamed(x: Int): Int = _undefinedHere(x)
+fn holeCalled(x: Int): Int = (_)(x)
+fn holeArgument(xs: [Int]): [Int] = map((_), xs)
+
+// higher-rank types
+
+fn applyAll(f: forall a. [a] -> Int, xs: [Int], ys: String): Int = f(xs) + f(ys)
+
+twice : (forall a. a -> a) -> (Int, Bool) -> (Int, Bool)
+fn twice(f, (a, b)) = (f(a), f(b))
+
+newtype Nat<f, g> = Nat(forall x. f<x> -> g<x>)
+
+fn runNat<f: Type -> Type, g: Type -> Type, a>(n: Nat<f, g>, x: f<a>): g<a> = match (n) { Nat(h) -> h(x) }
+
+ids : [forall a. a -> a]
+let ids = [id, x => x]
+
+fn useIds(fs: [forall a. a -> a]): (Int, Bool) = match (fs) {
+  f :: _ -> (f(1), f(True))
+  [] -> (0, False)
+}
+
+fn withShow(k: forall a. Show<a> => a -> String): String = k((1 : Int)) ++ k(True)
+
+fn deep(f: (forall a. a -> a) -> Int): Int = f(id)
+
+fn nested<b>(x: b): forall c. c -> b = _ => x
+
+// equality constraints
+
+fn sameType<a, b>(x: a, y: b): Bool where a ~ b, Eq<a> = x == y
+
+conv : (a ~ b) => a -> b
+fn conv(x) = x
+
+conv2 : (a ~ Int, Show<a>) => a -> String
+fn conv2(x) = show(x + 1)
+
+type family F<a> : Type where { F<Int> = Bool }
+
+fn fam<a>(x: a, y: F<a>): Bool where a ~ Int, F<a> ~ Bool = y && x == 0
+
+fn het<a, b>(x: a, y: b): Bool where a ~~ b, Eq<a> = x == y
+
+fn cast<a, b>(r: a :~: b, x: a): b = match (r) { Refl -> x }
+
+data T<a> where {
+  MkT : (a ~ Int) => a -> T<a>
+}
+data U<a> = (a ~ Bool) => MkU(a)
+
+// type applications in expressions and patterns
+
+fn sizeOf<a>(): Int where Bounded<a>, Enum<a> = fromEnum(maxBound@a) - fromEnum(minBound@a)
+
+data Some where { Some : forall a. Show<a> => a -> Some }
+
+fn showSome(s: Some): String = match (s) { Some@t(x) -> show((x : t)) }
+
+fn fromJ(m: Maybe<Int>): Int = match (m) {
+  Just@Int(n) -> n
+  Nothing@Int() -> 0
+}
+
+// local signatures and local polymorphism
+
+fn locals(): (Int, Bool) {
+  ident : a -> a
+  fn ident(x) = x
+  dup, dup2 : forall a. a -> (a, a)
+  fn dup(x) = (x, x)
+  let dup2 = dup
+  fn single<b>(x: b): [b] where Show<b> = [x]
+  let n: Int = 3
+  let (p, q): (Int, Bool) = (n, True)
+  let k : forall c. c -> Int = _ => 1
+  (ident(p) + length(single(n)) + fst(dup2(k(q))), ident(q) && fst(dup(True)))
+}
+
+fn scoped<a>(xs: [a]): Int where Show<a> = go(xs) where {
+  go : [a] -> Int
+  fn go([]) = 0
+  fn go(y :: ys) = length(show(y)) + go(ys)
+}
+
+fn main(): IO<()> {
+  print((inc(1), same('a', 'b'), pair(1, True), isJust(Just(())), shown(True)))
+  print(length([holeOperand, holeNamed, holeCalled]) + length([holeArgument]))
+  print((applyAll(length, [1, 2], "abc"), twice(id, (1, True)), runNat(Nat(take(1)), [(1 : Int), 2])))
+  print((useIds(ids), withShow(show), deep(f => f(3)), (nested('q')(()) : Char)))
+  print((sameType((1 : Int), 2), (conv('c') : Char), conv2(41), fam(0, True), het('a', 'a'), cast(Refl, 'z')))
+  print((match (MkT(3)) { MkT(n) -> n + 1 }, match (MkU(True)) { MkU(b) -> not(b) }))
+  print((read@Int("42"), show@(Maybe<Int>)(Just(1)), read@[Int]("[1,2]"), sizeOf@Bool()))
+  print((natVal(Proxy@3), symbolVal(Proxy@"hi"), either@String@Int@Int(length, (+ 1), Right(2)), maybe@_@Int(0, (+ 1), Just(2))))
+  print((showSome(Some('c')), fromJ(Just(3)) + fromJ(Nothing), map@Int@Int((* 2))([1, 2]), (+)@Int(1, 2)))
+  print((fromIntegral@Int@Double(3), length@[]@Int([]), Left@Int@()(1), pure@Maybe('x')))
+  print((locals(), scoped([(1 : Int), 22])))
+}

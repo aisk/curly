@@ -1,3 +1,4 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE RankNTypes #-}
@@ -231,6 +232,10 @@ normComments _ = EpaComments []
 normToken :: TokenLocation -> TokenLocation
 normToken _ = NoTokenLoc
 
+-- An arrow written with UnicodeSyntax is the same arrow.
+normArrow :: HsUniToken "->" "\8594" -> HsUniToken "->" "\8594"
+normArrow _ = HsNormalTok
+
 normalize :: Maybe (M.Map (Int, Int) Int) -> HsModule GhcPs -> HsModule GhcPs
 normalize scopes = pass2 . pass1 . maybe id rescope scopes . blankAnns
   where
@@ -238,7 +243,7 @@ normalize scopes = pass2 . pass1 . maybe id rescope scopes . blankAnns
     pass1 = everywhere (mkT markE . mkT markP . mkT markT)
     pass2 :: HsModule GhcPs -> HsModule GhcPs
     pass2 = everywhere (mkT normE . mkT normP . mkT normT . mkT normCtxt . mkT normPatSyn . mkT normImport
-                        . mkT normSpliceDecl . mkT normLayout . mkT normSortKey . mkT normToken . mkT normComments)
+                        . mkT normSpliceDecl . mkT normLayout . mkT normSortKey . mkT normToken . mkT normArrow . mkT normComments)
 
 -- | The text that is compared.  'Just' scopes: the module was read under
 -- Haskell 2010 negation and is rescoped first.

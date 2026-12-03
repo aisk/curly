@@ -236,7 +236,7 @@ instead of being resolved one way:
 | `- x` at the start of an operand | `syntax/loose-minus-operand` | `-x` |
 | `if (c)-1 else 1` | `syntax/tight-minus-operand` | `if (c) -1 else 1` |
 | `xs !0`, `f .g`, `a ~b` | `syntax/operator-spacing` | space on both sides, or on neither |
-| `x @Int`, `x@ Int` | `syntax/unexpected-token` | `x@Int` |
+| `x @Int`, `x@ Int` | `syntax/type-application-spacing` | `x@Int` |
 | `a<b`, `f(x)<3` | `syntax/angle-in-expression` | `a < b` |
 
 `$`, `$$`, `?`, `#` and `%` are classified in the same way. They are
@@ -404,7 +404,16 @@ The output is the same text, with `where {` after the header and a `;`
 after each import.
 
 - Only the prefix form `import qualified M` is accepted, not
-  `import M qualified`.
+  `import M qualified` (`syntax/import-qualified-post`).
+- A `where` after the header is an error that says it is not written
+  (`syntax/module-where`).
+- An entity can carry a namespace, as in Haskell: `type (+++)`,
+  `pattern Zero`. The `data` namespace of newer compilers is passed
+  through as well; GHC 9.6 does not know it.
+- A `///` comment in an export list documents the next entity. Haddock's
+  section headings (`-- * Title`) and named chunks (`-- $name`) have no
+  notation: `/// * Title` would be the documentation `-- | * Title`, and the
+  lint rule `export-doc-heading` warns about it.
 - A trailing comma is allowed in import and export lists, list literals,
   argument lists, record fields, field declarations and `deriving` lists; it
   is dropped. In a tuple a trailing comma is not dropped: `(a, b,)` is a tuple
@@ -1011,7 +1020,9 @@ Consequences:
   left, `a < b`. Operators such as `<=`, `<>` and `<$>` are different tokens
   and are not affected.
 - `<` glues to symbol characters after it: `Proxy<*>` contains the operator
-  `<*>`. Write the kind `*` as `Type` (`syntax/star-kind` says so).
+  `<*>`. Write the kind `*` as `Type` (`syntax/star-kind` says so). With
+  `NoStarIsType` in the file header `*` is an ordinary type operator, as
+  in `Proxy<2 * 3>`.
 - A type operator that starts with `>` inside type arguments is cut apart.
   Parenthesise it: `F<(a >= b)>`.
 - `T<'Z','S>` reads `'Z'` as a character literal, as GHC would. Put a space
@@ -1068,6 +1079,14 @@ type f ~> g = forall x. f x -> g x
 
 The `<...>` in a declaration head binds type variables; an entry is `a` or
 `a: kind`. Existential constructors use Haskell's `forall ... =>` prefix.
+
+A type operator is declared with its two parameters around it, as in
+`type f ~> g` above, `data a :+: b = L(a) | R(b)` or `class a <: b { ... }`
+(a parameter with a kind is `(a : Type)`), or in prefix form with the
+parameters in angle brackets: `data (:+:)<a, b>`, `type (~>)<f, g>`,
+`class (<:)<a, b>`. A `type data` declaration and a datatype context
+(`data Eq a => T a`) are not available (`syntax/type-data`,
+`syntax/datatype-context`).
 
 ### Records
 
@@ -2258,19 +2277,94 @@ says so.
 |---|---|---|
 | Arrow notation, `TransformListComp`, `static` | not parsed | raw expression block, with the extension in the file header |
 | A declaration splice without `$` | `syntax/bare-splice` | `$(...)` |
-| A quoted label, `#"text"` | syntax error | raw expression block |
+| A quoted label, `#"text"` | `syntax/quoted-label` | raw expression block |
 | A preprocessor directive inside an expression or a bracket | `cpp/directive-position` | conditionals around whole declarations, statements or alternatives; or a raw block |
 | A call of a preprocessor macro with parameters | none: it is read as a curly call | raw block |
 | Several implicit parameters bound at once (`let ?x = 1; ?y = 2`) | `let ?x` statements bind one after the other | raw expression block |
-| `import M qualified` | syntax error | `import qualified M`, or a raw block among the imports |
-| Infix definitions (`a <+> b = ...`) | syntax error | `fn (<+>)(a, b) = ...` |
-| Infix head of a pattern synonym (`pattern x :> y = ...`) | syntax error | `pattern (:>)(x, y) = ...` |
+| `import M qualified` | `syntax/import-qualified-post` | `import qualified M`, or a raw block among the imports |
+| Infix definitions (`a <+> b = ...`, ``a `plus` b = ...``), also in `let`, `where` and instance bodies | `syntax/infix-definition`, `syntax/operator-in-pattern` | `fn (<+>)(a, b) = ...`, `fn plus(a, b) = ...` |
+| An operator bound as a pattern (`let (<+>) = f`) | `syntax/operator-binding` | `fn (<+>)() = f` |
+| Infix head of a pattern synonym (`pattern x :> y = ...`) | `syntax/pattern-infix-head` | `pattern (:>)(x, y) = ...` |
+| An operator constructor in prefix form in a pattern (`(:+)(a, b)`) | `syntax/operator-constructor-prefix` | `a :+ b` |
+| Record construction or patterns with an operator constructor (`(:+:) { l = 1 }`) | `syntax/operator-constructor-record` | positional form, or a raw block |
+| n+k patterns | `syntax/n-plus-k-pattern` | a variable and a guard |
+| Or-patterns (`(p1; p2)`) | `syntax/or-pattern` | one alternative for each pattern, or a raw block |
 | `data T :: K = ...` (a kind signature with ordinary constructors) | `syntax/kind-signature-body` | GADT form, or kinds on the binders: `data T<a: K> = ...` |
-| `type data`, datatype contexts, `CTYPE` pragmas | syntax error | raw declaration block |
-| Record construction or patterns with an operator constructor (`(:+:) { l = 1 }`) | syntax error | positional form, or a raw block |
-| Nested field update (`OverloadedRecordUpdate`) | not parsed | raw expression block |
-| Haddock section headings and named chunks in an export list | none: there is no syntax | not available |
+| `type data` | `syntax/type-data` | raw declaration block |
+| Datatype contexts (`data Eq a => T a`) | `syntax/datatype-context` | a constraint on the functions or on a constructor |
+| A pragma between `data` or `newtype` and the name (`CTYPE`) | `syntax/declaration-head-pragma` | raw declaration block |
+| `default Num (Int)` (`NamedDefaults`) | `syntax/named-default` | raw declaration block |
+| Nested field update (`r { a.b = v }`, `OverloadedRecordUpdate`) | `syntax/nested-field-update` | nested updates `{ ...r, a = { ...r.a, b = v } }`, or a raw expression block |
+| A qualified `mdo` (`M.mdo`) | `syntax/qualified-mdo` | raw expression block; `mdo { }` and `M.do { }` are available |
+| A multiplicity on a `let` (`let %1 x = e`) | `syntax/linear-let` | raw expression block |
+| The `UnicodeSyntax` spellings of reserved symbols (`∷`, `⇒`, `→`, `←`, `∀`, `★` and the arrow tails), in a file that switches the extension on | `lex/unicode-syntax` | the ASCII spelling; without the extension these are ordinary operator characters |
+| The kind `*` | `syntax/star-kind` | `Type`; with `NoStarIsType` in the file header `*` is the type operator |
+| Haddock section headings and named chunks in an export list | lint `export-doc-heading` when written as `///` comments | not available |
 | Literate Haskell, `.hs-boot` files | | write them in Haskell |
+
+A handful of Haskell spellings that have a curly counterpart are recognised
+where an expression or a body is expected, and the diagnostic names the
+counterpart:
+
+| Written | Diagnostic | Write instead |
+|---|---|---|
+| `\x -> e`, `\case`, `case e of`, `do`, `let ... in`, `if ... then` | `syntax/haskell-syntax` | `x => e`, `match { }`, `match (e) { }`, a block `{ }`, a block with `let` statements, `if (c) a else b` |
+| `class C a where`, `instance C T where` | `syntax/body-where` | braces directly after the head |
+| `module M where` | `syntax/module-where` | `module M` |
+
+## Haskell feature coverage
+
+How each feature of Haskell and GHC is written. *Native*: curly has its own
+notation, described in this document. *Pass-through*: the Haskell text is
+valid curly as it stands (apart from calls, type arguments and `:`), and is
+copied. *Raw block only*: no notation; the Haskell goes into `[hs| ... |]`.
+Every native and pass-through row except type abstractions is exercised by
+a program of the compile test suite.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Functions, operators, `where`, guards, local fixity declarations | native | definitions are always in prefix form: `fn (<+>)(a, b)` |
+| Signatures, local signatures, `forall`, higher-rank types (`RankNTypes`, `ImpredicativeTypes`) | native | `f : forall a. [a] -> Int`, or inline annotations |
+| Partial type signatures | pass-through | `_` in a signature or an annotation, `_ =>` as an extra-constraints wildcard |
+| Typed holes | pass-through | `_name` anywhere; a bare `_` as a whole argument is a placeholder, so the hole is `(_)` there |
+| Equality constraints `a ~ b`, `a ~~ b` | pass-through | in a context or a `where` constraint list |
+| Type applications, in expressions and constructor patterns | native | `read@Int(s)`, `Just@Int(n)`; no space around `@` |
+| Type abstractions (`TypeAbstractions`) | native | `fn f(@a, x)`, `(@t) => e`; needs a GHC that has the extension |
+| `if`, `MultiWayIf` | native | `if (c) a else b`, `if { | c -> a }` |
+| `case`, `LambdaCase`, `\cases` | native | `match (e) { }`, `match { }`, `fn { (a, b) -> e }` |
+| View patterns, pattern signatures, bang and lazy patterns, as-patterns | native | `(f -> p)`, `(x : T)`, `!x`, `~x`, `x@p` |
+| Record puns and wildcards | pass-through | `P { x, y = q }`, `P { .. }` |
+| Record update | native | `{ ...r, x = 1 }`; under `OverloadedRecordUpdate` it uses the `getField` and `setField` in scope |
+| `OverloadedRecordDot`, `DuplicateRecordFields`, `NoFieldSelectors` | pass-through | `r.x`, `(.x)`, `(.x.y)` |
+| `do`, `mdo`, `rec`, `QualifiedDo`, `ApplicativeDo` | native | a block `{ }`, `mdo { }`, `rec { }`, `M.do { }`; a qualified `mdo` is not supported |
+| List comprehensions, parallel comprehensions, monad comprehensions | native | `[e | let x <- xs]` |
+| `TransformListComp`, arrow notation, `static` | raw block only | |
+| Operator sections, backtick sections, tuple sections | pass-through | `(+ 1)`, `` (`div` 2) ``, `(, x)` |
+| Enumerations | pass-through | `[a ..]`, `[a, b .. c]` |
+| Negation | native | `LexicalNegation` is always on |
+| Numeric literals: hexadecimal, octal, binary, underscores, hexadecimal floats, exponents | pass-through | `NegativeLiterals` and `NumDecimals` change nothing in the notation |
+| Character and string literals, all escapes, string gaps | pass-through | |
+| `OverloadedStrings`, `OverloadedLists`, `RebindableSyntax` | pass-through | literals, `if` and blocks become what GHC makes of them; under `RebindableSyntax` a literal `-5` is `fromInteger(-5)` |
+| Names and operators outside ASCII | pass-through | `UnicodeSyntax` spellings of reserved symbols are not supported |
+| `data`, `newtype`, records, strictness and `UNPACK`, empty data types | native | |
+| Existential and GADT-style constructors, kind signatures | native | |
+| Deriving clauses with strategies and `via`, standalone deriving | native | |
+| Type operators, infix or prefix heads (`data a :+: b`, `data (:+:)<a, b>`) | native | `*` is a type operator under `NoStarIsType` |
+| Promoted constructors, type-level literals and lists (`DataKinds`) | native | `'Z`, `'[a, b]`, `'(a, b)` |
+| Type synonyms, type and data families, role annotations | native | |
+| `type data`, datatype contexts | not supported | `type data` in a raw block |
+| Classes, instances, functional dependencies, default signatures, associated types, quantified constraints | native | |
+| Pattern synonyms | native | the head in prefix form |
+| `foreign` and `default` declarations | native | `default` for a named class: raw block |
+| Imports: `qualified`, `as`, `hiding`, `safe`, package imports, `{-# SOURCE #-}` | pass-through | `qualified` before the module name only |
+| Import and export namespaces `type`, `pattern` | pass-through | |
+| Pragmas in the file header, on declarations, in front of expressions | native | types and expressions inside `SPECIALIZE`, `RULES` and `ANN` are in curly notation |
+| `MagicHash`, unboxed tuples and sums, overloaded labels, implicit parameters, linear types | native | quoted labels and a multiplicity on `let`: raw block |
+| Template Haskell, quasi-quotes | native | |
+| CPP | native | directives around whole declarations, statements and alternatives |
+| Haddock comments | native | `///`, `//^`, `/** */` on modules, exports, declarations, constructors, fields, arguments and methods; no section headings or named chunks |
+| n+k patterns, or-patterns | not supported | |
+| Literate Haskell, `.hs-boot` files | not supported | written in Haskell |
 
 When the cabal file enables an extension that changes the lexing, GHC
 applies it to the whole generated file. Tell curly with `-X`, so that both

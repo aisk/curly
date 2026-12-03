@@ -480,7 +480,8 @@ diagnosticToJson enc index d = JObject
   [ ("range", JObject [("start", position start), ("end", position (max start end))])
   , ("severity", JInt (case diagSeverity d of
       SevError -> 1
-      SevWarning -> 2))
+      SevWarning -> 2
+      SevInfo -> 3))
   , ("code", JString (diagRule d))
   , ("source", JString "curly")
   , ("message", JString (diagMessage d))

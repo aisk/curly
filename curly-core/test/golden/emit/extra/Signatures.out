@@ -1,0 +1,11 @@
+(2,False,(1,True),True,"True")
+4
+(5,(1,True),[1])
+((1,True),"1True",3,'q')
+(False,'c',"42",True,True,'z')
+(4,False)
+(42,"Just 1",[1,2],1)
+(3,"hi",3,3)
+("'c'",3,[2,4],3)
+(3.0,0,Left 1,Just 'x')
+((5,True),3)

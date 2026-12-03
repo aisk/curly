@@ -11,7 +11,7 @@ import Data.List (intercalate);
 -- | A sum type.
 data Shape
   = Circle Double             -- ^ radius
-  | Rect Double  Double       -- width, height
+  | Rect Double  Double       -- ^ width, height
   | Unit
   deriving (Show, Eq);
 

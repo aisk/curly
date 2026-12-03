@@ -1,0 +1,91 @@
+{-# LANGUAGE ParallelListComp, MonadComprehensions #-}
+// Control: multi-way if, lambda case with several arguments, view patterns,
+// pattern signatures, record puns and wildcards, recursive and qualified
+// do, pragmas in front of an expression.
+module Main (main)
+
+import Control.Monad.Fix (MonadFix)
+import qualified Data.Functor.Identity as I
+import qualified Indexed as M
+
+data P = P { px: Int, py: Int } deriving (Show)
+
+fn mw(n: Int): String = if {
+  | n < 0 -> "neg"
+  | let Just(k) <- lookup(n, [(1, "one")]), let l = length(k), l > 0 -> k
+  | otherwise -> "other"
+}
+
+fn lc(m: Maybe<Int>): Int = (match { Just(x) -> x; Nothing -> 0 })(m)
+
+let cs: Int -> Int -> Int = fn { (0, m) -> m; (n, m) | n > m -> n - m
+                                                    | otherwise -> n + m }
+
+fn vp(xs: [Int]): Int = match (xs) {
+  (length -> 0) -> 0
+  (sum -> s) | s > 10 -> s
+  (map((* 2)) -> (y :: _)) -> y
+  _ -> -1
+}
+
+fn ps((x : Int): Int, (y : Int): Int): Int = x + y
+
+fn pun(P { px, py = q }: P): Int = px + q
+fn wild(P { .. }: P): Int = px * py
+fn mk(px: Int): P = { let py = px + 1; P { .. } }
+fn mk2(px: Int, py: Int): P = P { px, py }
+fn up(p: P, px: Int): P = { ...p, px }
+fn part(P { px, .. }: P): Int = px + py
+
+fn comp(): [Int] = [x | let x <- [1 .. 3] | let _y <- "ab"]
+fn mcomp(m: Maybe<Int>): Maybe<Int> = [x + y | let x <- m, let y <- Just(1), x > 0]
+
+// recursive do
+
+fn knot(): IO<[Int]> = mdo {
+  let xs <- pure(1 :: map((* 2), take(3, xs)))
+  pure(xs)
+}
+
+fn knot2<m>(): m<[Int]> where MonadFix<m> {
+  rec {
+    let ys <- pure(1 :: zs)
+    let zs <- pure(take(2, ys))
+  }
+  pure(ys)
+}
+
+fn knot3(): IO<Int> {
+  rec { let a = b + 1; let b <- pure(1) }
+  pure(a)
+}
+
+// qualified do: the statements use the operators of the module
+
+fn qdo(): M.Ix<Int> = M.do {
+  let x <- M.ret(1)
+  M.ret(())
+  let y = x + 1
+  M.ret(y)
+}
+
+// pragmas in front of an expression
+
+fn scc1(x: Int): Int = {-# SCC "f_body" #-} x + 1
+fn scc2(x: Int): Int = {-# SCC g_body #-} (x * 2)
+fn scc3(x: Int): Int = 1 + {-# SCC "inner" #-} x
+
+fn main(): IO<()> {
+  putStrLn(mw(-1) ++ mw(1) ++ mw(5))
+  print(lc(Just(2)) + cs(0, 1) + cs(5, 2) + cs(1, 2))
+  print(map(vp, [[], [20], [1, 2], [0]]))
+  print(ps(1, 2) + pun(P(1, 2)) + wild(P(3, 4)) + part(P(5, 6)))
+  print((mk(1), mk2(1, 2), up(P(0, 0), 9), comp()))
+  print((mcomp(Just(1)), mcomp(Just(0)), mcomp(Nothing)))
+  knot() >>= print
+  knot2() >>= print
+  print(I.runIdentity(knot2()))
+  knot3() >>= print
+  print(M.run(qdo()))
+  print(scc1(1) + scc2(2) + scc3(3))
+}

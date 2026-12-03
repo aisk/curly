@@ -1,0 +1,9 @@
+ab1
+["a","b"]
+(A {name = "a", inner = B {name = "x", n = 0}},A {name = "a", inner = B {name = "b", n = 2}})
+2
+(1,2.0,3,3,1,4)
+18
+(D1,C 1,D 1,3,1,3,Gd 'x',Rd {rf = 1},C 2)
+anonanonanonanonNothingNothing
+False

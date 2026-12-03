@@ -1,0 +1,12 @@
+// An import of the interface in a .hs-boot file.  Nothing here needs a
+// cycle to be broken, so GHC calls the pragma unnecessary: the test compiles
+// this program with -Wno-unused-imports.
+module Main (main)
+
+import {-# SOURCE #-} Boot (Boxed, unbox)
+import {-# SOURCE #-} qualified Boot as B
+import qualified Boot as Real
+
+fn boot(t: Boxed): Int = unbox(t) + B.unbox(t)
+
+fn main(): IO<()> = print(boot(Real.Boxed(2)))

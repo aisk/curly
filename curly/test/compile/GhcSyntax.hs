@@ -42,15 +42,20 @@ data GhcToken = GhcToken
 -- The extensions in force: GHC2021 plus the LANGUAGE pragmas of the file,
 -- with the extensions those imply.
 extensions :: T.Text -> ES.EnumSet LE.Extension
-extensions src = foldl turnOn (ES.fromList (languageExtensions (Just GHC2021))) (concatMap named pragmas)
+extensions src = foldl switch (ES.fromList (languageExtensions (Just GHC2021))) (concatMap named pragmas)
   where
+    switch set (True, e) = turnOn set e
+    switch set (False, e) = ES.delete e set
     turnOn set e = foldl (\s (_, on, e') -> if on then ES.insert e' s else ES.delete e' s)
                          (ES.insert e set) [i | i@(e0, _, _) <- impliedXFlags, e0 == e]
     pragmas = concatMap names (T.splitOn "{-# LANGUAGE " src)
     names chunk = case T.breakOn "#-}" chunk of
       (body, rest) | not (T.null rest), T.length body < 400 -> map T.strip (T.splitOn "," body)
       _ -> []
-    named n = [flagSpecFlag f | f <- xFlags, flagSpecName f == T.unpack n]
+    -- @NoFoo@ turns @Foo@ off
+    named n = case [flagSpecFlag f | f <- xFlags, flagSpecName f == T.unpack n] of
+      [] -> [(False, flagSpecFlag f) | Just off <- [T.stripPrefix "No" n], f <- xFlags, flagSpecName f == T.unpack off]
+      es -> [(True, e) | e <- es]
 
 parserState :: FilePath -> T.Text -> PState
 parserState name src =

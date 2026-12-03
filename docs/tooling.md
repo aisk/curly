@@ -325,8 +325,28 @@ Conventions, which are GHC's:
   `file:line:col:` shape.
 
 What is guaranteed, and checked by the invariant checker and the test suite:
-every identifier and every literal of the source starts, in the generated
-file, at its source line and column. What is not:
+every identifier, every literal, every operator (backtick operators
+included) and every reserved symbol of the source starts, in the generated
+file, at its source line and column. The reserved symbols are `=`, `|`,
+`<-`, `->`, `=>`, `@`, `..` and `:`. Three of the symbols come out under
+another spelling, at the same place: `:` is written `::`, the list cons `::`
+is written `:`, and the `=>` of a lambda is written `->`.
+
+Two kinds of symbol have no counterpart in the output, so there is nothing
+to compare:
+
+- the `:` of an inline annotation in a function head (`fn f(x: A): R`). The
+  head becomes a signature and a clause; the types move into the signature,
+  which has a `::` and arrows of its own, and the colons are dropped;
+- the `=>` of a lambda without parameters (`() => e`), which is just `e`.
+
+Punctuation that the translation removes or supplies is not part of the
+guarantee either: commas, the parentheses of calls and parameter lists, the
+braces and semicolons of blocks, the angle brackets of type arguments, the
+`...` of a spread, and keywords (`fn`, `let` and `match` have no Haskell
+token at their position).
+
+What is not guaranteed:
 
 - The *end* of a span can be a column short, for example for an expression
   that ends with a call, whose `)` is not in the output.
@@ -336,7 +356,6 @@ file, at its source line and column. What is not:
   the meaning.
 - A diagnostic about a generated signature as a whole has the right line and
   an approximate column range.
-- Operators and punctuation are not covered by the guarantee.
 - With `--positions=header`, columns are not exact at all.
 
 ## Emission invariants
@@ -407,7 +426,10 @@ syntactic and takes no part in the translation. `curly check`, `curly build`,
 the `-pgmF` entry point and `curly-lsp` all run it. A finding at level
 *warning* is printed and changes nothing. A finding at level *error* is
 treated like a syntax error: `curly check` exits with 1, `curly build` does
-not write the file, the preprocessor fails.
+not write the file, the preprocessor fails. A finding at level *info* is a
+remark from a rule that guesses and can be wrong: it is printed with `info:`
+where a warning has `warning:`, an editor shows it as information, and it
+changes nothing either.
 
 | Code | Rule | Default | Finds |
 |---|---|---|---|
@@ -419,16 +441,26 @@ not write the file, the preprocessor fails.
 | L6 | `empty-parens` | warning | empty parentheses that do nothing: `e()()`, `Nothing()`, `3()` |
 | L7 | `nullary-lambda` | warning | `() => e`, which is `e` |
 | L8 | `hole-in-operator-arg` | warning | `_` as an operand inside an argument, as in `map(_ + 1, xs)`: a typed hole, not a placeholder |
+| L9 | `tuple-trailing-comma` | warning | a comma before the `)` of a tuple that spans several lines, as in `(a,⏎ b,⏎)`: that is a tuple section, a function, and not a tuple with a trailing comma |
 | L10 | `js-operator` | warning | the operators `!=`, `!==`, `===`, and a prefix `!` where an expression is expected |
+| L11 | `tuple-param-lambda` | info | `(a, b) => e` as an argument of a call that has a list of tuples of that size among its other arguments, written out or made by `zip`, `zip3`, `toList`, `assocs`, `toAscList`, `toDescList` or `indexed` (qualified or not): the lambda takes two arguments; one that takes a pair apart is `((a, b)) => e` |
+| L12 | `pure-block-statement` | info | an expression statement that is not the last statement of the body block of a function with inline annotations, when the block has no `let p <- e` and the result type is not a type application (`IO<()>`, `m<a>`) or a type variable: a block in a pure function is a `let ... in` |
 | L13 | `negation-precedence` | warning | a negation directly followed by `^`, `^^`, `**` or a backtick operator: `-x ^ 2` is `(-x) ^ 2` |
 | L14 | `pun-in-trailing-block` | warning | `p { age }`: a trailing block that passes `age` to `p`, not a record update |
 | L15 | `trailing-lambda-scope` | warning | a trailing block that starts with a lambda and has more statements: the lambda ends at the first |
 | L16 | `constraint-in-return-type` | warning | `=>` at the top of an inline result type: constraints go in the `where` clause |
 | L17 | `glued-operator` | warning | an operator that starts with `=>`, `->`, `<-` or `=`, as in `x=>-x`, and is neither defined in the file nor a well-known one: a space is probably missing |
+| L18 | `export-doc-heading` | warning | a `///` comment in the export list that starts with `*` or `$`: Haddock's section headings and named chunks have no curly notation, and the comment is written as an ordinary documentation comment |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-`, `!` or `~` on a new line: not a binary operator |
 | N6 | `newline-pragma` | warning | a line break directly after `UNPACK`, `NOUNPACK`, `SCC`, `OVERLAPPING`, `OVERLAPPABLE`, `OVERLAPS`, `INCOHERENT`, `SOURCE` and similar pragmas, which ends the statement |
 | N8 | `newline-backtick` | warning | an escaped name at the start of a line that looks like the start of a statement: it is read as an infix operator |
+
+L11 and L12 are heuristics. L11 does not know what the function does with
+its arguments (`foldl((acc, p) => ..., z, [(1, 2)])` is reported although it
+is right), and L12 takes a result type that is a bare name for the type of a
+value, which is wrong for a synonym of a monadic type (`type App = ...`).
+That is why they are remarks; `// curly-ignore:` silences one.
 
 The N rules belong to the automatic semicolon rules of
 [language.md](language.md#automatic-semicolons). N1 and N2 stay silent when
@@ -444,10 +476,11 @@ Command line switches, the same for `curly check`, `curly build` and
 | Switch | |
 |---|---|
 | `--lint=off` | run no rule that has no level of its own |
-| `--lint=warn` | report all such rules as warnings |
+| `--lint=warn` | report all such rules as warnings, also those that are remarks or errors by default |
 | `--lint=default` | report them at their default level |
 | `--lint=error` | report all such rules as errors |
 | `--no-lint=RULE[,RULE...]` | turn the named rules off |
+| `--lint-info=RULE[,RULE...]` | report the named rules as remarks |
 | `--lint-warn=RULE[,RULE...]` | report the named rules as warnings |
 | `--lint-error=RULE[,RULE...]` | report the named rules as errors |
 
@@ -483,15 +516,16 @@ bad.curly:7:11: error: [syntax/juxtaposition]
   |           ^
 ```
 
-The word after the position is `error` or `warning`; the identifier in
+The word after the position is `error`, `warning` or `info` (a remark of
+the lint); the identifier in
 brackets names the rule. The message texts are in English. The
 rule identifiers are stable, and are what tests, `curly-ignore` comments and
 editor integrations should rely on. They fall into families:
 
 | Family | Reported by | Examples |
 |---|---|---|
-| `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/angle-in-expression`, `syntax/brace-on-new-line`, `syntax/partial-annotation` |
+| `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/unicode-syntax`, `lex/tab` (warning) |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/angle-in-expression`, `syntax/brace-on-new-line`, `syntax/partial-annotation`, `syntax/infix-definition`, `syntax/haskell-syntax` |
 | `cpp/...` | the lexer, for preprocessor directives | `cpp/directive-position` |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
@@ -699,16 +733,25 @@ A top-level declaration that `from-hs` cannot translate is kept, as Haskell,
 in a raw block `[hs| ... |]`, and a line on standard error says how many and
 which. This covers what curly has no notation for (an operator constructor
 declared in prefix form, `type data`, datatype contexts, a visible kind
-application) and a few others: `mdo` and `rec`, parallel list
-comprehensions, a typed hole `_` in argument position, `WARNING` and
-`DEPRECATED` pragmas, pragmas that contain types (`SPECIALIZE`, `RULES`,
-`ANN`, `COMPLETE` with a result type; curly has a notation for these, but
-`from-hs` does not produce it yet). GADT-style declarations, families and
+application, record syntax with an operator constructor, n+k patterns) and
+a few others: `TransformListComp` qualifiers, and the pragmas `RULES`, `ANN`
+and `COMPLETE` with a result type (curly has a notation for these, but
+`from-hs` does not produce it yet). `mdo` and `rec` blocks, qualified `do`,
+parallel list comprehensions, typed holes, type arguments of constructor
+patterns, `SCC` pragmas in expressions, and the pragmas `WARNING`,
+`DEPRECATED` and `SPECIALIZE` are translated. GADT-style declarations, families and
 their instances, class bodies with associated types, standalone deriving,
 pattern synonyms, `foreign` and `default` declarations and role annotations
 are translated; the infix head of a pattern synonym comes out in prefix
 form, `pattern (:>)(x, y)`. An unsupported construct inside an
 expression takes its whole top-level declaration with it.
+
+Documentation comments keep their place: `-- |` becomes `///`, and a `-- ^`
+after a constructor, a field or an argument of a signature becomes `//^`
+after the same item. A signature whose arguments are documented is kept as a
+signature, one argument a line, and is not folded into the annotations of
+the `fn`. The section headings (`-- * ...`) and named chunks of an export
+list become ordinary comments, since curly has no notation for them.
 
 The constructs of the extensions that change the lexing are translated to
 their curly notation: `MagicHash` names and literals, unboxed tuples and

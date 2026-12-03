@@ -1,0 +1,89 @@
+{-# LANGUAGE DuplicateRecordFields, NoFieldSelectors, OverloadedRecordDot, StrictData #-}
+{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingVia, DeriveTraversable, StandaloneDeriving #-}
+// Records: field access with a dot, fields that share a name, strictness
+// annotations, deriving strategies, data types without constructors.
+module Main (main)
+
+import qualified Data.Kind as K
+import Data.Monoid (Sum(..))
+import GHC.Generics (Generic)
+
+data A = A { name: String, inner: B } deriving (Show)
+data B = B { name: String, n: Int } deriving (Show)
+
+fn f(a: A): String = a.name ++ a.inner.name ++ show(a.inner.n)
+fn g(as: [A]): [String] = map((.name), as) ++ map((.inner.name), as)
+fn u(a: A): A = { ...a, inner = B { name = "x", n = 0 } }
+fn u2(a: A): A = { ...a, inner = { ...a.inner, n = a.inner.n + 1 } }
+fn h(a: A): Int = (a.inner).n + a
+  .inner
+  .n
+fn k(a: A): Int = length(a.name) + negate(a.inner.n) + -a.inner.n
+fn name(x: Int): Int = x
+
+// strictness
+
+data S = S(!Int, ~Int, {-# UNPACK #-} !Double, {-# NOUNPACK #-} !Int)
+data R = R { a: !Int, b: ~[Int], c: {-# UNPACK #-} !Int }
+data I = !Int :+ ~Int
+data G where { G : !Int -> ~Int -> {-# UNPACK #-} !Int -> G }
+
+fn s1(!x: Int, ~_: Int): Int = x
+fn s2(~(p, q): (Int, Int), !(r, _): (Int, Int)): Int = p + q + r
+fn s3(xs: [Int]): Int {
+  let !len = length(xs)
+  let ~(p, q) = (len, (undefined : Int))
+  let !(r, _) = (p, q)
+  len + r
+}
+fn s4(m: Maybe<Int>): Int = match (m) { Just(!v) -> v; ~_ -> 0 }
+fn s5(): Int = ((!x) => x + 1)(1) + ((~_, !z) => z)((undefined : Int), 2)
+fn s6(x: Int): Int = x `seq` y where { let !y = x + 1 }
+
+// deriving
+
+class Named<t> { fn named(_: t): String = "anon" }
+
+data D1 = D1 | D2 deriving Show
+data C<t> = C(t) deriving (Show, Eq, Ord, Functor, Foldable, Traversable)
+data D = D(Int)
+  deriving stock (Show, Eq)
+  deriving anyclass (Named)
+  deriving stock Generic
+newtype N = N(Int)
+  deriving newtype (Show, Num)
+  deriving (Semigroup, Monoid) via Sum<Int>
+  deriving stock Eq
+  deriving anyclass Named
+newtype M = M(Int) deriving (Semigroup) via (Sum<Int>) deriving newtype Show
+data E = E deriving ()
+data Gd<t> where { Gd : t -> Gd<t> } deriving (Show)
+data Rd { rf: Int } deriving stock (Show) deriving anyclass (Named)
+data V
+data V2 deriving (Show)
+data V3 : K.Type
+instance deriving Show<V>
+instance deriving stock Eq<D1>
+instance deriving anyclass Named<D1>
+instance deriving newtype Eq<M>
+instance deriving via Sum<Int> Monoid<M>
+
+fn empties(v: Maybe<V>, w: Maybe<V2>, x: Maybe<V3>, e: E): String =
+  show(v) ++ show(w) ++ match (x) { Nothing -> match (e) { E -> "" }; Just(_) -> "?" }
+
+fn main(): IO<()> {
+  let x = A { name = "a", inner = B { name = "b", n = 1 } }
+  putStrLn(f(x))
+  print(g([x]))
+  print((u(x), u2(x)))
+  print(h(x) + k(x) + name(1))
+  let S(p1, _, p3, p4) = S(1, undefined, 2.0, 3)
+  let r = R { a = 1, b = undefined, c = 2 }
+  let i :+ _ = 1 :+ undefined
+  let G(g1, _, g3) = G(1, undefined, 3)
+  print((p1, p3, p4, r.a + r.c, i, g1 + g3))
+  print(s1(1, undefined) + s2((1, 2), (3, 4)) + s3([1, 2]) + s4(Just(1)) + s5() + s6(1))
+  print((D1, C((1 : Int)), D(1), N(1) + N(2), N(1) <> mempty, M(1) <> M(2), Gd('x'), Rd(1), fmap((+ 1), C((1 : Int)))))
+  putStrLn(named(D(1)) ++ named(N(1)) ++ named(D1) ++ named(Rd(2)) ++ empties(Nothing, Nothing, Nothing, E))
+  print(D1 == D2 && M(1) == mempty)
+}

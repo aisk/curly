@@ -167,6 +167,64 @@ negativeCases =
       "  putStrLn(describe((1 : Int)))" "  putStrLn(describ((1 : Int)))" 11
   , Negative "n71" "type mismatch in a branch of a preprocessor conditional in a class body" "Cpp"
       "  fn describe(_) = \"big\"" "  fn describe(_) = True" 19
+  , Negative "n72" "type misspelt under a wildcard in a partial signature" "Signatures"
+      "isJust : Maybe<_> -> Bool" "isJust : Mabye<_> -> Bool" 9
+  , Negative "n73" "class misspelt in the context of a higher-rank parameter" "Signatures"
+      "k: forall a. Show<a> => a -> String" "k: forall a. Shw<a> => a -> String" 13
+  , Negative "n74" "type variable misspelt in an equality constraint" "Signatures"
+      "where a ~ b, Eq<a> = x == y" "where a ~ c, Eq<a> = x == y" 10
+  , Negative "n75" "type misspelt in a type application" "Signatures"
+      "read@Int(\"42\")" "read@Itn(\"42\")" 5
+  , Negative "n76" "type misspelt in a type application of a constructor pattern" "Signatures"
+      "Just@Int(n) -> n" "Just@Itn(n) -> n" 5
+  , Negative "n77" "type misspelt in the annotation of a local let" "Signatures"
+      "let n: Int = 3" "let n: Itn = 3" 7
+  , Negative "n78" "type misspelt in the signature of an operator of a where clause" "Operators"
+      "(|+|) : Int -> Int -> Int" "(|+|) : Itn -> Int -> Int" 8
+  , Negative "n79" "undefined function in a backtick section" "Operators"
+      "(`div` 2)(9)" "(`dvi` 2)(9)" 1
+  , Negative "n80" "undefined name after a tuple section" "Operators"
+      "(1, 'c',)(True)" "(1, 'c',)(Tru)" 10
+  , Negative "n81" "undefined name in an enumeration" "Operators"
+      "[x, y ..  y + 2]" "[x, y ..  z + 2]" 10
+  , Negative "n82" "type operator misspelt in a parameter annotation" "Operators"
+      "fn f1(x: Int :+: Bool)" "fn f1(x: Int :+ Bool)" 13
+  , Negative "n83" "undefined operator outside ASCII" "Operators"
+      "数) ⊕ x₁" "数) ⊗ x₁" 3
+  , Negative "n84" "undefined name in a guard of a multi-way if" "Control"
+      "  | n < 0 -> \"neg\"" "  | m < 0 -> \"neg\"" 4
+  , Negative "n85" "undefined function in a view pattern" "Control"
+      "(sum -> s) | s > 10" "(summ -> s) | s > 10" 1
+  , Negative "n86" "type misspelt in a pattern signature" "Control"
+      "fn ps((x : Int): Int" "fn ps((x : Itn): Int" 11
+  , Negative "n87" "undefined name in a recursive block" "Control"
+      "take(3, xs)))" "take(3, ys)))" 8
+  , Negative "n88" "undefined function in a qualified block" "Control"
+      "let x <- M.ret(1)" "let x <- M.rte(1)" 9
+  , Negative "n89" "undefined name after a pragma in front of an expression" "Control"
+      "{-# SCC \"f_body\" #-} x + 1" "{-# SCC \"f_body\" #-} y + 1" 21
+  , Negative "n90" "undefined name at the end of an applicative block" "ApplicativeDo"
+      "pure(x + y + z)" "pure(x + y + w)" 13
+  , Negative "n91" "constructor misspelt in front of a string pattern" "Overloaded"
+      "Name(\"abc\") -> True" "Nmae(\"abc\") -> True" 0
+  , Negative "n92" "undefined name in a rebound conditional" "Rebindable"
+      "if (c) 1 else 2" "if (d) 1 else 2" 4
+  , Negative "n93" "class misspelt in a deriving clause with a strategy" "Records"
+      "deriving anyclass (Named)\n  deriving stock Generic" "deriving anyclass (Namd)\n  deriving stock Generic" 19
+  , Negative "n94" "type misspelt behind a strictness mark" "Records"
+      "data S = S(!Int, ~Int" "data S = S(!Itn, ~Int" 12
+  , Negative "n95" "undefined name after a chain of field selections" "Records"
+      "show(a.inner.n)\n" "show(b.inner.n)\n" 5
+  , Negative "n96" "module misspelt in a safe import (reported at the import)" "Imports"
+      "import safe qualified Data.Ord as O" "import safe qualified Data.Odr as O" 0
+  , Negative "n97" "undefined name in an import list of a package import" "Imports"
+      "import \"base\" Data.List (sortOn)" "import \"base\" Data.List (sortOnn)" 25
+  , Negative "n98" "undefined function after strings with gaps" "Literals"
+      "  print(dbls())" "  print(dbsl())" 8
+  , Negative "n99" "undefined name after a signature with documented arguments" "Haddock"
+      "fn f(x, _) = x" "fn f(x, _) = y" 13
+  , Negative "n100" "undefined name after raw blocks in type position" "RawPositions"
+      "|] = Just(x)" "|] = Just(y)" 10
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

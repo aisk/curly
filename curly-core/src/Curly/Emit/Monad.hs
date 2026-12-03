@@ -290,6 +290,9 @@ visit t body = do
     else do
       flushPending
       mapM_ docComment (docs (tokLeading t))
+      -- a `//^` line continues the one above it only when no token stands
+      -- between the two: after a token it documents another item
+      modify (\s -> s { stLastDoc = Nothing })
       body
       modify (\s -> s { stPending = if stNoDocs st then [] else docs (tokTrailing t) })
   where
