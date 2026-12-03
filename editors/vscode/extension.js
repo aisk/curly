@@ -17,8 +17,9 @@ exports.activate = function () {
       { scheme: 'file', language: 'curly' },
       { scheme: 'file', language: 'haskell' },
     ],
-    // the settings of the build, at the start and whenever they change
-    initializationOptions: { curly: { build: config.get('build') } },
+    // the settings of the build and of haskell-language-server, at the start
+    // and whenever they change
+    initializationOptions: { curly: { build: config.get('build'), hls: config.get('hls') } },
     synchronize: { configurationSection: 'curly' },
   });
   return client.start();

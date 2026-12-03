@@ -18,14 +18,19 @@
     "virtualWorkspaces": false,
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In a workspace that is not trusted, the settings of the workspace cannot choose the server program or switch the build on.",
+      "description": "In a workspace that is not trusted, the settings of the workspace cannot choose the server program, switch the build on or start haskell-language-server.",
       "restrictedConfigurations": [
         "curly.server.path",
         "curly.server.arguments",
         "curly.build.enable",
         "curly.build.command",
         "curly.build.directory",
-        "curly.build.rawMessages"
+        "curly.build.rawMessages",
+        "curly.hls.enable",
+        "curly.hls.path",
+        "curly.hls.arguments",
+        "curly.hls.outDir",
+        "curly.hls.sourceDirs"
       ]
     }
   },
@@ -93,6 +98,44 @@
           "default": false,
           "scope": "window",
           "markdownDescription": "Show the messages of GHC as GHC wrote them. Off by default: the types in a message are shown in curly notation, `Map<k, [v]>` for `Map k [v]`."
+        },
+        "curly.hls.enable": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "markdownDescription": "Run haskell-language-server behind the `.curly` files of a project whose generated directory cabal compiles: type errors while you type, hover, completion, go to definition and find references. Off by default: no program is started unless this is switched on. Takes effect when the window is reloaded."
+        },
+        "curly.hls.path": {
+          "type": "string",
+          "default": "haskell-language-server-wrapper",
+          "scope": "machine-overridable",
+          "markdownDescription": "The haskell-language-server program: a name that is looked up on the PATH, or a path."
+        },
+        "curly.hls.arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine-overridable",
+          "markdownDescription": "Arguments for haskell-language-server after `--lsp`, for example `+RTS`, `-M4g`, `-RTS`."
+        },
+        "curly.hls.outDir": {
+          "type": "string",
+          "default": "gen",
+          "scope": "window",
+          "markdownDescription": "The output directory of `curly build`, relative to the package: its `-o` option."
+        },
+        "curly.hls.sourceDirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "src"
+          ],
+          "scope": "window",
+          "markdownDescription": "The source directories of `curly build`, relative to the package."
         }
       }
     }

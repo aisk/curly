@@ -13,7 +13,8 @@
 -- curly position carries and is exact for all of the above; the server uses
 -- it for curly's own diagnostics.  'columnToCharacter' starts from a line
 -- and column, which is all there is in a diagnostic of GHC.
--- 'positionToOffset' goes the other way, for a position the editor sends.
+-- 'positionToOffset' goes the other way, for a position the editor sends,
+-- and 'characterToColumn' turns such a position into a column of GHC.
 module Curly.Lsp.Position
   ( Encoding (..)
   , encodingName
@@ -23,6 +24,7 @@ module Curly.Lsp.Position
   , offsetToLsp
   , positionToOffset
   , columnToCharacter
+  , characterToColumn
   , units
   ) where
 
@@ -102,6 +104,24 @@ columnToCharacter enc line column = go 1 0 (T.unpack line)
     go _ !n [] = n
     go !col !n (c : cs)
       | next > column = n
+      | otherwise = go next (n + width) cs
+      where
+        next | c == '\t' = ((col - 1) `div` 8 + 1) * 8 + 1
+             | otherwise = col + 1
+        width | enc == Utf16 && c > '\xFFFF' = 2
+              | otherwise = 1
+
+-- | The curly (or GHC) column of an LSP character in a line: the inverse of
+-- 'columnToCharacter'.  A character inside a surrogate pair is the code
+-- point it belongs to; one past the end of the line counts on from the end,
+-- one column for each unit.
+characterToColumn :: Encoding -> Text -> Int -> Int
+characterToColumn enc line character = go 1 0 (T.unpack line)
+  where
+    go :: Int -> Int -> String -> Int
+    go !col !n [] = col + max 0 (character - n)
+    go !col !n (c : cs)
+      | n + width > character = col
       | otherwise = go next (n + width) cs
       where
         next | c == '\t' = ((col - 1) `div` 8 + 1) * 8 + 1

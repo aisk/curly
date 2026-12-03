@@ -1,14 +1,16 @@
 cabal-version:      2.4
 name:               curly-lsp
 version:            0.1.0.0
-synopsis:           Language server for curly: diagnostics, outline, GHC's diagnostics from the build
+synopsis:           Language server for curly: diagnostics, outline, GHC's diagnostics, a proxy for haskell-language-server
 description:
   A small language server: the diagnostics of
   curly's own parser and lint for @.curly@ files and for @.hs@ files that
   select curly as their preprocessor, document symbols, folding and selection
   ranges, and, if it is switched on, the diagnostics of GHC from the build of
-  the project.  It depends on GHC's boot libraries and
-  curly-core only; the JSON and the LSP framing are implemented here.
+  the project, or a haskell-language-server process behind the curly
+  documents for types, hover, completion and definitions.  It depends on
+  GHC's boot libraries and curly-core only; the JSON and the LSP framing are
+  implemented here.
 build-type:         Simple
 
 common shared
@@ -31,6 +33,10 @@ library
         Curly.Lsp.Build
         Curly.Lsp.Outline
         Curly.Lsp.Runner
+        Curly.Lsp.Project
+        Curly.Lsp.SourceMap
+        Curly.Lsp.Hls
+        Curly.Lsp.Child
         Curly.Lsp.Server
     build-depends:
         base        >=4.17 && <5,
@@ -59,6 +65,9 @@ executable curly-lsp
 
 -- The JSON module, the position conversion, the protocol driven as a pure
 -- function, and the executable as a process (cabal puts it on the PATH).
+-- The proxy for haskell-language-server is tested against a scripted peer:
+-- as a pure function, and as a process, for which the test executable
+-- itself stands in.  CURLY_TEST_HLS adds a session with the real one.
 test-suite lsp
     import:           shared
     type:             exitcode-stdio-1.0
@@ -72,6 +81,9 @@ test-suite lsp
         BuildTests
         OutlineTests
         FormatTests
+        ProxyTests
+        HlsTests
+        FakeHls
         TestUtil
         Timed
     build-tool-depends: curly-lsp:curly-lsp, curly:curly

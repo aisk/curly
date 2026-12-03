@@ -13,6 +13,19 @@ local build = {
   -- rawMessages = true,                       -- GHC's messages as they are, types in Haskell notation
 }
 
+-- Types: with `enable = true` the server starts haskell-language-server for
+-- the .curly files of a project whose cabal file compiles the directory that
+-- `curly build` writes (gen/), and passes on its type errors, hover,
+-- completion, definitions and references.  Run `curly build` once first; the
+-- generated files have to exist.  No program is started while it is false.
+local hls = {
+  enable = false,
+  -- path = 'haskell-language-server-wrapper',   -- the default; a name on the PATH or a path
+  -- arguments = { '+RTS', '-M4g', '-RTS' },     -- after --lsp
+  -- outDir = 'gen',                             -- the -o of curly build
+  -- sourceDirs = { 'src' },                     -- its source directories
+}
+
 vim.api.nvim_create_autocmd('FileType', {
   -- haskell: for Foo.hs files that start with {-# OPTIONS_GHC -F -pgmF curly #-}.
   -- The server says nothing about a .hs file without that header.
@@ -22,8 +35,8 @@ vim.api.nvim_create_autocmd('FileType', {
       name = 'curly-lsp',
       cmd = { 'curly-lsp' },   -- lint options go here: { 'curly-lsp', '--no-lint=nullary-lambda' }
       root_dir = vim.fs.root(args.buf, { 'cabal.project', 'stack.yaml', '.git' }),
-      init_options = { curly = { build = build } },
-      settings = { curly = { build = build } },
+      init_options = { curly = { build = build, hls = hls } },
+      settings = { curly = { build = build, hls = hls } },
     })
   end,
 })

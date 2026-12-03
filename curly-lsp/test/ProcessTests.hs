@@ -6,7 +6,18 @@
 -- compiler is @CURLY_TEST_GHC@ (default @ghc-9.6.6@), and the same is done
 -- with every compiler named in @CURLY_TEST_OTHER_GHCS@ (separated by
 -- blanks).
-module ProcessTests (tests) where
+module ProcessTests
+  ( tests
+    -- * For other tests that run the server
+  , withServer
+  , withServerIn
+  , workspace
+  , send
+  , receive
+  , receiveUntil
+  , waitFor
+  , isLog
+  ) where
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (finally)
@@ -20,7 +31,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.Directory
-import System.Environment (lookupEnv)
+import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath
 import System.IO
@@ -291,8 +302,14 @@ waitFor what condition = go (300 :: Int)
 -- minutes, and the server is killed with its process group when the action
 -- ends, however it ends.
 withServer :: [String] -> (Handle -> Handle -> IO ExitCode -> IO a) -> IO a
-withServer args action =
-  withCreateProcess (proc "curly-lsp" args) { std_in = CreatePipe, std_out = CreatePipe, create_group = True } $ \i o _ process ->
+withServer = withServerIn []
+
+-- | 'withServer' with variables added to the environment of the server.
+withServerIn :: [(String, String)] -> [String] -> (Handle -> Handle -> IO ExitCode -> IO a) -> IO a
+withServerIn variables args action = do
+  inherited <- getEnvironment
+  let environment = variables ++ [kv | kv@(k, _) <- inherited, k `notElem` map fst variables]
+  withCreateProcess (proc "curly-lsp" args) { std_in = CreatePipe, std_out = CreatePipe, create_group = True, env = Just environment } $ \i o _ process ->
     case (i, o) of
       (Just input, Just output) -> do
         hSetBinaryMode input True

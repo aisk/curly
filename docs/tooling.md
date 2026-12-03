@@ -11,7 +11,7 @@ in a project. The language itself is described in [language.md](language.md).
 | `curly diag` | `curly` | run a build command, show the types in GHC's messages in curly notation and add hints to its diagnostics |
 | `curly fmt` | `curly` | format curly source files |
 | `curly migrate` | `curly` | move a package from the generated-directory layout to the preprocessor layout, or back |
-| `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, formatting, and GHC's diagnostics from the build if that is switched on |
+| `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, formatting; if that is switched on, GHC's diagnostics from the build, or types, hover, completion and definitions from a haskell-language-server it runs |
 | `curly-tools from-hs` | `curly-tools` | translate Haskell source to curly |
 | `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output, for GHC or, with `--pretty`, for readers |
 | `curly-tools corpus` | `curly-tools` | try `from-hs` on many Haskell files and count what converts |
@@ -25,7 +25,9 @@ standard output and with exit code 0.
 curly translates text to text and knows nothing about types; type errors come
 from your normal build. Two programs can run that build for you and read its
 output: `curly diag` on the command line, and `curly-lsp` when it is told to.
-Nothing else runs a compiler.
+`curly-lsp` can also start a haskell-language-server for the generated
+Haskell and pass on what it knows. Nothing else runs a compiler, and neither
+of the two does unless it is switched on.
 
 ## `curly check`
 
@@ -285,7 +287,7 @@ projects that want neither a generated directory nor sources named `.hs`.
 
 | | sources | who runs curly | a source distribution needs curly | HLS |
 |---|---|---|---|---|
-| generated directory | `src/Foo.curly` | you: `curly build` | no | sees the generated files only |
+| generated directory | `src/Foo.curly` | you: `curly build` | no | behind `curly-lsp`, for the `.curly` files |
 | `-pgmF` preprocessor | `src/Foo.hs` with an `OPTIONS_GHC` line | GHC | yes | works |
 | setup program (`Custom`, `Hooks`) | `src/Foo.curly` | cabal, before it compiles | yes | does not see the curly modules |
 
@@ -333,9 +335,11 @@ Limits:
 - In GHCi, `:reload` only rereads the files in `gen/`; keep
   `curly build --watch` running next to it.
 - Coverage with hpc needs a build with `--line-target=self` (see above).
-- An editor with HLS sees the generated files, not the `.curly` files.
-  `curly-lsp` gives syntax and lint diagnostics for `.curly` files; hover and
-  go-to-definition are not available with this layout.
+- HLS on its own sees the generated files, not the `.curly` files, and what
+  it says about `gen/Foo.hs` is in the lines and columns of `src/Foo.curly`.
+  Do not attach it to this layout directly: let `curly-lsp` run it, which
+  gives hover, completion and go-to-definition in the `.curly` files (see
+  [Types from haskell-language-server](#types-from-haskell-language-server)).
 
 ### `-pgmF` preprocessor
 
@@ -959,8 +963,11 @@ syntax tree; the first three work on files with syntax errors:
   (tab size and the like) are ignored: the style is fixed. There is no range
   formatting.
 
-It knows nothing about types. There is no hover, completion or
-go-to-definition. With the `-pgmF` layout HLS can run next to it.
+It knows nothing about types itself. For a project with the
+generated-directory layout it can run haskell-language-server and pass on
+its type errors, hover, completion, definitions and references: see
+[Types from haskell-language-server](#types-from-haskell-language-server).
+With the `-pgmF` layout HLS can run next to it.
 
 - It accepts the lint switches of `curly check` on its command line. For a
   `.hs` document it also applies the lint switches given with `-optF` in the
@@ -1031,6 +1038,153 @@ something.
   dependency that cannot be resolved, a command that does not exist), the end
   of the output is shown as a message. The start and the end of every build
   are written to the log of the client.
+
+### Types from haskell-language-server
+
+In a project with the [generated-directory layout](#generated-directory) the
+server can start a haskell-language-server (HLS) and stand between it and
+the editor. The editor has `.curly` documents only. For each of them the
+server keeps the generated Haskell as a document of HLS, translates the text
+again whenever it changes, and passes requests and answers through with the
+file names and columns converted. This is off by default: no program is
+started unless the editor's settings or the command line switch it on.
+
+| Setting | Default | |
+|---|---|---|
+| `curly.hls.enable` | `false` | start haskell-language-server |
+| `curly.hls.path` | `haskell-language-server-wrapper` | the program: a name on the `PATH` or a path |
+| `curly.hls.arguments` | `[]` | arguments after `--lsp`, for example `["+RTS", "-M4g", "-RTS"]` |
+| `curly.hls.outDir` | `gen` | the output directory of `curly build` (its `-o`), relative to the package |
+| `curly.hls.sourceDirs` | `["src"]` | the source directories of `curly build`, relative to the package |
+
+They are read like the build settings: from `initializationOptions` and
+`workspace/didChangeConfiguration`, as `{"curly": {"hls": {"enable": true}}}`
+or without the outer `curly`. On the command line `--hls` switches the proxy
+on, `--hls=PROGRAM` names the program as well, and `--hls-arg=ARG`,
+`--hls-out-dir=DIR` and `--hls-source-dir=DIR` are the other three (the
+first and the last may be repeated). The server announces hover, completion,
+definitions and references in its answer to `initialize`, so switch the
+proxy on there or on the command line; when it is switched on later the
+process is started, but an editor that goes by the announcement will not
+ask.
+
+What it takes:
+
+- The cabal file compiles the generated directory, as in
+  [examples/gen-dir](../examples/gen-dir), and **the generated files
+  exist**: run `curly build` once, and again when a module is added. HLS asks
+  cabal how to compile `gen/Foo.hs` and gives up on a file that is not
+  there. The server writes nothing to the generated directory, ever; what is
+  in the files does not matter to it, because HLS gets the translation of
+  the text in the editor. A source without a generated file gets one
+  message that says so.
+- The modules are found the way `curly build` finds them. In every package
+  below the workspace folder (every directory with a `.cabal` file, and the
+  folder itself) the manifest `gen/.curly-manifest` names the generated
+  files with their sources, and a `.curly` file below a source directory
+  that is not in the manifest goes with the `.hs` file of the same relative
+  path. A project that builds with `-o` or with other source directories
+  says so in the settings.
+- HLS is one that supports the compiler of the project, and `ghc` and
+  `cabal` are found on the `PATH` the server was started with, as HLS needs
+  them anyway.
+
+What you get, in the `.curly` files:
+
+- **Diagnostics** of GHC while you type, together with curly's own, in one
+  list. Their types are in curly notation and they carry the hints of
+  `curly diag`, unless `curly.build.rawMessages` is set; their `source` is
+  the one HLS gives them (`typecheck`, `compiler`, `cradle`). A module that
+  is not open in the editor gets its diagnostics too. If the build is
+  switched on as well, GHC's diagnostics from the build are left out for the
+  files HLS has reported on, so nothing is shown twice.
+- **Hover**: the type, in curly notation where it is a line `name :: type`,
+  and the documentation; the places it names are the `.curly` files.
+- **Go to definition** and **find references**, within a module and across
+  the curly modules of the project. HLS brings its index of references up
+  to date when a file is saved.
+- **Completion**, with the type and the documentation of an item when the
+  editor asks for them. An item inserts its name and nothing else.
+
+The outline (`textDocument/documentSymbol`) stays curly's own. It needs no
+compiler, works in a file with syntax errors and before HLS has loaded the
+project, knows a `fn` with its local definitions as one symbol, and its
+ranges are those of the curly text; the outline of HLS is made from the
+Haskell, has none of that, and adds nothing.
+
+How it works, as far as it explains the limits:
+
+- The Haskell given to HLS is what `curly build --line-target=self
+  --line-path=absolute` writes: its `LINE` pragmas name the generated file
+  itself. Every position HLS reports is then a line and column of the curly
+  text, and every file it names is a generated file, which the server maps
+  back. Only the column is converted (HLS sends GHC's columns, which count
+  code points and tabs as GHC does).
+- A completion is the exception. HLS reads the word in front of the cursor
+  out of the generated text, so the server works out where that text has the
+  position of the cursor.
+- All curly modules of the project are opened in HLS, not just those open in
+  the editor, with the text of the files; those of the editor follow every
+  change. The project is looked at again when a document is opened, saved or
+  closed and when a build of the server ends.
+- A text with syntax errors is not translated. HLS keeps the last
+  translation, its diagnostics stay on the lines that did not change, and
+  curly's own diagnostics say what is wrong.
+
+What is not there:
+
+- **No rename, no code actions, no formatting through HLS**, and no other
+  request that returns an edit: an edit of HLS is an edit of the generated
+  file, in line numbers that are not even the lines of that file. Such
+  requests are answered with "method not found", HLS is told that its
+  client applies no edits, and the import that HLS would add with a
+  completion item is dropped. Formatting is `curly fmt`, as before.
+- hlint and stan are switched off in HLS (they would judge the style of
+  generated code). Settings for HLS itself can be given as the member
+  `haskell` of the settings object, next to `curly`; they are passed on.
+- Completion needs a text that translates. While a bracket is open or a
+  statement is incomplete, the answer is an empty list marked incomplete,
+  and the editor asks again at the next keystroke. Completions know the
+  names in scope of the module, not the local variables around the cursor.
+- A position between two tokens, on punctuation that the translation
+  removes, is only roughly the same place for HLS. Hover and definitions on
+  names, operators and literals are exact wherever the
+  [position mapping](#position-mapping) is.
+- Go to definition for a name from another package does what HLS does
+  without the proxy: usually nothing. Locations in ordinary Haskell modules
+  of the project are passed on as they are.
+- HLS is not told about files that change on disk. After a change of the
+  cabal file (a new dependency, a new module) restart the language server.
+- Tried with HLS 2.14.0.0, GHC 9.12.4 and cabal-install 3.14.2 on a project
+  with one package. Projects with several packages, an explicit `hie.yaml`
+  and stack have not been tried.
+
+The process:
+
+- It is started when the first `.curly` document with a generated file is
+  opened, in the workspace folder, as `PROGRAM --lsp ARGUMENTS`, and is
+  ended with the session: it is asked to shut down, then its process group
+  is interrupted, then it is terminated.
+- If it ends by itself it is started again, after one second the first time
+  and four times as long each further time; after the fourth failure in a
+  row it is not started any more. The editor gets one message when it fails
+  for the first time and one when the server gives up, and the log has the
+  rest. A program that cannot be started at all is reported once and not
+  tried again. In every one of these cases the server goes on as it does
+  without the proxy.
+- Progress reports of HLS ("Setting up", "Processing", "Indexing") are
+  shown by an editor that supports them. Its questions to its client are
+  answered by the server: the configuration from the `haskell` settings, and
+  a refusal for every edit.
+- HLS is a compiler that stays in memory. On the example project it takes
+  about 0.7 GB; a real project takes what HLS takes for it.
+
+On [examples/gen-dir](../examples/gen-dir), two modules, on a small ARM
+board with a cold cache: the first hover was answered 4 seconds after the
+file was opened; after that a hover, a definition and the references took
+between 5 and 20 milliseconds, a completion 20 to 250 (the first one close
+to a second), and a type error was there 15 to 100 milliseconds after the
+change that caused it.
 
 [editors/README.md](../editors/README.md) has the setup for Neovim, a VS Code
 extension with a syntax highlighting grammar, and notes for other editors.

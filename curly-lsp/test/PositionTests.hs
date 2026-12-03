@@ -38,6 +38,13 @@ tests = testGroup "positions and headers"
       -- a tab after two characters still stops at column 9
       map (columnToCharacter Utf16 "ab\tc") [1, 3, 4, 9, 10] @?= [0, 2, 2, 3, 4]
       columnToCharacter Utf16 "" 1 @?= 0
+  , testCase "columns, the other way" $ do
+      let line = "\tx \"😀\" y"
+      -- a character in the middle of a surrogate pair is the one before it
+      map (characterToColumn Utf16 line) [0, 1, 2, 3, 4, 5, 6, 7, 9, 11] @?= [1, 9, 10, 11, 12, 12, 13, 14, 16, 18]
+      map (characterToColumn Utf32 line) [1, 4, 5, 7] @?= [9, 12, 13, 15]
+      map (characterToColumn Utf16 "ab\tc") [0, 2, 3, 4] @?= [1, 3, 9, 10]
+      characterToColumn Utf16 "" 0 @?= 1
   , testProperty "offset and (line, column) of every position of a document agree, in both encodings" $
       forAll document $ \doc ->
         let index = lineIndex doc

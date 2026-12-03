@@ -2,7 +2,7 @@
 -- Module      : Curly.Lsp.Server
 -- Description : The language server
 --
--- Five things, for the documents that are curly sources:
+-- Six things, for the documents that are curly sources:
 --
 -- * the diagnostics of the parser, the lint and the emitter, published
 --   again after every change;
@@ -14,12 +14,16 @@
 -- * the outline, folding ranges and selection ranges of a document
 --   ("Curly.Lsp.Outline");
 -- * formatting of a whole document ("Curly.Format"), as @curly fmt@ does it;
--- * nothing that needs types: no hover, no completion, no definitions.
+-- * if the client switched it on, what a haskell-language-server process
+--   says about the generated Haskell of a project: its diagnostics, hover,
+--   definitions, references and completions ("Curly.Lsp.Hls");
+-- * nothing else that needs types.
 --
 -- The server is a pure function of the events it gets.  'step' takes the
 -- bytes of one read, or the result of a build, and returns the bytes to
--- write and the builds to start or cancel; 'serve' is the loop around it
--- that reads, writes and runs the commands ("Curly.Lsp.Runner").  A
+-- write and what to do about builds and about the other language server;
+-- 'serve' is the loop around it that reads, writes, runs the commands
+-- ("Curly.Lsp.Runner") and the process ("Curly.Lsp.Child").  A
 -- document is not analysed when it changes but at the end of the input that
 -- was available together ('flush'), so of several changes that queued up
 -- while the server was busy only the last one costs anything, and several
@@ -53,19 +57,21 @@ module Curly.Lsp.Server
   ) where
 
 import Control.Concurrent (forkIO)
+import qualified Data.ByteString.Lazy as BL
 import Control.Concurrent.Chan
 import Control.Exception (IOException, SomeException, finally, try)
 import Control.Monad (forM_, void)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as B
 import qualified Data.Map.Strict as M
-import Data.Maybe (fromMaybe, isJust, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
 import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 import System.Exit (ExitCode (..))
 import System.FilePath (isAbsolute, (</>))
 import System.IO
+import System.Process (getCurrentPid)
 
 import Curly.Analyse
 import Curly.Diagnostic
@@ -77,11 +83,14 @@ import Curly.Lint
 import Curly.Parser (parseModuleWith)
 import Curly.Pragma (extensionOption)
 import Curly.Lsp.Build
+import Curly.Lsp.Child
 import Curly.Lsp.Framing
 import Curly.Lsp.Header
+import Curly.Lsp.Hls
 import Curly.Lsp.Json
 import Curly.Lsp.Outline
 import Curly.Lsp.Position
+import Curly.Lsp.Project (Scan (..), ScanRequest, scanProject)
 import Curly.Lsp.Runner
 import Curly.Lsp.Uri
 import Curly.Position
@@ -99,10 +108,17 @@ data Config = Config
     -- line of the server switches the build on here
   , cfgDelay :: !Int
     -- ^ microseconds between a request for a build and the start of its command
+  , cfgHls :: !HlsSettings
+    -- ^ the settings of the proxy before the client sends any; @--hls@ on
+    -- the command line of the server switches it on here
+  , cfgBackoff :: !Int
+    -- ^ microseconds before a haskell-language-server that ended is started again
+  , cfgProcessId :: !(Maybe Integer)
+    -- ^ the process of the server, which a haskell-language-server is told to watch
   }
 
 defaultConfig :: Config
-defaultConfig = Config defaultLintConfig "0" [] defaultSettings 200000
+defaultConfig = Config defaultLintConfig "0" [] defaultSettings 200000 defaultHlsSettings 1000000 Nothing
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -139,15 +155,25 @@ data State = State
   , stBuilt      :: !(M.Map FilePath Built)
   , stNotes      :: [Value]         -- ^ messages for the client, to send with the next flush (newest first)
   , stEffects    :: [Effect]        -- ^ for the caller of 'step' (newest first)
+  , stHlsSettings :: !HlsSettings
+  , stClient     :: !Client         -- ^ what the editor can do, for the other language server to know
+  , stProxy      :: !Proxy
+  , stSaved      :: !(S.Set FilePath)   -- ^ curly files saved since the last flush
   }
 
 initialState :: State
 initialState = State Starting Utf16 M.empty S.empty Nothing defaultSettings False 0 False M.empty [] []
+                     defaultHlsSettings (Client False Nothing Nothing) newProxy S.empty
 
 -- | What the server gets.
 data Event
   = Received !BS.ByteString   -- ^ the bytes of one read
   | Finished !BuildResult     -- ^ a build that 'StartBuild' asked for has ended
+  | HlsOutput !Int !BS.ByteString
+    -- ^ what the haskell-language-server of a generation wrote
+  | HlsExited !Int !(Either Text Int)
+    -- ^ it ended with this exit code, or could not be started
+  | Scanned !Scan             -- ^ the answer to 'ScanProject'
 
 -- | What the server wants done besides writing its output.
 data Effect
@@ -155,6 +181,13 @@ data Effect
     -- ^ run this command, instead of the one that is still running if there
     -- is one, and come back with 'Finished'
   | CancelBuild
+  | StartHls !HlsStart
+    -- ^ start a haskell-language-server, in the place of the one that runs,
+    -- and come back with 'HlsOutput' and 'HlsExited'
+  | HlsSend !Int !BS.ByteString
+    -- ^ framed messages for the process of a generation
+  | StopHls                   -- ^ end the process; no more news of it is wanted
+  | ScanProject !ScanRequest  -- ^ find the curly modules of the workspace and come back with 'Scanned'
   deriving (Eq, Show)
 
 -- | Why the server ends: the exit code and, if the input was not the
@@ -179,9 +212,10 @@ handleMessage cfg st raw = case decode raw of
   Left e -> (st, [errorResponse JNull parseError ("invalid JSON: " <> T.pack e)], Nothing)
   Right msg -> case (field "method" msg, field "id" msg) of
     (Just (JString method), Just ident) ->
-      let (st', reply) = request cfg st method ident (params msg) in (st', [reply], Nothing)
+      let (st', replies) = request cfg st method ident (params msg) in (st', replies, Nothing)
     (Just (JString method), Nothing) -> notification st method (params msg)
-    -- a response: the server never sends a request, so there is nothing to match it with
+    -- a response: the only requests the server sends ask the client to
+    -- show progress, and their answers change nothing
     (Nothing, Just _) -> (st, [], Nothing)
     _ -> (st, [errorResponse JNull invalidRequest "not a request, a notification or a response"], Nothing)
   where
@@ -195,24 +229,38 @@ errorResponse ident code message = JObject
   [ ("jsonrpc", JString "2.0"), ("id", ident)
   , ("error", JObject [("code", JInt code), ("message", JString message)]) ]
 
-request :: Config -> State -> Text -> Value -> Value -> (State, Value)
+request :: Config -> State -> Text -> Value -> Value -> (State, [Value])
 request cfg st method ident ps = case method of
   "initialize"
     | stPhase st == Starting ->
         let enc = negotiate ps
-            settings = maybe id updateSettings (field "initializationOptions" ps) (cfgSettings cfg)
-        in ( st { stPhase = Running, stEncoding = enc, stRoot = workspaceRoot ps, stSettings = settings }
-           , response ident (initializeResult cfg enc) )
-    | otherwise -> (st, errorResponse ident invalidRequest "initialize was already sent")
-  _ | stPhase st == Starting -> (st, errorResponse ident serverNotInitialized "the server is not initialized")
-    | stPhase st == Stopping -> (st, errorResponse ident invalidRequest "the server is shut down")
-  "shutdown" -> (st { stPhase = Stopping, stWanted = False, stEffects = [CancelBuild | stRunning st] ++ stEffects st
-                    , stRunning = False, stGeneration = stGeneration st + 1 }, response ident JNull)
-  "textDocument/documentSymbol" -> (st, response ident (onDocument (\enc text parsed -> documentSymbols enc text parsed)))
-  "textDocument/foldingRange" -> (st, response ident (onDocument (\_ _ parsed -> foldingRanges parsed)))
-  "textDocument/selectionRange" -> (st, response ident (onDocument (\enc text parsed -> selectionRanges enc text parsed positions)))
-  "textDocument/formatting" -> (st, response ident formatting)
-  _ -> (st, errorResponse ident methodNotFound ("method not found: " <> method))
+            options = field "initializationOptions" ps
+            settings = maybe id updateSettings options (cfgSettings cfg)
+            hls = maybe id updateHlsSettings options (cfgHls cfg)
+        in ( st { stPhase = Running, stEncoding = enc, stRoot = workspaceRoot ps, stSettings = settings
+                , stHlsSettings = hls, stClient = clientOf ps }
+           , [response ident (initializeResult cfg enc hls)] )
+    | otherwise -> (st, [errorResponse ident invalidRequest "initialize was already sent"])
+  _ | stPhase st == Starting -> (st, [errorResponse ident serverNotInitialized "the server is not initialized"])
+    | stPhase st == Stopping -> (st, [errorResponse ident invalidRequest "the server is shut down"])
+  "shutdown" ->
+    let (st', out) = absorb st (stopProxy (environment cfg st) (stProxy st))
+    in ( st' { stPhase = Stopping, stWanted = False, stEffects = [CancelBuild | stRunning st] ++ stEffects st'
+             , stRunning = False, stGeneration = stGeneration st + 1 }
+       , out ++ [response ident JNull] )
+  "textDocument/documentSymbol" -> (st, [response ident (onDocument (\enc text parsed -> documentSymbols enc text parsed))])
+  "textDocument/foldingRange" -> (st, [response ident (onDocument (\_ _ parsed -> foldingRanges parsed))])
+  "textDocument/selectionRange" -> (st, [response ident (onDocument (\enc text parsed -> selectionRanges enc text parsed positions))])
+  "textDocument/formatting" -> (st, [response ident formatting])
+  _ | Just what <- forwardable method, hlsEnable (stHlsSettings st) ->
+        -- the other server has to have the text the position is in
+        let (st1, published) = if S.null (stDirty st) then (st, []) else flush cfg st
+        in case forward (environment cfg st1) what ident ps (stProxy st1) of
+             Just result -> let (st2, out) = absorb st1 result in (st2, published ++ out)
+             -- it is not running or does not have the document: no answer
+             -- for a position, and an item stays as it is
+             Nothing -> (st1, published ++ [response ident (if what == Resolve then ps else JNull)])
+  _ -> (st, [errorResponse ident methodNotFound ("method not found: " <> method)])
   where
     formatting = fromMaybe JNull $ do
       uri <- path ["textDocument", "uri"] ps >>= asText
@@ -275,9 +323,9 @@ workspaceRoot ps = listToMaybe
     rootUri = field "rootUri" ps >>= asText
     rootPath = field "rootPath" ps >>= asText
 
-initializeResult :: Config -> Encoding -> Value
-initializeResult cfg enc = JObject
-  [ ("capabilities", JObject
+initializeResult :: Config -> Encoding -> HlsSettings -> Value
+initializeResult cfg enc hls = JObject
+  [ ("capabilities", JObject $
       [ ("positionEncoding", JString (encodingName enc))
       , ("textDocumentSync", JObject
           [ ("openClose", JBool True)
@@ -288,13 +336,23 @@ initializeResult cfg enc = JObject
       , ("foldingRangeProvider", JBool True)
       , ("selectionRangeProvider", JBool True)
       , ("documentFormattingProvider", JBool True)
-      ])
+      ] ++
+      -- answered through haskell-language-server
+      [ member
+      | hlsEnable hls
+      , member <-
+          [ ("hoverProvider", JBool True)
+          , ("definitionProvider", JBool True)
+          , ("referencesProvider", JBool True)
+          , ("completionProvider", JObject [("resolveProvider", JBool True), ("triggerCharacters", JArray [JString "."])]) ] ])
   , ("serverInfo", JObject [("name", JString "curly-lsp"), ("version", JString (cfgVersion cfg))])
   ]
 
 notification :: State -> Text -> Value -> (State, [Value], Maybe Int)
 notification st method ps = case method of
-  "exit" -> (st { stEffects = [CancelBuild | stRunning st] ++ stEffects st }, [], Just (if stPhase st == Stopping then 0 else 1))
+  "exit" ->
+    let (st', _) = absorb st (stopProxy (environment defaultConfig st) (stProxy st))
+    in (st' { stEffects = [CancelBuild | stRunning st] ++ stEffects st' }, [], Just (if stPhase st == Stopping then 0 else 1))
   _ | stPhase st /= Running -> (st, [], Nothing)
   "textDocument/didOpen"
     | Just uri <- textAt ["textDocument", "uri"], Just text <- textAt ["textDocument", "text"] ->
@@ -304,7 +362,7 @@ notification st method ps = case method of
             -- the first curly source of the session: the editor has just
             -- been started and nothing was built yet
             first = stGeneration st == 0 && isJust (isCurlyDocument uri language text)
-        in ((changed uri doc) { stWanted = stWanted st || first }, [], Nothing)
+        in (look uri (changed uri doc) { stWanted = stWanted st || first }, [], Nothing)
   "textDocument/didChange"
     | Just uri <- textAt ["textDocument", "uri"]
     , Just changes <- field "contentChanges" ps >>= asArray
@@ -319,36 +377,111 @@ notification st method ps = case method of
         let st' = case (textAt ["text"], M.lookup uri (stDocs st)) of
               (Just text, Just old) | text /= docText old -> changed uri old { docText = text, docOwn = Nothing }
               _ -> st
-        in (st' { stWanted = True }, [], Nothing)
+            file = maybeToList (curlyFile uri)
+        in (look uri st' { stWanted = True, stSaved = foldr S.insert (stSaved st') file }, [], Nothing)
   "textDocument/didClose"
     | Just uri <- textAt ["textDocument", "uri"] ->
         let shown = maybe False docShown (M.lookup uri (stDocs st))
-            st' = st { stDocs = M.delete uri (stDocs st), stDirty = S.delete uri (stDirty st) }
-        in case uriToPath uri >>= \file -> (,) file <$> M.lookup (collapse file) (stBuilt st) of
-             -- what the build said about the file stays, as for any file that is not open
-             Just (file, built) | not (null (visible False (builtItems built))) ->
-               ( st' { stBuilt = M.insert (collapse file) built { builtUri = uri } (stBuilt st) }
-               , [publish uri Nothing (map itemToJson (visible False (builtItems built)))], Nothing )
-             _ -> (st', [publish uri Nothing [] | shown], Nothing)
+            -- the other server goes back to the text of the file
+            st' = look uri st { stDocs = M.delete uri (stDocs st), stDirty = S.delete uri (stDirty st) }
+            file = collapse <$> uriToPath uri
+            -- what the build and the other server said about the file stays,
+            -- as for any file that is not open
+            items = maybe [] (closedItems st') file
+        in case file >>= \f -> (,) f <$> M.lookup f (stBuilt st) of
+             Just (f, built) | not (null items) ->
+               (st' { stBuilt = M.insert f built { builtUri = uri } (stBuilt st) }, [publish uri Nothing items], Nothing)
+             _ -> (st', [publish uri Nothing items | shown || not (null items)], Nothing)
   "workspace/didChangeConfiguration"
     | Just settings <- field "settings" ps, settings /= JNull ->
         let new = updateSettings settings (stSettings st)
             old = stSettings st
             opened = or [isJust (isCurlyDocument uri (docLanguage d) (docText d)) | (uri, d) <- M.toList (stDocs st)]
-        in if new == old then (st, [], Nothing)
+            -- the settings of the other language server
+            hls = updateHlsSettings settings (stHlsSettings st)
+            (st0, told) = absorb st { stHlsSettings = hls }
+                            (reconfigure (stHlsSettings st) (environment defaultConfig st { stHlsSettings = hls }) (stProxy st))
+        in if new == old then (st0, told, Nothing)
            else if not (setBuild new)
              -- switched off: stop, and take back what the builds said
-             then let (st', out) = replaceBuilt M.empty st { stSettings = new, stWanted = False, stRunning = False
-                                                           , stGeneration = stGeneration st + 1
-                                                           , stEffects = [CancelBuild | stRunning st] ++ stEffects st }
-                  in (st', out, Nothing)
-             else (st { stSettings = new, stWanted = stWanted st || opened }, [], Nothing)
-  -- initialized, $/cancelRequest, $/setTrace, anything unknown or malformed
+             then let (st', out) = replaceBuilt M.empty st0 { stSettings = new, stWanted = False, stRunning = False
+                                                            , stGeneration = stGeneration st + 1
+                                                            , stEffects = [CancelBuild | stRunning st] ++ stEffects st0 }
+                  in (st', told ++ out, Nothing)
+             else (st0 { stSettings = new, stWanted = stWanted st || opened }, told, Nothing)
+  "$/cancelRequest"
+    | Just ident <- field "id" ps -> let (st', out) = absorb st (stProxy st, cancel ident (stProxy st)) in (st', out, Nothing)
+  "window/workDoneProgress/cancel"
+    | Just token <- field "token" ps ->
+        let (st', out) = absorb st (stProxy st, progressCancel token (stProxy st)) in (st', out, Nothing)
+  -- initialized, $/setTrace, anything unknown or malformed
   _ -> (st, [], Nothing)
   where
     textAt ks = path ks ps >>= asText
     version ks = path ks ps >>= asInteger
     changed uri doc = st { stDocs = M.insert uri doc (stDocs st), stDirty = S.insert uri (stDirty st) }
+    -- something happened to a curly file that the other language server may have to hear of
+    look uri s = if isJust (curlyFile uri) then s { stProxy = trigger (stProxy s) } else s
+
+-- ---------------------------------------------------------------------------
+-- The other language server
+
+-- | The path of a @.curly@ file: the documents haskell-language-server is
+-- asked about.  (A curly source named @.hs@ is its own to load.)
+curlyFile :: Text -> Maybe FilePath
+curlyFile uri
+  | ".curly" `T.isSuffixOf` T.takeWhile (\c -> c /= '?' && c /= '#') uri = collapse <$> uriToPath uri
+  | otherwise = Nothing
+
+environment :: Config -> State -> Env
+environment cfg st = Env
+  { envEncoding = stEncoding st
+  , envExtensions = cfgExtensions cfg
+  , envRaw = setRawMessages (stSettings st)
+  , envRoot = stRoot st
+  , envSettings = stHlsSettings st
+  , envClient = stClient st
+  , envOpen = (`M.lookup` open)
+  , envBackoff = cfgBackoff cfg
+  , envProcessId = cfgProcessId cfg
+  }
+  where open = M.fromList [(file, docText d) | (uri, d) <- M.toList (stDocs st), Just file <- [curlyFile uri]]
+
+-- | Take what the proxy wants done: its messages for the editor are
+-- returned, its messages for the other server and its wishes about the
+-- process become effects, and the files whose diagnostics changed are
+-- published again.
+absorb :: State -> (Proxy, [Action]) -> (State, [Value])
+absorb st0 (proxy, actions) = foldl one (st0 { stProxy = proxy }, []) actions
+  where
+    one (st, out) = \case
+      ToClient message -> (st, out ++ [message])
+      ToHls generation message -> (effect (HlsSend generation (BL.toStrict (B.toLazyByteString (frame (encode message))))) st, out)
+      Start process -> (effect (StartHls process) st, out)
+      Halt -> (effect StopHls st, out)
+      ScanFor scan -> (effect (ScanProject scan) st, out)
+      Refresh file -> let (st', more) = publishFile file st in (st', out ++ more)
+    effect e st = st { stEffects = e : stEffects st }
+
+-- | Let the proxy catch up: the documents that changed, and a look at the
+-- project if one is due.
+pumpProxy :: Config -> [FilePath] -> State -> (State, [Value])
+pumpProxy cfg changed st = absorb st (pump (environment cfg st) changed (stProxy st))
+
+-- | Publish the diagnostics of a curly file again, open or not.
+publishFile :: FilePath -> State -> (State, [Value])
+publishFile file st = case [uri | uri <- M.keys (stDocs st), fmap collapse (uriToPath uri) == Just file] of
+  (uri : _) -> publishDocument uri st
+  [] -> (st, [publish (maybe (pathToUri file) builtUri (M.lookup file (stBuilt st))) Nothing (closedItems st file)])
+
+-- | The diagnostics of a file that is not open: those of the last build and
+-- those of the other language server.  Where that one has spoken, GHC's
+-- diagnostics from the build are left out: they would be there twice.
+closedItems :: State -> FilePath -> [Value]
+closedItems st file = map itemToJson (fromBuild ++ maybe [] fiItems fromHls)
+  where
+    fromHls = proxyItems (stProxy st) file
+    fromBuild = [i | b <- maybeToList (M.lookup file (stBuilt st)), i <- visible False (builtItems b), itemOwn i || isNothing fromHls]
 
 -- ---------------------------------------------------------------------------
 -- Diagnostics
@@ -356,8 +489,11 @@ notification st method ps = case method of
 -- | Analyse the documents that changed, publish their diagnostics, and ask
 -- for a build if one is due.
 flush :: Config -> State -> (State, [Value])
-flush cfg st0 = (st2 { stNotes = [] }, reverse (stNotes st2) ++ published)
+flush cfg st0 = (st4 { stNotes = [], stSaved = S.empty }, reverse (stNotes st2) ++ published ++ proxied ++ afterSave)
   where
+    -- the other language server gets the new texts, then hears of the saves
+    (st3, proxied) = pumpProxy cfg (mapMaybe curlyFile (S.toAscList (stDirty st0))) st2
+    (st4, afterSave) = absorb st3 (stProxy st3, concatMap (\file -> saved file (stProxy st3)) (S.toAscList (stSaved st3)))
     (st1, published) = foldl one (st0 { stDirty = S.empty }, []) (S.toAscList (stDirty st0))
     one (st, out) uri = case M.lookup uri (stDocs st) of
       Nothing -> (st, out)
@@ -395,14 +531,19 @@ publishDocument uri st = case M.lookup uri (stDocs st) of
     Just own ->
       let file = collapse <$> uriToPath uri
           built = file >>= (`M.lookup` stBuilt st)
-          fromBuild = maybe [] (\b -> remap (fiBase (builtItems b)) (docText doc) (visible True (builtItems b))) built
+          -- of the other language server, for the text it has
+          fromHls = file >>= proxyItems (stProxy st)
+          moved items = remap (fiBase items) (docText doc) (fiItems items)
+          fromBuild
+            | isJust fromHls = []   -- GHC's diagnostics would be there twice
+            | otherwise = maybe [] (\b -> remap (fiBase (builtItems b)) (docText doc) (visible True (builtItems b))) built
           -- under another spelling of the URI while the file was not open
-          moved = [publish (builtUri b) Nothing [] | Just b <- [built], builtUri b /= uri]
+          stale = [publish (builtUri b) Nothing [] | Just b <- [built], builtUri b /= uri]
           stBuilt' = case (file, built) of
             (Just f, Just b) -> M.insert f b { builtUri = uri } (stBuilt st)
             _ -> stBuilt st
       in ( st { stDocs = M.insert uri doc { docShown = True } (stDocs st), stBuilt = stBuilt' }
-         , moved ++ [publish uri (docVersion doc) (own ++ map itemToJson fromBuild)] )
+         , stale ++ [publish uri (docVersion doc) (own ++ map itemToJson (fromBuild ++ maybe [] moved fromHls))] )
     Nothing
       | docShown doc -> (st { stDocs = M.insert uri doc { docShown = False } (stDocs st) }, [publish uri (docVersion doc) []])
       | otherwise -> (st, [])
@@ -452,9 +593,8 @@ replaceBuilt files st = foldl one (st { stBuilt = new }, []) (S.toAscList (M.key
       Just uri -> let (s', more) = publishDocument uri s in (s', out ++ more)
       Nothing ->
         let uri = uriOf file
-            items = maybe [] (map itemToJson . visible False . builtItems) (M.lookup file new)
             stale = [publish (builtUri b) Nothing [] | Just b <- [M.lookup file old], builtUri b /= uri]
-        in (s, out ++ stale ++ [publish uri Nothing items])
+        in (s, out ++ stale ++ [publish uri Nothing (closedItems s file)])
 
 logMessage, showMessage :: Integer -> Text -> Value
 logMessage = windowMessage "window/logMessage"
@@ -545,8 +685,13 @@ newSession = Session initialState newDecoder
 step :: Config -> Session -> Event -> (Session, B.Builder, [Effect], Maybe Stop)
 step cfg (Session st0 decoder) = \case
   Finished result ->
+    -- the build may have written generated files the other language server waits for
     let (st, out) = finished cfg result st0
-    in done st decoder out Nothing
+        (st', more) = pumpProxy cfg [] st { stProxy = trigger (stProxy st) }
+    in done st' decoder (out ++ more) Nothing
+  HlsOutput generation bytes -> proxied (received (environment cfg st0) generation bytes (stProxy st0))
+  HlsExited generation result -> proxied (exited (environment cfg st0) generation result (stProxy st0))
+  Scanned scan -> proxied (scanned (environment cfg st0) scan (stProxy st0))
   Received input ->
     let (bodies, next) = feed input decoder
         go st out [] = case next of
@@ -559,6 +704,10 @@ step cfg (Session st0 decoder) = \case
           (st', replies, Just code) -> done st' decoder (reverse (reverse replies ++ out)) (Just (Stop code Nothing))
     in go st0 [] bodies
   where
+    proxied result =
+      let (st, out) = absorb st0 result
+          (st', more) = pumpProxy cfg [] st
+      in done st' decoder (out ++ more) Nothing
     done st decoder' out stop =
       ( Session st { stEffects = [] } decoder'
       , mconcat (map (frame . encode) out)
@@ -581,27 +730,37 @@ serve cfg input output = do
   hSetBuffering output (BlockBuffering Nothing)
   events <- newChan
   runner <- newRunner (cfgDelay cfg) (writeChan events . Just . Finished)
+  children <- newChildren (\generation bytes -> writeChan events (Just (HlsOutput generation bytes)))
+                          (\generation result -> writeChan events (Just (HlsExited generation result)))
+  pid <- either (\e -> const Nothing (e :: SomeException)) (Just . toInteger) <$> try getCurrentPid
+  let cfg' = cfg { cfgProcessId = pid }
   -- the end of the input, or an error reading it, is an empty read
   void (forkIO (reader events))
-  result <- try (loop events runner newSession) `finally` runnerCancel runner
+  result <- try (loop cfg' events runner children newSession) `finally` (runnerCancel runner >> childKill children)
   case result of
     Right code -> pure code
     -- the client went away
     Left e -> hPutStrLn stderr ("curly-lsp: " ++ show (e :: IOException)) >> pure (ExitFailure 1)
   where
-    loop events runner session = do
+    loop cfg' events runner children session = do
       event <- readChan events
       case event of
         Nothing -> pure (ExitFailure 1)   -- end of input without `exit`
         Just e -> do
-          let (session', out, effects, stop) = step cfg session e
+          let (session', out, effects, stop) = step cfg' session e
           B.hPutBuilder output out
           hFlush output
           forM_ effects $ \case
             StartBuild build -> runnerStart runner build
             CancelBuild -> runnerCancel runner
+            StartHls process -> childStart children process
+            HlsSend generation bytes -> childSend children generation bytes
+            StopHls -> childStop children
+            ScanProject scan -> void $ forkIO $ do
+              found <- try (scanProject scan)
+              writeChan events (Just (Scanned (either (\x -> const (Scan []) (x :: SomeException)) id found)))
           case stop of
-            Nothing -> loop events runner session'
+            Nothing -> loop cfg' events runner children session'
             Just (Stop code problem) -> do
               mapM_ (\p -> hPutStrLn stderr ("curly-lsp: " ++ p)) problem
               pure (if code == 0 then ExitSuccess else ExitFailure code)

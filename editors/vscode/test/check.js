@@ -47,6 +47,8 @@ for (const g of (pkg.contributes || {}).grammars || []) {
 const properties = ((pkg.contributes || {}).configuration || {}).properties || {};
 check(properties['curly.build.enable'] && properties['curly.build.enable'].default === false,
   'package.json: the build is off by default');
+check(properties['curly.hls.enable'] && properties['curly.hls.enable'].default === false,
+  'package.json: haskell-language-server is off by default');
 for (const name of pkg.capabilities.untrustedWorkspaces.restrictedConfigurations)
   check(name in properties, 'package.json: restricted setting ' + name + ' exists');
 for (const name of Object.keys(properties))
@@ -276,6 +278,7 @@ for (const file of process.argv.slice(2)) {
   const settings = {
     'server.path': 'my-curly-lsp', 'server.arguments': ['--no-lint=nullary-lambda'],
     'build': { enable: true, command: 'make', directory: '' },
+    'hls': { enable: true, path: 'my-hls', arguments: [], outDir: 'gen', sourceDirs: ['src'] },
   };
   const created = [];
   class LanguageClient {
@@ -297,8 +300,8 @@ for (const file of process.argv.slice(2)) {
     check(created.length === 1 && created[0].started, 'extension.js: activate starts one client');
     const c = created[0] || { server: {}, options: {} };
     check(c.server.command === 'my-curly-lsp' && c.server.args.length === 1, 'extension.js: the server program and its arguments come from the settings');
-    check(JSON.stringify(c.options.initializationOptions) === JSON.stringify({ curly: { build: settings.build } }),
-      'extension.js: the build settings are the initialization options');
+    check(JSON.stringify(c.options.initializationOptions) === JSON.stringify({ curly: { build: settings.build, hls: settings.hls } }),
+      'extension.js: the settings of the build and of haskell-language-server are the initialization options');
     check(c.options.synchronize.configurationSection === 'curly', 'extension.js: changes of the settings are sent');
     check(c.options.documentSelector.map(d => d.language).join() === 'curly,haskell', 'extension.js: curly and Haskell documents');
     extension.deactivate();

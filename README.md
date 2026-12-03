@@ -154,7 +154,7 @@ so that the tool depends on GHC's boot libraries only. With the cabal flag
 | `fast` | curly-core | lexer, parser, emitter golden files, invariant checker, lint, the formatter (golden files, its guarantees on every `.curly` file of the repository and on generated input), property tests, the code blocks of `docs/`, and the parser, the hints and the rewriting of types for GHC's diagnostics on output recorded from GHC 9.4.8, 9.6.6 and 9.12.4; no compiler involved |
 | `cli` | curly | runs the `curly` executable: `build`, `check`, `diag`, `fmt`, `migrate`, the `-pgmF` entry point |
 | `compile` | curly | runs GHC on the emitter's output: programs are compiled with `-Wall -Werror` and run, positions are compared with GHC's lexer, planted errors must be reported at the curly token, formatted programs must print what they printed before, the example packages are built |
-| `lsp` | curly-lsp | the protocol, the position conversion, the outline, formatting, the diagnostics of a build, the server as a process (one test translates a file and runs GHC on it) |
+| `lsp` | curly-lsp | the protocol, the position conversion, the outline, formatting, the diagnostics of a build, the proxy for haskell-language-server against a scripted stand-in, the server as a process (one test translates a file and runs GHC on it) |
 | `heavy` | curly-tools | `from-hs` round trips over a hand-written corpus, the sources of this repository, the packages in cabal's download cache if there is one, and a set of negation cases that are compiled and run; `to-hs --pretty` on the test programs, compared with the plain translation by GHC's parser, some of them compiled and run |
 
 `compile` needs `ghc-9.6.6` (or the compiler named by `CURLY_TEST_GHC`) and
@@ -174,6 +174,16 @@ told what to use:
 names a cabal-install (3.14 or later) and a compiler that comes with the
 Cabal library 3.14. cabal is run with `--offline`: `Cabal-hooks` has to be in
 its store or its download cache already.
+
+`lsp` talks to a real haskell-language-server only when it is told which:
+
+    CURLY_TEST_HLS="haskell-language-server-9.12.4 ghc-9.12.4 cabal-3.14.2.0" cabal test curly-lsp:test:lsp
+
+names a haskell-language-server, the compiler it was built for and a cabal.
+The test opens a copy of `examples/gen-dir` through `curly-lsp --hls` and
+checks a planted type error, hover, definitions, references and completion
+at the positions of the `.curly` files; it prints how long the answers took
+and how much memory the language server used. It needs no network.
 
 Every compiler, build tool and generated program a suite starts has a time
 limit and is killed with its process group when it is reached, so a hang
