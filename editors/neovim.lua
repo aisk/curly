@@ -26,3 +26,12 @@ vim.api.nvim_create_autocmd('FileType', {
     })
   end,
 })
+
+-- Formatting: `:lua vim.lsp.buf.format()` asks the server, which answers as
+-- `curly fmt` does.  To format when a file is written, uncomment this.  The
+-- name keeps other servers of a Haskell buffer (HLS) out of it; curly-lsp
+-- changes nothing in a .hs file without the preprocessor header.
+-- vim.api.nvim_create_autocmd('BufWritePre', {
+--   pattern = { '*.curly', '*.hs' },
+--   callback = function() vim.lsp.buf.format({ name = 'curly-lsp' }) end,
+-- })

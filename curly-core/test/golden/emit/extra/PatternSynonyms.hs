@@ -96,7 +96,11 @@ seqHead ::Seq a  -> Maybe a;
   print(case  ((1 ::Int) :> "s") of {{-# COLUMN 36 #-}n :> s -> (s, n) });
   putStrLn(case  (Shown (3 ::Int) ) of {{-# COLUMN 39 #-}Shown x  -> show x  });
   print(case  ((5 ::Int)) of {{-# COLUMN 29 #-}Small n  -> n; _ -> 0 });
-  print (Square 4 , case  (Rect 2  2 ) of {{-# COLUMN 42 #-}Square n  -> n; _ -> 0 }, case  (Rect 2  3 ) of {{-# COLUMN 89 #-}Square n  -> n; _ -> 0 });
+  print (
+    Square 4 ,
+    case  (Rect 2  2 ) of {{-# COLUMN 26 #-}Square n  -> n; _ -> 0 },
+    case  (Rect 2  3 ) of {{-# COLUMN 26 #-}Square n  -> n; _ -> 0 }
+  );
   print (seqHead(fromList "xy") , seqHead (Empty ::Seq Int ) )
 }
 }

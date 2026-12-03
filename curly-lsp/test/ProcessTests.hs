@@ -9,6 +9,7 @@
 module ProcessTests (tests) where
 
 import Control.Concurrent (threadDelay)
+import Control.Exception (finally)
 import Control.Monad (forM_, when)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BC
@@ -31,6 +32,7 @@ import Test.Tasty.HUnit
 import Curly.Lsp.Json
 import Curly.Lsp.Uri
 import TestUtil
+import Timed
 
 tests :: TestTree
 tests = testGroup "process" (sessions ++ [testGroup "build" building])
@@ -94,11 +96,11 @@ sessions =
       first <- receive output
       map summaries (published uri [first]) @?= [[]]
   , testCase "--version, --help and a wrong option" $ do
-      (code, out, _) <- readProcessWithExitCode "curly-lsp" ["--version"] ""
+      (code, out, _) <- quick "curly-lsp" ["--version"] ""
       (code, "curly-lsp " `isPrefixOf` out) @?= (ExitSuccess, True)
-      (code', out', _) <- readProcessWithExitCode "curly-lsp" ["--help"] ""
+      (code', out', _) <- quick "curly-lsp" ["--help"] ""
       (code', "usage: curly-lsp" `isPrefixOf` out') @?= (ExitSuccess, True)
-      (code'', out'', err) <- readProcessWithExitCode "curly-lsp" ["--no-lint=nonsense"] ""
+      (code'', out'', err) <- quick "curly-lsp" ["--no-lint=nonsense"] ""
       (code'', out'') @?= (ExitFailure 2, "")
       assertBool err ("unknown lint rule" `isInfixOf` err)
   ]
@@ -163,7 +165,9 @@ building =
       forM_ (ghc : others) $ \compiler -> do
         dir <- workspace ("ghc-" ++ compiler) [("src/Main.curly", program)]
         let uri = pathToUri (dir </> "src" </> "Main.curly")
-            command = T.pack ("curly build -q && " ++ compiler ++ " -fno-code -igen gen/Main.hs")
+            -- the server runs the command in a process group of its own: the
+            -- compiler gets its limit from coreutils
+            command = T.pack ("curly build -q && timeout -k 5 300 " ++ compiler ++ " -fno-code -igen gen/Main.hs")
         withServer [] $ \input output wait -> do
           send input (buildSession dir command)
           _ <- receive output
@@ -242,14 +246,14 @@ building =
         send input (didOpen uri "curly" 1 "let x = 1\n")
         waitFor "the build to start" (doesFileExist (dir </> "pid.txt") >>= \e -> if e then not . null . words <$> readFile (dir </> "pid.txt") else pure False)
         pid <- head . words <$> readFile (dir </> "pid.txt")
-        (alive, _, _) <- readProcessWithExitCode "kill" ["-0", pid] ""
+        (alive, _, _) <- quick "kill" ["-0", pid] ""
         alive @?= ExitSuccess
         send input (request 3 "shutdown" JNull)
         _ <- receiveUntil output (\m -> field "id" m == Just (JInt 3))
         send input (notify "exit" JNull)
         code <- wait
         code @?= ExitSuccess
-        waitFor "the command to end" ((/= ExitSuccess) . (\(c, _, _) -> c) <$> readProcessWithExitCode "kill" ["-0", pid] "")
+        waitFor "the command to end" ((/= ExitSuccess) . (\(c, _, _) -> c) <$> quick "kill" ["-0", pid] "")
   , testCase "a command that fails without a diagnostic is shown" $ do
       dir <- workspace "fails" []
       withServer [] $ \input output wait -> do
@@ -263,9 +267,9 @@ building =
         _ <- wait
         pure ()
   , testCase "--help names the build options" $ do
-      (_, out, _) <- readProcessWithExitCode "curly-lsp" ["--help"] ""
+      (_, out, _) <- quick "curly-lsp" ["--help"] ""
       assertBool out ("--build-command=CMD" `isInfixOf` out && "curly build && cabal build" `isInfixOf` out)
-      (code, _, err) <- readProcessWithExitCode "curly-lsp" ["--build-command="] ""
+      (code, _, err) <- quick "curly-lsp" ["--build-command="] ""
       (code, "needs a command" `isInfixOf` err) @?= (ExitFailure 2, True)
   ]
   where
@@ -283,16 +287,24 @@ waitFor what condition = go (300 :: Int)
       if ok then pure () else threadDelay 100000 >> go (n - 1)
 
 -- | Run the server (cabal puts it on the PATH); the action gets its stdin,
--- its stdout and a way to wait for its exit code.
+-- its stdout and a way to wait for its exit code.  The whole session has ten
+-- minutes, and the server is killed with its process group when the action
+-- ends, however it ends.
 withServer :: [String] -> (Handle -> Handle -> IO ExitCode -> IO a) -> IO a
 withServer args action =
-  withCreateProcess (proc "curly-lsp" args) { std_in = CreatePipe, std_out = CreatePipe } $ \i o _ process ->
+  withCreateProcess (proc "curly-lsp" args) { std_in = CreatePipe, std_out = CreatePipe, create_group = True } $ \i o _ process ->
     case (i, o) of
       (Just input, Just output) -> do
         hSetBinaryMode input True
         hSetBinaryMode output True
-        action input output (limited "the server to exit" (waitForProcess process))
+        (timeout (600 * 1000000) (action input output (limited "the server to exit" (waitForProcess process)))
+           >>= maybe (assertFailure "the session with the server did not finish within ten minutes") pure)
+          `finally` killGroup process
       _ -> assertFailure "no pipes"
+
+-- | A short-lived child: its output, with a limit of a minute.
+quick :: FilePath -> [String] -> String -> IO (ExitCode, String, String)
+quick exe args = runTimed 60 (proc exe args)
 
 limited :: String -> IO a -> IO a
 limited what io = timeout (120 * 1000000) io >>= maybe (assertFailure ("timed out waiting for " ++ what)) pure

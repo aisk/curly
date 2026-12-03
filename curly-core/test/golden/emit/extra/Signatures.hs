@@ -44,7 +44,9 @@ twice ::(forall a. a -> a) -> (Int, Bool) -> (Int, Bool);
 
 newtype Nat f  g  = Nat(forall x. f x  -> g x);
 
-   runNat :: forall ({-# COLUMN 11 #-}f::Type -> Type)(g::Type -> Type) a.    Nat f  g ->   f a -> g a;{-# COLUMN 4 #-}runNat                                      n             x              = case  (n) of {{-# COLUMN 91 #-}Nat h  -> h x  };
+   runNat :: forall ({-# COLUMN 11 #-}f::Type -> Type)(g::Type -> Type) a.    Nat f  g ->   f a -> g a;{-# COLUMN 4 #-}runNat                                      n             x              = case  (n) of {
+  Nat h  -> h x
+};
 
 ids ::[forall a. a -> a];
     ids = [id,\x -> x];
@@ -107,7 +109,7 @@ let {{-# COLUMN 3 #-}ident ::a -> a;
      single :: forall{-# COLUMN 13 #-}b.                  Show b =>{-# COLUMN 19 #-}b ->[b];{-# COLUMN 6 #-}single    x                        = [x];
       n::Int;{-# COLUMN 7 #-}n      = 3;
      ((p, q)::(Int, Bool))= (n, True);
-      k ::forall c. c -> Int;{-# COLUMN 7 #-}k                      = \{-# COLUMN 32 #-}_ -> 1 } in
+      k::forall c. c -> Int;{-# COLUMN 7 #-}k                     = \{-# COLUMN 31 #-}_ -> 1 } in
   (ident p  + length(single n)  + fst(dup2(k q)) , ident q  && fst(dup True) )
 );
 
@@ -120,13 +122,34 @@ let {{-# COLUMN 3 #-}ident ::a -> a;
    main :: IO ();{-# COLUMN 4 #-}main       = do{
   print (inc 1 , same 'a'  'b' , pair 1  True , isJust(Just ()) , shown True );
   print(length [holeOperand, holeNamed, holeCalled]  + length [holeArgument]);
-  print (applyAll length  [1, 2]  "abc" , twice id  (1, True) , runNat(Nat(take 1))  [(1 ::Int), 2] );
+  print (
+    applyAll length  [1, 2]  "abc" ,
+    twice id  (1, True) ,
+    runNat(Nat(take 1))  [(1 ::Int), 2]
+  );
   print (useIds ids , withShow show , deep (\{-# COLUMN 44 #-}f -> f 3) , (nested 'q'  ()  ::Char));
-  print (sameType (1 ::Int)  2 , (conv 'c'  ::Char), conv2 41 , fam 0  True , het 'a'  'a' , cast Refl  'z' );
+  print (
+    sameType (1 ::Int)  2 ,
+    (conv 'c'  ::Char),
+    conv2 41 ,
+    fam 0  True ,
+    het 'a'  'a' ,
+    cast Refl  'z'
+  );
   print (case  (MkT 3 ) of {{-# COLUMN 27 #-}MkT n  -> n + 1 }, case  (MkU True ) of {{-# COLUMN 66 #-}MkU b  -> not b  });
   print (read{-# COLUMN 14 #-}@Int "42" , show{-# COLUMN 30 #-}@(Maybe Int )(Just 1) , read{-# COLUMN 58 #-}@[Int] "[1,2]" , sizeOf{-# COLUMN 81 #-}@Bool  );
-  print (natVal(Proxy{-# COLUMN 22 #-}@3), symbolVal(Proxy{-# COLUMN 42 #-}@"hi"), either{-# COLUMN 56 #-}@String{-# COLUMN 63 #-}@Int{-# COLUMN 67 #-}@Int length  (+ 1) (Right 2) , maybe{-# COLUMN 103 #-}@_{-# COLUMN 105 #-}@Int 0  (+ 1) (Just 2) );
-  print (showSome(Some 'c') , fromJ(Just 3)  + fromJ Nothing , map{-# COLUMN 67 #-}@Int{-# COLUMN 71 #-}@Int (* 2)  [1, 2] , (+){-# COLUMN 95 #-}@Int 1  2 );
+  print (
+    natVal(Proxy{-# COLUMN 17 #-}@3),
+    symbolVal(Proxy{-# COLUMN 20 #-}@"hi"),
+    either{-# COLUMN 11 #-}@String{-# COLUMN 18 #-}@Int{-# COLUMN 22 #-}@Int length  (+ 1) (Right 2) ,
+    maybe{-# COLUMN 10 #-}@_{-# COLUMN 12 #-}@Int 0  (+ 1) (Just 2)
+  );
+  print (
+    showSome(Some 'c') ,
+    fromJ(Just 3)  + fromJ Nothing ,
+    map{-# COLUMN 8 #-}@Int{-# COLUMN 12 #-}@Int (* 2)  [1, 2] ,
+    (+){-# COLUMN 8 #-}@Int 1  2
+  );
   print (fromIntegral{-# COLUMN 22 #-}@Int{-# COLUMN 26 #-}@Double 3 , length{-# COLUMN 44 #-}@[]{-# COLUMN 47 #-}@Int [] , Left{-# COLUMN 61 #-}@Int{-# COLUMN 65 #-}@() 1 , pure{-# COLUMN 77 #-}@Maybe 'x' );
   print (locals  , scoped [(1 ::Int), 22] )
 }

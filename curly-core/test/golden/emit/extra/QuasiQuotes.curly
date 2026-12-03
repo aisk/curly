@@ -7,7 +7,7 @@ import Quoters (constant, named, text)
 [constant|answer 42|]
 
 /// The text of a quasi-quote is not curly: it is copied as it stands.
-let banner : String = [text|== a banner // not a comment,
+let banner: String = [text|== a banner // not a comment,
    over { two lines ==|]
 
 fn classify(s: String): [named|Int|] = match (s) {

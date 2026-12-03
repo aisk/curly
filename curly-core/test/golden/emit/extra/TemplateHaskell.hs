@@ -13,16 +13,21 @@ $(mkConst "seven"  7 );
 -- | The declarations of a quotation are curly declarations.
 $([d| {
      double :: Int ->Int;{-# COLUMN 6 #-}double n            = n * 2;
-      limit ::Int;{-# COLUMN 7 #-}limit       = 10 }
-  |]);
+      limit::Int;{-# COLUMN 7 #-}limit      = 10 }
+|]);
 
    cube :: Int ->Int;{-# COLUMN 4 #-}cube x            = $(power 3 ) x;
 
 -- | Name quotes: a function, a constructor, a type, an operator.
-    names ::[String];{-# COLUMN 5 #-}names            = [$(describe 'cube ), $(describe 'Red ), $(describe ''Colour ), $(describe '(+) )];
+    names::[String];{-# COLUMN 5 #-}names           = [
+  $(describe 'cube ),
+  $(describe 'Red ),
+  $(describe ''Colour ),
+  $(describe '(+) )
+];
 
 -- | A type from a quotation, and a typed splice of a typed quotation.
-    small ::{-# COLUMN 13 #-}$([t| Maybe Int  |]);{-# COLUMN 5 #-}small                        = Just $$([|| 40 + 2 ||]);
+    small::{-# COLUMN 12 #-}$([t| Maybe Int  |]);{-# COLUMN 5 #-}small                       = Just $$([|| 40 + 2 ||]);
 
    isZero :: Int ->Bool;{-# COLUMN 4 #-}isZero n             = case  (n) of {
   $([p| 0 |]) -> True;

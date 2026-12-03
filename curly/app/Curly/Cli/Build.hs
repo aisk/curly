@@ -29,6 +29,7 @@
 -- > file <source hash> <output, relative to the output directory> <source, relative to the root>
 module Curly.Cli.Build
   ( buildCommand
+  , curlyFiles
   , sourceHash
   , Manifest (..)
   , readManifest

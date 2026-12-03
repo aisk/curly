@@ -147,7 +147,8 @@ fn report(e: Expr): String =
   match (runExpr(M.fromList([("y", 41)]), e)) {
     Left(err) -> pretty(e) ++ " => error: " ++ pretty(err)
     Right((v, st))
-      | st.steps > 1 -> line ++ " (" ++ show(st.steps) ++ " steps, depth " ++ show(st.maxDepth) ++ ")"
+      | st.steps > 1 ->
+        line ++ " (" ++ show(st.steps) ++ " steps, depth " ++ show(st.maxDepth) ++ ")"
       | otherwise -> line
       where { let line = pretty(e) ++ " => " ++ show(v) }
   }

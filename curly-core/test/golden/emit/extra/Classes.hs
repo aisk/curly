@@ -37,7 +37,9 @@ instance Applicative Counter where {
   })
 };
 instance Monad Counter where {
-     (>>=)(Counter g)  f  = Counter(\n  -> case  (g n ) of {{-# COLUMN 59 #-}(a, n') -> case  (f a ) of {{-# COLUMN 85 #-}Counter h  -> h n'  } })
+     (>>=)(Counter g)  f  = Counter
+   (\n  -> case  (g n ) of {{-# COLUMN 27 #-}(a, n') -> case  (f a ) of {{-# COLUMN 53 #-}Counter h  -> h n'  } })
+
 };
 instance MonadCounter Int  Counter where {
       tick = Counter(\n  -> (n, n + 1))
@@ -75,7 +77,10 @@ data Rose f  a  = Rose a (f(Rose f  a));
 
 instance (Show a , forall b. Show b  => Show(f b) ) => Show(Rose f  a) where {
   showsPrec ::Int -> Rose f  a  -> ShowS;
-     showsPrec d (Rose a  rs)  = showParen(d > 10)(showString "Rose "  . showsPrec 11  a  . showString " "  . showsPrec 11  rs)
+     showsPrec d (Rose a  rs)  = showParen
+   (d > 10)
+   (showString "Rose "  . showsPrec 11  a  . showString " "  . showsPrec 11  rs)
+
 };
 
 -- | Standalone deriving, with every strategy.

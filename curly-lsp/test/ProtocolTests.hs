@@ -84,6 +84,7 @@ lifecycle =
                     , ("documentSymbolProvider", JBool True)
                     , ("foldingRangeProvider", JBool True)
                     , ("selectionRangeProvider", JBool True)
+                    , ("documentFormattingProvider", JBool True)
                     ])
                 , ("serverInfo", JObject [("name", JString "curly-lsp"), ("version", JString "0")])
                 ])

@@ -1,0 +1,45 @@
+module A (Shape(..), f,
+  g)
+import Data.List (sortBy)
+fn add<a>(x: Int, y: a): Int where Num<a> = f(x, y) { z }
+let tau: Double = 6.28   // tau
+sig : forall a. Show<a> => a -> Int
+data P = P { x: Int, y, z: Double } | Q(Int) deriving (Show)
+fn g(Just(x), `match`) = r.`match` + (`fn`)(x) + (y => y)(1) + ((a, b) => a)(1)
+let h = match (v) { P { x = 1, .. } -> [1 .. 2]; _ -> { ...p, x = 2 } }
+
+let k = fn { (0, m) -> m }
+let i = [x | let x <- xs, x > 1]
+// comment
+infixl 6 <+>, `foo`
+let t = (1 : Int) - -x + a-b + (- 1) + f(-1) + subtract(1) . g
+pattern Pair(x, y) = (x, y)
+fn run(n, xs) {
+  when(n > 0) {
+    step()
+    run(n - 1, xs);
+  }
+  forM_(xs, x => {
+    print(x)
+    record(x)
+  })
+  let total = a
+    + b
+  let z = if (x > 0)
+    foo
+  else
+    bar
+  foo(
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    ccccccccccccccccccccccccccccccc,
+    ddddddddddddddddddddd
+  )
+  let msg =
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      ++ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      ++ ccccccccccccccccccccccccccccccc
+      ++ ddddddddddddddddddddd
+  pure([1, 2,
+    3])
+}

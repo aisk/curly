@@ -148,7 +148,8 @@ simplify ::Expr -> Expr;
   case  (runExpr(M.fromList [("y", 41)])  e ) of {
     Left err  -> pretty e  ++ " => error: " ++ pretty err;
     Right (v, st)
-      | st.steps > 1 -> line ++ " (" ++ show st.steps  ++ " steps, depth " ++ show st.maxDepth  ++ ")"
+      | st.steps > 1 ->
+        line ++ " (" ++ show st.steps  ++ " steps, depth " ++ show st.maxDepth  ++ ")"
       | otherwise -> line
       where {     line = pretty e  ++ " => " ++ show v  }
   }; main :: IO ();

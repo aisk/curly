@@ -13,13 +13,18 @@ $(mkConst "seven"  7 );
 -- | The declarations of a quotation are curly declarations.
 $([d| { double :: Int -> Int;
      double n            = n * 2; limit :: Int;
-      limit       = 10 }
-  |]); cube :: Int -> Int;
+      limit      = 10 }
+|]); cube :: Int -> Int;
 
    cube x            = $(power 3 ) x;
 
 -- | Name quotes: a function, a constructor, a type, an operator.
-names :: [String]; names = [$(describe 'cube), $(describe 'Red), $(describe ''Colour),$(describe '(+) )];
+names :: [String]; names = [
+  $(describe 'cube ),
+  $(describe 'Red ),
+  $(describe ''Colour ),
+  $(describe '(+) )
+];
 
 -- | A type from a quotation, and a typed splice of a typed quotation.
 small :: $([t| Maybe Int |]); small = Just $$([|| 40 + 2 ||]); isZero :: Int -> Bool;

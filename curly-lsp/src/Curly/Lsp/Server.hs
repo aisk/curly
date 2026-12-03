@@ -2,7 +2,7 @@
 -- Module      : Curly.Lsp.Server
 -- Description : The language server
 --
--- Four things, for the documents that are curly sources:
+-- Five things, for the documents that are curly sources:
 --
 -- * the diagnostics of the parser, the lint and the emitter, published
 --   again after every change;
@@ -13,6 +13,7 @@
 --   its own, also for files that are not open;
 -- * the outline, folding ranges and selection ranges of a document
 --   ("Curly.Lsp.Outline");
+-- * formatting of a whole document ("Curly.Format"), as @curly fmt@ does it;
 -- * nothing that needs types: no hover, no completion, no definitions.
 --
 -- The server is a pure function of the events it gets.  'step' takes the
@@ -48,6 +49,7 @@ module Curly.Lsp.Server
   , isCurlyDocument
   , analyse
   , diagnosticToJson
+  , formattingEdits
   ) where
 
 import Control.Concurrent (forkIO)
@@ -68,6 +70,7 @@ import System.IO
 import Curly.Analyse
 import Curly.Diagnostic
 import Curly.Emit
+import Curly.Format
 import Curly.Ghc.Locate (collapse)
 import Curly.Ghc.Output (parseBuildOutput)
 import Curly.Lint
@@ -208,8 +211,14 @@ request cfg st method ident ps = case method of
   "textDocument/documentSymbol" -> (st, response ident (onDocument (\enc text parsed -> documentSymbols enc text parsed)))
   "textDocument/foldingRange" -> (st, response ident (onDocument (\_ _ parsed -> foldingRanges parsed)))
   "textDocument/selectionRange" -> (st, response ident (onDocument (\enc text parsed -> selectionRanges enc text parsed positions)))
+  "textDocument/formatting" -> (st, response ident formatting)
   _ -> (st, errorResponse ident methodNotFound ("method not found: " <> method))
   where
+    formatting = fromMaybe JNull $ do
+      uri <- path ["textDocument", "uri"] ps >>= asText
+      doc <- M.lookup uri (stDocs st)
+      options <- isCurlyDocument uri (docLanguage doc) (docText doc)
+      pure (formattingEdits (stEncoding st) (extensions cfg options) (docText doc))
     -- the answer for the document of the request; null for one that is not
     -- open or not a curly source
     onDocument answer = fromMaybe JNull $ do
@@ -221,6 +230,32 @@ request cfg st method ident ps = case method of
       [ (fromInteger l, fromInteger c)
       | p <- fromMaybe [] (field "positions" ps >>= asArray)
       , Just l <- [field "line" p >>= asInteger], Just c <- [field "character" p >>= asInteger] ]
+
+-- | The answer to @textDocument/formatting@: the edits that turn a document
+-- into its formatted text.  It is one edit that replaces the lines from the
+-- first to the last one that changes, no edit for a document that is
+-- formatted already, and @null@ for a document with syntax errors, which
+-- the formatter does not touch (its diagnostics are published anyway).  The
+-- formatting options of the request are not used: the style is fixed.
+formattingEdits :: Encoding -> [Text] -> Text -> Value
+formattingEdits enc exts text = case formatSource defaultFormatOptions { fmtExtensions = exts } text of
+  Left _ -> JNull
+  Right out
+    | out == text -> JArray []
+    | otherwise ->
+        let -- what both have in common at the start and at the end, in whole lines
+            before = T.dropWhileEnd (/= '\n') (maybe "" (\(c, _, _) -> c) (T.commonPrefixes text out))
+            oldRest = T.drop (T.length before) text
+            newRest = T.drop (T.length before) out
+            common = maybe "" (\(c, _, _) -> T.reverse c) (T.commonPrefixes (T.reverse oldRest) (T.reverse newRest))
+            after = T.drop 1 (T.dropWhile (/= '\n') common)
+            index = lineIndex text
+            position offset = let (l, c) = offsetToLsp enc index offset
+                              in JObject [("line", JInt (toInteger l)), ("character", JInt (toInteger c))]
+        in JArray
+             [ JObject
+                 [ ("range", JObject [("start", position (T.length before)), ("end", position (T.length text - T.length after))])
+                 , ("newText", JString (T.dropEnd (T.length after) newRest)) ] ]
 
 -- Code points if the client offers them (no conversion can go wrong then),
 -- otherwise UTF-16, which every client has to support.
@@ -252,6 +287,7 @@ initializeResult cfg enc = JObject
       , ("documentSymbolProvider", JBool True)
       , ("foldingRangeProvider", JBool True)
       , ("selectionRangeProvider", JBool True)
+      , ("documentFormattingProvider", JBool True)
       ])
   , ("serverInfo", JObject [("name", JString "curly-lsp"), ("version", JString (cfgVersion cfg))])
   ]

@@ -32,7 +32,7 @@ type family Elem<c> where {
   Elem<Maybe<a>> = a
 }
 
-class Collection<c>{
+class Collection<c> {
   type Item<c> : Type
   cinsert : Item<c> -> c -> c
 }
@@ -53,7 +53,7 @@ data Wrapped = Wrapped(Int)
 instance deriving Show<Wrapped>
 instance deriving Eq<Wrapped>
 
-class Monoid'<a>{
+class Monoid'<a> {
   mempty' : a
   default mempty' : Monoid<a> => a
   let mempty' = mempty

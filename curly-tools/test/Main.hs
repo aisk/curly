@@ -33,13 +33,16 @@ import System.Directory
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath
-import System.Process (readCreateProcessWithExitCode, proc, cwd)
+import System.Process (proc, cwd)
 import Test.Tasty
 import Test.Tasty.HUnit
+
+import Timed
 
 import Curly.FromHs
 import Curly.FromHs.Corpus
 import Curly.FromHs.Fixity
+import Curly.HsLex
 
 main :: IO ()
 main = do
@@ -56,6 +59,7 @@ main = do
     , corpusTests work negation report
     , negationEndToEnd work negation
     , selfHost work handwritten
+    , prettyTests work
     ]
 
 -- | The executable (cabal puts it on the PATH): the help and the usage
@@ -70,7 +74,7 @@ commandLineTests work = testGroup "curly-tools command line"
       (_, out, _) <- tool ["--help"]
       assertBool out (all (`isInfixOf` out) ["curly-tools from-hs", "curly-tools to-hs", "curly-tools corpus", "--verify", "--details"])
   , testCase "an unknown option is still an error, on standard error" $ do
-      rs <- mapM tool [["from-hs", "--hlep"], ["corpus", "--keep", "x"], ["to-hs", "--pretty"], ["corpus"], []]
+      rs <- mapM tool [["from-hs", "--hlep"], ["corpus", "--keep", "x"], ["to-hs", "--prety", "x.curly"], ["to-hs"], ["corpus"], []]
       assertBool (show rs) (all (\(code, out, err) -> code /= ExitSuccess && null out && "usage: curly-tools" `isInfixOf` err) rs)
   , testCase "corpus counts the files below a path" $ do
       (code, out, _) <- tool ["corpus", "test/corpus/Basics.hs"]
@@ -79,7 +83,159 @@ commandLineTests work = testGroup "curly-tools command line"
   where
     tool args = do
       createDirectoryIfMissing True work
-      readCreateProcessWithExitCode (proc "curly-tools" args) ""
+      runTimed 120 (proc "curly-tools" args) ""
+
+-- ---------------------------------------------------------------------------
+-- to-hs --pretty
+
+-- | The programs of curly-core's emitter tests and the curly files of the
+-- hand-written corpus, as @to-hs --pretty@ writes them.
+prettyTests :: FilePath -> TestTree
+prettyTests work = testGroup "to-hs --pretty"
+  [ testCaseInfo "the programs of the emitter tests: layout, and the tree GHC's parser gives for the plain translation" $ do
+      sources <- prettySources
+      results <- forM sources $ \(name, src) -> case toHsPretty [] name src of
+        Left ds -> assertFailure (name ++ ": " ++ concatMap (T.unpack . snd) (take 2 ds))
+        Right p -> do
+          assertBool (name ++ ": a position pragma is left") (not (any (`T.isInfixOf` prText p) ["{-# LINE", "{-# COLUMN", "#line "]))
+          pure (name, p)
+      -- every text was compared with the tree of the emitter's own output
+      [n | (n, p) <- results, not (prVerified p)] @?= ["Cpp.curly"]
+      [(n, why) | (n, p) <- results, PrettyBraces why <- [prForm p]] @?= [("Cpp.curly", "the file uses the preprocessor")]
+      -- nothing of the emitter's braces and semicolons is left, except in the
+      -- items that have Haskell layout of their own from a raw block
+      let leftovers = [n | (n, p) <- results, prForm p == PrettyLayout, hasSemicolon (prText p)]
+      leftovers @?= []
+      pure (show (length results) ++ " files, " ++ show (length [() | (_, p) <- results, prForm p == PrettyLayout]) ++ " with layout")
+  , testCase "the plain translation and the pretty one differ only in what the comparer ignores" $ do
+      -- the comparer must not be what makes them equal: a changed token is noticed
+      src <- readUtf8 (extraDir </> "Statements.curly")
+      case toHsPretty [] "Statements.curly" src of
+        Right p -> do
+          let changed = T.replace "print a" "print b" (prText p)
+          assertBool "the sample text is not there" (changed /= prText p)
+          haskellDifference [] "S.hs" (prText p) (prText p) @?= Nothing
+          assertBool "a different program compares equal" (haskellDifference [] "S.hs" (prText p) changed /= Nothing)
+        Left ds -> assertFailure (show ds)
+  , testGroup "compiled and run: the output of the program"
+      [ testCase name $ do
+          src <- readUtf8 (extraDir </> name <.> "curly")
+          expected <- readUtf8 (extraDir </> name <.> "out")
+          let dir = work </> "pretty" </> name
+          exists <- doesDirectoryExist dir
+          when exists (removeDirectoryRecursive dir)
+          createDirectoryIfMissing True dir
+          case toHsPretty [] (name <.> "curly") src of
+            Left ds -> assertFailure (show ds)
+            Right p -> do
+              prForm p @?= PrettyLayout
+              TIO.writeFile (dir </> "Main.hs") (prText p)
+              (code, _, err) <- runTimed ghcLimit ((proc "ghc" ["-v0", "-w", "-O0", "-rtsopts", "-outputdir", "obj", "Main.hs", "-o", "main"]) { cwd = Just dir }) ""
+              assertBool ("GHC:\n" ++ err) (code == ExitSuccess)
+              (rc, out, errs) <- runTimed driverLimit ((proc (dir </> "main") driverRts) { cwd = Just dir }) ""
+              assertBool errs (rc == ExitSuccess)
+              T.pack out @?= expected
+      | name <- ["Statements", "Signatures", "Operators", "Raw", "RawPositions", "Expressions", "Layout", "Types"] ]
+  , testCase "what it looks like" $ do
+      let src = T.unlines
+            [ "module Main (main)"
+            , ""
+            , "import Data.List (sort)"
+            , ""
+            , "data Shape = Circle { radius: Double } | Square { side: Double }"
+            , ""
+            , "/// The area."
+            , "fn area(s: Shape): Double = match (s) {"
+            , "  Circle { radius } -> pi * radius * radius"
+            , "  Square { side } -> side * side"
+            , "}"
+            , ""
+            , "fn main(): IO<()> {"
+            , "  let xs = sort(map(area, [Circle { radius = 1 }, Square { side = 2 }]))"
+            , "  unless(null(xs)) {"
+            , "    print(xs)"
+            , "  }"
+            , "  putStrLn(if (length(xs) > 1) \"several\" else \"one\")"
+            , "} where { fn unless(c: Bool, act: IO<()>): IO<()> = if (c) pure(()) else act }" ]
+      case toHsPretty [] "Main.curly" src of
+        Right p -> T.lines (prText p) @?=
+          [ "{-# LANGUAGE LexicalNegation, NamedFieldPuns #-}"
+          , "module Main (main) where"
+          , ""
+          , "import Data.List (sort)"
+          , ""
+          , "data Shape = Circle {radius :: Double} | Square {side :: Double}"
+          , ""
+          , "-- | The area."
+          , "area :: Shape -> Double"
+          , "area s = case (s) of"
+          , "  Circle {radius} -> pi * radius * radius"
+          , "  Square {side} -> side * side"
+          , ""
+          , "main :: IO ()"
+          , "main = do"
+          , "    let xs = sort (map area [Circle {radius = 1}, Square {side = 2}])"
+          , "    unless (null xs) (do"
+          , "        print xs)"
+          , "    putStrLn (if (length xs > 1) then \"several\" else \"one\")"
+          , "  where"
+          , "    unless :: Bool -> IO () -> IO ()"
+          , "    unless c act = if (c) then pure () else act" ]
+        Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
+  , testCase "the command line: --pretty, the note for a file that keeps its braces, -X" $ do
+      src <- readUtf8 (extraDir </> "Statements.curly")
+      (code, out, err) <- tool ["to-hs", "--pretty", extraDir </> "Statements.curly"]
+      (code, err) @?= (ExitSuccess, "")
+      Right (T.pack out) @?= (prText <$> toHsPretty [] (extraDir </> "Statements.curly") src)
+      (code', out', err') <- tool ["to-hs", "--pretty", extraDir </> "Cpp.curly"]
+      assertBool err' (code' == ExitSuccess && "note: the braces and semicolons are kept: the file uses the preprocessor" `isInfixOf` err')
+      assertBool out' ("#if" `isInfixOf` out' && not ("#line" `isInfixOf` out') && not ("{-# LINE" `isInfixOf` out'))
+      (plainCode, plain, _) <- tool ["to-hs", extraDir </> "Statements.curly"]
+      assertBool plain (plainCode == ExitSuccess && "{-# LINE 1 " `isPrefixOf` plain)
+      let quoted = work </> "pretty-quoted.curly"
+      TIO.writeFile quoted "let q = [text|a  b|]\n"
+      (offCode, _, offErr) <- tool ["to-hs", "--pretty", quoted]
+      assertBool offErr (offCode /= ExitSuccess && "QuasiQuotes" `isInfixOf` offErr)
+      (onCode, onOut, _) <- tool ["to-hs", "--pretty", "-X", "QuasiQuotes", quoted]
+      assertBool onOut (onCode == ExitSuccess && "q = [text|a  b|]" `isInfixOf` onOut)
+  , testCase "the command line: --ormolu=PROG pipes the text through the program" $ do
+      let script = work </> "fake-formatter.sh"
+      writeFile script "#!/bin/sh\necho '-- formatted'\ncat\n"
+      setPermissions script . setOwnerExecutable True =<< getPermissions script
+      src <- readUtf8 (extraDir </> "Statements.curly")
+      (code, out, _) <- tool ["to-hs", "--ormolu=" ++ script, extraDir </> "Statements.curly"]
+      code @?= ExitSuccess
+      Right (T.pack out) @?= (("-- formatted\n" <>) . prText <$> toHsPretty [] (extraDir </> "Statements.curly") src)
+      (missing, none, err) <- tool ["to-hs", "--ormolu=" ++ work </> "no-such-formatter", extraDir </> "Statements.curly"]
+      assertBool err (missing /= ExitSuccess && null none && "cannot run" `isInfixOf` err)
+      let failing = work </> "failing-formatter.sh"
+      writeFile failing "#!/bin/sh\necho 'no good' >&2\nexit 3\n"
+      setPermissions failing . setOwnerExecutable True =<< getPermissions failing
+      (failed, nothing, err') <- tool ["to-hs", "--ormolu=" ++ failing, extraDir </> "Statements.curly"]
+      assertBool err' (failed /= ExitSuccess && null nothing && "no good" `isInfixOf` err' && "failed" `isInfixOf` err')
+  ]
+  where
+    extraDir = ".." </> "curly-core" </> "test" </> "golden" </> "emit" </> "extra"
+    tool args = createDirectoryIfMissing True work >> runTimed 120 (proc "curly-tools" args) ""
+    prettySources = do
+      extras <- sort . filter (".curly" `isSuffixOf`) <$> listDirectory extraDir
+      corpus <- sort . filter (".curly" `isSuffixOf`) <$> listDirectory "test/corpus"
+      example <- readUtf8 (".." </> "curly-core" </> "test" </> "data" </> "examples" </> "program.curly")
+      a <- forM extras $ \n -> (,) n <$> readUtf8 (extraDir </> n)
+      b <- forM corpus $ \n -> (,) ("corpus/" ++ n) <$> readUtf8 ("test/corpus" </> n)
+      pure (a ++ b ++ [("program.curly", example)])
+    -- a semicolon that is a token: not one in a string, a comment or a pragma
+    hasSemicolon text = any (\t -> hsKind t == HsSpecial && hsText t == ";") (hsLex defaultHsLexOptions { hsQuasiQuotes = True } text)
+
+-- Limits for the children of this suite, in seconds ('runTimed'): a build
+-- of a few hundred small modules, and the programs built from them, which
+-- also get a heap limit.
+ghcLimit, driverLimit :: Int
+ghcLimit = 1800
+driverLimit = 300
+
+driverRts :: [String]
+driverRts = ["+RTS", "-M512m", "-RTS"]
 
 readUtf8 :: FilePath -> IO Text
 readUtf8 f = TE.decodeUtf8With TE.lenientDecode <$> BS.readFile f
@@ -144,7 +300,7 @@ unitTests = testGroup "unit"
         @?= Right ["fn f(x#) = (# x#, 1# #)", "g : (# Int | Bool #) -> Int#", "fn g((# _ | #)) = -1#", "fn g((# | _ #)) = 'c'# `seq` 2#", "let h = (##)"]
   , testCase "an operator that starts with a hash keeps away from the parenthesis" $
       roundTripped (withExts ["UnboxedTuples"]) ["t = (x # )", "u = ( # x)", "v = ( #. ) 1 2"]
-        @?= Right ["let t = (x # )", "let u = ( # x)", "let v = ( #. )(1, 2)"]
+        @?= Right ["let t = (x # )", "let u = ( # x)", "let v = ( #.)(1, 2)"]
   , testCase "overloaded labels" $ do
       roundTripped (withExts ["OverloadedLabels"]) ["t = f #name (#a # #b)"] @?= Right ["let t = f(#name, #a # #b)"]
       -- next to unboxed tuples `(#` cannot be followed by a label: the declaration stays Haskell
@@ -162,7 +318,7 @@ unitTests = testGroup "unit"
         @?= Right ["$(mk(''T))", "$(mk('f))", "$mk2", "let t = $(f('x, '(+), ''M.T)) + $y + $$(z) + $$w"]
       roundTripped (withExts ["TemplateHaskell"]) ["t = [| f x |]", "u = [t| Maybe Int |]", "v = [p| Just x |]", "w = [|| f x ||]", "q = [d| f :: Int -> Int; f x = x; data T = A |]"]
         @?= Right ["let t = [| f(x) |]", "let u = [t| Maybe<Int> |]", "let v = [p| Just(x) |]", "let w = [|| f(x) ||]"
-                  , "let q = [d|", "  fn f(x: Int): Int = x", "  data T = A", "  |]"]
+                  , "let q = [d|", "  fn f(x: Int): Int = x", "  data T = A", "|]"]
       roundTripped (withExts ["TemplateHaskell"]) ["f :: $(t) -> $u", "f $(p) = 1"] @?= Right ["fn f($(p): $(t)): $u = 1"]
   , testCase "quasi-quotes are copied as they stand" $
       roundTripped (withExts ["QuasiQuotes"])
@@ -368,8 +524,8 @@ endToEnd dir flags opts programs = do
                 pure (name, i, Right ())
   let live = [i | (_, i, Right ()) <- prepared]
       sources = concat [["A" ++ show i <.> "hs", "B" ++ show i <.> "hs"] | i <- live]
-      ghc args = readCreateProcessWithExitCode ((proc "ghc" args) { cwd = Just dir }) ""
-      base = ["-v0", "-w", "-O0", "-outputdir", "obj"] ++ flags
+      ghc args = runTimed ghcLimit ((proc "ghc" args) { cwd = Just dir }) ""
+      base = ["-v0", "-w", "-O0", "-rtsopts", "-outputdir", "obj"] ++ flags
   (_, _, errs) <- if null sources then pure (ExitSuccess, "", "")
                   else ghc (["--make", "-fkeep-going", "-j2"] ++ base ++ sources)
   writeFile (dir </> "compile.log") errs
@@ -400,7 +556,7 @@ endToEnd dir flags opts programs = do
     writeFile (dir </> "Driver.hs") driver
     (code, _, derr) <- ghc (["--make"] ++ base ++ ["Driver.hs", "-o", "driver"])
     when (code /= ExitSuccess) (assertFailure ("the driver does not compile:\n" ++ derr))
-    (_, out, _) <- readCreateProcessWithExitCode ((proc (dir </> "driver") []) { cwd = Just dir }) ""
+    (_, out, _) <- runTimed driverLimit ((proc (dir </> "driver") driverRts) { cwd = Just dir }) ""
     pure (sections out)
   pure
     [ (name, result)
@@ -546,7 +702,7 @@ hackageFiles work = do
             let tarball = cache </> repo </> pkg </> ver </> (pkg ++ "-" ++ ver) <.> "tar.gz"
             there <- doesFileExist tarball
             when there $ do
-              _ <- try (readCreateProcessWithExitCode (proc "tar" ["xzf", tarball, "-C", dest]) "") :: IO (Either SomeException (ExitCode, String, String))
+              _ <- try (runTimed 120 (proc "tar" ["xzf", tarball, "-C", dest]) "") :: IO (Either SomeException (ExitCode, String, String))
               pure ()
     haskellFiles dest
   where
@@ -689,11 +845,11 @@ selfHost work handwritten = testCaseInfo "curly-core rebuilt from its round trip
   ins <- sort <$> readIORef inputs
   outs <- forM ["orig", "rt"] $ \side -> do
     writeFile (dir </> side </> "Driver.hs") selfHostDriver
-    (code, _, err) <- readCreateProcessWithExitCode
-      ((proc "ghc" (["--make", "-v0", "-w", "-O0", "-j2", "-isrc", "-outputdir", "obj"] ++ lang ++ map ("-X" ++) exts ++ ["Driver.hs", "-o", "driver"]))
+    (code, _, err) <- runTimed ghcLimit
+      ((proc "ghc" (["--make", "-v0", "-w", "-O0", "-j2", "-rtsopts", "-isrc", "-outputdir", "obj"] ++ lang ++ map ("-X" ++) exts ++ ["Driver.hs", "-o", "driver"]))
         { cwd = Just (dir </> side) }) ""
     if code /= ExitSuccess then pure (Left err) else do
-      (_, out, _) <- readCreateProcessWithExitCode (proc (dir </> side </> "driver") ins) ""
+      (_, out, _) <- runTimed driverLimit (proc (dir </> side </> "driver") (ins ++ driverRts)) ""
       writeFile (dir </> side </> "output.txt") out
       pure (Right out)
   nKept <- readIORef kept

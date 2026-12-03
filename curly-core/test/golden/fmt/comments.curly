@@ -1,0 +1,28 @@
+/** A module comment. */
+module C (f, g)   // exports
+
+// leading, wrongly indented
+import Data.List (sort)   /* why */
+/* a block
+         comment over lines */
+fn f(x: Int /* the argument */, y: Int): Int {   // opens
+  // first statement follows
+
+  let a = x   // aligned
+  let bb = y  // aligned too
+  /* before the result */ a + bb // result
+
+  // last
+}
+
+/// documentation of g
+fn g(xs) = match (xs) {
+  // an alternative
+  [] -> 0 // empty
+  // another
+  (x :: _) -> x
+  // trailing
+}
+data T = A   //^ the first
+  | B       //^ the second
+// the end

@@ -1,7 +1,7 @@
 let it =
-match (lookup(k, env)) {
-  Just(v) | v > 0 -> v
-          | otherwise -> 0
-  Nothing -> def
-    where { let def = fallback(k) }
-}
+  match (lookup(k, env)) {
+    Just(v) | v > 0 -> v
+            | otherwise -> 0
+    Nothing -> def
+      where { let def = fallback(k) }
+  }

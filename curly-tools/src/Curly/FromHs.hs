@@ -15,6 +15,10 @@ module Curly.FromHs
   , fromHs
   , toHs
   , toHsWith
+  , Pretty (..)
+  , PrettyForm (..)
+  , toHsPretty
+  , haskellDifference
   , RoundTrip (..)
   , roundTrip
   , cabalSettings
@@ -25,6 +29,7 @@ module Curly.FromHs
 
 import Data.Char (isAlphaNum, isDigit, isSpace)
 import Data.List (isSuffixOf, nub)
+import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
@@ -38,6 +43,10 @@ import GHC.Types.SrcLoc (unLoc)
 
 import Curly.Diagnostic
 import Curly.Emit
+import Curly.Format
+import Curly.HsLex
+import Curly.Parser (parseExtensions, parseModuleWith)
+import Curly.ToHs.Pretty
 import Curly.FromHs.Compare
 import Curly.FromHs.Convert
 import Curly.FromHs.Parse
@@ -98,7 +107,16 @@ fromHs opts path src
         | any (\c -> cmKind c == BlockComment && hasPositionPragma (cmText c)) (pdComments pd) -> Left SkipPositionPragmas
         | otherwise -> case convertModule (optConvert opts) pd of
             Left a -> Left (SkipAbandon a)
-            Right c -> Right (Result pd c)
+            Right c -> Right (Result pd (formatted c))
+  where
+    -- The converter writes every declaration without regard to its width;
+    -- curly's formatter breaks the lines that are too wide and settles the
+    -- indentation.  It changes no token, so the result of the conversion
+    -- stands; should it refuse the text, the text stays as it is.
+    formatted c =
+      case formatSource defaultFormatOptions { fmtExtensions = map T.pack (poExtensions (optParse opts)) } (cvText c) of
+        Right text -> c { cvText = text }
+        Left _ -> c
 
 -- | curly to Haskell with curly-core's emitter.
 toHs :: FilePath -> Text -> Either [(Text, Text)] Text
@@ -110,6 +128,69 @@ toHsWith :: [Text] -> FilePath -> Text -> Either [(Text, Text)] Text
 toHsWith exts path src = case emitSource (defaultEmitOptions (T.pack path)) { eoExtensions = exts } src of
   (_, Just r) -> Right (erText r)
   (diags, Nothing) -> Left [(diagRule d, renderDiagnostic path src d) | d <- diags, isError d]
+
+-- | How far 'toHsPretty' got.
+data PrettyForm
+  = PrettyLayout            -- ^ layout in place of braces and semicolons
+  | PrettyBraces Text       -- ^ only the position pragmas are gone, and why
+  deriving (Eq, Show)
+
+data Pretty = Pretty
+  { prText     :: Text
+  , prForm     :: PrettyForm
+  , prVerified :: Bool
+    -- ^ GHC's parser read the text and the emitter's output as the same tree
+  , prRejected :: Maybe (Text, String)
+    -- ^ the text with layout that was not used, and how its tree differs
+  } deriving (Eq, Show)
+
+-- | curly to Haskell for readers: no position pragmas and, where it can be
+-- done, layout in place of the braces and semicolons ("Curly.ToHs.Pretty").
+-- The text with layout is only returned when GHC's parser reads it as the
+-- tree of the emitter's own output; otherwise the braces stay.  A file with
+-- preprocessor directives cannot be parsed before the preprocessor has run,
+-- so it keeps its braces and is not verified.
+toHsPretty :: [Text] -> FilePath -> Text -> Either [(Text, Text)] Pretty
+toHsPretty exts path src =
+  case emitSource (defaultEmitOptions (T.pack path)) { eoExtensions = exts, eoPositions = PositionsHeader } src of
+    (diags, Nothing) -> Left [(diagRule d, renderDiagnostic path src d) | d <- diags, isError d]
+    (_, Just r) ->
+      let hs = erText r
+          on e = S.member e (parseExtensions (parseModuleWith exts src))
+          -- the lexical modes of the output are those of the source
+          lexOptions = defaultHsLexOptions
+            { hsCpp = on "CPP", hsQuasiQuotes = on "QuasiQuotes"
+            , hsThQuotes = on "TemplateHaskell" || on "TemplateHaskellQuotes"
+            , hsUnboxed = on "UnboxedTuples" || on "UnboxedSums", hsMultiline = on "MultilineStrings"
+            , hsMagicHash = on "MagicHash", hsRecursiveDo = named "RecursiveDo", hsArrows = named "Arrows" }
+          -- the emitter switches these on in the header of its output when the source needs them
+          header = T.unwords (map hsText (takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex defaultHsLexOptions hs)))
+          named e = on e || e `elem` T.split (\c -> c == ',' || c == ' ') header
+          po = defaultParseOptions { poExtensions = map T.unpack exts }
+          reference = parseHaskell po { poPosPragmas = True } path hs
+          difference = haskellDifference exts path hs
+          sameTree text = difference text == Nothing
+          braces why rejected = let text = faithful lexOptions hs in Pretty text (PrettyBraces why) (sameTree text) rejected
+      in Right $ case (reference, prettyLayout lexOptions hs) of
+           (Left UsesCpp, _) -> braces "the file uses the preprocessor" Nothing
+           (Left (ParseError _), _) ->
+             braces "GHC's parser does not read the translation (an extension that is not named in the file?)" Nothing
+           (_, Nothing) -> braces "the translation has layout that cannot be kept" Nothing
+           (Right _, Just text) -> case difference text of
+             Nothing -> Pretty text PrettyLayout True Nothing
+             Just d -> braces "with layout the translation would not be the same program" (Just (text, d))
+
+-- | How the syntax trees of two Haskell texts differ, as the round-trip
+-- comparer sees them ("Curly.FromHs.Compare"); 'Nothing' if they do not.
+-- The first text may have position pragmas.  A text GHC's parser does not
+-- read differs from everything.
+haskellDifference :: [Text] -> FilePath -> Text -> Text -> Maybe String
+haskellDifference exts path reference text =
+  case (parseHaskell po { poPosPragmas = True } path reference, parseHaskell po path text) of
+    (Right a, Right b) -> compareModules Nothing (unLoc (pdModule a)) (unLoc (pdModule b))
+    (Left failure, _) -> Just (show failure)
+    (_, Left failure) -> Just (show failure)
+  where po = defaultParseOptions { poExtensions = map T.unpack exts }
 
 data RoundTrip
   = RoundTripOk

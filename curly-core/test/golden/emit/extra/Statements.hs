@@ -61,7 +61,7 @@ let {go i = do {
 
    annotatedBind :: IO Int;{-# COLUMN 4 #-}annotatedBind        = do{
      (n::Int)<- pure 41;
-  let { ({-# COLUMN 7 #-}Just m  ::Maybe Int) = Just(n + 1) };
+  let { ({-# COLUMN 7 #-}Just m ::Maybe Int) = Just(n + 1) };
   pure m
 };
 

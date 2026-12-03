@@ -1218,11 +1218,11 @@ or `;`.
 
 ```curly
 data Expr<a> where {
-  IntE  : Int -> Expr<Int>
+  IntE : Int -> Expr<Int>
   BoolE : Bool -> Expr<Bool>
-  If    : Expr<Bool> -> Expr<a> -> Expr<a> -> Expr<a>
-  Pair  : { left: Expr<a>, right: Expr<b> } -> Expr<(a, b)>
-  Lit   : !Int -> Expr<Int>
+  If : Expr<Bool> -> Expr<a> -> Expr<a> -> Expr<a>
+  Pair : { left: Expr<a>, right: Expr<b> } -> Expr<(a, b)>
+  Lit : !Int -> Expr<Int>
   (:+:) : Expr<Int> -> Expr<Int> -> Expr<Int>
 } deriving (Show)
 
@@ -1274,7 +1274,7 @@ follow a kind (`syntax/kind-signature-body`).
 
 ```curly
 data Vec : Nat -> Type -> Type where {
-  VNil  : Vec<'Z, a>
+  VNil : Vec<'Z, a>
   VCons : a -> Vec<n, a> -> Vec<'S<n>, a>
 }
 
@@ -1991,12 +1991,12 @@ $(mkConst("seven", 7))
 
 $([d|
   fn double(n: Int): Int = n * 2
-  let limit : Int = 10
-  |])
+  let limit: Int = 10
+|])
 
 fn cube(x: Int): Int = $(power(3))(x)
 
-let names : [String] = [$(describe('cube)), $(describe('Red)), $(describe(''Colour))]
+let names: [String] = [$(describe('cube)), $(describe('Red)), $(describe(''Colour))]
 ```
 
 ```haskell
@@ -2059,7 +2059,7 @@ import Data.Ord (comparing)
 
 #define LIMIT 10
 
-let limit : Int = LIMIT
+let limit: Int = LIMIT
 
 #if MIN_VERSION_base(4,8,0)
 fn order(xs: [(Int, String)]): [(Int, String)] = sortOn(fst, xs)

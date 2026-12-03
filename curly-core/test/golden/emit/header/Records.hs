@@ -84,8 +84,20 @@ deriving          via(Sum Int) instance Monoid M; empties :: Maybe V -> Maybe V2
       G g1  _  g3  = G 1  undefined  3 };
   print (p1, p3, p4, r.a + r.c, i, g1 + g3);
   print(s1 1  undefined  + s2 (1, 2)  (3, 4)  + s3 [1, 2]  + s4(Just 1)  + s5   + s6 1);
-  print (D1, C (1 ::Int) , D 1 , N 1  + N 2 , N 1  <> mempty, M 1  <> M 2 , Gd 'x' , Rd 1 , fmap (+ 1) (C (1 ::Int)) );
-  putStrLn(named(D 1)  ++ named(N 1)  ++ named D1  ++ named(Rd 2)  ++ empties Nothing  Nothing  Nothing  E);
+  print (
+    D1,
+    C (1 ::Int) ,
+    D 1 ,
+    N 1  + N 2 ,
+    N 1  <> mempty,
+    M 1  <> M 2 ,
+    Gd 'x' ,
+    Rd 1 ,
+    fmap (+ 1) (C (1 ::Int))
+  );
+  putStrLn
+   (named(D 1)  ++ named(N 1)  ++ named D1  ++ named(Rd 2)  ++ empties Nothing  Nothing  Nothing  E);
+
   print(D1 == D2 && M 1  == mempty)
 }
 }

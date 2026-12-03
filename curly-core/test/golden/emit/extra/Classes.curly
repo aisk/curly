@@ -36,7 +36,9 @@ instance Applicative<Counter> {
   })
 }
 instance Monad<Counter> {
-  fn (>>=)(Counter(g), f) = Counter((n) => match (g(n)) { (a, n') -> match (f(a)) { Counter(h) -> h(n') } })
+  fn (>>=)(Counter(g), f) = Counter(
+    (n) => match (g(n)) { (a, n') -> match (f(a)) { Counter(h) -> h(n') } }
+  )
 }
 instance MonadCounter<Int, Counter> {
   let tick = Counter((n) => (n, n + 1))
@@ -74,7 +76,10 @@ data Rose<f, a> = Rose(a, f<Rose<f, a>>)
 
 instance (Show<a>, forall b. Show<b> => Show<f<b>>) => Show<Rose<f, a>> {
   showsPrec : Int -> Rose<f, a> -> ShowS
-  fn showsPrec(d, Rose(a, rs)) = showParen(d > 10, showString("Rose ") . showsPrec(11, a) . showString(" ") . showsPrec(11, rs))
+  fn showsPrec(d, Rose(a, rs)) = showParen(
+    d > 10,
+    showString("Rose ") . showsPrec(11, a) . showString(" ") . showsPrec(11, rs)
+  )
 }
 
 /// Standalone deriving, with every strategy.

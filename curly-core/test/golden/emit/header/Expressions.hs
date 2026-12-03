@@ -19,13 +19,15 @@ calls :: [Int]; calls = [
   add3 1  2  3 ,
   add3 1  2  3 ,
   add3 1  2  3 ,
-  map(add3 1  2)  [3]   !! 0,
+  map(add3 1  2)  [3]  !! 0,
   (add3) 1  2  3
 ];
 
 -- | Placeholders: one lambda parameter per `_`, left to right.
 placeholders :: [Int]; placeholders =
-  map (\__arg1 -> add3 __arg1 10 100) [1, 2] ++ zipWith (\__arg2 __arg3 -> add3 __arg2 0 __arg3) [1, 2] [3, 4] ++ [(\__arg4 -> foldr __arg4 0 [1, 2, 3]) (+)]; lambdas :: [Int];
+  map (\__arg1 -> add3 __arg1 10 100) [1, 2]
+    ++ zipWith (\__arg2 __arg3 -> add3 __arg2 0 __arg3) [1, 2] [3, 4]
+    ++ [(\__arg4 -> foldr __arg4 0 [1, 2, 3]) (+)]; lambdas :: [Int];
 
    lambdas          = [
   (\x-> x + 1) 1 ,

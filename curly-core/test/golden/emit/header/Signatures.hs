@@ -44,7 +44,9 @@ twice ::(forall a. a -> a) -> (Int, Bool) -> (Int, Bool);
 
 newtype Nat f  g  = Nat(forall x. f x  -> g x); runNat :: forall (f :: Type -> Type) (g :: Type -> Type) a. Nat f g -> f a -> g a;
 
-   runNat                                      n             x              = case  (n) of { Nat h -> h x};
+   runNat                                      n             x              = case  (n) of {
+  Nat h  -> h x
+};
 
 ids ::[forall a. a -> a];
     ids = [id,\x -> x]; useIds :: [forall a . a -> a] -> (Int, Bool);
@@ -107,7 +109,7 @@ let { ident :: a -> a;
      single    x                        = [x]; n :: Int;
       n      = 3;
      ((p, q)::(Int, Bool))= (n, True); k :: forall c . c -> Int;
-      k                      = \_-> 1 } in
+      k                     = \_-> 1 } in
   (ident p  + length(single n)  + fst(dup2(k q)) , ident q  && fst(dup True) )
 ); scoped :: forall a. Show a => [a] -> Int;
 
@@ -120,13 +122,34 @@ let { ident :: a -> a;
    main       = do{
   print (inc 1 , same 'a'  'b' , pair 1  True , isJust(Just ()) , shown True );
   print(length [holeOperand, holeNamed, holeCalled]  + length [holeArgument]);
-  print (applyAll length  [1, 2]  "abc" , twice id  (1, True) , runNat(Nat(take 1))  [(1 ::Int), 2] );
+  print (
+    applyAll length  [1, 2]  "abc" ,
+    twice id  (1, True) ,
+    runNat(Nat(take 1))  [(1 ::Int), 2]
+  );
   print (useIds ids , withShow show , deep (\f -> f 3),(nested 'q'  ()  ::Char));
-  print (sameType (1 ::Int)  2 , (conv 'c'  ::Char), conv2 41 , fam 0  True , het 'a'  'a' , cast Refl  'z' );
+  print (
+    sameType (1 ::Int)  2 ,
+    (conv 'c'  ::Char),
+    conv2 41 ,
+    fam 0  True ,
+    het 'a'  'a' ,
+    cast Refl  'z'
+  );
   print (case  (MkT 3 ) of { MkT n -> n + 1 }, case(MkU True ) of { MkU b -> not b});
   print (read @Int "42", show @(Maybe Int)(Just 1) , read @[Int]"[1,2]" , sizeOf @Bool );
-  print (natVal(Proxy @3),symbolVal(Proxy @"hi"),either @String @Int @Int length (+ 1) (Right 2),maybe @_ @Int 0(+ 1) (Just 2) );
-  print (showSome(Some 'c') , fromJ(Just 3)  + fromJ Nothing , map @Int @Int (* 2)[1, 2] , (+) @Int 1 2 );
+  print (
+    natVal(Proxy @3),
+    symbolVal(Proxy @"hi"),
+    either @String @Int @Int length (+ 1) (Right 2),
+    maybe @_ @Int 0(+ 1) (Just 2)
+  );
+  print (
+    showSome(Some 'c') ,
+    fromJ(Just 3)  + fromJ Nothing ,
+    map @Int @Int (* 2)[1, 2] ,
+    (+) @Int 1 2
+  );
   print (fromIntegral @Int @Double 3,length @[] @Int [],Left @Int @() 1,pure @Maybe 'x');
   print (locals  , scoped [(1 ::Int), 22] )
 }

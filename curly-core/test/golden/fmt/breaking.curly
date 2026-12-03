@@ -1,0 +1,45 @@
+fn compute(alpha: Int, beta: Int, gamma: Int): Int =
+  alpha * beta + gamma * alpha - beta * gamma + alpha * alpha + beta * beta + gamma
+fn caller(): IO<()> = traverse_(
+  print,
+  zipWith3(
+    compute,
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    [11, 12, 13, 14, 15, 16, 17, 18, 19],
+    [21, 22, 23]
+  )
+)
+combine : forall a b c. (Show<a>, Show<b>, Show<c>)
+  => Map<String, a>
+  -> Map<String, b>
+  -> Map<String, c>
+  -> [(String, String)]
+let pipeline =
+  map(show) . filter(even) . map((* 2)) . takeWhile((< 1000)) . dropWhile((< 10)) . iterate((+ 1))
+fn pick(n) =
+  if (n > 100000000000) "a very large number indeed, larger than most"
+  else "a small number, or at least not a large one"
+data Shape = Circle { radius: Double }
+  | Rectangle { width: Double, height: Double }
+  | Triangle { a: Double, b: Double, c: Double }
+fn long(x) {
+  let message =
+    "the value is "
+      ++ show(x)
+      ++ ", twice the value is "
+      ++ show(x * 2)
+      ++ ", and the square is "
+      ++ show(x * x)
+  let condition =
+    x > 0 && x < 100
+      || x == 1000 && not(odd(x))
+      || x `elem` [2000, 3000, 4000] && x `mod` 7 == 0 && even(x)
+  // a comment that is much longer than the width of a line stays where it is, because comments are never broken up
+  when(condition) {
+    putStrLn(message)
+    putStrLn(reverse(message))
+    putStrLn(map(toUpper, message))
+    pure(())
+  }
+  pure("a string literal that is far too long to fit, but strings are never broken: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+}

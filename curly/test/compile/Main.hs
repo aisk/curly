@@ -44,12 +44,14 @@ import Test.Tasty.HUnit
 
 import Curly.Cst
 import Curly.Emit
+import Curly.Format
 import ExampleStubs
 import Curly.Parser
 import Curly.Position
 import Curly.Token
 import GhcSyntax
 import Negative
+import Timed
 
 goldenDir, examplesDir :: FilePath
 goldenDir = ".." </> "curly-core" </> "test" </> "golden" </> "emit"
@@ -70,9 +72,21 @@ emit path src = case emitSource (defaultEmitOptions (T.pack path)) src of
   (_, Just r) -> Right (erText r)
   (diags, Nothing) -> Left (unlines (map show diags))
 
--- | Run a program in a directory; exit code, stdout, stderr.
+-- | Run a program in a directory; exit code, stdout, stderr.  Every child
+-- has a wall-clock limit ('runTimed'): a compiler or a test program that
+-- hangs fails its test.
 run :: FilePath -> FilePath -> [String] -> IO (ExitCode, String, String)
-run dir exe args = readCreateProcessWithExitCode (proc exe args) { cwd = Just dir } ""
+run dir exe args = runTimed (limitFor exe) (proc exe args) { cwd = Just dir } ""
+
+-- | Seconds a child may take: a compiler, cabal, or a generated program.
+limitFor :: FilePath -> Int
+limitFor exe
+  | exe == "cabal" = cabalLimit
+  | takeFileName exe == "main" = 60
+  | otherwise = 300
+
+cabalLimit :: Int
+cabalLimit = 900
 
 -- | Translate @src@ as @Main.curly@ in a fresh directory and compile it.
 compile :: String -> FilePath -> Text -> [String] -> IO (FilePath, ExitCode, String)
@@ -102,7 +116,7 @@ compileAndRun :: String -> FilePath -> Text -> IO String
 compileAndRun ghc name src = do
   (dir, code, msgs) <- compile ghc name src (["-Wall", "-Werror", "-rtsopts", "-o", "main"] ++ programFlags name)
   when (code /= ExitSuccess || not (null msgs)) $ assertFailure ("GHC:\n" ++ msgs)
-  -- a heap limit: a test program that does not terminate must fail, not fill the memory
+  -- a heap limit and a time limit: a test program that does not terminate must fail, not fill the memory
   (rc, out, err) <- run dir ("." </> "main") ["+RTS", "-M512m", "-RTS"]
   when (rc /= ExitSuccess) $ assertFailure ("the program failed:\n" ++ err)
   pure out
@@ -272,12 +286,22 @@ main = do
     , testCase "example program: the output equals the output of the reference translation" $ do
         let dir = workDir </> "reference"
         writeText (dir </> "Main.hs") reference
-        (code, out, err) <- run dir ghc ["-v0", "-outputdir", "build", "Main.hs", "-o", "main"]
+        (code, out, err) <- run dir ghc ["-v0", "-outputdir", "build", "-rtsopts", "Main.hs", "-o", "main"]
         when (code /= ExitSuccess) $ assertFailure ("GHC on the reference translation:\n" ++ out ++ err)
-        (_, expected, _) <- run dir ("." </> "main") []
-        (_, actual, _) <- run (workDir </> "program-Example") ("." </> "main") []
+        (_, expected, _) <- run dir ("." </> "main") ["+RTS", "-M512m", "-RTS"]
+        (_, actual, _) <- run (workDir </> "program-Example") ("." </> "main") ["+RTS", "-M512m", "-RTS"]
         assertBool "the reference program printed nothing" (not (null expected))
         actual @?= expected
+    , testGroup ("formatted programs (curly fmt, 40 columns): " ++ ghc ++ " -Wall -Werror, run, the same output")
+        [ testCase name $ case formatSource defaultFormatOptions { fmtWidth = 40 } src of
+            Left err -> assertFailure (T.unpack (renderFormatError (name ++ ".curly") src err))
+            Right formatted -> do
+              assertBool "the formatter changed nothing: the test would say nothing" (formatted /= src)
+              out <- compileAndRun ghc ("formatted-" ++ name) formatted
+              T.pack out @?= expected
+        | (name, src, expected) <- programs, name `elem` formattedPrograms ]
+    , testCase "formatted programs: the listed ones exist" $
+        [n | n <- formattedPrograms, n `notElem` [name | (name, _, _) <- programs]] @?= []
     , testGroup "other compilers (CURLY_TEST_OTHER_GHCS)"
         [ testCase (other ++ ": " ++ name) $ do
             out <- compileAndRun other ("program-" ++ name ++ "-" ++ other) src
@@ -327,6 +351,12 @@ main = do
 -- uses CPP the directive lines are blanked out, which leaves the items of
 -- all branches: more than the compiler sees, but each at its position.
 -- The `#line` directives stay; the lexer reads them itself.
+-- | The programs that are also built from their formatted text.
+formattedPrograms :: [String]
+formattedPrograms =
+  [ "Example", "Classes", "Control", "Expressions", "Layout", "Operators", "Records", "Signatures", "Statements"
+  , "TemplateHaskell" ]
+
 withoutDirectives :: Text -> Text
 withoutDirectives hs
   | "{-# LANGUAGE CPP #-}" `T.isInfixOf` hs = T.unlines (map blank (T.lines hs))
@@ -369,7 +399,7 @@ cabalRun :: String -> FilePath -> String -> IO String
 cabalRun ghc dir target = do
   environment <- getEnvironment
   let p = (proc "cabal" ["run", "-v0", "-w", ghc, "--offline", target]) { cwd = Just dir, env = Just environment }
-  (code, out, err) <- readCreateProcessWithExitCode p ""
+  (code, out, err) <- runTimed cabalLimit p ""
   when (code /= ExitSuccess) $ assertFailure ("cabal run " ++ target ++ ":\n" ++ out ++ err)
   pure out
 
@@ -396,7 +426,7 @@ examplePgmF ghc = do
   src <- readText (dir </> "app" </> "Main.hs")
   writeText (dir </> "app" </> "Main.hs") (T.replace "greeting(name)" "greeting(nam)" src)
   environment <- getEnvironment
-  (code, out, err) <- readCreateProcessWithExitCode
+  (code, out, err) <- runTimed cabalLimit
     (proc "cabal" ["build", "-v1", "-w", ghc, "--offline", "hello-pgmf"]) { cwd = Just dir, env = Just environment } ""
   assertBool "cabal built the broken program" (code /= ExitSuccess)
   assertBool ("no error at app/Main.hs in:\n" ++ out ++ err) ("app/Main.hs:" `isInfixOf` (out ++ err))

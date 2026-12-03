@@ -41,6 +41,7 @@ library
         Curly.Emit.Tree
         Curly.Check
         Curly.Lint
+        Curly.Format
         Curly.Analyse
         Curly.Json
         Curly.Ghc.Output
@@ -74,6 +75,7 @@ test-suite fast
         LintTests
         PragmaTests
         ExtensionTests
+        FormatTests
         GhcTests
         PropertyTests
     build-depends:

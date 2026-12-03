@@ -11,9 +11,9 @@ import Data.Ord (comparing)
 #endif
 
 #ifdef NOT_DEFINED_ANYWHERE
-let flavour : String = "special"
+let flavour: String = "special"
 #else
-let flavour : String = "plain"
+let flavour: String = "plain"
 #endif
 
 class Describe<a> {

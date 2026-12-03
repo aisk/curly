@@ -80,7 +80,7 @@ negativeCases =
   , Negative "n27" "type misspelt in a record field of a GADT constructor" "Gadts"
       "right: Expr<b> }" "right: Exp<b> }" 7
   , Negative "n28" "promoted constructor misspelt in the result of a GADT constructor" "Gadts"
-      "  VNil  : Vec<'Z, a>" "  VNil  : Vec<'Y, a>" 14
+      "  VNil : Vec<'Z, a>" "  VNil : Vec<'Y, a>" 13
   , Negative "n29" "kind misspelt in the kind signature of a data declaration" "Gadts"
       "data Vec : Nat -> Type -> Type where {" "data Vec : Nat -> Typ -> Type where {" 18
   , Negative "n30" "kind misspelt in a standalone kind signature" "Gadts"
@@ -186,7 +186,7 @@ negativeCases =
   , Negative "n80" "undefined name after a tuple section" "Operators"
       "(1, 'c',)(True)" "(1, 'c',)(Tru)" 10
   , Negative "n81" "undefined name in an enumeration" "Operators"
-      "[x, y ..  y + 2]" "[x, y ..  z + 2]" 10
+      "[x, y .. y + 2]" "[x, y .. z + 2]" 9
   , Negative "n82" "type operator misspelt in a parameter annotation" "Operators"
       "fn f1(x: Int :+: Bool)" "fn f1(x: Int :+ Bool)" 13
   , Negative "n83" "undefined operator outside ASCII" "Operators"

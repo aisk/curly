@@ -50,7 +50,7 @@ executable curly-lsp
     other-modules:    Paths_curly_lsp
     autogen-modules:  Paths_curly_lsp
     -- waiting for the build command must not stop the server
-    ghc-options:      -threaded
+    ghc-options:      -threaded -rtsopts
     build-depends:
         base,
         text,
@@ -71,7 +71,9 @@ test-suite lsp
         ProcessTests
         BuildTests
         OutlineTests
+        FormatTests
         TestUtil
+        Timed
     build-tool-depends: curly-lsp:curly-lsp, curly:curly
     build-depends:
         base,
@@ -79,6 +81,7 @@ test-suite lsp
         bytestring,
         containers,
         process,
+        unix,
         directory,
         filepath,
         curly-core,

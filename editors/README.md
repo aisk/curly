@@ -1,8 +1,8 @@
 # Editor setup
 
 `curly-lsp` is a language server that reports curly's own syntax errors and
-lint findings while you type, and gives the outline, the folding ranges and
-the selection ranges of a file. It does that for `.curly` files and for `.hs`
+lint findings while you type, gives the outline, the folding ranges and
+the selection ranges of a file, and formats it as `curly fmt` does. It does that for `.curly` files and for `.hs`
 files that start with `{-# OPTIONS_GHC -F -pgmF curly #-}`; it stays silent on
 every other file.
 
@@ -54,9 +54,14 @@ unless you want GHC's diagnostics twice.
 The outline is available through `vim.lsp.buf.document_symbol()`. For folds
 from the server Neovim 0.10 has nothing built in.
 
+`vim.lsp.buf.format()` formats the buffer; in a `.hs` buffer that HLS is
+attached to as well, `vim.lsp.buf.format({ name = 'curly-lsp' })` asks only
+this server. The last lines of [neovim.lua](neovim.lua) format on every
+write when they are uncommented. A file with syntax errors is left as it is.
+
 Tested with Neovim 0.10.4, without a user interface: the diagnostics of curly
-and those of a build, their move after an edit, the document symbols and the
-folding ranges were checked from a script. There is no syntax highlighting
+and those of a build, their move after an edit, the document symbols, the
+folding ranges and formatting on write were checked from a script. There is no syntax highlighting
 for `.curly` in Neovim yet.
 
 ## VS Code
@@ -109,5 +114,6 @@ taken to be ASCII.
 Any LSP client will do: start `curly-lsp`, talk to it over stdin and stdout,
 and attach it to `.curly` files and to Haskell files. The server uses full
 text synchronisation; it publishes diagnostics and answers
-`textDocument/documentSymbol`, `textDocument/foldingRange` and
-`textDocument/selectionRange`. It sends no requests to the client.
+`textDocument/documentSymbol`, `textDocument/foldingRange`,
+`textDocument/selectionRange` and `textDocument/formatting` (the whole
+document; the options of the request are ignored, the style is fixed). It sends no requests to the client.

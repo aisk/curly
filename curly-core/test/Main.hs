@@ -1,6 +1,6 @@
 -- | The fast test-suite (no compiler involved): lexer, parser, diagnostics,
 -- losslessness, emitter, invariant checker, lint, the code blocks of the
--- documentation, and the reading of build output with its hints.
+-- documentation, the formatter, and the reading of build output with its hints.
 module Main (main) where
 
 import qualified Data.ByteString as BS
@@ -14,6 +14,7 @@ import Examples
 import GuideTests
 import EmitTests
 import ExtensionTests
+import FormatTests
 import GhcTests
 import LexerTests
 import LintTests
@@ -32,6 +33,8 @@ main = do
   cases <- TE.decodeUtf8 <$> BS.readFile "test/data/grammar-cases.txt"
   extras <- extraInputs
   ghc <- ghcTests
+  sources <- repositorySources
+  format <- formatTests sources guides
   defaultMain $ testGroup "curly-core"
     [ lexerTests
     , parserTests
@@ -46,5 +49,6 @@ main = do
     , extensionTests
     , propertyTests [(n, s) | (n, s) <- extras]
     , guideTests guides
+    , format
     , ghc
     ]

@@ -1,0 +1,24 @@
+{-# LANGUAGE CPP, QuasiQuotes, TemplateHaskell #-}
+{-# OPTIONS_GHC   -Wall   #-}
+module V (a, b)
+#define   WEIRD(x)   ((x)+1)
+#if   defined(FOO)
+let a: Int = 1
+#else
+let a: Int = 2
+#endif
+let q = [text|  kept   as
+   written  |]
+let s = "two  blanks" ++ "  and\ttabs"
+{-# INLINE   b   #-}
+fn b(x) = [hs| x   +   1 |]
+[hs|
+helper :: Int -> Int
+helper n = case n of
+  0 -> 1
+  _ -> n
+|]
+    let c   =   [hs| do
+      pure 1
+      |]
+{-# RULES "b/b" forall   x.  b(b(x))=x #-}

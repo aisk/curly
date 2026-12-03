@@ -19,7 +19,7 @@ fn mw(n: Int): String = if {
 fn lc(m: Maybe<Int>): Int = (match { Just(x) -> x; Nothing -> 0 })(m)
 
 let cs: Int -> Int -> Int = fn { (0, m) -> m; (n, m) | n > m -> n - m
-                                                    | otherwise -> n + m }
+                                                     | otherwise -> n + m }
 
 fn vp(xs: [Int]): Int = match (xs) {
   (length -> 0) -> 0

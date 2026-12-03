@@ -7,16 +7,16 @@ import Data.Kind (Type);
 
 -- | A typed expression language.
 data Expr a  where {
-  IntE  ::Int -> Expr Int;
+  IntE ::Int -> Expr Int;
   BoolE ::Bool -> Expr Bool;
-  If    ::Expr Bool  -> Expr a  -> Expr a  -> Expr a;
+  If ::Expr Bool  -> Expr a  -> Expr a  -> Expr a;
 
   -- | A record constructor.
-  Pair  ::{ left::Expr a , right::Expr b  } -> Expr (a, b);
+  Pair ::{ left::Expr a , right::Expr b  } -> Expr (a, b);
 
-  Lit   :: !Int-> Expr Int;
+  Lit :: !Int-> Expr Int;
   (:+:) ::Expr Int  -> Expr Int  -> Expr Int;
-  Fst   ::Expr (a, b)  -> Expr a
+  Fst ::Expr (a, b)  -> Expr a
 };
 deriving instance Show(Expr a);
 
@@ -35,7 +35,7 @@ data Nat = Z | S Nat;
 
 -- | A kind signature instead of parameters.
 data Vec ::Nat -> Type -> Type where {
-  VNil  ::Vec 'Z  a;
+  VNil ::Vec 'Z  a;
   VCons ::a -> Vec n  a  -> Vec('S n)  a
 };
 
@@ -62,7 +62,7 @@ newtype Age where {
   MkAge ::Int -> Age
 } deriving (Show, Eq);
 
-newtype Wrap a  ::Type where { MkWrap ::{ unWrap ::a } -> Wrap a  }
+newtype Wrap a  ::Type where { MkWrap ::{ unWrap::a } -> Wrap a  }
   deriving stock (Show);
 
 -- | A standalone kind signature.

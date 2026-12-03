@@ -96,7 +96,11 @@ seqHead ::Seq a  -> Maybe a;
   print(case  ((1 ::Int) :> "s") of { n :> s -> (s, n) });
   putStrLn(case  (Shown (3 ::Int) ) of { Shown x -> show x});
   print(case  ((5 ::Int)) of { Small n -> n; _ -> 0 });
-  print (Square 4 , case  (Rect 2  2 ) of { Square n -> n; _ -> 0 }, case(Rect 2  3 ) of { Square n -> n; _ -> 0 });
+  print (
+    Square 4 ,
+    case  (Rect 2  2 ) of { Square n -> n; _ -> 0 },
+    case  (Rect 2  3 ) of { Square n -> n; _ -> 0 }
+  );
   print (seqHead(fromList "xy") , seqHead (Empty ::Seq Int ) )
 }
 }

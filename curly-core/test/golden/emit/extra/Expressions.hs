@@ -19,13 +19,15 @@ infixl 6 <+>;
   add3 1  2  3 ,
   add3 1  2  3 ,
   add3 1  2  3 ,
-  map(add3 1  2)  [3]   !! 0,
+  map(add3 1  2)  [3]  !! 0,
   (add3) 1  2  3
 ];
 
 -- | Placeholders: one lambda parameter per `_`, left to right.
    placeholders :: [Int];{-# COLUMN 4 #-}placeholders          =
-  map (\__arg1 ->{-# COLUMN 7 #-}add3 __arg1{-# COLUMN 15 #-}10  100)  [1, 2]  ++ zipWith (\__arg2 __arg3 ->{-# COLUMN 44 #-}add3 __arg2{-# COLUMN 52 #-}0  __arg3){-# COLUMN 59 #-}[1, 2]  [3, 4]  ++ [(\__arg4 ->{-# COLUMN 79 #-}foldr __arg4{-# COLUMN 88 #-}0  [1, 2, 3]) (+) ];
+  map (\__arg1 ->{-# COLUMN 7 #-}add3 __arg1{-# COLUMN 15 #-}10  100)  [1, 2]
+    ++ zipWith (\__arg2 __arg3 ->{-# COLUMN 16 #-}add3 __arg2{-# COLUMN 24 #-}0  __arg3){-# COLUMN 31 #-}[1, 2]  [3, 4]
+    ++ [(\__arg4 ->{-# COLUMN 9 #-}foldr __arg4{-# COLUMN 18 #-}0  [1, 2, 3]) (+) ];
 
    lambdas :: [Int];{-# COLUMN 4 #-}lambdas          = [
   (\{-# COLUMN 4 #-}x -> x + 1) 1 ,

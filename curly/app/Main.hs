@@ -5,9 +5,10 @@
 -- > curly build [OPTIONS] [SOURCE-DIR...]     translate a source tree
 -- > curly check [OPTIONS] FILE...             parse and lint files, print diagnostics
 -- > curly diag [OPTIONS] [-- COMMAND...]      build output with hints for GHC's diagnostics
+-- > curly fmt [OPTIONS] FILE|DIR...           format source files
 -- > curly ORIGINAL INPUT OUTPUT [OPTIONS]     the protocol GHC speaks to a -pgmF preprocessor
 --
--- The command line is parsed by hand: there are four commands and a dozen
+-- The command line is parsed by hand: there are five commands and a dozen
 -- flags, and the tool should depend on boot libraries only.
 module Main (main) where
 
@@ -19,6 +20,7 @@ import Curly.Cli.Build
 import Curly.Cli.Check
 import Curly.Cli.Common
 import Curly.Cli.Diag
+import Curly.Cli.Fmt
 import Curly.Cli.PgmF
 import Paths_curly (version)
 
@@ -31,6 +33,7 @@ main = do
     ("build" : rest) -> buildCommand rest
     ("check" : rest) -> checkCommand rest
     ("diag" : rest) -> diagCommand rest
+    ("fmt" : rest) -> fmtCommand rest
     ["--version"] -> putStrLn ("curly " ++ showVersion version)
     (flag : _) | flag `elem` ["--help", "-h"] -> putStr usage
     -- GHC: curly <original file> <input file> <output file> [-optF arguments]
@@ -44,6 +47,7 @@ usage = unlines
   , "                                               (see curly check --help)"
   , "       curly diag [OPTIONS] -- COMMAND...      run a build command and add hints to GHC's"
   , "                                               diagnostics (see curly diag --help)"
+  , "       curly fmt [OPTIONS] FILE|DIR...         format source files (see curly fmt --help)"
   , "       curly ORIGINAL INPUT OUTPUT             preprocessor protocol, for"
   , "                                               {-# OPTIONS_GHC -F -pgmF curly #-}"
   , "       curly --version"

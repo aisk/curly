@@ -453,4 +453,4 @@ lintTests examples programs = testGroup "lint"
   ]
   where
     -- Expressions.curly has a `() => 9` on purpose
-    expected = M.fromList [("Expressions.curly", [("nullary-lambda", 34, 4)])]
+    expected = M.fromList [("Expressions.curly", [("nullary-lambda", 36, 4)])]

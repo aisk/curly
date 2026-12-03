@@ -2,8 +2,8 @@
 -- Tests of the command line tool that do not need GHC: @curly build@
 -- (manifest, incremental writes, stale files, @--check@, the position
 -- switches, @--watch@), the @-pgmF@ entry point, @curly check@,
--- the lint options of all three, and @curly diag@ on build output that is
--- given to it.
+-- the lint options of all three, @curly diag@ on build output that is
+-- given to it, and @curly fmt@.
 --
 -- The tool is run as a process; cabal puts it on the PATH
 -- (@build-tool-depends@).
@@ -22,6 +22,8 @@ import System.Timeout (timeout)
 import Test.Tasty
 import Test.Tasty.HUnit
 
+import Timed
+
 workDir :: FilePath
 workDir = ".." </> "dist-newstyle" </> "curly-cli-tests"
 
@@ -39,7 +41,7 @@ write :: FilePath -> String -> IO ()
 write f content = createDirectoryIfMissing True (takeDirectory f) >> writeFile f content
 
 curly :: FilePath -> [String] -> IO (ExitCode, String, String)
-curly dir args = readCreateProcessWithExitCode (proc "curly" args) { cwd = Just dir } ""
+curly dir args = runTimed 60 (proc "curly" args) { cwd = Just dir } ""
 
 succeeds :: FilePath -> [String] -> IO String
 succeeds dir args = do
@@ -77,16 +79,18 @@ writeAtOnce dir f content = do
 -- | Run @curly build --watch@ in a package; the action gets the process and
 -- a way to wait for the next line of its standard output that starts with
 -- the given text (half a minute at most).  Standard error goes to the file
--- @stderr.txt@ of the package.
+-- @stderr.txt@ of the package.  The whole action has two minutes; the
+-- watcher is killed when it ends, however it ends.
 watching :: FilePath -> [String] -> (ProcessHandle -> (String -> IO String) -> IO a) -> IO a
 watching dir args body = do
   errFile <- openFile (dir </> "stderr.txt") WriteMode
   bracket
     (createProcess (proc "curly" (["build", "--watch"] ++ args))
-       { cwd = Just dir, std_out = CreatePipe, std_err = UseHandle errFile, std_in = NoStream })
-    (\(_, _, _, ph) -> terminateProcess ph >> waitForProcess ph >> hClose errFile)
+       { cwd = Just dir, std_out = CreatePipe, std_err = UseHandle errFile, std_in = NoStream, create_group = True })
+    (\(_, _, _, ph) -> killGroup ph >> waitForProcess ph >> hClose errFile)
     (\(_, out, _, ph) -> case out of
-        Just h -> body ph (awaitLine h)
+        Just h -> timeout 120000000 (body ph (awaitLine h))
+                    >>= maybe (assertFailure "curly build --watch: the test did not finish within 120 seconds") pure
         Nothing -> assertFailure "no pipe")
 
 awaitLine :: Handle -> String -> IO String
@@ -584,11 +588,98 @@ main = defaultMain $ testGroup "curly command line"
           top <- succeeds dir ["--help"]
           assertBool top ("curly diag" `isInfixOf` top)
       ]
+  , testGroup "curly fmt"
+      [ testCase "one file: the formatted text on standard output, the file untouched" $ do
+          dir <- package "fmt-stdout" [("A.curly", messy)]
+          (code, out, err) <- curly dir ["fmt", "A.curly"]
+          (code, out, err) @?= (ExitSuccess, tidy, "")
+          readFile (dir </> "A.curly") >>= (@?= messy)
+      , testCase "--stdin: from standard input to standard output" $ do
+          dir <- package "fmt-stdin" []
+          (code, out, err) <- curlyWith dir ["fmt", "--stdin"] messy
+          (code, out, err) @?= (ExitSuccess, tidy, "")
+          (code', out', _) <- curlyWith dir ["fmt", "--stdin", "--check"] messy
+          (code', out') @?= (ExitFailure 1, "<stdin>\n")
+          (code'', out'', _) <- curlyWith dir ["fmt", "--stdin", "--check"] tidy
+          (code'', out'') @?= (ExitSuccess, "")
+      , testCase "--write: rewrites what changes, lists it, keeps the rest and the permissions" $ do
+          dir <- package "fmt-write" [("src/A.curly", messy), ("src/Sub/B.curly", tidy), ("src/.hidden/C.curly", messy), ("src/notes.txt", messy)]
+          setPermissions (dir </> "src/A.curly") . setOwnerExecutable True =<< getPermissions (dir </> "src/A.curly")
+          before <- getModificationTime (dir </> "src/Sub/B.curly")
+          out <- succeeds dir ["fmt", "-w", "src"]
+          lines out @?= ["src/A.curly"]
+          readFile (dir </> "src/A.curly") >>= (@?= tidy)
+          executable <$> getPermissions (dir </> "src/A.curly") >>= (@?= True)
+          readFile (dir </> "src/.hidden/C.curly") >>= (@?= messy)
+          readFile (dir </> "src/notes.txt") >>= (@?= messy)
+          getModificationTime (dir </> "src/Sub/B.curly") >>= (@?= before)
+          again <- succeeds dir ["fmt", "--write", "src"]
+          again @?= ""
+          names <- listDirectory (dir </> "src")
+          sort names @?= [".hidden", "A.curly", "Sub", "notes.txt"]
+      , testCase "--check: lists the files that are not formatted, exit code 1, writes nothing" $ do
+          dir <- package "fmt-check" [("src/A.curly", messy), ("src/B.curly", tidy)]
+          (code, out, err) <- curly dir ["fmt", "--check", "src", "src/B.curly"]
+          (code, out, err) @?= (ExitFailure 1, "src/A.curly\n", "")
+          readFile (dir </> "src/A.curly") >>= (@?= messy)
+          clean <- succeeds dir ["fmt", "--check", "src/B.curly"]
+          clean @?= ""
+      , testCase "a file with syntax errors is reported and left alone; the others are still done" $ do
+          dir <- package "fmt-errors" [("src/A.curly", messy), ("src/Bad.curly", broken)]
+          (code, out, err) <- curly dir ["fmt", "-w", "src"]
+          code @?= ExitFailure 1
+          out @?= "src/A.curly\n"
+          assertBool err ("src/Bad.curly:" `isPrefixOf` err && "error: [syntax/" `isInfixOf` err)
+          readFile (dir </> "src/Bad.curly") >>= (@?= broken)
+          readFile (dir </> "src/A.curly") >>= (@?= tidy)
+          (code', out', err') <- curly dir ["fmt", "--check", "src"]
+          (code', out') @?= (ExitFailure 1, "")
+          assertBool err' ("src/Bad.curly:" `isPrefixOf` err')
+          (code'', out'', _) <- curlyWith dir ["fmt", "--stdin"] broken
+          (code'', out'') @?= (ExitFailure 1, "")
+      , testCase "-X and --width" $ do
+          dir <- package "fmt-options" [("Q.curly", "let q=[text|a  b|]\n"), ("W.curly", "let w = f(aaaaaaaaaa, bbbbbbbbbb, cccccccccc)\n")]
+          off <- fails 1 dir ["fmt", "Q.curly"]
+          assertBool off ("QuasiQuotes" `isInfixOf` off)
+          on <- succeeds dir ["fmt", "-X", "QuasiQuotes", "Q.curly"]
+          on @?= "let q = [text|a  b|]\n"
+          narrow <- succeeds dir ["fmt", "--width", "30", "W.curly"]
+          narrow @?= "let w = f(\n  aaaaaaaaaa,\n  bbbbbbbbbb,\n  cccccccccc\n)\n"
+      , testCase "usage errors and --help" $ do
+          dir <- package "fmt-usage" [("A.curly", tidy), ("B.curly", tidy), ("src/C.curly", tidy)]
+          none <- fails 2 dir ["fmt"]
+          assertBool none ("no input files" `isInfixOf` none)
+          several <- fails 2 dir ["fmt", "A.curly", "B.curly"]
+          assertBool several ("--write or --check" `isInfixOf` several)
+          tree <- fails 2 dir ["fmt", "src"]
+          assertBool tree ("--write or --check" `isInfixOf` tree)
+          both <- fails 2 dir ["fmt", "-w", "--check", "A.curly"]
+          assertBool both ("cannot be combined" `isInfixOf` both)
+          stdinFile <- fails 2 dir ["fmt", "--stdin", "A.curly"]
+          assertBool stdinFile ("--stdin takes no files" `isInfixOf` stdinFile)
+          stdinWrite <- fails 2 dir ["fmt", "--stdin", "-w"]
+          assertBool stdinWrite ("cannot be combined" `isInfixOf` stdinWrite)
+          unknown <- fails 2 dir ["fmt", "--frobnicate", "A.curly"]
+          assertBool unknown ("unknown option --frobnicate" `isInfixOf` unknown)
+          width <- fails 2 dir ["fmt", "--width", "wide", "A.curly"]
+          assertBool width ("--width needs a positive number" `isInfixOf` width)
+          missing <- fails 1 dir ["fmt", "--check", "Missing.curly"]
+          assertBool missing ("Missing.curly" `isInfixOf` missing)
+          help <- succeeds dir ["fmt", "--help"]
+          assertBool help ("usage: curly fmt [OPTIONS] FILE|DIR..." `isPrefixOf` help)
+          top <- succeeds dir ["--help"]
+          assertBool top ("curly fmt" `isInfixOf` top)
+      ]
   ]
+
+-- A source the formatter changes, and what it makes of it.
+messy, tidy :: String
+messy = "module A(a)\n\n\n\nfn a(x:Int):Int {\n      let y=x+1;\n  y*2\n}\n"
+tidy = "module A (a)\n\nfn a(x: Int): Int {\n  let y = x + 1\n  y * 2\n}\n"
 
 -- | Like 'curly', with something on standard input.
 curlyWith :: FilePath -> [String] -> String -> IO (ExitCode, String, String)
-curlyWith dir args = readCreateProcessWithExitCode (proc "curly" args) { cwd = Just dir }
+curlyWith dir args = runTimed 60 (proc "curly" args) { cwd = Just dir }
 
 -- A source that names an action instead of running it, and what GHC says
 -- about the use of the name (with the quotation marks of a terminal that

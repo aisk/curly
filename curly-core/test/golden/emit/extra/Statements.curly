@@ -60,7 +60,7 @@ fn recBlock(): IO<[Int]> {
 
 fn annotatedBind(): IO<Int> {
   let n: Int <- pure(41)
-  let Just(m) : Maybe<Int> = Just(n + 1)
+  let Just(m): Maybe<Int> = Just(n + 1)
   pure(m)
 }
 

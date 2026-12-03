@@ -20,7 +20,7 @@ data P = P { px::Int, py::Int } deriving (Show); mw :: Int -> String;
    lc m                   = (\case { Just x  -> x; Nothing -> 0 }) m; cs :: Int -> Int -> Int;
 
     cs                    = \cases { 0 m-> m;  n  m  | n > m -> n - m
-                                                    | otherwise -> n + m }; vp :: [Int] -> Int;
+                                                     | otherwise -> n + m }; vp :: [Int] -> Int;
 
    vp xs              = case  (xs) of {
   (length -> 0) -> 0;

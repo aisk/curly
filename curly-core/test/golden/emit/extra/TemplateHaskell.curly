@@ -12,16 +12,21 @@ $(mkConst("seven", 7))
 /// The declarations of a quotation are curly declarations.
 $([d|
   fn double(n: Int): Int = n * 2
-  let limit : Int = 10
-  |])
+  let limit: Int = 10
+|])
 
 fn cube(x: Int): Int = $(power(3))(x)
 
 /// Name quotes: a function, a constructor, a type, an operator.
-let names : [String] = [$(describe('cube)), $(describe('Red)), $(describe(''Colour)), $(describe('(+)))]
+let names: [String] = [
+  $(describe('cube)),
+  $(describe('Red)),
+  $(describe(''Colour)),
+  $(describe('(+)))
+]
 
 /// A type from a quotation, and a typed splice of a typed quotation.
-let small : $([t| Maybe<Int> |]) = Just($$([|| 40 + 2 ||]))
+let small: $([t| Maybe<Int> |]) = Just($$([|| 40 + 2 ||]))
 
 fn isZero(n: Int): Bool = match (n) {
   $([p| 0 |]) -> True

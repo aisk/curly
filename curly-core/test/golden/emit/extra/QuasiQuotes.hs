@@ -8,7 +8,7 @@ import Quoters (constant, named, text);
 [constant|answer 42|];
 
 -- | The text of a quasi-quote is not curly: it is copied as it stands.
-    banner ::String;{-# COLUMN 5 #-}banner          = [text|== a banner // not a comment,
+    banner::String;{-# COLUMN 5 #-}banner         = [text|== a banner // not a comment,
    over { two lines ==|];
 
    classify :: String ->[named|Int|];{-# COLUMN 4 #-}classify s                        = case  (s) of {

@@ -46,7 +46,7 @@ data instance Vec<Int> where {
   VInt : [Int] -> Vec<Int>
   VNone : Vec<Int>
 } deriving (Show)
-newtype instance Vec<Char> where { VChar : { chars : String } -> Vec<Char> }
+newtype instance Vec<Char> where { VChar : { chars: String } -> Vec<Char> }
 data instance Vec<Double> : Type where { VDouble : Double -> Vec<Double> }
 
 data family Table<k> : Type -> Type

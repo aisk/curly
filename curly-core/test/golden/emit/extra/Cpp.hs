@@ -13,9 +13,9 @@ import Data.Ord (comparing);
 #endif
 
 #ifdef NOT_DEFINED_ANYWHERE
-    flavour ::String;{-# COLUMN 5 #-}flavour          = "special";
+    flavour::String;{-# COLUMN 5 #-}flavour         = "special";
 #else
-    flavour ::String;{-# COLUMN 5 #-}flavour          = "plain";
+    flavour::String;{-# COLUMN 5 #-}flavour         = "plain";
 #endif
 
 class Describe a where {

@@ -27,9 +27,11 @@ library
         Curly.FromHs.Convert
         Curly.FromHs.Compare
         Curly.FromHs.Corpus
+        Curly.ToHs.Pretty
     build-depends:
         base        >=4.17 && <5,
         text,
+        array,
         bytestring,
         containers,
         directory,
@@ -43,8 +45,10 @@ executable curly-tools
     import:           shared
     hs-source-dirs:   app
     main-is:          Main.hs
+    ghc-options:      -rtsopts
     build-depends:
         base,
+        process,
         text,
         bytestring,
         containers,
@@ -60,6 +64,7 @@ test-suite heavy
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
     main-is:          Main.hs
+    other-modules:    Timed
     build-tool-depends: curly-tools:curly-tools
     build-depends:
         base,
@@ -69,6 +74,7 @@ test-suite heavy
         directory,
         filepath,
         process,
+        unix,
         curly-core,
         curly-tools,
         tasty         >=1.4 && <1.6,

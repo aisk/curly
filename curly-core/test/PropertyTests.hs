@@ -23,11 +23,13 @@ import Curly.Check
 import Curly.Cst
 import Curly.Diagnostic
 import Curly.Emit
+import Curly.Format
 import Curly.HsLex
 import Curly.Lexer
 import Curly.Parser
 import Curly.Position
 import Curly.Token
+import FormatTests (formatLaws)
 
 propertyTests :: [(FilePath, Text)] -> TestTree
 propertyTests programs = testGroup "properties"
@@ -41,7 +43,32 @@ propertyTests programs = testGroup "properties"
       withNumTests 3000 prop_semicolonsRandom
   , testProperty "a line break inserted into a program adds a semicolon exactly where N1–N3 say" $
       withNumTests 400 (prop_lineBreak programs)
+  , testGroup "formatter"
+      [ testProperty "the laws hold for any spacing of operators" $
+          withNumTests 1500 (\sp -> lawful 100 (render sp))
+      , testProperty "the laws hold for random token sequences" $
+          withNumTests 3000 (\(Soup ts) -> lawful 100 (T.concat [(if br then "\n" else " ") <> t | (t, br) <- ts] <> "\n"))
+      , testProperty "the laws hold for programs at any width" $
+          withNumTests 40 $ forAllBlind (elements programs) $ \(name, src) ->
+            forAll (chooseInt (1, 120)) $ \w -> counterexample name (lawful w src)
+      , testProperty "the laws hold for programs with blanks added" $
+          withNumTests 40 $ forAllBlind (elements programs) $ \(name, src) ->
+            forAllBlind (sublistOf (blankGaps src)) $ \gaps ->
+              counterexample (name ++ ", blanks added at offsets " ++ show (map fst gaps)) $
+                lawful 100 (insertAll (zip (map fst gaps) (repeat "  ")) src)
+      , testProperty "the laws hold for programs with line breaks added" $
+          withNumTests 60 $ forAllBlind (elements programs) $ \(name, src) ->
+            forAllBlind (sublistOf (blankGaps src)) $ \gaps0 ->
+            forAll (chooseInt (0, 12)) $ \n ->
+              let gaps = take n gaps0
+              in counterexample (name ++ ", line breaks added at offsets " ++ show (map fst gaps)) $
+                   lawful 100 (insertAll (zip (map fst gaps) (repeat "\n")) src)
+      ]
   ]
+  where
+    lawful w src = case formatLaws defaultFormatOptions { fmtWidth = w } src of
+      Nothing -> property True
+      Just why -> counterexample (T.unpack src ++ "\n" ++ why) False
 
 tokensOf :: Text -> [Token]
 tokensOf = elems . lexTokens . lexSource

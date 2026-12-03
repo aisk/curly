@@ -9,9 +9,10 @@ in a project. The language itself is described in [language.md](language.md).
 | `curly build` | `curly` | translate a source tree to a directory of Haskell files |
 | `curly ORIGINAL INPUT OUTPUT` | `curly` | the same translation as a GHC preprocessor (`-pgmF`) |
 | `curly diag` | `curly` | run a build command and add hints to GHC's diagnostics |
-| `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, and GHC's diagnostics from the build if that is switched on |
+| `curly fmt` | `curly` | format curly source files |
+| `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, formatting, and GHC's diagnostics from the build if that is switched on |
 | `curly-tools from-hs` | `curly-tools` | translate Haskell source to curly |
-| `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output |
+| `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output, for GHC or, with `--pretty`, for readers |
 | `curly-tools corpus` | `curly-tools` | try `from-hs` on many Haskell files and count what converts |
 
 Every program and every subcommand prints its usage with `--help` or `-h`, on
@@ -160,6 +161,114 @@ cabal build curly --constraint='curly +fsnotify'
 combined with `--check`, and it does not notice a change of the command line
 options or of curly itself: restart it.
 
+## `curly fmt`
+
+```sh
+curly fmt FILE                    # the formatted text on standard output
+curly fmt -w FILE|DIR...          # rewrite the files in place
+curly fmt --check FILE|DIR...     # write nothing; list what is not formatted
+curly fmt --stdin                 # from standard input to standard output
+```
+
+A directory stands for the `.curly` files below it; directories whose name
+starts with a dot are skipped. `-w` (`--write`) prints the files it changed
+and leaves a file that is formatted already untouched, modification time
+included. `--check` prints the files that `-w` would change and exits with 1
+if there is one, which is what a CI job wants. `--stdin --check` prints
+`<stdin>` in that case. `-X EXT` names extensions that are on without being
+named in the files, as for `curly check`, and `--width N` changes the width
+the formatter aims at.
+
+| Exit code | |
+|---|---|
+| 0 | nothing to report |
+| 1 | a file has syntax errors, is not valid UTF-8 or cannot be read; with `--check`, a file is not formatted |
+| 2 | usage error |
+
+A file with syntax errors is not formatted. Its errors are printed as `curly
+check` prints them, the file is left as it is, and the other files are still
+done.
+
+The formatter changes the white space between tokens, and two things besides:
+an explicit `;` at the end of a line goes when the line break alone ends the
+statement, and a comma in front of a closing bracket on the same line goes
+too. It never reorders, adds or removes anything else, and it does not join
+lines: where you break a line is yours to decide, and it only adds breaks to
+lines that are too wide.
+
+```curly
+module Tidy (area, describe)
+
+data Shape = Circle { radius: Double } | Square { side: Double }
+
+fn area(s: Shape): Double = match (s) {
+  Circle { radius } -> pi * radius * radius
+  Square { side } -> side * side
+}
+
+fn describe(shapes: [Shape]): String =
+  "areas: "
+    ++ show(map(area, shapes))
+    ++ ", the largest: "
+    ++ show(maximum(map(area, shapes)))
+    ++ ", in all: "
+    ++ show(sum(map(area, shapes)))
+```
+
+The style:
+
+- Two columns for every level of nesting, measured from the line that opens
+  the bracket. A closing bracket that starts a line stands under the start
+  of the line that opened it. A continuation line is two columns in from the
+  start of its statement or declaration.
+- One blank between tokens, with the exceptions that make curly read as it
+  does: none inside `( )`, `[ ]` and `< >`, one inside `{ }`; none between a
+  function, a constructor or a type and its `(` or `<`; none before `,` and
+  `;`; `x: T` for the annotation of a parameter, a result, a binding and a
+  field, ` : ` in a signature, a kind annotation and `(e : T)`.
+- Operators keep the blanks that give them their meaning. `a - b`, `-x`,
+  `r.field`, `f . g`, `f@Int`, `x @y`, `!x` and `$(splice)` are different
+  tokens to curly depending on the blanks around them, so a blank next to
+  one of these symbols is never added or taken away; only a run of several
+  blanks becomes one. The same holds around `..` in a range.
+- At most one empty line in a row, none after an opening bracket or before a
+  closing one, none at the start of the file, one line break at its end. No
+  blanks at the end of a line.
+- Comments stay where they are: a comment behind code stays behind it, at
+  the distance it had, and a comment on its own line is indented like the
+  line after it. The text of a comment is never changed, and a line that is
+  too wide because of a comment is not broken.
+- A line wider than 100 columns is broken, at the outermost place that
+  helps: behind the `=`, `->` or `=>` that starts a right-hand side; at the
+  commas of a bracketed list, one item to a line, the closing bracket on a
+  line of its own; in front of the operators of a chain, those that bind
+  loosest first; in front of the arrows of a type; in front of the `|` of a
+  data declaration; in front of `else`; in a comprehension in front of the
+  `|` and behind every comma after it. A line is only broken where the break
+  cannot end a statement: an operator or an arrow goes to the start of the
+  new line and an opening bracket never does.
+- The guards of an alternative that follow the first one on lines of their
+  own stand under it.
+- Trailing commas are not added. One that is followed by a line break is
+  kept.
+- Not touched at all: string and character literals, quasi-quotes, raw
+  blocks `[hs| ... |]`, preprocessor directives, pragmas. A line on which a
+  raw block starts that goes on over several lines keeps its indentation and
+  everything in front of the block as well, because the layout of the
+  Haskell inside depends on the column where it starts.
+- Nothing is rewritten: a signature stays a signature and an inline
+  annotation stays inline, `f()` stays `f()`, `{}` and `{ }` both stay, and
+  parentheses are neither added nor removed.
+
+Formatting is idempotent, and it cannot change the program: before the
+formatter returns a text it parses it again and compares the tokens, their
+prefix, tight or loose reading, the semicolons and the comments with those
+of the input. If that comparison failed the file would be reported with
+`[internal/format]` and left alone, which is a bug to report.
+
+The formatter is the function `formatSource` of the module `Curly.Format` in
+curly-core; `curly-lsp` and `curly-tools from-hs` use it too.
+
 ## Using curly in a cabal project
 
 There are two ways. A module uses one or the other; a component can mix
@@ -255,8 +364,8 @@ Limits:
 - GHC shows the preprocessor's standard error in its own output and labels
   each diagnostic as an error. A curly lint *warning* therefore appears under
   an `error:` heading although compilation goes on.
-- A source file named `build` or `check` cannot be used: those first
-  arguments select the subcommands.
+- A source file named `build`, `check`, `diag` or `fmt` cannot be used: those
+  first arguments select the subcommands.
 
 In return, HLS works on these files, since to GHC they are Haskell modules
 with a preprocessor. When curly rejects a file, HLS shows only an unlocated
@@ -608,8 +717,8 @@ whose language id is `curly`, and for `.hs` files whose header selects curly
 as the preprocessor (`{-# OPTIONS_GHC -F -pgmF curly #-}`); it is silent on
 every other document.
 
-For these documents it also answers three requests that need nothing but the
-syntax tree, and work on files with syntax errors:
+For these documents it also answers four requests that need nothing but the
+syntax tree; the first three work on files with syntax errors:
 
 - `textDocument/documentSymbol`: the outline. Functions (a signature and the
   clauses that follow it are one symbol, local definitions are its children),
@@ -620,8 +729,14 @@ syntax tree, and work on files with syntax errors:
   span lines, block comments, runs of line comments, and the imports.
 - `textDocument/selectionRange`: from the token at the cursor outwards
   through the syntax tree.
+- `textDocument/formatting`: the document as `curly fmt` writes it, as one
+  edit from the first to the last line that changes. The answer is an empty
+  list for a document that is formatted already and `null` for one with
+  syntax errors, which is left alone. The formatting options of the request
+  (tab size and the like) are ignored: the style is fixed. There is no range
+  formatting.
 
-It knows nothing about types. There is no hover, completion, formatting or
+It knows nothing about types. There is no hover, completion or
 go-to-definition. With the `-pgmF` layout HLS can run next to it.
 
 - It accepts the lint switches of `curly check` on its command line. For a
@@ -785,12 +900,72 @@ Limits:
 - `--verify` compares syntax trees after normalising the intended
   differences. It does not compare documentation comments and compiles
   nothing.
-- The output is not formatted for reading: lines are not wrapped, and there
-  is no curly formatter.
+- The output goes through curly's formatter (`curly fmt`), which breaks the
+  lines that are too wide. The comments of the Haskell file are carried
+  over, but a comment in the middle of an expression can end up in front of
+  its declaration.
+
+### `to-hs`
 
 `curly-tools to-hs FILE.curly` is the other direction: it prints the Haskell
 that `curly build` would generate for one file, position pragmas included, on
-standard output. It does not pretty-print.
+standard output. That text is for GHC.
+
+`curly-tools to-hs --pretty FILE.curly` prints the translation for a reader
+instead: without position pragmas, and with layout in place of the braces
+and semicolons.
+
+```haskell
+{-# LANGUAGE LexicalNegation, NamedFieldPuns #-}
+module Main (main) where
+
+import Data.List (sort)
+
+data Shape = Circle {radius :: Double} | Square {side :: Double}
+
+-- | The area.
+area :: Shape -> Double
+area s = case (s) of
+  Circle {radius} -> pi * radius * radius
+  Square {side} -> side * side
+
+main :: IO ()
+main = do
+    let xs = sort (map area [Circle {radius = 1}, Square {side = 2}])
+    unless (null xs) (do
+        print xs)
+    putStrLn (if (length xs > 1) then "several" else "one")
+  where
+    unless :: Bool -> IO () -> IO ()
+    unless c act = if (c) then pure () else act
+```
+
+It is the emitter's output rewritten token by token, not a pretty-printed
+syntax tree: the tokens and the line breaks inside a declaration are those
+of the plain translation, so the parentheses the emitter writes to be safe
+are still there, and lines are not wrapped. Every block gets its
+indentation, a blank is set or removed between tokens where that cannot
+matter, and the blanks next to an operator stay as they are.
+
+- Before the text is printed, GHC's parser reads it and the plain
+  translation, and the two syntax trees are compared (with the comparer of
+  `from-hs --verify`). Only a text that passes is printed with layout.
+  Otherwise the braces and semicolons stay, only the position pragmas go,
+  and a note on standard error says why; the exit code is still 0.
+- A file with preprocessor directives always keeps its braces, and is not
+  compared: it cannot be parsed before the preprocessor has run.
+- A declaration that contains Haskell layout of its own, from a raw block,
+  keeps its lines and the columns of its tokens, and with them the braces
+  and blanks the emitter wrote in that declaration.
+- An empty block keeps its braces (`where {}`, `case x of {}`).
+- Positions are gone: an error GHC reports for this text does not point into
+  the curly file. Do not build from it.
+- `-X EXT` names an extension that is on without being named in the file.
+
+`--ormolu[=PROGRAM]` does the same and then sends the text through the
+Haskell formatter [ormolu](https://github.com/tweag/ormolu), or through
+`PROGRAM`, which has to read standard input and write standard output. The
+formatter is not part of curly and has to be installed.
 
 `curly-tools corpus [--details] PATH...` measures `from-hs` on existing code
 and writes nothing. For every `.hs` file below the paths (files or

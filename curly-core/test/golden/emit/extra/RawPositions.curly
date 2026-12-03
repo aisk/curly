@@ -6,7 +6,10 @@ import Control.Arrow (returnA)
 fn e1(x: Int): Int = [hs| x + 1 |] * 2
 fn e2(x: Int): Int = negate([hs| if x > 0 then x else 0 |])
 fn t1(x: [hs| Int |]): [hs| Maybe Int |] = Just(x)
-fn t2(m: Maybe<[hs| (Int, Int) |]>): Int = match (m) { Just([hs| (a, b) |]) -> a + b; [hs| Nothing |] -> 0 }
+fn t2(m: Maybe<[hs| (Int, Int) |]>): Int = match (m) {
+  Just([hs| (a, b) |]) -> a + b
+  [hs| Nothing |] -> 0
+}
 fn p1([hs| (a, b) |]: (Int, Int)): Int = a + b
 let arr: Int -> Int = [hs| proc x -> do
     y <- returnA -< x + 1
@@ -23,6 +26,15 @@ instance K<Int> { [hs| kk = id |] }
 fn w(x: Int): Int = y where { [hs| y = x + 1 |] }
 
 fn main(): IO<()> {
-  print(e1(1) + e2(2) + maybe(0, id, t1(3)) + t2(Just((1, 2))) + p1((3, 4)) + arr(1) + kk((1 : Int)) + w(1))
+  print(
+    e1(1)
+      + e2(2)
+      + maybe(0, id, t1(3))
+      + t2(Just((1, 2)))
+      + p1((3, 4))
+      + arr(1)
+      + kk((1 : Int))
+      + w(1)
+  )
   stmt() >>= print
 }

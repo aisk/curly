@@ -18,13 +18,15 @@ fn calls(): [Int] = [
   add3(1, 2, 3),
   add3(1)(2)(3),
   add3(1, 2)(3),
-  map(add3(1, 2), [3])  !! 0,
+  map(add3(1, 2), [3]) !! 0,
   (add3)(1, 2, 3),
 ]
 
 /// Placeholders: one lambda parameter per `_`, left to right.
 fn placeholders(): [Int] =
-  map(add3(_, 10, 100), [1, 2]) ++ zipWith(add3(_, 0, _), [1, 2], [3, 4]) ++ [foldr(_, 0, [1, 2, 3])((+))]
+  map(add3(_, 10, 100), [1, 2])
+    ++ zipWith(add3(_, 0, _), [1, 2], [3, 4])
+    ++ [foldr(_, 0, [1, 2, 3])((+))]
 
 fn lambdas(): [Int] = [
   (x => x + 1)(1),

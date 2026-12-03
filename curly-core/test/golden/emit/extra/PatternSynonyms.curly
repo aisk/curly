@@ -95,6 +95,10 @@ fn main(): IO<()> {
   print(match ((1 : Int) :> "s") { n :> s -> (s, n) })
   putStrLn(match (Shown((3 : Int))) { Shown(x) -> show(x) })
   print(match ((5 : Int)) { Small(n) -> n; _ -> 0 })
-  print((Square(4), match (Rect(2, 2)) { Square(n) -> n; _ -> 0 }, match (Rect(2, 3)) { Square(n) -> n; _ -> 0 }))
+  print((
+    Square(4),
+    match (Rect(2, 2)) { Square(n) -> n; _ -> 0 },
+    match (Rect(2, 3)) { Square(n) -> n; _ -> 0 }
+  ))
   print((seqHead(fromList("xy")), seqHead((Empty : Seq<Int>))))
 }

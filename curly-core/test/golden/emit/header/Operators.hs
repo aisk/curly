@@ -39,16 +39,38 @@ data W = Int ::: Int deriving (Show); sections :: [Int];
 
 
 
-   sections          = [(+ 1) 1 , (2 *) 3 , (`div` 2) 9 , (9 `div`) 2 , (subtract 1 ) 5 , (- 1) 5 , (-1)]; backticks :: [Int];
+   sections          = [
+  (+ 1) 1 ,
+  (2 *) 3 ,
+  (`div` 2) 9 ,
+  (9 `div`) 2 ,
+  (subtract 1 ) 5 ,
+  (- 1) 5 ,
+  (-1)
+]; backticks :: [Int];
    backticks          = [(`subtract` 1) 5 , (5 `subtract`) 1 , (`div` 2) 7 ]; tuples :: [(Int, Char, Bool)];
-   tuples                        = [(, 'a', True) 1 , (1, , False) 'b' , (1, 'c',) True , (,'d',) 1  False , (,,) 1  'e'  True ]; negated :: Int -> [Int];
+   tuples                        = [
+  (, 'a', True) 1 ,
+  (1, , False) 'b' ,
+  (1, 'c',) True ,
+  (, 'd',) 1  False ,
+  (,,) 1  'e'  True
+]; negated :: Int -> [Int];
    negated x              = [(*(-x))2 , ((-x) *) 2,(subtract(-x)) 1 ]; ranges :: [[Int]];
 
 
 
-   ranges            = [[1 .. 3], [1, 3 .. 7], take 2  [5 ..] , take 2  [5, 7 ..] , [3, 2 .. 1], [-3 .. -1], [-1, -2 .. -4]]; chars :: String;
+   ranges            = [
+  [1 .. 3],
+  [1, 3 .. 7],
+  take 2  [5 ..] ,
+  take 2  [5, 7 ..] ,
+  [3, 2 .. 1],
+  [-3 .. -1],
+  [-1, -2 .. -4]
+]; chars :: String;
    chars           = ['a' .. 'e'] ++ ['a', 'c' .. 'g']; bounded :: Int -> Int -> [Int];
-   bounded x       y              = [x .. y] ++ [x, y ..  y + 2] ++ [x..y];
+   bounded x       y              = [x .. y] ++ [x, y .. y + 2] ++ [x..y];
 
 
 
@@ -100,8 +122,19 @@ type Ω = Int; x₁ :: Ω;
   print (sections  , backticks  , negated 3 );
   print tuples;
   print (ranges  , chars  , bounded 1  3 );
-  print (f1(L 1)  2 , f2 (Proxy ::Proxy(2 + 3 * 4)) , (1 ::Int) :*: 'c', (up (1 ::Int)  ::Integer), (down (7 ::Integer)  ::Int));
-  print (f3(L 4)  0  + f4(Pair 1  True) , f5 (\b -> if (b) then 1 else 0), f6 (Comp (5, True)), (1 :: Int) :% 'x');
+  print (
+    f1(L 1)  2 ,
+    f2 (Proxy ::Proxy(2 + 3 * 4)) ,
+    (1 ::Int) :*: 'c',
+    (up (1 ::Int)  ::Integer),
+    (down (7 ::Integer)  ::Int)
+  );
+  print (
+    f3(L 4)  0  + f4(Pair 1  True) ,
+    f5 (\b -> if (b) then 1 else 0),
+    f6(Comp (5, True)) ,
+    (1 ::Int) :% 'x'
+  );
   print (f7 Proxy , f8 (Proxy ::Proxy 3 ) );
   print (λx naïve  数  ⊕ x₁, ((+ 1) ∘ (* 2)) (5 ::Int) , 1 ≤ 2, Δ 1 , Ünïcode, True → False);
   putStrLn "→ ∀ λ 😀"

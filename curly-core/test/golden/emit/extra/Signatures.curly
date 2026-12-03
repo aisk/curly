@@ -43,7 +43,9 @@ fn twice(f, (a, b)) = (f(a), f(b))
 
 newtype Nat<f, g> = Nat(forall x. f<x> -> g<x>)
 
-fn runNat<f: Type -> Type, g: Type -> Type, a>(n: Nat<f, g>, x: f<a>): g<a> = match (n) { Nat(h) -> h(x) }
+fn runNat<f: Type -> Type, g: Type -> Type, a>(n: Nat<f, g>, x: f<a>): g<a> = match (n) {
+  Nat(h) -> h(x)
+}
 
 ids : [forall a. a -> a]
 let ids = [id, x => x]
@@ -106,7 +108,7 @@ fn locals(): (Int, Bool) {
   fn single<b>(x: b): [b] where Show<b> = [x]
   let n: Int = 3
   let (p, q): (Int, Bool) = (n, True)
-  let k : forall c. c -> Int = _ => 1
+  let k: forall c. c -> Int = _ => 1
   (ident(p) + length(single(n)) + fst(dup2(k(q))), ident(q) && fst(dup(True)))
 }
 
@@ -119,13 +121,34 @@ fn scoped<a>(xs: [a]): Int where Show<a> = go(xs) where {
 fn main(): IO<()> {
   print((inc(1), same('a', 'b'), pair(1, True), isJust(Just(())), shown(True)))
   print(length([holeOperand, holeNamed, holeCalled]) + length([holeArgument]))
-  print((applyAll(length, [1, 2], "abc"), twice(id, (1, True)), runNat(Nat(take(1)), [(1 : Int), 2])))
+  print((
+    applyAll(length, [1, 2], "abc"),
+    twice(id, (1, True)),
+    runNat(Nat(take(1)), [(1 : Int), 2])
+  ))
   print((useIds(ids), withShow(show), deep(f => f(3)), (nested('q')(()) : Char)))
-  print((sameType((1 : Int), 2), (conv('c') : Char), conv2(41), fam(0, True), het('a', 'a'), cast(Refl, 'z')))
+  print((
+    sameType((1 : Int), 2),
+    (conv('c') : Char),
+    conv2(41),
+    fam(0, True),
+    het('a', 'a'),
+    cast(Refl, 'z')
+  ))
   print((match (MkT(3)) { MkT(n) -> n + 1 }, match (MkU(True)) { MkU(b) -> not(b) }))
   print((read@Int("42"), show@(Maybe<Int>)(Just(1)), read@[Int]("[1,2]"), sizeOf@Bool()))
-  print((natVal(Proxy@3), symbolVal(Proxy@"hi"), either@String@Int@Int(length, (+ 1), Right(2)), maybe@_@Int(0, (+ 1), Just(2))))
-  print((showSome(Some('c')), fromJ(Just(3)) + fromJ(Nothing), map@Int@Int((* 2))([1, 2]), (+)@Int(1, 2)))
+  print((
+    natVal(Proxy@3),
+    symbolVal(Proxy@"hi"),
+    either@String@Int@Int(length, (+ 1), Right(2)),
+    maybe@_@Int(0, (+ 1), Just(2))
+  ))
+  print((
+    showSome(Some('c')),
+    fromJ(Just(3)) + fromJ(Nothing),
+    map@Int@Int((* 2))([1, 2]),
+    (+)@Int(1, 2)
+  ))
   print((fromIntegral@Int@Double(3), length@[]@Int([]), Left@Int@()(1), pure@Maybe('x')))
   print((locals(), scoped([(1 : Int), 22])))
 }

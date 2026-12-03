@@ -3,12 +3,14 @@
 -- Description : curly-tools: from-hs, to-hs and corpus
 --
 -- > curly-tools from-hs [OPTIONS] FILE.hs...    Haskell to curly
--- > curly-tools to-hs FILE.curly                curly to Haskell on stdout (no --pretty: needs ormolu)
+-- > curly-tools to-hs [--pretty] FILE.curly     curly to Haskell on stdout
 -- > curly-tools corpus [--details] PATH...      from-hs and its round trip over many files, counted
 module Main (main) where
 
+import Control.Exception (IOException, try)
 import Control.Monad (forM, unless, when)
 import qualified Data.ByteString as BS
+import Data.List (stripPrefix)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -18,6 +20,7 @@ import System.Environment (getArgs)
 import System.Exit (exitFailure, exitWith, ExitCode (..))
 import System.FilePath (replaceExtension)
 import System.IO (hPutStr, hPutStrLn, hSetEncoding, stderr, stdout, utf8)
+import System.Process (readProcessWithExitCode)
 
 import Curly.FromHs
 import Curly.FromHs.Corpus
@@ -26,7 +29,7 @@ import Curly.FromHs.Fixity (parseFixityFile)
 usage :: String
 usage = unlines
   [ "usage: curly-tools from-hs [OPTIONS] FILE.hs...   translate Haskell to curly"
-  , "       curly-tools to-hs FILE.curly               translate curly to Haskell, to stdout"
+  , "       curly-tools to-hs [OPTIONS] FILE.curly     translate curly to Haskell, to stdout"
   , "       curly-tools corpus [--details] PATH...     try from-hs on many files and count"
   , "       curly-tools --help"
   , ""
@@ -38,6 +41,14 @@ usage = unlines
   , "  --no-cabal        do not read default-extensions from the nearest .cabal file"
   , "  --fixities FILE   fixity declarations (`infixl 6 +.`) that take precedence over the built-in table"
   , "  --verify          round trip: translate the result back and compare the syntax trees"
+  , ""
+  , "to-hs writes what `curly build` writes, for GHC to read."
+  , "  --pretty          for readers instead: no position pragmas, and layout in place"
+  , "                    of braces and semicolons where GHC's parser confirms that the"
+  , "                    program stays the same (otherwise the braces stay, with a note)"
+  , "  --ormolu[=PROG]   like --pretty, then through the formatter ormolu (or PROG),"
+  , "                    which must be installed; it reads standard input"
+  , "  -X EXT            an extension that is on without being named in the file (repeatable)"
   , ""
   , "A declaration from-hs cannot translate is kept as a raw block [hs| ... |]."
   , "A module is left alone (exit code 2) when it uses CPP, or when a negation's"
@@ -62,13 +73,48 @@ main = do
   case args of
     _ | any (`elem` ["--help", "-h"]) args -> putStr usage
     ("from-hs" : rest) -> parseArgs rest (Cfg False Nothing [] Nothing True Nothing False []) >>= fromHsCommand
-    ["to-hs", file] | take 1 file /= "-" -> do
-      src <- readUtf8 file
-      case toHs file src of
-        Right t -> TIO.putStr t
-        Left diags -> mapM_ (TIO.hPutStr stderr . snd) diags >> exitFailure
+    ("to-hs" : rest) -> toHsCommand rest
     ("corpus" : rest) -> corpusCommand rest
     _ -> hPutStr stderr usage >> exitFailure
+
+-- | @curly-tools to-hs [--pretty] [--ormolu[=PROG]] [-X EXT] FILE.curly@.
+toHsCommand :: [String] -> IO ()
+toHsCommand = go False Nothing [] []
+  where
+    go pretty formatter exts files args = case args of
+      ("--pretty" : r) -> go True formatter exts files r
+      ("--ormolu" : r) -> go True (Just "ormolu") exts files r
+      (o : r) | Just prog <- stripPrefix "--ormolu=" o, not (null prog) -> go True (Just prog) exts files r
+      ("-X" : e : r) -> go pretty formatter (e : exts) files r
+      (('-' : 'X' : e) : r) | not (null e) -> go pretty formatter (e : exts) files r
+      (o@('-' : _) : _) -> hPutStrLn stderr ("curly-tools: unknown option " ++ o) >> hPutStr stderr usage >> exitFailure
+      (f : r) -> go pretty formatter exts (f : files) r
+      [] -> case files of
+        [file] -> run pretty formatter (map T.pack (reverse exts)) file
+        _ -> hPutStr stderr usage >> exitFailure
+    failWith diags = mapM_ (TIO.hPutStr stderr . snd) diags >> exitFailure
+    run False _ exts file = do
+      src <- readUtf8 file
+      either failWith TIO.putStr (toHsWith exts file src)
+    run True formatter exts file = do
+      src <- readUtf8 file
+      case toHsPretty exts file src of
+        Left diags -> failWith diags
+        Right p -> do
+          case prForm p of
+            PrettyLayout -> pure ()
+            PrettyBraces why -> hPutStrLn stderr (file ++ ": note: the braces and semicolons are kept: " ++ T.unpack why)
+          case formatter of
+            Nothing -> TIO.putStr (prText p)
+            Just prog -> do
+              r <- try (readProcessWithExitCode prog [] (T.unpack (prText p))) :: IO (Either IOException (ExitCode, String, String))
+              case r of
+                Left err -> hPutStrLn stderr ("curly-tools: cannot run " ++ prog ++ ": " ++ show err) >> exitFailure
+                Right (ExitSuccess, out, err) -> hPutStr stderr err >> putStr out
+                Right (code, _, err) -> do
+                  hPutStr stderr err
+                  hPutStrLn stderr ("curly-tools: " ++ prog ++ " failed (" ++ show code ++ ")")
+                  exitFailure
 
 -- | @curly-tools corpus [--details] PATH...@: from-hs and the round trip
 -- over every .hs file under the paths; prints the counts.
