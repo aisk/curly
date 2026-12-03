@@ -8,7 +8,7 @@
 -- that do not point at the cause.  'ghcHints' looks at such a diagnostic
 -- together with the syntax tree at its position and, for a known
 -- combination of the two, returns a sentence to show after GHC's message.
--- The message itself is never changed.
+-- A hint is added to the message and changes nothing in it.
 --
 -- A diagnostic is classified by its error code where the compiler prints
 -- one (GHC 9.6 and later) and by the wording of the message otherwise; the

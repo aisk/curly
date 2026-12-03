@@ -1,0 +1,65 @@
+[1 of 1] Compiling Constraints      ( gen/Constraints.hs, nothing )
+src/Constraints.curly:6:88: error: [GHC-39999]
+    • Could not deduce ‘Num (Maybe [v])’ arising from a use of ‘+’
+      from the context: Ord k
+        bound by the type signature for:
+                   lookupAll :: forall k v. Ord k => Map k [v] -> k -> Maybe [v]
+        at src/Constraints.curly:6:4-66
+    • In the expression: M.lookup key m + 1
+      In an equation for ‘lookupAll’:
+          lookupAll m key = M.lookup key m + 1
+  |
+6 | fn lookupAll<k, v>(m: Map<k, [v]>, key: k): Maybe<[v]> where Ord<k> = M.lookup(key, m) + 1
+  |                                                                                        ^
+
+src/Constraints.curly:8:44: error: [GHC-39999]
+    • No instance for ‘Show a’ arising from a use of ‘show’
+      Possible fix:
+        add (Show a) to the context of
+          the type signature for:
+            showAll :: forall a. [a] -> String
+    • In the first argument of ‘concatMap’, namely ‘show’
+      In the expression: concatMap show xs
+      In an equation for ‘showAll’: showAll xs = concatMap show xs
+  |
+8 | fn showAll<a>(xs: [a]): String = concatMap(show, xs)
+  |                                            ^^^^
+
+src/Constraints.curly:11:8: error: [GHC-39999]
+    • Could not deduce ‘Ord k’ arising from a use of ‘M.lookup’
+      from the context: Show k
+        bound by the type signature for:
+                   keys :: forall k v. Show k => Map k v -> [k] -> [Maybe v]
+        at src/Constraints.curly:10:4-65
+      Possible fix:
+        add (Ord k) to the context of
+          the type signature for:
+            keys :: forall k v. Show k => Map k v -> [k] -> [Maybe v]
+    • In the expression: M.lookup k m
+      In the first argument of ‘map’, namely ‘(\ k -> M.lookup k m)’
+      In the expression: map (\ k -> M.lookup k m) wanted
+   |
+11 |   k => M.lookup(k, m),
+   |        ^^^^^^^^
+
+src/Constraints.curly:15:65: error: [GHC-25897]
+    • Couldn't match expected type ‘a’ with actual type ‘b’
+      ‘b’ is a rigid type variable bound by
+        the type signature for:
+          same :: forall a b. (Show a, Show b) => a -> b -> Bool
+        at src/Constraints.curly:15:4-56
+      ‘a’ is a rigid type variable bound by
+        the type signature for:
+          same :: forall a b. (Show a, Show b) => a -> b -> Bool
+        at src/Constraints.curly:15:4-56
+    • In the second argument of ‘(==)’, namely ‘y’
+      In the expression: x == y
+      In an equation for ‘same’: same x y = x == y
+    • Relevant bindings include
+        y :: b (bound at src/Constraints.curly:15:21)
+        x :: a (bound at src/Constraints.curly:15:15)
+        same :: a -> b -> Bool (bound at src/Constraints.curly:15:4)
+   |
+15 | fn same<a, b>(x: a, y: b): Bool where (Show<a>, Show<b>) = x == y
+   |                                                                 ^
+

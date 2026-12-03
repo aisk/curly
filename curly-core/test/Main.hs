@@ -1,6 +1,7 @@
 -- | The fast test-suite (no compiler involved): lexer, parser, diagnostics,
 -- losslessness, emitter, invariant checker, lint, the code blocks of the
--- documentation, the formatter, and the reading of build output with its hints.
+-- documentation, the formatter, the reading of build output with its hints, and the rewriting
+-- of the types in GHC's messages.
 module Main (main) where
 
 import qualified Data.ByteString as BS
@@ -23,6 +24,7 @@ import NegativeTests
 import ParserTests
 import PragmaTests
 import PropertyTests
+import RewriteTests
 
 main :: IO ()
 main = do
@@ -33,6 +35,7 @@ main = do
   cases <- TE.decodeUtf8 <$> BS.readFile "test/data/grammar-cases.txt"
   extras <- extraInputs
   ghc <- ghcTests
+  rewrite <- rewriteTests
   sources <- repositorySources
   format <- formatTests sources guides
   defaultMain $ testGroup "curly-core"
@@ -51,4 +54,5 @@ main = do
     , guideTests guides
     , format
     , ghc
+    , rewrite
     ]

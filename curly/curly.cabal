@@ -25,6 +25,7 @@ executable curly
         Curly.Cli.Common
         Curly.Cli.Diag
         Curly.Cli.Fmt
+        Curly.Cli.Migrate
         Curly.Cli.PgmF
         Curly.Cli.Watch
         Paths_curly

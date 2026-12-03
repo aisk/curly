@@ -1,0 +1,96 @@
+[1 of 1] Compiling Types            ( gen/Types.hs, nothing )
+src/Types.curly:7:77: error: [GHC-83865]
+    • Couldn't match expected type: [b]
+                  with actual type: Maybe (a -> b)
+    • In the expression: f
+      In the expression: if (M.null m) then f else []
+      In an equation for ‘apply’:
+          apply f m = if (M.null m) then f else []
+    • Relevant bindings include
+        m :: Map String [a] (bound at src/Types.curly:7:34)
+        f :: Maybe (a -> b) (bound at src/Types.curly:7:16)
+        apply :: Maybe (a -> b) -> Map String [a] -> [b]
+          (bound at src/Types.curly:7:4)
+  |
+7 | fn apply<a, b>(f: Maybe<a -> b>, m: Map<String, [a]>): [b] = if (M.null(m)) f else []
+  |                                                                             ^
+
+src/Types.curly:9:52: error: [GHC-83865]
+    • Couldn't match expected type: (a, Either String a)
+                  with actual type: (a, Either a0 a, a)
+    • In the expression: (x, Right y, y)
+      In an equation for ‘pairUp’: pairUp x y = (x, Right y, y)
+    • Relevant bindings include
+        y :: a (bound at src/Types.curly:9:20)
+        x :: a (bound at src/Types.curly:9:14)
+        pairUp :: a -> a -> (a, Either String a)
+          (bound at src/Types.curly:9:4)
+  |
+9 | fn pairUp<a>(x: a, y: a): (a, Either<String, a>) = (x, Right(y), y)
+  |                                                    ^^^^^^^^^^^^^^^^
+
+src/Types.curly:11:50: error: [GHC-25897]
+    • Couldn't match type ‘f’ with ‘Maybe’
+      Expected: f (Maybe a)
+        Actual: Maybe (Maybe a)
+      ‘f’ is a rigid type variable bound by
+        the type signature for:
+          wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+        at src/Types.curly:11:4-45
+    • In the expression: Just x
+      In an equation for ‘wrap’: wrap x = Just x
+    • Relevant bindings include
+        wrap :: a -> f (Maybe a) (bound at src/Types.curly:11:4)
+   |
+11 | fn wrap<f: Type -> Type, a>(x: a): f<Maybe<a>> = Just(x)
+   |                                                  ^^^^^^
+
+src/Types.curly:11:55: error: [GHC-25897]
+    • Couldn't match expected type ‘Maybe a’ with actual type ‘a’
+      ‘a’ is a rigid type variable bound by
+        the type signature for:
+          wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+        at src/Types.curly:11:4-45
+    • In the first argument of ‘Just’, namely ‘x’
+      In the expression: Just x
+      In an equation for ‘wrap’: wrap x = Just x
+    • Relevant bindings include
+        x :: a (bound at src/Types.curly:11:29)
+        wrap :: a -> f (Maybe a) (bound at src/Types.curly:11:4)
+   |
+11 | fn wrap<f: Type -> Type, a>(x: a): f<Maybe<a>> = Just(x)
+   |                                                       ^
+
+src/Types.curly:13:78: error: [GHC-88464]
+    • Found hole: _ :: Int
+    • In an equation for ‘pick’: pick m d = _
+    • Relevant bindings include
+        d :: Either String (Maybe Int) (bound at src/Types.curly:13:40)
+        m :: Map Int (Bool, [String]) (bound at src/Types.curly:13:9)
+        pick :: Map Int (Bool, [String])
+                -> Either String (Maybe Int) -> Int
+          (bound at src/Types.curly:13:4)
+      Valid hole fits include
+        maxBound :: forall a. Bounded a => a
+          with maxBound @Int
+          (imported from ‘Prelude’ at src/Types.curly:1:8-12
+           (and originally defined in ‘GHC.Internal.Enum’))
+        minBound :: forall a. Bounded a => a
+          with minBound @Int
+          (imported from ‘Prelude’ at src/Types.curly:1:8-12
+           (and originally defined in ‘GHC.Internal.Enum’))
+   |
+13 | fn pick(m: Map<Int, (Bool, [String])>, d: Either<String, Maybe<Int>>): Int = _
+   |                                                                              ^
+
+src/Types.curly:15:52: error: [GHC-83865]
+    • Couldn't match type ‘[Int]’ with ‘Int’
+      Expected: Map String Int
+        Actual: Map String [Int]
+    • In the first argument of ‘M.elems’, namely ‘m’
+      In the first argument of ‘sum’, namely ‘(M.elems m)’
+      In the expression: sum (M.elems m)
+   |
+15 | fn total(m: Map<String, [Int]>): Int = sum(M.elems(m))
+   |                                                    ^
+

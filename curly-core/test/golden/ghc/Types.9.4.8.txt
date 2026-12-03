@@ -1,0 +1,6 @@
+src/Types.curly:7:77-7:78 error | • Couldn't match expected type: [b]
+src/Types.curly:9:52-9:68 error | • Couldn't match expected type: (a, Either String a)
+src/Types.curly:11:50-11:56 error | • Couldn't match type ‘f’ with ‘Maybe’
+src/Types.curly:11:55-11:56 error | • Couldn't match expected type ‘Maybe a’ with actual type ‘a’
+src/Types.curly:13:78-13:79 error | • Found hole: _ :: Int
+src/Types.curly:15:52-15:53 error | • Couldn't match type ‘[Int]’ with ‘Int’

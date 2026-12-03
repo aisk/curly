@@ -8,8 +8,9 @@ in a project. The language itself is described in [language.md](language.md).
 | `curly check` | `curly` | print the diagnostics of files without writing anything |
 | `curly build` | `curly` | translate a source tree to a directory of Haskell files |
 | `curly ORIGINAL INPUT OUTPUT` | `curly` | the same translation as a GHC preprocessor (`-pgmF`) |
-| `curly diag` | `curly` | run a build command and add hints to GHC's diagnostics |
+| `curly diag` | `curly` | run a build command, show the types in GHC's messages in curly notation and add hints to its diagnostics |
 | `curly fmt` | `curly` | format curly source files |
+| `curly migrate` | `curly` | move a package from the generated-directory layout to the preprocessor layout, or back |
 | `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, formatting, and GHC's diagnostics from the build if that is switched on |
 | `curly-tools from-hs` | `curly-tools` | translate Haskell source to curly |
 | `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output, for GHC or, with `--pretty`, for readers |
@@ -271,8 +272,22 @@ curly-core; `curly-lsp` and `curly-tools from-hs` use it too.
 
 ## Using curly in a cabal project
 
-There are two ways. A module uses one or the other; a component can mix
-both, and can mix either with ordinary `.hs` modules.
+There are two layouts, and they are what the rest of this document means by
+a curly project: the generated directory and the `-pgmF` preprocessor. A
+module uses one or the other; a component can mix both, and can mix either
+with ordinary `.hs` modules. [`curly migrate`](#changing-the-layout-curly-migrate)
+moves a package from one to the other.
+
+A third way keeps the `.curly` files and has cabal run curly while it builds:
+see [Translation by the setup program](#translation-by-the-setup-program). It
+asks more of cabal and of whoever builds the package, and is there for
+projects that want neither a generated directory nor sources named `.hs`.
+
+| | sources | who runs curly | a source distribution needs curly | HLS |
+|---|---|---|---|---|
+| generated directory | `src/Foo.curly` | you: `curly build` | no | sees the generated files only |
+| `-pgmF` preprocessor | `src/Foo.hs` with an `OPTIONS_GHC` line | GHC | yes | works |
+| setup program (`Custom`, `Hooks`) | `src/Foo.curly` | cabal, before it compiles | yes | does not see the curly modules |
 
 ### Generated directory
 
@@ -364,13 +379,153 @@ Limits:
 - GHC shows the preprocessor's standard error in its own output and labels
   each diagnostic as an error. A curly lint *warning* therefore appears under
   an `error:` heading although compilation goes on.
-- A source file named `build`, `check`, `diag` or `fmt` cannot be used: those
-  first arguments select the subcommands.
+- A source file named `build`, `check`, `diag`, `fmt` or `migrate` cannot be
+  used: those first arguments select the subcommands.
 
 In return, HLS works on these files, since to GHC they are Haskell modules
 with a preprocessor. When curly rejects a file, HLS shows only an unlocated
 "preprocessor failed" message; `curly-lsp` running next to it shows where the
 error is.
+
+### Changing the layout: `curly migrate`
+
+```sh
+curly migrate --to=pgmf [OPTIONS] [SOURCE-DIR...]
+curly migrate --to=gen [OPTIONS] [SOURCE-DIR...]
+```
+
+Moves the curly modules below the source directories (default `src`) from
+one layout to the other. Like `curly build` it is run in the package root.
+
+`--to=pgmf` turns every `src/Foo.curly` into `src/Foo.hs`: the same bytes
+behind the line `{-# OPTIONS_GHC -F -pgmF curly #-}`. Then it removes what
+`curly build` generated for these files, the manifest, and the output
+directory if nothing else is in it.
+
+`--to=gen` turns every `.hs` file whose `OPTIONS_GHC` line makes curly the
+preprocessor into a `.curly` file without that line, and runs `curly build`.
+Other options of the line stay in an `OPTIONS_GHC` pragma. Haskell files
+without such a line are not touched.
+
+```text
+$ curly migrate --to=pgmf
+src/Main.curly -> src/Main.hs
+src/WordFreq/Count.curly -> src/WordFreq/Count.hs
+removed gen/Main.hs
+removed gen/WordFreq/Count.hs
+removed gen/.curly-manifest
+removed gen/
+curly: 2 file(s) are curly sources named .hs now. The cabal file needs these edits:
+  hs-source-dirs:      put src in place of gen
+  extra-source-files:  take out src/Main.curly, src/WordFreq/Count.curly
+  build-tool-depends:  curly has to be on the PATH of whatever runs GHC. `build-tool-depends: curly:curly`
+                       provides it for cabal's own builds; GHCi and HLS need an installed curly.
+  ghc-options:         nothing to add: each file has its own OPTIONS_GHC line. `-F -pgmF curly` here
+                       would send every .hs file of the component through curly.
+```
+
+The cabal file is yours: the command never edits it, and prints what has to
+change in `hs-source-dirs`, `extra-source-files`, `build-tool-depends` and
+`ghc-options`.
+
+| Option | |
+|---|---|
+| `--to=pgmf`, `--to=gen` | the layout to convert to; one of them is required |
+| `-o DIR`, `--out-dir DIR` | the output directory of `curly build` (default `gen`) |
+| `-n`, `--dry-run` | change nothing; print what would be done |
+
+- Everything is checked before anything is changed. If a file is in the way
+  (a `Foo.hs` next to `Foo.curly`, a `gen/Foo.hs` that `curly build` did not
+  write), the command says so, changes nothing and exits with 1.
+- A generated file is removed only if the manifest lists it and its last
+  line still carries the source hash the manifest has for it. A file that
+  was edited by hand, and any file the manifest does not know, stays, and
+  with it the output directory.
+- Run a second time, either direction finds nothing to convert and does
+  nothing. Converting to the preprocessor layout and back gives the tree the
+  first conversion started from, generated files and manifest included.
+- The options that `curly build` recorded in the manifest (`-X`,
+  `--positions=header`) become `-optF` arguments of the new line, and
+  `--to=gen` gives the `-optF` arguments of the files to `curly build` and
+  prints the command to use from then on. `curly build` has one set of
+  options for all files, so files that pass different arguments are not
+  converted until they agree.
+- A `.curly` file that uses CPP is not converted by `--to=pgmf`, because the
+  preprocessor layout cannot have it. It stays a generated module, the
+  manifest keeps its entry, and the command says that `gen` stays.
+- `--to=gen` recognises an `OPTIONS_GHC` pragma that stands alone on one
+  line at the top of the file, after blank lines and other one-line pragmas
+  at most. A file that names curly as its preprocessor in another shape is
+  reported and left alone.
+- If a converted file does not translate, the files are converted all the
+  same, the errors of `curly build` are printed and the exit code is 1; run
+  `curly build` again when they are corrected.
+
+### Translation by the setup program
+
+cabal can run curly itself, on `.curly` files that stay where they are, if
+the package brings a setup program that tells it how. There are two
+interfaces for that, and a template for each:
+
+- [examples/cabal-custom](../examples/cabal-custom): `build-type: Custom`
+  with a `Setup.hs` that registers curly as the preprocessor for the suffix
+  `.curly`. It works with every cabal-install that builds `Custom` packages;
+  the file was built with the Cabal library 3.8, 3.10 and 3.14.
+- [examples/cabal-hooks](../examples/cabal-hooks): `build-type: Hooks` with a
+  `SetupHooks.hs` that gives cabal a pre-build rule for every curly module.
+  It needs cabal-install 3.14 or later, the Cabal library 3.14 and the
+  package `Cabal-hooks`, which cabal fetches from Hackage; it was built with
+  cabal-install 3.14.2, GHC 9.12.4 and Cabal-hooks 3.14 and with nothing
+  else.
+
+Both translate into `dist-newstyle`, call `curly` from the `PATH`, and want
+the same four things in the cabal file:
+
+```cabal
+build-type:         Custom
+extra-source-files:
+    src/**/*.curly
+
+custom-setup
+    setup-depends:    base >=4.17 && <5, Cabal >=3.8 && <3.15
+
+executable shapes-custom
+    hs-source-dirs:   app, src
+    main-is:          Main.hs
+    other-modules:    Shapes.Area, Shapes.Report
+    autogen-modules:  Shapes.Area, Shapes.Report
+```
+
+- `extra-source-files` is what makes cabal notice that a `.curly` file
+  changed, and what puts the sources into `cabal sdist`.
+- Every curly module is listed twice, as a module and under
+  `autogen-modules`. With `Hooks` a module that is missing there gets no
+  rule; with `Custom` the build works without it and `cabal sdist` does not.
+- The file `main-is` names has to exist, so the entry point is a small
+  Haskell file.
+
+What they have in common with each other and not with the two layouts above:
+
+- The source distribution has `.curly` files and no Haskell for them, so
+  building it needs curly (and, for `Hooks`, cabal-install 3.14 and
+  `Cabal-hooks`). For a package that goes to Hackage use the generated
+  directory.
+- In GHCi the translation happens when the session starts. `:reload` after an
+  edit compiles the old translation again.
+- The translation goes through the `-pgmF` entry point, so a module cannot
+  use CPP. Options for curly are written into the setup program
+  (`curlyOptions`).
+- HLS cannot open the translated modules.
+
+Where they differ:
+
+| | `Custom` | `Hooks` |
+|---|---|---|
+| a `.curly` file changed | that file is translated again | every curly module is translated again; GHC compiles those that came out different |
+| another version of curly, other `curlyOptions` | no effect until the source changes or `dist-newstyle` is removed | in effect at the next build that cabal has a reason to run |
+| stack | builds `Custom` packages (the template was not tried with it) | does not build `Hooks` packages |
+
+The two READMEs have the details.
 
 ## Position mapping
 
@@ -389,7 +544,8 @@ src/Data/Shape.curly:7:21: error: [GHC-83865]
 ```
 
 The message text is GHC's and uses Haskell notation; the position and the
-excerpt are curly's.
+excerpt are curly's. (`curly diag` and `curly-lsp` show the types of such a
+message in curly notation.)
 
 This works because the translator rewrites the source in place instead of
 pretty-printing a syntax tree. Each token stays on its line; text that is
@@ -653,17 +809,20 @@ The lint also runs on files with syntax errors.
 GHC reports a type error at the right place in the `.curly` file, but in
 Haskell's terms, and some mistakes that are natural in curly come out as
 messages that do not point at the cause. For a number of them curly has a
-hint. `curly diag` runs a build command, prints its output unchanged, and adds
-a line that starts with `curly:` after the message of such a diagnostic:
+hint. `curly diag` runs a build command and prints its output with two
+changes to GHC's diagnostics about curly sources: the types in a message are
+written in curly notation (see [below](#types-in-curly-notation)), and a line
+that starts with `curly:` is added after the message of a diagnostic that has
+a hint:
 
     curly diag -- cabal build
 
 ```text
 src/Main.curly:5:12: error: [GHC-83865]
-    • Couldn't match type: IO String
+    • Couldn't match type: IO<String>
                      with: [Char]
       Expected: String
-        Actual: IO String
+        Actual: IO<String>
     • In the first argument of ‘putStrLn’, namely ‘line’
     curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`.
   |
@@ -682,8 +841,11 @@ src/Main.curly:5:12: error: [GHC-83865]
   building). A diagnostic whose file is not found is printed as it is.
 - `-X EXT` names an extension that is on without being named in the files, as
   for `curly check`.
-- GHC's message is never changed. Diagnostics that GHC writes as JSON
-  (`-fdiagnostics-as-json`) are passed through without a hint.
+- `--raw-messages` prints GHC's messages as GHC wrote them; the hints are
+  still added.
+- Every other line of the output is passed through as it is. So are the
+  diagnostics that GHC writes as JSON (`-fdiagnostics-as-json`), without a
+  hint, and the messages about files that are not curly sources.
 
 The hints, by their identifiers:
 
@@ -707,6 +869,67 @@ The hints are decided from GHC's error code, the wording of the message and
 the syntax tree at the position. They are checked against the output of GHC
 9.4.8, 9.6.6 and 9.12.4; a compiler that words a message differently gets no
 hint for it, and nothing else changes.
+
+### Types in curly notation
+
+GHC quotes types the way Haskell writes them. `curly diag` and `curly-lsp`
+show them the way the source writes them:
+
+```text
+src/Types.curly:7:77: error: [GHC-83865]
+    • Couldn't match expected type: [b]
+                  with actual type: Maybe<a -> b>
+    • In the expression: f
+      In the expression: if (M.null m) then f else []
+    • Relevant bindings include
+        m : Map<String, [a]> (bound at src/Types.curly:7:34)
+        f : Maybe<a -> b> (bound at src/Types.curly:7:16)
+```
+
+GHC wrote `Maybe (a -> b)`, `m :: Map String [a]` and `f :: Maybe (a -> b)`
+there. The notation is that of [language.md](language.md#types): `T<a, b>`
+for an application, `:` for `::` in a kind annotation and in `name : type`,
+`'::` for the promoted cons; the kind `*` is written `Type`. Lists, tuples,
+arrows, `forall` and contexts look the same in both.
+
+Only types are rewritten, and a fragment is taken for a type because of
+where it stands, never because of what it looks like (`f x y` could be
+either):
+
+- in quotation marks after the words `type` or `kind` (`expected type ‘T’`,
+  `actual type ‘T’`, `of type ‘T’`, `has kind ‘K’`), after `No instance for`,
+  `Could not deduce`, `instance for`, `instances for`, `constraint` and
+  `standing for`, and after a quoted type and the word `with` (`Couldn't
+  match type ‘A’ with ‘B’`);
+- in parentheses after `No instance for` and `Could not deduce`, as GHC 9.4
+  writes a constraint, and in `add (C a) to the context of`;
+- the rest of a line that starts with `Expected:`, `Actual:`, `with:`,
+  `Couldn't match type:`, `Couldn't match expected type:`, `with actual
+  type:` (and the same with `kind`), `from the context:` or `or from:`;
+- the type of a line `name :: type`, in the lists that follow `Relevant
+  bindings include`, `Valid hole fits include` and `the type signature for:`,
+  and after `Found hole:`, `Variable not in scope:`, `Data constructor not in
+  scope:`, `Top-level binding with no type signature:` and `In the type
+  signature:`.
+
+Everything else stays as GHC printed it:
+
+- **Expressions are not rewritten.** `In the expression: map (f x) xs` and
+  `namely ‘length h’` are Haskell. Writing them as curly would need the
+  fixities of the operators in them, which a message does not carry.
+- A type that GHC broke over several lines is left alone.
+- A fragment is rewritten only if curly's own parser and translator turn the
+  rewritten text back into the fragment, token for token. Whatever fails
+  that test stays in Haskell notation: an unboxed tuple, a type with
+  `forall {k}`, anything this reader of types does not understand. A message
+  can therefore show one type in curly notation and another, next to it, in
+  Haskell's.
+- Messages about Haskell modules of the package, curly's own diagnostics, and
+  diagnostics written as JSON or with colour escapes are not looked into.
+
+`curly diag --raw-messages`, `curly-lsp --raw-messages` and the editor setting
+`curly.build.rawMessages` switch the rewriting off. A plain `cabal build`
+never has it: there the message is GHC's.
 
 ## `curly-lsp` and editors
 
@@ -760,13 +983,15 @@ switch it on.
 | `curly.build.enable` | `false` | run the build command |
 | `curly.build.command` | `curly build && cabal build` | a shell command line |
 | `curly.build.directory` | | where to run it, relative to the workspace folder; default: the workspace folder |
+| `curly.build.rawMessages` | `false` | show GHC's messages as GHC wrote them |
 
 The settings are read from the `initializationOptions` of the `initialize`
 request and from `workspace/didChangeConfiguration`, as the object
 `{"curly": {"build": {"enable": true, "command": "..."}}}` or without the
-outer `curly`. On the command line, `--build` switches the build on and
-`--build-command=CMD` sets the command as well; the client's settings win
-where they say something.
+outer `curly`. On the command line, `--build` switches the build on,
+`--build-command=CMD` sets the command as well, and `--raw-messages` is the
+last setting of the table; the client's settings win where they say
+something.
 
 - The command runs when a document is saved, when the first curly source of a
   session is opened, and when the setting is switched on. It runs in the
@@ -783,9 +1008,12 @@ where they say something.
   The JSON lines of `-fdiagnostics-as-json` are understood too.
 - The diagnostics go to the `.curly` file GHC names, whether it is open or
   not, with `ghc` as their `source`, the error code (`GHC-83865`) or else the
-  warning flag as their `code`, and a link to the Haskell error index. A hint
-  is appended to the message after an empty line. Diagnostics for files that
-  are not curly sources are left to other tools.
+  warning flag as their `code`, and a link to the Haskell error index. The
+  types in the message are in curly notation, as in `curly diag` (see
+  [Types in curly notation](#types-in-curly-notation)), unless
+  `curly.build.rawMessages` is set. A hint is appended to the message after
+  an empty line. Diagnostics for files that are not curly sources are left
+  to other tools.
 - GHC's columns count code points and advance to the next multiple of eight
   at a tab; they are converted to the units of the client. Where GHC gives
   only the start of a span, the end is taken from the caret line of the

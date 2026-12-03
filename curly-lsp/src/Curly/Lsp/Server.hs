@@ -419,7 +419,7 @@ finished :: Config -> BuildResult -> State -> (State, [Value])
 finished cfg result st
   | resGeneration result /= stGeneration st || not (stRunning st) = (st, [])   -- overtaken or cancelled
   | otherwise =
-      let files = M.filterWithKey curlySource (fileItems (stEncoding st) (cfgExtensions cfg) result)
+      let files = M.filterWithKey curlySource (fileItems (stEncoding st) (cfgExtensions cfg) (setRawMessages (stSettings st)) result)
           curlySource file items = isJust (isCurlyDocument (pathToUri file) "" (fiBase items))
           (st', out) = replaceBuilt files st { stRunning = False }
       in (st', notes files ++ out)

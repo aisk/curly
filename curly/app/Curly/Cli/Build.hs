@@ -29,6 +29,8 @@
 -- > file <source hash> <output, relative to the output directory> <source, relative to the root>
 module Curly.Cli.Build
   ( buildCommand
+  , buildArgumentsProblem
+  , runBuild
   , curlyFiles
   , sourceHash
   , Manifest (..)
@@ -162,6 +164,15 @@ buildCommand args
               else do
                 ok <- build opts
                 unless ok (exitWith (ExitFailure 1))
+
+-- | What is wrong with these arguments of @curly build@, if anything.
+buildArgumentsProblem :: [String] -> Maybe String
+buildArgumentsProblem args = either Just (const Nothing) (parseOptions args defaultOptions)
+
+-- | One build with arguments that 'buildArgumentsProblem' accepts, for
+-- another command; False if a file failed.
+runBuild :: [String] -> IO Bool
+runBuild args = either (const (pure False)) build (parseOptions args defaultOptions)
 
 -- | One source file and where it goes.
 data Unit = Unit

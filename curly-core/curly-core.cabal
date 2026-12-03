@@ -47,6 +47,7 @@ library
         Curly.Ghc.Output
         Curly.Ghc.Hint
         Curly.Ghc.Locate
+        Curly.Ghc.Rewrite
     build-depends:
         base        >=4.17 && <5,
         text        >=2.0 && <2.2,
@@ -77,6 +78,7 @@ test-suite fast
         ExtensionTests
         FormatTests
         GhcTests
+        RewriteTests
         PropertyTests
     build-depends:
         base,

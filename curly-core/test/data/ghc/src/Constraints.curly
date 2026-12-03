@@ -1,0 +1,15 @@
+module Constraints (lookupAll, showAll, keys, same)
+
+import Data.Map (Map)
+import qualified Data.Map as M
+
+fn lookupAll<k, v>(m: Map<k, [v]>, key: k): Maybe<[v]> where Ord<k> = M.lookup(key, m) + 1
+
+fn showAll<a>(xs: [a]): String = concatMap(show, xs)
+
+fn keys<k, v>(m: Map<k, v>, wanted: [k]): [Maybe<v>] where Show<k> = map(
+  k => M.lookup(k, m),
+  wanted
+)
+
+fn same<a, b>(x: a, y: b): Bool where (Show<a>, Show<b>) = x == y

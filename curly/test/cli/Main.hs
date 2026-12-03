@@ -3,7 +3,7 @@
 -- (manifest, incremental writes, stale files, @--check@, the position
 -- switches, @--watch@), the @-pgmF@ entry point, @curly check@,
 -- the lint options of all three, @curly diag@ on build output that is
--- given to it, and @curly fmt@.
+-- given to it, @curly fmt@, and @curly migrate@.
 --
 -- The tool is run as a process; cabal puts it on the PATH
 -- (@build-tool-depends@).
@@ -541,15 +541,45 @@ main = defaultMain $ testGroup "curly command line"
   , testGroup "curly diag"
       [ testCase "build output from standard input: a hint after the message, before the excerpt" $ do
           dir <- package "diag-stdin" [("src/Main.curly", letBind)]
-          (code, out, err) <- curlyWith dir ["diag"] ghcOutput
+          (code, out, err) <- curlyWith dir ["diag", "--raw-messages"] ghcOutput
           (code, err) @?= (ExitSuccess, "")
           lines out @?=
             take 4 (lines ghcOutput)
             ++ ["    curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`."]
             ++ drop 4 (lines ghcOutput)
+      , testCase "the types of GHC's messages are written in curly notation; --raw-messages leaves them" $ do
+          dir <- package "diag-types" [("src/Main.curly", letBind)]
+          (code, out, _) <- curlyWith dir ["diag"] ghcOutput
+          code @?= ExitSuccess
+          -- the message changes, the excerpt and the hint do not
+          take 5 (drop 2 (lines out)) @?=
+            [ "src/Main.curly:5:12: error: [GHC-83865]"
+            , "    * Couldn't match expected type `String' with actual type `IO<String>'"
+            , "    curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`."
+            , "  |"
+            , "5 |   putStrLn(line)" ]
+          (_, raw, _) <- curlyWith dir ["diag", "--raw-messages"] ghcOutput
+          assertBool raw ("actual type `IO String'" `isInfixOf` raw)
+      , testCase "messages about Haskell modules stay in Haskell notation; a source with curly as its preprocessor is curly" $ do
+          dir <- package "diag-haskell"
+            [ ("app/Plain.hs", "module Plain where\n")
+            , ("app/Main.hs", "{-# OPTIONS_GHC -F -pgmF curly #-}\n" ++ letBind) ]
+          let report file = file ++ ":5:12: error: [GHC-83865]\n    • Couldn't match expected type ‘Maybe Int’ with actual type ‘IO String’\n"
+          (_, plain, _) <- curlyWith dir ["diag"] (report "app/Plain.hs")
+          plain @?= report "app/Plain.hs"
+          (_, pgmf, _) <- curlyWith dir ["diag"] (report "app/Main.hs")
+          assertBool pgmf ("expected type ‘Maybe<Int>’ with actual type ‘IO<String>’" `isInfixOf` pgmf)
+          -- a file that is not there is judged by its name
+          (_, gone, _) <- curlyWith dir ["diag"] (report "src/Gone.curly" ++ report "src/Gone.hs")
+          gone @?= "src/Gone.curly:5:12: error: [GHC-83865]\n    • Couldn't match expected type ‘Maybe<Int>’ with actual type ‘IO<String>’\n" ++ report "src/Gone.hs"
+      , testCase "curly's own diagnostics in a build are not rewritten" $ do
+          dir <- package "diag-own" [("src/Main.curly", letBind)]
+          let own = "src/Main.curly:4:3: warning: [lint/let-call-unit]\n    the type `IO String' is not what `let' binds here\n"
+          (_, out, _) <- curlyWith dir ["diag"] own
+          out @?= own
       , testCase "output without anything to say about is passed through unchanged" $ do
           dir <- package "diag-plain" [("src/Main.curly", letBind)]
-          let other = "Resolving dependencies...\nsrc/Main.curly:1:8: error: [GHC-87110]\n    Could not load module `X'\n\nsrc/Missing.curly:5:12: error:\n    Couldn't match expected type `String' with actual type `IO String'\nError: [Cabal-7125]\n"
+          let other = "Resolving dependencies...\nsrc/Main.curly:1:8: error: [GHC-87110]\n    Could not load module `X'\n\nsrc/Missing.curly:5:12: error:\n    Couldn't match expected type `String' with actual type `Bool'\nError: [Cabal-7125]\n"
           (code, out, _) <- curlyWith dir ["diag"] other
           (code, out) @?= (ExitSuccess, other)
       , testCase "a command: its output on standard output, both streams, and its exit code" $ do
@@ -670,7 +700,180 @@ main = defaultMain $ testGroup "curly command line"
           top <- succeeds dir ["--help"]
           assertBool top ("curly fmt" `isInfixOf` top)
       ]
+  , testGroup "curly migrate"
+      [ testCase "the example package: to the preprocessor layout and back, ending in the same fileTree" $ do
+          dir <- exampleCopy "migrate-example"
+          _ <- succeeds dir ["build", "-q"]
+          before <- fileTree dir
+          there <- succeeds dir ["migrate", "--to=pgmf"]
+          pgmf <- fileTree dir
+          map fst pgmf @?= ["README.md", "cabal.project", "expected-output.txt", "src/Main.hs", "src/WordFreq/Count.hs", "wordfreq.cabal"]
+          -- the source behind the line that makes curly the preprocessor
+          lookup "src/Main.hs" pgmf @?= fmap (pgmfLine ++) (lookup "src/Main.curly" before)
+          assertBool there ("src/Main.curly -> src/Main.hs" `isInfixOf` there && "removed gen/Main.hs" `isInfixOf` there
+                            && "removed gen/.curly-manifest" `isInfixOf` there)
+          assertBool there ("hs-source-dirs:      put src in place of gen" `isInfixOf` there
+                            && "extra-source-files:  take out src/Main.curly, src/WordFreq/Count.curly" `isInfixOf` there
+                            && "build-tool-depends:" `isInfixOf` there && "ghc-options:" `isInfixOf` there)
+          back <- succeeds dir ["migrate", "--to=gen"]
+          restored <- fileTree dir
+          restored @?= before
+          assertBool back ("src/Main.hs -> src/Main.curly" `isInfixOf` back && "src/Main.curly -> gen/Main.hs" `isInfixOf` back)
+          assertBool back ("hs-source-dirs:      put gen in place of src" `isInfixOf` back
+                            && "extra-source-files:  add src/Main.curly, src/WordFreq/Count.curly" `isInfixOf` back)
+          -- the cabal file is the user's
+          lookup "wordfreq.cabal" restored @?= lookup "wordfreq.cabal" before
+      , testCase "--dry-run prints the same plan and changes nothing, in both directions" $ do
+          dir <- exampleCopy "migrate-dry-run"
+          _ <- succeeds dir ["build", "-q"]
+          generated <- fileTree dir
+          plan <- succeeds dir ["migrate", "--to=pgmf", "--dry-run"]
+          assertBool plan ("dry run" `isInfixOf` plan && "src/Main.curly -> src/Main.hs" `isInfixOf` plan
+                           && "would remove gen/Main.hs" `isInfixOf` plan && "would remove gen/\n" `isInfixOf` plan)
+          fileTree dir >>= (@?= generated)
+          _ <- succeeds dir ["migrate", "--to=pgmf"]
+          preprocessed <- fileTree dir
+          planBack <- succeeds dir ["migrate", "--to=gen", "-n"]
+          assertBool planBack ("src/Main.hs -> src/Main.curly" `isInfixOf` planBack && "would run `curly build`" `isInfixOf` planBack)
+          fileTree dir >>= (@?= preprocessed)
+      , testCase "a second run finds nothing to do" $ do
+          dir <- exampleCopy "migrate-idempotent"
+          _ <- succeeds dir ["build", "-q"]
+          generated <- fileTree dir
+          already <- succeeds dir ["migrate", "--to=gen"]
+          assertBool already ("nothing to do" `isInfixOf` already)
+          fileTree dir >>= (@?= generated)
+          _ <- succeeds dir ["migrate", "--to=pgmf"]
+          preprocessed <- fileTree dir
+          again <- succeeds dir ["migrate", "--to=pgmf"]
+          assertBool again ("nothing to do" `isInfixOf` again)
+          fileTree dir >>= (@?= preprocessed)
+      , testCase "only files that curly build wrote are removed" $ do
+          dir <- package "migrate-foreign" twoModules
+          _ <- succeeds dir ["build", "-q"]
+          -- an output that was edited by hand, and a file curly knows nothing about
+          appendFile (dir </> "gen" </> "A.hs") "-- by hand\n"
+          write (dir </> "gen" </> "Other.hs") "module Other where\n"
+          edited <- readFile (dir </> "gen" </> "A.hs")
+          out <- succeeds dir ["migrate", "--to=pgmf"]
+          assertBool out ("kept gen/A.hs" `isInfixOf` out && "removed gen/Sub/B.hs" `isInfixOf` out && "gen is kept" `isInfixOf` out)
+          files <- fileTree dir
+          map fst files @?= ["gen/A.hs", "gen/Other.hs", "src/A.hs", "src/Sub/B.hs"]
+          lookup "gen/A.hs" files @?= Just edited
+          -- and going back does not overwrite them
+          back <- fails 1 dir ["migrate", "--to=gen"]
+          assertBool back ("gen/A.hs exists and `curly build` did not write it" `isInfixOf` back && "nothing was changed" `isInfixOf` back)
+          fileTree dir >>= (@?= files)
+      , testCase "without a manifest nothing in the output directory is touched" $ do
+          dir <- package "migrate-no-manifest" (("gen/A.hs", "module A where\n") : twoModules)
+          out <- succeeds dir ["migrate", "--to=pgmf"]
+          assertBool out ("gen has no manifest" `isInfixOf` out)
+          files <- fileTree dir
+          map fst files @?= ["gen/A.hs", "src/A.hs", "src/Sub/B.hs"]
+      , testCase "a file in the way stops the run before anything is changed" $ do
+          dir <- package "migrate-conflict" (("src/Sub/B.hs", "module Sub.B where\n") : twoModules)
+          before <- fileTree dir
+          out <- fails 1 dir ["migrate", "--to=pgmf"]
+          assertBool out ("src/Sub/B.hs exists already" `isInfixOf` out && "nothing was changed" `isInfixOf` out)
+          fileTree dir >>= (@?= before)
+          dir2 <- package "migrate-conflict-gen" [("src/A.hs", pgmfLine ++ moduleA), ("src/A.curly", moduleA)]
+          before2 <- fileTree dir2
+          out2 <- fails 1 dir2 ["migrate", "--to=gen"]
+          assertBool out2 ("src/A.curly exists already" `isInfixOf` out2)
+          fileTree dir2 >>= (@?= before2)
+      , testCase "the extensions of the build become -optF arguments, and come back" $ do
+          dir <- package "migrate-extensions" twoModules
+          _ <- succeeds dir ["build", "-q", "-X", "MagicHash", "--positions=header"]
+          before <- fileTree dir
+          _ <- succeeds dir ["migrate", "--to=pgmf"]
+          a <- readFile (dir </> "src" </> "A.hs")
+          assertBool a ("{-# OPTIONS_GHC -F -pgmF curly -optF --positions=header -optF -XMagicHash #-}\n" `isPrefixOf` a)
+          back <- succeeds dir ["migrate", "--to=gen"]
+          assertBool back ("run `curly build --positions=header -XMagicHash`" `isInfixOf` back)
+          fileTree dir >>= (@?= before)
+      , testCase "a file with CPP stays in the generated directory" $ do
+          dir <- package "migrate-cpp" (("src/P.curly", "{-# LANGUAGE CPP #-}\nmodule P (p)\n\nfn p(): Int = 1\n") : twoModules)
+          _ <- succeeds dir ["build", "-q"]
+          out <- succeeds dir ["migrate", "--to=pgmf"]
+          assertBool out ("src/P.curly: not converted: the file uses CPP" `isInfixOf` out)
+          assertBool out ("hs-source-dirs:      add src; gen stays" `isInfixOf` out)
+          files <- fileTree dir
+          map fst files @?= ["gen/.curly-manifest", "gen/P.hs", "src/A.hs", "src/P.curly", "src/Sub/B.hs"]
+          -- the manifest still describes what is there
+          _ <- succeeds dir ["build", "--check"]
+          pure ()
+      , testCase "the preprocessor line: other options stay, an ordinary Haskell file is not touched" $ do
+          dir <- package "migrate-header"
+            [ ("src/A.hs", "{-# LANGUAGE BangPatterns #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports -F -pgmF=curly -optF --no-lint=nullary-lambda #-}\n" ++ moduleA)
+            , ("src/Plain.hs", "module Plain where\n\nplain :: Int\nplain = 1\n") ]
+          out <- succeeds dir ["migrate", "--to=gen"]
+          assertBool out ("run `curly build --no-lint=nullary-lambda`" `isInfixOf` out)
+          assertBool out ("hs-source-dirs:      add gen; src still has Haskell modules" `isInfixOf` out)
+          a <- readFile (dir </> "src" </> "A.curly")
+          a @?= "{-# LANGUAGE BangPatterns #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports #-}\n" ++ moduleA
+          files <- fileTree dir
+          map fst files @?= ["gen/.curly-manifest", "gen/A.hs", "src/A.curly", "src/Plain.hs"]
+      , testCase "files that pass different options to curly are not converted" $ do
+          dir <- package "migrate-options"
+            [ ("src/A.hs", pgmfLine ++ moduleA)
+            , ("src/Sub/B.hs", "{-# OPTIONS_GHC -F -pgmF curly -optF --lint=off #-}\n" ++ moduleB) ]
+          before <- fileTree dir
+          out <- fails 1 dir ["migrate", "--to=gen"]
+          assertBool out ("different options" `isInfixOf` out && "nothing was changed" `isInfixOf` out)
+          fileTree dir >>= (@?= before)
+      , testCase "a preprocessor line in another shape is reported and left alone" $ do
+          dir <- package "migrate-shape" [("src/A.hs", "{-# OPTIONS_GHC -F\n   -pgmF curly #-}\n" ++ moduleA)]
+          before <- fileTree dir
+          out <- succeeds dir ["migrate", "--to=gen"]
+          assertBool out ("src/A.hs: not converted" `isInfixOf` out && "nothing to do" `isInfixOf` out)
+          fileTree dir >>= (@?= before)
+      , testCase "a file that does not translate: converted, and the failed build is reported" $ do
+          dir <- package "migrate-broken" [("src/A.hs", pgmfLine ++ broken)]
+          out <- fails 1 dir ["migrate", "--to=gen"]
+          assertBool out ("src/A.hs -> src/A.curly" `isInfixOf` out && "`curly build` failed" `isInfixOf` out)
+          readFile (dir </> "src" </> "A.curly") >>= (@?= broken)
+      , testCase "usage errors and --help" $ do
+          dir <- package "migrate-usage" twoModules
+          none <- fails 2 dir ["migrate"]
+          assertBool none ("--to=pgmf or --to=gen" `isInfixOf` none)
+          layout <- fails 2 dir ["migrate", "--to=stack"]
+          assertBool layout ("unknown layout" `isInfixOf` layout)
+          unknown <- fails 2 dir ["migrate", "--to=gen", "--frobnicate"]
+          assertBool unknown ("unknown option --frobnicate" `isInfixOf` unknown)
+          missing <- fails 2 dir ["migrate", "--to=gen", "nowhere"]
+          assertBool missing ("source directory nowhere does not exist" `isInfixOf` missing)
+          help <- succeeds dir ["migrate", "--help"]
+          assertBool help ("usage: curly migrate --to=pgmf" `isPrefixOf` help)
+          top <- succeeds dir ["--help"]
+          assertBool top ("curly migrate" `isInfixOf` top)
+      ]
   ]
+
+-- The line `curly migrate` puts in front of a source.
+pgmfLine :: String
+pgmfLine = "{-# OPTIONS_GHC -F -pgmF curly #-}\n"
+
+-- | A copy of the example package for the generated directory.
+exampleCopy :: String -> IO FilePath
+exampleCopy name = do
+  dir <- package name []
+  let from = ".." </> "examples" </> "gen-dir"
+  files <- fileTree from
+  mapM_ (\(f, content) -> write (dir </> f) content) [(f, c) | (f, c) <- files, not ("dist-newstyle/" `isPrefixOf` f)]
+  pure dir
+
+-- | Every file below a directory with its content, by path.
+fileTree :: FilePath -> IO [(FilePath, String)]
+fileTree root = sort <$> go ""
+  where
+    go rel = do
+      names <- listDirectory (root </> rel)
+      fmap concat $ mapM (\name -> do
+        let path = if null rel then name else rel ++ "/" ++ name
+        isDir <- doesDirectoryExist (root </> path)
+        if isDir then go path else do
+          content <- readFile (root </> path)
+          length content `seq` pure [(path, content)]) names
 
 -- A source the formatter changes, and what it makes of it.
 messy, tidy :: String

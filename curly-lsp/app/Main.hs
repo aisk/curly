@@ -30,6 +30,9 @@ usage = unlines $
   , "                           and off as well (setting curly.build.enable)"
   , "      --build-command=CMD  the shell command to run, in the workspace folder"
   , "                           (default: " ++ T.unpack defaultCommand ++ "); implies --build"
+  , "      --raw-messages       show GHC's messages as GHC wrote them; by default the"
+  , "                           types they quote are written in curly notation (the"
+  , "                           editor's setting is curly.build.rawMessages)"
   , "      --stdio              accepted and ignored (stdio is the only transport)"
   , "      --version"
   , "  -h, --help"
@@ -56,6 +59,7 @@ options args@(o : rest) cfg
       Left problem -> Left problem
   | o == "--stdio" = options rest cfg
   | o == "--build" = options rest cfg { cfgSettings = (cfgSettings cfg) { setBuild = True } }
+  | o == "--raw-messages" = options rest cfg { cfgSettings = (cfgSettings cfg) { setRawMessages = True } }
   | Just command <- T.stripPrefix "--build-command=" (T.pack o) =
       if T.null (T.strip command)
         then Left "--build-command needs a command"

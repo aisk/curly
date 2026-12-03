@@ -1,0 +1,13 @@
+module Shapes.Area (Shape(..), area, describe)
+
+data Shape
+  = Circle(Double)
+  | Rect { width: Double, height: Double }
+  deriving (Show, Eq)
+
+fn area(s: Shape): Double = match (s) {
+  Circle(r) -> 3 * r * r
+  Rect { width, height } -> width * height
+}
+
+fn describe(s: Shape): String = show(s) ++ " has area " ++ show(area(s))

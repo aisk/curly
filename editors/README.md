@@ -28,6 +28,7 @@ It takes the lint options of `curly check` on its command line (`curly-lsp
 | `curly.build.enable` | `false` | run the build command when a file is saved |
 | `curly.build.command` | `curly build && cabal build` | a shell command line |
 | `curly.build.directory` | | where to run it, relative to the workspace folder |
+| `curly.build.rawMessages` | `false` | show GHC's messages as GHC wrote them, with their types in Haskell notation |
 
 A client sends them as `initializationOptions` or with
 `workspace/didChangeConfiguration`, in the shape
@@ -95,7 +96,7 @@ or open the directory in VS Code and press F5. `package.json` has no
 |---|---|---|
 | `curly.server.path` | `curly-lsp` | the server program |
 | `curly.server.arguments` | `[]` | its arguments, for example lint options |
-| `curly.build.enable`, `curly.build.command`, `curly.build.directory` | | as above |
+| `curly.build.enable`, `curly.build.command`, `curly.build.directory`, `curly.build.rawMessages` | | as above |
 
 A change of the server settings takes effect when the window is reloaded. In
 a workspace that is not trusted, VS Code ignores what the workspace says

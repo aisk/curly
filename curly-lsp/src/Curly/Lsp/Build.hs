@@ -51,6 +51,7 @@ import Curly.Cst (nodeTokens)
 import Curly.Ghc.Hint
 import Curly.Ghc.Locate
 import Curly.Ghc.Output
+import Curly.Ghc.Rewrite
 import Curly.Json
 import Curly.Lsp.Position
 import Curly.Parser
@@ -68,6 +69,9 @@ data Settings = Settings
     -- of the server switches it on
   , setCommand   :: !Text           -- ^ a shell command
   , setDirectory :: !(Maybe Text)   -- ^ where to run it, relative to the workspace root
+  , setRawMessages :: !Bool
+    -- ^ show GHC's messages as GHC wrote them, without rewriting their
+    -- types into curly notation ("Curly.Ghc.Rewrite")
   } deriving (Eq, Show)
 
 -- | Translate, then compile: the generated-directory layout of a package at
@@ -76,10 +80,10 @@ defaultCommand :: Text
 defaultCommand = "curly build && cabal build"
 
 defaultSettings :: Settings
-defaultSettings = Settings False defaultCommand Nothing
+defaultSettings = Settings False defaultCommand Nothing False
 
 -- | Apply a settings object.  It is @{ "build": { "enable": true, "command":
--- "...", "directory": "..." } }@, alone or as the member @curly@ of a
+-- "...", "directory": "...", "rawMessages": false } }@, alone or as the member @curly@ of a
 -- larger object; members that are absent or of the wrong type change
 -- nothing.
 updateSettings :: Value -> Settings -> Settings
@@ -95,6 +99,9 @@ updateSettings v s = case field "build" section of
         Just (JString d) -> if T.null d then Nothing else Just d
         Just JNull -> Nothing
         _ -> setDirectory s
+    , setRawMessages = case field "rawMessages" build of
+        Just (JBool b) -> b
+        _ -> setRawMessages s
     }
   Nothing -> s
   where section = fromMaybe v (field "curly" v)
@@ -144,8 +151,10 @@ data FileItems = FileItems
 
 -- | The diagnostics of a build result by file, in the order of the output.
 -- A diagnostic about a file that does not exist (any more) is dropped.
-fileItems :: Encoding -> [Text] -> BuildResult -> M.Map FilePath FileItems
-fileItems enc exts result = M.mapWithKey items byFile
+-- The flag asks for GHC's messages as they are; without it their types are
+-- written in curly notation.
+fileItems :: Encoding -> [Text] -> Bool -> BuildResult -> M.Map FilePath FileItems
+fileItems enc exts raw result = M.mapWithKey items byFile
   where
     byFile = M.fromListWith (flip (++))
       [ (file, [d])
@@ -155,10 +164,10 @@ fileItems enc exts result = M.mapWithKey items byFile
       let text = fromMaybe "" (M.lookup file (resFiles result))
           parsed = parseModuleWith exts text
           textLines = M.fromDistinctAscList (zip [1 ..] (documentLines text))
-      in FileItems text (map (item enc parsed textLines) ds)
+      in FileItems text (map (item enc raw parsed textLines) ds)
 
-item :: Encoding -> ParseResult -> M.Map Int Text -> GhcDiagnostic -> Item
-item enc parsed textLines d = Item start end (isJust (ghcRule d)) fields
+item :: Encoding -> Bool -> ParseResult -> M.Map Int Text -> GhcDiagnostic -> Item
+item enc raw parsed textLines d = Item start end (isJust (ghcRule d)) fields
   where
     lineText n = fromMaybe "" (M.lookup n textLines)
     position (l, c) = (l - 1, columnToCharacter enc (lineText l) c)
@@ -182,11 +191,15 @@ item enc parsed textLines d = Item start end (isJust (ghcRule d)) fields
     codePoints (_, character) = length (takeWhile (< character) (scanl (+) 0 (map (units enc . T.singleton) (T.unpack (lineText line)))))
 
     hints = ghcHints parsed d
+    -- curly's own messages are in curly notation already
+    message
+      | raw || isJust (ghcRule d) = ghcMessage d
+      | otherwise = rewriteMessage (ghcMessage d)
     fields =
       [ ("severity", JInt (if ghcSeverity d == GhcError then 1 else 2)) ]
       ++ code ++
       [ ("source", JString (if isJust (ghcRule d) then "curly" else "ghc"))
-      , ("message", JString (T.intercalate "\n\n" (ghcMessage d : map renderHint hints))) ]
+      , ("message", JString (T.intercalate "\n\n" (message : map renderHint hints))) ]
       ++ [("tags", JArray (map JInt tags)) | not (null tags)]
     code = case (ghcRule d, ghcCode d, ghcFlags d) of
       (Just rule, _, _) -> [("code", JString rule)]

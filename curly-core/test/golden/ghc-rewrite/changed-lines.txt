@@ -1,0 +1,476 @@
+==== Arrow.9.12.4.txt
+  - • In the type signature: apply :: (Int => Int) -> Int -> Int
+  + • In the type signature: apply : (Int => Int) -> Int -> Int
+  - • In the type signature: app2 :: (Int => Int) -> Int -> Int
+  + • In the type signature: app2 : (Int => Int) -> Int -> Int
+==== Arrow.9.4.8.txt
+  - • Expected a constraint, but ‘Int’ has kind ‘*’
+  + • Expected a constraint, but ‘Int’ has kind ‘Type’
+  - • In the type signature: apply :: (Int => Int) -> Int -> Int
+  + • In the type signature: apply : (Int => Int) -> Int -> Int
+  - • Expected a constraint, but ‘Int’ has kind ‘*’
+  + • Expected a constraint, but ‘Int’ has kind ‘Type’
+  - • In the type signature: app2 :: (Int => Int) -> Int -> Int
+  + • In the type signature: app2 : (Int => Int) -> Int -> Int
+==== Arrow.9.6.6.txt
+  - • In the type signature: apply :: (Int => Int) -> Int -> Int
+  + • In the type signature: apply : (Int => Int) -> Int -> Int
+  - • In the type signature: app2 :: (Int => Int) -> Int -> Int
+  + • In the type signature: app2 : (Int => Int) -> Int -> Int
+==== Constraints.9.12.4.txt
+  - • Could not deduce ‘Num (Maybe [v])’ arising from a use of ‘+’
+  + • Could not deduce ‘Num<Maybe<[v]>>’ arising from a use of ‘+’
+  - from the context: Ord k
+  + from the context: Ord<k>
+  - lookupAll :: forall k v. Ord k => Map k [v] -> k -> Maybe [v]
+  + lookupAll : forall k v. Ord<k> => Map<k, [v]> -> k -> Maybe<[v]>
+  - • No instance for ‘Show a’ arising from a use of ‘show’
+  + • No instance for ‘Show<a>’ arising from a use of ‘show’
+  - add (Show a) to the context of
+  + add (Show<a>) to the context of
+  - showAll :: forall a. [a] -> String
+  + showAll : forall a. [a] -> String
+  - • Could not deduce ‘Ord k’ arising from a use of ‘M.lookup’
+  + • Could not deduce ‘Ord<k>’ arising from a use of ‘M.lookup’
+  - from the context: Show k
+  + from the context: Show<k>
+  - keys :: forall k v. Show k => Map k v -> [k] -> [Maybe v]
+  + keys : forall k v. Show<k> => Map<k, v> -> [k] -> [Maybe<v>]
+  - add (Ord k) to the context of
+  + add (Ord<k>) to the context of
+  - keys :: forall k v. Show k => Map k v -> [k] -> [Maybe v]
+  + keys : forall k v. Show<k> => Map<k, v> -> [k] -> [Maybe<v>]
+  - same :: forall a b. (Show a, Show b) => a -> b -> Bool
+  + same : forall a b. (Show<a>, Show<b>) => a -> b -> Bool
+  - same :: forall a b. (Show a, Show b) => a -> b -> Bool
+  + same : forall a b. (Show<a>, Show<b>) => a -> b -> Bool
+  - y :: b (bound at src/Constraints.curly:15:21)
+  + y : b (bound at src/Constraints.curly:15:21)
+  - x :: a (bound at src/Constraints.curly:15:15)
+  + x : a (bound at src/Constraints.curly:15:15)
+  - same :: a -> b -> Bool (bound at src/Constraints.curly:15:4)
+  + same : a -> b -> Bool (bound at src/Constraints.curly:15:4)
+==== Constraints.9.4.8.txt
+  - • Could not deduce (Num (Maybe [v])) arising from a use of ‘+’
+  + • Could not deduce (Num<Maybe<[v]>>) arising from a use of ‘+’
+  - from the context: Ord k
+  + from the context: Ord<k>
+  - lookupAll :: forall k v. Ord k => Map k [v] -> k -> Maybe [v]
+  + lookupAll : forall k v. Ord<k> => Map<k, [v]> -> k -> Maybe<[v]>
+  - • No instance for (Show a) arising from a use of ‘show’
+  + • No instance for (Show<a>) arising from a use of ‘show’
+  - add (Show a) to the context of
+  + add (Show<a>) to the context of
+  - showAll :: forall a. [a] -> String
+  + showAll : forall a. [a] -> String
+  - • Could not deduce (Ord k) arising from a use of ‘M.lookup’
+  + • Could not deduce (Ord<k>) arising from a use of ‘M.lookup’
+  - from the context: Show k
+  + from the context: Show<k>
+  - keys :: forall k v. Show k => Map k v -> [k] -> [Maybe v]
+  + keys : forall k v. Show<k> => Map<k, v> -> [k] -> [Maybe<v>]
+  - add (Ord k) to the context of
+  + add (Ord<k>) to the context of
+  - keys :: forall k v. Show k => Map k v -> [k] -> [Maybe v]
+  + keys : forall k v. Show<k> => Map<k, v> -> [k] -> [Maybe<v>]
+  - same :: forall a b. (Show a, Show b) => a -> b -> Bool
+  + same : forall a b. (Show<a>, Show<b>) => a -> b -> Bool
+  - same :: forall a b. (Show a, Show b) => a -> b -> Bool
+  + same : forall a b. (Show<a>, Show<b>) => a -> b -> Bool
+  - y :: b (bound at src/Constraints.curly:15:21)
+  + y : b (bound at src/Constraints.curly:15:21)
+  - x :: a (bound at src/Constraints.curly:15:15)
+  + x : a (bound at src/Constraints.curly:15:15)
+  - same :: a -> b -> Bool (bound at src/Constraints.curly:15:4)
+  + same : a -> b -> Bool (bound at src/Constraints.curly:15:4)
+==== Constraints.9.6.6.txt
+  - • Could not deduce ‘Num (Maybe [v])’ arising from a use of ‘+’
+  + • Could not deduce ‘Num<Maybe<[v]>>’ arising from a use of ‘+’
+  - from the context: Ord k
+  + from the context: Ord<k>
+  - lookupAll :: forall k v. Ord k => Map k [v] -> k -> Maybe [v]
+  + lookupAll : forall k v. Ord<k> => Map<k, [v]> -> k -> Maybe<[v]>
+  - • No instance for ‘Show a’ arising from a use of ‘show’
+  + • No instance for ‘Show<a>’ arising from a use of ‘show’
+  - add (Show a) to the context of
+  + add (Show<a>) to the context of
+  - showAll :: forall a. [a] -> String
+  + showAll : forall a. [a] -> String
+  - • Could not deduce ‘Ord k’ arising from a use of ‘M.lookup’
+  + • Could not deduce ‘Ord<k>’ arising from a use of ‘M.lookup’
+  - from the context: Show k
+  + from the context: Show<k>
+  - keys :: forall k v. Show k => Map k v -> [k] -> [Maybe v]
+  + keys : forall k v. Show<k> => Map<k, v> -> [k] -> [Maybe<v>]
+  - add (Ord k) to the context of
+  + add (Ord<k>) to the context of
+  - keys :: forall k v. Show k => Map k v -> [k] -> [Maybe v]
+  + keys : forall k v. Show<k> => Map<k, v> -> [k] -> [Maybe<v>]
+  - same :: forall a b. (Show a, Show b) => a -> b -> Bool
+  + same : forall a b. (Show<a>, Show<b>) => a -> b -> Bool
+  - same :: forall a b. (Show a, Show b) => a -> b -> Bool
+  + same : forall a b. (Show<a>, Show<b>) => a -> b -> Bool
+  - y :: b (bound at src/Constraints.curly:15:21)
+  + y : b (bound at src/Constraints.curly:15:21)
+  - x :: a (bound at src/Constraints.curly:15:15)
+  + x : a (bound at src/Constraints.curly:15:15)
+  - same :: a -> b -> Bool (bound at src/Constraints.curly:15:4)
+  + same : a -> b -> Bool (bound at src/Constraints.curly:15:4)
+==== Field.9.12.4.txt
+  - • No instance for ‘GHC.Internal.Records.HasField "age" P Int’
+  + • No instance for ‘GHC.Internal.Records.HasField<"age", P, Int>’
+==== Field.9.4.8.txt
+  - • No instance for (GHC.Records.HasField "length" [Int] Int)
+  + • No instance for (GHC.Records.HasField<"length", [Int], Int>)
+  - • No instance for (GHC.Records.HasField "age" P Int)
+  + • No instance for (GHC.Records.HasField<"age", P, Int>)
+==== Field.9.6.6.txt
+  - • No instance for ‘GHC.Records.HasField "length" [Int] Int’
+  + • No instance for ‘GHC.Records.HasField<"length", [Int], Int>’
+  - • No instance for ‘GHC.Records.HasField "age" P Int’
+  + • No instance for ‘GHC.Records.HasField<"age", P, Int>’
+==== Hole.9.12.4.txt
+  - • Found hole: _ :: Int -> Int
+  + • Found hole: _ : Int -> Int
+  - xs :: [Int] (bound at src/Hole.curly:3:9)
+  + xs : [Int] (bound at src/Hole.curly:3:9)
+  - incs :: [Int] -> [Int] (bound at src/Hole.curly:3:4)
+  + incs : [Int] -> [Int] (bound at src/Hole.curly:3:4)
+  - h2 :: Int -> Int (bound at src/Hole.curly:5:4)
+  + h2 : Int -> Int (bound at src/Hole.curly:5:4)
+  - negate :: forall a. Num a => a -> a
+  + negate : forall a. Num<a> => a -> a
+  - fromIntegral :: forall a b. (Integral a, Num b) => a -> b
+  + fromIntegral : forall a b. (Integral<a>, Num<b>) => a -> b
+  - id :: forall a. a -> a
+  + id : forall a. a -> a
+  - fromEnum :: forall a. Enum a => a -> Int
+  + fromEnum : forall a. Enum<a> => a -> Int
+  - pred :: forall a. Enum a => a -> a
+  + pred : forall a. Enum<a> => a -> a
+  - • No instance for ‘Num (Int -> Int)’ arising from a use of ‘+’
+  + • No instance for ‘Num<Int -> Int>’ arising from a use of ‘+’
+  - • Found hole: _ :: Int
+  + • Found hole: _ : Int
+  - x :: Int (bound at src/Hole.curly:5:7)
+  + x : Int (bound at src/Hole.curly:5:7)
+  - h2 :: Int -> Int (bound at src/Hole.curly:5:4)
+  + h2 : Int -> Int (bound at src/Hole.curly:5:4)
+  - x :: Int (bound at src/Hole.curly:5:7)
+  + x : Int (bound at src/Hole.curly:5:7)
+  - maxBound :: forall a. Bounded a => a
+  + maxBound : forall a. Bounded<a> => a
+  - minBound :: forall a. Bounded a => a
+  + minBound : forall a. Bounded<a> => a
+==== Hole.9.4.8.txt
+  - • Found hole: _ :: Int -> Int
+  + • Found hole: _ : Int -> Int
+  - xs :: [Int] (bound at src/Hole.curly:3:9)
+  + xs : [Int] (bound at src/Hole.curly:3:9)
+  - incs :: [Int] -> [Int] (bound at src/Hole.curly:3:4)
+  + incs : [Int] -> [Int] (bound at src/Hole.curly:3:4)
+  - h2 :: Int -> Int (bound at src/Hole.curly:5:4)
+  + h2 : Int -> Int (bound at src/Hole.curly:5:4)
+  - negate :: forall a. Num a => a -> a
+  + negate : forall a. Num<a> => a -> a
+  - fromIntegral :: forall a b. (Integral a, Num b) => a -> b
+  + fromIntegral : forall a b. (Integral<a>, Num<b>) => a -> b
+  - id :: forall a. a -> a
+  + id : forall a. a -> a
+  - fromEnum :: forall a. Enum a => a -> Int
+  + fromEnum : forall a. Enum<a> => a -> Int
+  - pred :: forall a. Enum a => a -> a
+  + pred : forall a. Enum<a> => a -> a
+  - • No instance for (Num (Int -> Int)) arising from a use of ‘+’
+  + • No instance for (Num<Int -> Int>) arising from a use of ‘+’
+  - • Found hole: _ :: Int
+  + • Found hole: _ : Int
+  - x :: Int (bound at src/Hole.curly:5:7)
+  + x : Int (bound at src/Hole.curly:5:7)
+  - h2 :: Int -> Int (bound at src/Hole.curly:5:4)
+  + h2 : Int -> Int (bound at src/Hole.curly:5:4)
+  - x :: Int (bound at src/Hole.curly:5:7)
+  + x : Int (bound at src/Hole.curly:5:7)
+  - maxBound :: forall a. Bounded a => a
+  + maxBound : forall a. Bounded<a> => a
+  - minBound :: forall a. Bounded a => a
+  + minBound : forall a. Bounded<a> => a
+==== Hole.9.6.6.txt
+  - • Found hole: _ :: Int -> Int
+  + • Found hole: _ : Int -> Int
+  - xs :: [Int] (bound at src/Hole.curly:3:9)
+  + xs : [Int] (bound at src/Hole.curly:3:9)
+  - incs :: [Int] -> [Int] (bound at src/Hole.curly:3:4)
+  + incs : [Int] -> [Int] (bound at src/Hole.curly:3:4)
+  - h2 :: Int -> Int (bound at src/Hole.curly:5:4)
+  + h2 : Int -> Int (bound at src/Hole.curly:5:4)
+  - negate :: forall a. Num a => a -> a
+  + negate : forall a. Num<a> => a -> a
+  - fromIntegral :: forall a b. (Integral a, Num b) => a -> b
+  + fromIntegral : forall a b. (Integral<a>, Num<b>) => a -> b
+  - id :: forall a. a -> a
+  + id : forall a. a -> a
+  - fromEnum :: forall a. Enum a => a -> Int
+  + fromEnum : forall a. Enum<a> => a -> Int
+  - pred :: forall a. Enum a => a -> a
+  + pred : forall a. Enum<a> => a -> a
+  - • No instance for ‘Num (Int -> Int)’ arising from a use of ‘+’
+  + • No instance for ‘Num<Int -> Int>’ arising from a use of ‘+’
+  - • Found hole: _ :: Int
+  + • Found hole: _ : Int
+  - x :: Int (bound at src/Hole.curly:5:7)
+  + x : Int (bound at src/Hole.curly:5:7)
+  - h2 :: Int -> Int (bound at src/Hole.curly:5:4)
+  + h2 : Int -> Int (bound at src/Hole.curly:5:4)
+  - x :: Int (bound at src/Hole.curly:5:7)
+  + x : Int (bound at src/Hole.curly:5:7)
+  - maxBound :: forall a. Bounded a => a
+  + maxBound : forall a. Bounded<a> => a
+  - minBound :: forall a. Bounded a => a
+  + minBound : forall a. Bounded<a> => a
+==== Kind.9.12.4.txt
+  - Expected a type, but ‘Show’ has kind ‘* -> Constraint’
+  + Expected a type, but ‘Show’ has kind ‘Type -> Constraint’
+  - In the type signature: showIt :: forall (a :: Show). a -> String
+  + In the type signature: showIt : forall (a : Show). a -> String
+==== Kind.9.4.8.txt
+  - Expected a type, but ‘Show’ has kind ‘* -> Constraint’
+  + Expected a type, but ‘Show’ has kind ‘Type -> Constraint’
+  - In the type signature: showIt :: forall (a :: Show). a -> String
+  + In the type signature: showIt : forall (a : Show). a -> String
+==== Kind.9.6.6.txt
+  - Expected a type, but ‘Show’ has kind ‘* -> Constraint’
+  + Expected a type, but ‘Show’ has kind ‘Type -> Constraint’
+  - In the type signature: showIt :: forall (a :: Show). a -> String
+  + In the type signature: showIt : forall (a : Show). a -> String
+==== LetBind.9.12.4.txt
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+==== LetBind.9.4.8.txt
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+==== LetBind.9.6.6.txt
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+==== Ops.9.12.4.txt
+  - Variable not in scope: (!=) :: Int -> Int -> Bool
+  + Variable not in scope: (!=) : Int -> Int -> Bool
+  - Variable not in scope: (%) :: Int -> Int -> Int
+  + Variable not in scope: (%) : Int -> Int -> Int
+  - Variable not in scope: (===) :: Int -> Int -> Bool
+  + Variable not in scope: (===) : Int -> Int -> Bool
+  - Variable not in scope: (+++) :: Int -> t0 -> Int
+  + Variable not in scope: (+++) : Int -> t0 -> Int
+==== Ops.9.4.8.txt
+  - Variable not in scope: (!=) :: Int -> Int -> Bool
+  + Variable not in scope: (!=) : Int -> Int -> Bool
+  - Variable not in scope: (%) :: Int -> Int -> Int
+  + Variable not in scope: (%) : Int -> Int -> Int
+  - Variable not in scope: (===) :: Int -> Int -> Bool
+  + Variable not in scope: (===) : Int -> Int -> Bool
+  - Variable not in scope: (+++) :: Int -> t0 -> Int
+  + Variable not in scope: (+++) : Int -> t0 -> Int
+==== Ops.9.6.6.txt
+  - Variable not in scope: (!=) :: Int -> Int -> Bool
+  + Variable not in scope: (!=) : Int -> Int -> Bool
+  - Variable not in scope: (%) :: Int -> Int -> Int
+  + Variable not in scope: (%) : Int -> Int -> Int
+  - Variable not in scope: (===) :: Int -> Int -> Bool
+  + Variable not in scope: (===) : Int -> Int -> Bool
+  - Variable not in scope: (+++) :: Int -> t0 -> Int
+  + Variable not in scope: (+++) : Int -> t0 -> Int
+==== Plus.9.12.4.txt
+  - • No instance for ‘Num String’ arising from a use of ‘+’
+  + • No instance for ‘Num<String>’ arising from a use of ‘+’
+  - • No instance for ‘Num [Int]’ arising from a use of ‘+’
+  + • No instance for ‘Num<[Int]>’ arising from a use of ‘+’
+==== Plus.9.4.8.txt
+  - • No instance for (Num String) arising from a use of ‘+’
+  + • No instance for (Num<String>) arising from a use of ‘+’
+  - • No instance for (Num [Int]) arising from a use of ‘+’
+  + • No instance for (Num<[Int]>) arising from a use of ‘+’
+==== Plus.9.6.6.txt
+  - • No instance for ‘Num String’ arising from a use of ‘+’
+  + • No instance for ‘Num<String>’ arising from a use of ‘+’
+  - • No instance for ‘Num [Int]’ arising from a use of ‘+’
+  + • No instance for ‘Num<[Int]>’ arising from a use of ‘+’
+==== Types.9.12.4.txt
+  - with actual type: Maybe (a -> b)
+  + with actual type: Maybe<a -> b>
+  - m :: Map String [a] (bound at src/Types.curly:7:34)
+  + m : Map<String, [a]> (bound at src/Types.curly:7:34)
+  - f :: Maybe (a -> b) (bound at src/Types.curly:7:16)
+  + f : Maybe<a -> b> (bound at src/Types.curly:7:16)
+  - apply :: Maybe (a -> b) -> Map String [a] -> [b]
+  + apply : Maybe<a -> b> -> Map<String, [a]> -> [b]
+  - • Couldn't match expected type: (a, Either String a)
+  + • Couldn't match expected type: (a, Either<String, a>)
+  - with actual type: (a, Either a0 a, a)
+  + with actual type: (a, Either<a0, a>, a)
+  - y :: a (bound at src/Types.curly:9:20)
+  + y : a (bound at src/Types.curly:9:20)
+  - x :: a (bound at src/Types.curly:9:14)
+  + x : a (bound at src/Types.curly:9:14)
+  - pairUp :: a -> a -> (a, Either String a)
+  + pairUp : a -> a -> (a, Either<String, a>)
+  - Expected: f (Maybe a)
+  + Expected: f<Maybe<a>>
+  - Actual: Maybe (Maybe a)
+  + Actual: Maybe<Maybe<a>>
+  - wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+  + wrap : forall (f : Type -> Type) a. a -> f<Maybe<a>>
+  - wrap :: a -> f (Maybe a) (bound at src/Types.curly:11:4)
+  + wrap : a -> f<Maybe<a>> (bound at src/Types.curly:11:4)
+  - • Couldn't match expected type ‘Maybe a’ with actual type ‘a’
+  + • Couldn't match expected type ‘Maybe<a>’ with actual type ‘a’
+  - wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+  + wrap : forall (f : Type -> Type) a. a -> f<Maybe<a>>
+  - x :: a (bound at src/Types.curly:11:29)
+  + x : a (bound at src/Types.curly:11:29)
+  - wrap :: a -> f (Maybe a) (bound at src/Types.curly:11:4)
+  + wrap : a -> f<Maybe<a>> (bound at src/Types.curly:11:4)
+  - • Found hole: _ :: Int
+  + • Found hole: _ : Int
+  - d :: Either String (Maybe Int) (bound at src/Types.curly:13:40)
+  + d : Either<String, Maybe<Int>> (bound at src/Types.curly:13:40)
+  - m :: Map Int (Bool, [String]) (bound at src/Types.curly:13:9)
+  + m : Map<Int, (Bool, [String])> (bound at src/Types.curly:13:9)
+  - maxBound :: forall a. Bounded a => a
+  + maxBound : forall a. Bounded<a> => a
+  - minBound :: forall a. Bounded a => a
+  + minBound : forall a. Bounded<a> => a
+  - Expected: Map String Int
+  + Expected: Map<String, Int>
+  - Actual: Map String [Int]
+  + Actual: Map<String, [Int]>
+==== Types.9.4.8.txt
+  - with actual type: Maybe (a -> b)
+  + with actual type: Maybe<a -> b>
+  - m :: Map String [a] (bound at src/Types.curly:7:34)
+  + m : Map<String, [a]> (bound at src/Types.curly:7:34)
+  - f :: Maybe (a -> b) (bound at src/Types.curly:7:16)
+  + f : Maybe<a -> b> (bound at src/Types.curly:7:16)
+  - apply :: Maybe (a -> b) -> Map String [a] -> [b]
+  + apply : Maybe<a -> b> -> Map<String, [a]> -> [b]
+  - • Couldn't match expected type: (a, Either String a)
+  + • Couldn't match expected type: (a, Either<String, a>)
+  - with actual type: (a, Either a0 a, a)
+  + with actual type: (a, Either<a0, a>, a)
+  - y :: a (bound at src/Types.curly:9:20)
+  + y : a (bound at src/Types.curly:9:20)
+  - x :: a (bound at src/Types.curly:9:14)
+  + x : a (bound at src/Types.curly:9:14)
+  - pairUp :: a -> a -> (a, Either String a)
+  + pairUp : a -> a -> (a, Either<String, a>)
+  - Expected: f (Maybe a)
+  + Expected: f<Maybe<a>>
+  - Actual: Maybe (Maybe a)
+  + Actual: Maybe<Maybe<a>>
+  - wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+  + wrap : forall (f : Type -> Type) a. a -> f<Maybe<a>>
+  - wrap :: a -> f (Maybe a) (bound at src/Types.curly:11:4)
+  + wrap : a -> f<Maybe<a>> (bound at src/Types.curly:11:4)
+  - • Couldn't match expected type ‘Maybe a’ with actual type ‘a’
+  + • Couldn't match expected type ‘Maybe<a>’ with actual type ‘a’
+  - wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+  + wrap : forall (f : Type -> Type) a. a -> f<Maybe<a>>
+  - x :: a (bound at src/Types.curly:11:29)
+  + x : a (bound at src/Types.curly:11:29)
+  - wrap :: a -> f (Maybe a) (bound at src/Types.curly:11:4)
+  + wrap : a -> f<Maybe<a>> (bound at src/Types.curly:11:4)
+  - • Found hole: _ :: Int
+  + • Found hole: _ : Int
+  - d :: Either String (Maybe Int) (bound at src/Types.curly:13:40)
+  + d : Either<String, Maybe<Int>> (bound at src/Types.curly:13:40)
+  - m :: Map Int (Bool, [String]) (bound at src/Types.curly:13:9)
+  + m : Map<Int, (Bool, [String])> (bound at src/Types.curly:13:9)
+  - maxBound :: forall a. Bounded a => a
+  + maxBound : forall a. Bounded<a> => a
+  - minBound :: forall a. Bounded a => a
+  + minBound : forall a. Bounded<a> => a
+  - Expected: Map String Int
+  + Expected: Map<String, Int>
+  - Actual: Map String [Int]
+  + Actual: Map<String, [Int]>
+==== Types.9.6.6.txt
+  - with actual type: Maybe (a -> b)
+  + with actual type: Maybe<a -> b>
+  - m :: Map String [a] (bound at src/Types.curly:7:34)
+  + m : Map<String, [a]> (bound at src/Types.curly:7:34)
+  - f :: Maybe (a -> b) (bound at src/Types.curly:7:16)
+  + f : Maybe<a -> b> (bound at src/Types.curly:7:16)
+  - apply :: Maybe (a -> b) -> Map String [a] -> [b]
+  + apply : Maybe<a -> b> -> Map<String, [a]> -> [b]
+  - • Couldn't match expected type: (a, Either String a)
+  + • Couldn't match expected type: (a, Either<String, a>)
+  - with actual type: (a, Either a0 a, a)
+  + with actual type: (a, Either<a0, a>, a)
+  - y :: a (bound at src/Types.curly:9:20)
+  + y : a (bound at src/Types.curly:9:20)
+  - x :: a (bound at src/Types.curly:9:14)
+  + x : a (bound at src/Types.curly:9:14)
+  - pairUp :: a -> a -> (a, Either String a)
+  + pairUp : a -> a -> (a, Either<String, a>)
+  - Expected: f (Maybe a)
+  + Expected: f<Maybe<a>>
+  - Actual: Maybe (Maybe a)
+  + Actual: Maybe<Maybe<a>>
+  - wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+  + wrap : forall (f : Type -> Type) a. a -> f<Maybe<a>>
+  - wrap :: a -> f (Maybe a) (bound at src/Types.curly:11:4)
+  + wrap : a -> f<Maybe<a>> (bound at src/Types.curly:11:4)
+  - • Couldn't match expected type ‘Maybe a’ with actual type ‘a’
+  + • Couldn't match expected type ‘Maybe<a>’ with actual type ‘a’
+  - wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+  + wrap : forall (f : Type -> Type) a. a -> f<Maybe<a>>
+  - x :: a (bound at src/Types.curly:11:29)
+  + x : a (bound at src/Types.curly:11:29)
+  - wrap :: a -> f (Maybe a) (bound at src/Types.curly:11:4)
+  + wrap : a -> f<Maybe<a>> (bound at src/Types.curly:11:4)
+  - • Found hole: _ :: Int
+  + • Found hole: _ : Int
+  - d :: Either String (Maybe Int) (bound at src/Types.curly:13:40)
+  + d : Either<String, Maybe<Int>> (bound at src/Types.curly:13:40)
+  - m :: Map Int (Bool, [String]) (bound at src/Types.curly:13:9)
+  + m : Map<Int, (Bool, [String])> (bound at src/Types.curly:13:9)
+  - maxBound :: forall a. Bounded a => a
+  + maxBound : forall a. Bounded<a> => a
+  - minBound :: forall a. Bounded a => a
+  + minBound : forall a. Bounded<a> => a
+  - Expected: Map String Int
+  + Expected: Map<String, Int>
+  - Actual: Map String [Int]
+  + Actual: Map<String, [Int]>
+==== Warn.9.12.4.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p
+==== Warn.9.4.8.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p
+==== Warn.9.6.6.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p
+==== spans.9.12.4.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p
+==== spans.9.4.8.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p
+==== spans.9.6.6.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p
+==== werror.9.12.4.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p
+==== werror.9.4.8.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p
+==== werror.9.6.6.txt
+  - Top-level binding with no type signature: helper :: p -> p
+  + Top-level binding with no type signature: helper : p -> p

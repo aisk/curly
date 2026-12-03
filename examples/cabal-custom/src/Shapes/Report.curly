@@ -1,0 +1,9 @@
+module Shapes.Report (run)
+
+import Shapes.Area (Shape(..), area, describe)
+
+fn run(): IO<()> {
+  let shapes = [Circle(1.0), Rect { width = 2.0, height = 3.0 }]
+  mapM_(s => putStrLn(describe(s)), shapes)
+  putStrLn("total: " ++ show(sum(map(area, shapes))))
+}

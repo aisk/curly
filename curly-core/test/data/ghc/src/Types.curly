@@ -1,0 +1,15 @@
+module Types (apply, pairUp, wrap, pick, total)
+
+import Data.Kind (Type)
+import Data.Map (Map)
+import qualified Data.Map as M
+
+fn apply<a, b>(f: Maybe<a -> b>, m: Map<String, [a]>): [b] = if (M.null(m)) f else []
+
+fn pairUp<a>(x: a, y: a): (a, Either<String, a>) = (x, Right(y), y)
+
+fn wrap<f: Type -> Type, a>(x: a): f<Maybe<a>> = Just(x)
+
+fn pick(m: Map<Int, (Bool, [String])>, d: Either<String, Maybe<Int>>): Int = _
+
+fn total(m: Map<String, [Int]>): Int = sum(M.elems(m))

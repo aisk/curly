@@ -161,7 +161,9 @@ settings =
       updateSettings (build [("directory", JString "")]) defaultSettings { setDirectory = Just "x" } @?= defaultSettings
       updateSettings (JObject [("curly", JNull), ("build", JObject [("enable", JBool True)])]) defaultSettings @?= defaultSettings
       updateSettings (JArray []) defaultSettings @?= defaultSettings
-      defaultSettings @?= Settings False "curly build && cabal build" Nothing
+      updateSettings (build [("rawMessages", JBool True)]) defaultSettings @?= defaultSettings { setRawMessages = True }
+      updateSettings (build [("rawMessages", JString "yes")]) defaultSettings @?= defaultSettings
+      defaultSettings @?= Settings False "curly build && cabal build" Nothing False
   ]
 
 -- ---------------------------------------------------------------------------
@@ -178,10 +180,21 @@ publishing =
       let fromGhc = items (last out) !! 1
       field "source" fromGhc @?= Just (JString "ghc")
       path ["codeDescription", "href"] fromGhc @?= Just (JString "https://errors.haskell.org/messages/GHC-83865/")
-      -- GHC's message as it is, then the hint
+      -- GHC's message, which has no type to rewrite, then the hint
       (field "message" fromGhc >>= asText) @?= Just
         ("• Couldn't match type ‘[Char]’ with ‘Int’\n  Expected: Int\n    Actual: String\n\n\
          \curly: `+` adds numbers only. Strings and lists are joined with `++`, or with `<>`; a number becomes a string with `show(n)`.")
+  , testCase "the types in GHC's message are in curly notation, unless the setting asks for the message as it is" $ do
+      let mismatch = "• Couldn't match expected type ‘Map k [v]’ with actual type ‘Maybe (a -> b)’"
+          events = input [didOpen a "curly" 1 warned] ++ [result 1 (ghc "src/A.curly" 4 25 "error: [GHC-83865]" mismatch 3) [("/work/src/A.curly", warned)]]
+          -- the first line: a hint follows
+          message steps = T.takeWhile (/= '\n') <$> (field "message" (items (last (published a (sent steps))) !! 1) >>= asText)
+          raw = JObject [("curly", JObject [("build", JObject [("enable", JBool True), ("rawMessages", JBool True)])])]
+      message (session events) @?= Just "• Couldn't match expected type ‘Map<k, [v]>’ with actual type ‘Maybe<a -> b>’"
+      message (drive defaultConfig (input [initializeWith (Just root) raw] ++ events)) @?= Just mismatch
+      -- the command line of the server says the same
+      let cfg = defaultConfig { cfgSettings = defaultSettings { setBuild = True, setRawMessages = True } }
+      message (drive cfg (input [initializeWith (Just root) JNull] ++ events)) @?= Just mismatch
   , testCase "files that are not open; only curly sources" $ do
       let pgmf = "{-# OPTIONS_GHC -F -pgmF curly #-}\nmodule D (d)\n\nlet d = 1\n"
           output = T.concat

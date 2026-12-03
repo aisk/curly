@@ -12,7 +12,7 @@
 --   column ('symbolExemptions' lists the symbols that are not copied).
 -- * __diagnostics__: a type error planted in a @.curly@ file is reported by
 --   GHC at the line and column of the offending curly token.
--- * __examples__: the two example packages build and run with cabal.
+-- * __examples__: the example packages build and run with cabal.
 --
 -- The inputs are the example files and golden files of the fast suite
 -- (@curly-core\/test\/data@, @curly-core\/test\/golden\/emit@).
@@ -22,6 +22,12 @@
 -- [@CURLY_TEST_GHC@]          the compiler (default @ghc-9.6.6@)
 -- [@CURLY_TEST_OTHER_GHCS@]   more compilers to build and run the programs with,
 --                             separated by blanks (e.g. @"ghc-9.4.8 ghc-9.12.4"@)
+-- [@CURLY_TEST_HOOKS@]        a cabal and a compiler for the @build-type: Hooks@
+--                             example (e.g. @"cabal-3.14.2.0 ghc-9.12.4"@).  Not set:
+--                             the example is not built.  It needs cabal-install
+--                             3.14, a compiler with the Cabal library 3.14, and
+--                             the package Cabal-hooks where cabal finds it
+--                             without the network.
 module Main (main) where
 
 import Control.Monad (forM, forM_, unless, when)
@@ -247,6 +253,7 @@ main :: IO ()
 main = do
   ghc <- fromMaybe "ghc-9.6.6" <$> lookupEnv "CURLY_TEST_GHC"
   others <- maybe [] words <$> lookupEnv "CURLY_TEST_OTHER_GHCS"
+  hooks <- maybe [] words <$> lookupEnv "CURLY_TEST_HOOKS"
   exists <- doesDirectoryExist workDir
   when exists (removeDirectoryRecursive workDir)
   createDirectoryIfMissing True workDir
@@ -344,7 +351,15 @@ main = do
     , testGroup "examples"
         [ testCase "generated directory: curly build, cabal build, run" (exampleGenDir ghc)
         , testCase "preprocessor: cabal build with -pgmF curly, run" (examplePgmF ghc)
+        , testCase "custom Setup.hs: cabal build translates the modules, run" $
+            exampleSetup "cabal" ghc "cabal-custom" "shapes-custom"
         ]
+    , testGroup "examples (CURLY_TEST_HOOKS)" $ case hooks of
+        [] -> []
+        [cabal, hooksGhc] ->
+          [ testCase ("pre-build rules: " ++ cabal ++ " build with " ++ hooksGhc ++ " translates the modules, run") $
+              exampleSetup cabal hooksGhc "cabal-hooks" "shapes-hooks" ]
+        _ -> [testCase "CURLY_TEST_HOOKS" (assertFailure "CURLY_TEST_HOOKS wants two words: a cabal and a compiler")]
     ]
 
 -- GHC's lexer on its own does not run the preprocessor.  For a file that
@@ -396,9 +411,12 @@ copyTree from to = do
       else copyFile (from </> n) (to </> n)
 
 cabalRun :: String -> FilePath -> String -> IO String
-cabalRun ghc dir target = do
+cabalRun = cabalRunWith "cabal"
+
+cabalRunWith :: String -> String -> FilePath -> String -> IO String
+cabalRunWith cabal ghc dir target = do
   environment <- getEnvironment
-  let p = (proc "cabal" ["run", "-v0", "-w", ghc, "--offline", target]) { cwd = Just dir, env = Just environment }
+  let p = (proc cabal ["run", "-v0", "-w", ghc, "--offline", target]) { cwd = Just dir, env = Just environment }
   (code, out, err) <- runTimed cabalLimit p ""
   when (code /= ExitSuccess) $ assertFailure ("cabal run " ++ target ++ ":\n" ++ out ++ err)
   pure out
@@ -430,3 +448,35 @@ examplePgmF ghc = do
     (proc "cabal" ["build", "-v1", "-w", ghc, "--offline", "hello-pgmf"]) { cwd = Just dir, env = Just environment } ""
   assertBool "cabal built the broken program" (code /= ExitSuccess)
   assertBool ("no error at app/Main.hs in:\n" ++ out ++ err) ("app/Main.hs:" `isInfixOf` (out ++ err))
+
+-- The two packages whose setup program runs curly: a custom Setup.hs, and
+-- the pre-build rules of SetupHooks.hs.  Both have the same sources.
+exampleSetup :: String -> String -> FilePath -> String -> Assertion
+exampleSetup cabal ghc example target = do
+  let dir = workDir </> ("example-" ++ example)
+      area = dir </> "src" </> "Shapes" </> "Area.curly"
+      build = do
+        environment <- getEnvironment
+        runTimed cabalLimit
+          (proc cabal ["build", "-v1", "-w", ghc, "--offline", target]) { cwd = Just dir, env = Just environment } ""
+  copyTree (".." </> "examples" </> example) dir
+  expected <- readFile (dir </> "expected-output.txt")
+  actual <- cabalRunWith cabal ghc dir target
+  actual @?= expected
+  -- an edit of a curly module reaches the program
+  src <- readText area
+  writeText area (T.replace "3 * r * r" "4 * r * r" src)
+  edited <- cabalRunWith cabal ghc dir target
+  assertBool ("the program still prints the old area:\n" ++ edited) ("has area 4.0" `isInfixOf` edited)
+  -- GHC's error is reported in the curly file
+  writeText area (T.replace "width * height" "width * heigt" src)
+  (code, out, err) <- build
+  assertBool "cabal built the broken program" (code /= ExitSuccess)
+  assertBool ("no error at src/Shapes/Area.curly:10:37 in:\n" ++ out ++ err)
+    ("src/Shapes/Area.curly:10:37: error" `isInfixOf` (out ++ err))
+  -- and so is curly's own
+  writeText area (T.replace "fn describe(s: Shape)" "fn describe s: Shape)" src)
+  (code', out', err') <- build
+  assertBool "cabal built the program with a syntax error" (code' /= ExitSuccess)
+  assertBool ("no syntax error at src/Shapes/Area.curly:13:13 in:\n" ++ out' ++ err')
+    ("src/Shapes/Area.curly:13:13: error: [syntax/" `isInfixOf` (out' ++ err'))

@@ -24,7 +24,8 @@
         "curly.server.arguments",
         "curly.build.enable",
         "curly.build.command",
-        "curly.build.directory"
+        "curly.build.directory",
+        "curly.build.rawMessages"
       ]
     }
   },
@@ -86,6 +87,12 @@
           "default": "",
           "scope": "window",
           "markdownDescription": "The directory the build command runs in, relative to the workspace folder. Empty: the workspace folder."
+        },
+        "curly.build.rawMessages": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "markdownDescription": "Show the messages of GHC as GHC wrote them. Off by default: the types in a message are shown in curly notation, `Map<k, [v]>` for `Map k [v]`."
         }
       }
     }

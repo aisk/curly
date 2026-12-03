@@ -10,6 +10,7 @@ local build = {
   enable = false,
   -- command = 'curly build && cabal build',   -- the default; a shell command line
   -- directory = 'app',                        -- where to run it, relative to the root directory
+  -- rawMessages = true,                       -- GHC's messages as they are, types in Haskell notation
 }
 
 vim.api.nvim_create_autocmd('FileType', {

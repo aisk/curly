@@ -103,13 +103,18 @@ English; the rule identifier in brackets, such as
 - [docs/language.md](docs/language.md): the language, construct by construct,
   next to the Haskell it stands for.
 - [docs/tooling.md](docs/tooling.md): `curly check` and `curly build`, the
-  formatter (`curly fmt`), using curly in a cabal package, how positions are
-  mapped, the lint, hints for GHC's diagnostics (`curly diag`), the language
-  server, `curly-tools from-hs` and `to-hs`.
+  formatter (`curly fmt`), using curly in a cabal package and changing from
+  one layout to the other (`curly migrate`), how positions are mapped, the
+  lint, GHC's diagnostics with their types in curly notation and with hints
+  (`curly diag`), the language server, `curly-tools from-hs` and `to-hs`.
 - [editors/](editors/README.md): attaching `curly-lsp` to an editor; a VS Code
   extension with a grammar for syntax highlighting.
 - [examples/gen-dir](examples/gen-dir) and [examples/pgmf](examples/pgmf):
   two small packages, one for each way of building with curly.
+- [examples/cabal-custom](examples/cabal-custom) and
+  [examples/cabal-hooks](examples/cabal-hooks): templates for a package whose
+  setup program runs curly during `cabal build`, with `build-type: Custom`
+  and with `build-type: Hooks` (cabal-install 3.14 or later).
 
 ## Building
 
@@ -126,7 +131,8 @@ The commands:
     curly check FILE...                  diagnostics, nothing is written
     curly build [SOURCE-DIR...]          translate a source tree to Haskell files
     curly fmt [-w | --check] FILE|DIR... format curly source
-    curly diag -- COMMAND...             run a build, add hints to GHC's diagnostics
+    curly diag -- COMMAND...             run a build; GHC's types in curly notation, with hints
+    curly migrate --to=pgmf|gen [DIR...] change between the two project layouts
     curly-lsp                            the language server
     curly-tools from-hs FILE.hs...       Haskell to curly
     curly-tools to-hs [--pretty] FILE    curly to Haskell, for GHC or for readers
@@ -145,9 +151,9 @@ so that the tool depends on GHC's boot libraries only. With the cabal flag
 
 | Suite | Package | What it does |
 |---|---|---|
-| `fast` | curly-core | lexer, parser, emitter golden files, invariant checker, lint, the formatter (golden files, its guarantees on every `.curly` file of the repository and on generated input), property tests, the code blocks of `docs/`, and the parser and the hints for GHC's diagnostics on output recorded from GHC 9.4.8, 9.6.6 and 9.12.4; no compiler involved |
-| `cli` | curly | runs the `curly` executable: `build`, `check`, `diag`, `fmt`, the `-pgmF` entry point |
-| `compile` | curly | runs GHC on the emitter's output: programs are compiled with `-Wall -Werror` and run, positions are compared with GHC's lexer, planted errors must be reported at the curly token, formatted programs must print what they printed before, the two example packages are built |
+| `fast` | curly-core | lexer, parser, emitter golden files, invariant checker, lint, the formatter (golden files, its guarantees on every `.curly` file of the repository and on generated input), property tests, the code blocks of `docs/`, and the parser, the hints and the rewriting of types for GHC's diagnostics on output recorded from GHC 9.4.8, 9.6.6 and 9.12.4; no compiler involved |
+| `cli` | curly | runs the `curly` executable: `build`, `check`, `diag`, `fmt`, `migrate`, the `-pgmF` entry point |
+| `compile` | curly | runs GHC on the emitter's output: programs are compiled with `-Wall -Werror` and run, positions are compared with GHC's lexer, planted errors must be reported at the curly token, formatted programs must print what they printed before, the example packages are built |
 | `lsp` | curly-lsp | the protocol, the position conversion, the outline, formatting, the diagnostics of a build, the server as a process (one test translates a file and runs GHC on it) |
 | `heavy` | curly-tools | `from-hs` round trips over a hand-written corpus, the sources of this repository, the packages in cabal's download cache if there is one, and a set of negation cases that are compiled and run; `to-hs --pretty` on the test programs, compared with the plain translation by GHC's parser, some of them compiled and run |
 
@@ -158,6 +164,16 @@ so that the tool depends on GHC's boot libraries only. With the cabal flag
 
 the test programs are also built and run with those compilers; the same
 variable makes `lsp` repeat its build test with them.
+
+The `build-type: Hooks` example needs a newer cabal than the tested
+toolchain and a package from Hackage, so `compile` builds it only when it is
+told what to use:
+
+    CURLY_TEST_HOOKS="cabal-3.14.2.0 ghc-9.12.4" cabal test curly:test:compile
+
+names a cabal-install (3.14 or later) and a compiler that comes with the
+Cabal library 3.14. cabal is run with `--offline`: `Cabal-hooks` has to be in
+its store or its download cache already.
 
 Every compiler, build tool and generated program a suite starts has a time
 limit and is killed with its process group when it is reached, so a hang
@@ -180,5 +196,5 @@ Golden files live in `curly-core/test/golden`; run the suite with
     curly-tools/  `curly-tools`: tools that need GHC's parser (`from-hs`);
                   test-suite `heavy`
     editors/      editor configuration for curly-lsp, the VS Code extension
-    examples/     two minimal packages built with curly
+    examples/     minimal packages built with curly, one for each way
     docs/         language guide and tooling guide
