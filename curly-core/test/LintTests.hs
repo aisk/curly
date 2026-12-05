@@ -281,6 +281,16 @@ ruleCases =
       [ "module M (\n  /// The queries.\n  f,\n  // * a plain comment\n  g,\n)\n"
       , "module M (f)\n\n/// * a list item in the documentation of f\nlet f = 1\n"
       ]
+  , RuleCase "export-qualified-module"
+      [ ("module M (module F)\nimport Data.Foldable as F\n", [(1, 18)])
+      , ("module M (f, module Data.Map)\nimport qualified Data.Map\n", [(1, 21)])
+      ]
+      [ "module M (module Data.Foldable)\nimport Data.Foldable\n"
+        -- one unqualified import under the name is enough
+      , "module M (module F)\nimport Data.Foldable as F\nimport F\n"
+        -- the module itself, or a name no import has
+      , "module M (module M)\nimport Data.Foldable as F\n"
+      ]
   , RuleCase "newline-open-paren"
       [ (block ["foo(1)", "(a, b)"], [(3, 3)])
       , (block ["let x <- get", "(put)(x)"], [(3, 3)])
@@ -357,7 +367,8 @@ lintTests examples programs = testGroup "lint"
         , ("L12", "pure-block-statement", SevInfo), ("L13", "negation-precedence", SevWarning)
         , ("L14", "pun-in-trailing-block", SevWarning), ("L15", "trailing-lambda-scope", SevWarning)
         , ("L16", "constraint-in-return-type", SevWarning), ("L17", "glued-operator", SevWarning)
-        , ("L18", "export-doc-heading", SevWarning) ]
+        , ("L18", "export-doc-heading", SevWarning)
+        , ("L19", "export-qualified-module", SevWarning) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

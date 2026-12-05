@@ -38,6 +38,7 @@ import Curly.Emit.Piece
 import Curly.Emit.Raw
 import Curly.Emit.Type
 import Curly.Position
+import Curly.Syntax (importAliasQualifies)
 import Curly.Token
 
 -- ---------------------------------------------------------------------------
@@ -81,9 +82,20 @@ emitModuleTree filePragma root = walk False False (nodeChildren root)
 
 topItem :: Node -> E ()
 topItem n = case nodeKind n of
-  KImport -> copyChildren importPart n
+  KImport | importAliasQualifies n -> qualifiedImport (nodeChildren n)
+          | otherwise -> copyChildren importPart n
   _ -> decl False n
   where
+    -- `import M as N`: Haskell's `qualified` goes in front of the package
+    -- name or, without one, the module name
+    qualifiedImport cs = case cs of
+      (CTok t : rest) | tokKind t == TkString -> trail "qualified" >> tok t >> mapM_ child rest
+                      | otherwise -> tok t >> qualifiedImport rest
+      (CNode c : rest) -> trail "qualified" >> emitName c >> mapM_ child rest
+      [] -> pure ()
+    child c = case c of
+      CTok t -> tok t
+      CNode m -> emitName m
     importPart c = case nodeKind c of
       KEntityList -> entityList c
       _ -> emitName c

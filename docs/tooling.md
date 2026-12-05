@@ -720,6 +720,7 @@ changes nothing either.
 | L16 | `constraint-in-return-type` | warning | `=>` at the top of an inline result type: constraints go in the `where` clause |
 | L17 | `glued-operator` | warning | an operator that starts with `=>`, `->`, `<-` or `=`, as in `x=>-x`, and is neither defined in the file nor a well-known one: a space is probably missing |
 | L18 | `export-doc-heading` | warning | a `///` comment in the export list that starts with `*` or `$`: Haddock's section headings and named chunks have no curly notation, and the comment is written as an ordinary documentation comment |
+| L19 | `export-qualified-module` | warning | `module F` in the export list where every import that goes by the name `F` is qualified, as `import M as F` is: the entry exports nothing |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-`, `!` or `~` on a new line: not a binary operator |
 | N6 | `newline-pragma` | warning | a line break directly after `UNPACK`, `NOUNPACK`, `SCC`, `OVERLAPPING`, `OVERLAPPABLE`, `OVERLAPS`, `INCOHERENT`, `SOURCE` and similar pragmas, which ends the statement |
@@ -1386,6 +1387,10 @@ The rest follows from what is Haskell before the preprocessor has run:
   like.
 - An import that follows declarations of another branch is kept as raw
   Haskell: curly takes an import after a declaration only in that form.
+- An unqualified import with an alias (`import M as N`, with or without a
+  list) is kept as raw Haskell: in curly an alias makes the import
+  qualified. `import qualified M as N` without a list is written
+  `import M as N`.
 - In a `let` block, bindings on the two sides of a directive do not see each
   other in curly; a group whose bindings do is kept raw with its
   declaration.

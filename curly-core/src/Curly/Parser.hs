@@ -340,14 +340,21 @@ pImport = node KImport $ do
   bump
   opt (isK TkPragma)
   opt (isCtxKw "safe")
+  qual <- isCtxKw "qualified" <$> cur
   opt (isCtxKw "qualified")
   opt (isK TkString)
   pModId
   q <- cur
   when (isCtxKw "qualified" q) $ syntaxError "syntax/import-qualified-post"
-    "`qualified` comes before the module name: `import qualified M` or `import qualified M as N` (the `import M qualified` order of `ImportQualifiedPost` is not available)"
+    "`qualified` comes before the module name: `import M as N`, `import qualified M` or `import qualified M as N (…)` (the `import M qualified` order of `ImportQualifiedPost` is not available)"
   t <- cur
   when (isCtxKw "as" t) (bump >> pModId)
+  -- `import M as N` is a qualified import.  With a list it would read as one
+  -- to some and as Haskell's unqualified import to others, so it is refused.
+  h <- cur
+  let restricted = isCtxKw "hiding" h || isK TkOpenParen h && not (tokFirstOnLine h)
+  when (isCtxKw "as" t && not qual && restricted) $ softError "syntax/import-alias-list" (tokSpan h)
+    "`import M as N` is a qualified import and takes no list: write `import qualified M as N (…)` for a qualified import with a list (Haskell's unqualified `import M as N (…)` is written as a raw block)"
   opt (isCtxKw "hiding")
   t' <- cur
   when (isK TkOpenParen t' && not (tokFirstOnLine t')) pEntityList

@@ -381,8 +381,9 @@ Consequences worth knowing:
 
 The module header has no `where`; the rest of the file is the module body.
 Without a header the file is the module `Main`, as in Haskell. Imports and
-export lists are Haskell's, token for token, except that names which need it
-are escaped with backticks. Imports come before all other declarations.
+export lists are Haskell's, except that names which need it are escaped with
+backticks and that an alias makes an import qualified. Imports come before
+all other declarations.
 
 ```curly
 module Data.Queue (
@@ -393,16 +394,28 @@ module Data.Queue (
 )
 
 import Data.List (sortBy, nub)
-import qualified Data.Map.Strict as M
+import Data.Map.Strict as M
+import qualified Data.Text as T (pack)
 import Data.Maybe hiding (fromJust)
 import "containers" Data.Set (Set)
 import {-# SOURCE #-} Foo.Types (T)
 import safe Foo as F
 ```
 
-The output is the same text, with `where {` after the header and a `;`
-after each import.
+The output is the same text, with `where {` after the header, a `;` after
+each import and `qualified` added to an import that has only an alias.
 
+- `import M as N` is a qualified import: it is Haskell's
+  `import qualified M as N`. The names of `M` are available as `N.x` and
+  in no other way. `import qualified M as N` means the same and is accepted.
+- An import with an alias and a list says `qualified`:
+  `import qualified M as N (x)`. Without the word it is an error
+  (`syntax/import-alias-list`), since `import M as N (x)` is an unqualified
+  import in Haskell. That Haskell import, and `import M as N` in Haskell's
+  sense (everything unqualified, and qualified under `N`), are written as a
+  raw block among the imports.
+- `module F` in the export list exports nothing when `F` is a qualified
+  import; the lint rule `export-qualified-module` warns about it.
 - Only the prefix form `import qualified M` is accepted, not
   `import M qualified` (`syntax/import-qualified-post`).
 - A `where` after the header is an error that says it is not written
@@ -2282,6 +2295,7 @@ says so.
 | A call of a preprocessor macro with parameters | none: it is read as a curly call | raw block |
 | Several implicit parameters bound at once (`let ?x = 1; ?y = 2`) | `let ?x` statements bind one after the other | raw expression block |
 | `import M qualified` | `syntax/import-qualified-post` | `import qualified M`, or a raw block among the imports |
+| An unqualified import with an alias (`import M as N`, `import M as N (x)` in Haskell's sense) | `import M as N` is read as a qualified import; with a list `syntax/import-alias-list` | a raw block among the imports |
 | Infix definitions (`a <+> b = ...`, ``a `plus` b = ...``), also in `let`, `where` and instance bodies | `syntax/infix-definition`, `syntax/operator-in-pattern` | `fn (<+>)(a, b) = ...`, `fn plus(a, b) = ...` |
 | An operator bound as a pattern (`let (<+>) = f`) | `syntax/operator-binding` | `fn (<+>)() = f` |
 | Infix head of a pattern synonym (`pattern x :> y = ...`) | `syntax/pattern-infix-head` | `pattern (:>)(x, y) = ...` |

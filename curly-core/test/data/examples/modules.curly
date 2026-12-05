@@ -6,7 +6,8 @@ module Data.Queue (
 )
 
 import Data.List (sortBy, nub)
-import qualified Data.Map.Strict as M
+import Data.Map.Strict as M
+import qualified Data.Text as T (pack)
 import Data.Maybe hiding (fromJust)
 import "containers" Data.Set (Set)
 import {-# SOURCE #-} Foo.Types (T)

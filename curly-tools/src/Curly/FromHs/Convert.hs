@@ -737,7 +737,11 @@ importItem sp i = do
   macro <- usesMacro sp
   when macro (abandon (AbOther "an import uses a preprocessor macro that is not a single token"))
   late <- asks envLateImports
-  if late then rawDecl sp "import after the declarations of another branch of a preprocessor conditional" i else importDoc i
+  if late then rawDecl sp "import after the declarations of another branch of a preprocessor conditional" i
+  -- in curly `import M as N` is a qualified import
+  else if ideclQualified i == NotQualified && isJust (ideclAs i)
+    then rawDecl sp "unqualified import with an alias" i
+    else importDoc i
 
 -- | Does the source text of a node mention a macro that is not a single token?
 usesMacro :: SrcSpan -> M Bool
@@ -792,7 +796,8 @@ importDoc i = do
   let ws = ["import"]
         ++ ["{-# SOURCE #-}" | ideclSource i == IsBoot]
         ++ ["safe" | ideclSafe i]
-        ++ ["qualified" | ideclQualified i /= NotQualified]
+        -- the alias alone says `qualified` when there is no list
+        ++ ["qualified" | ideclQualified i /= NotQualified, isNothing (ideclAs i) || isJust (ideclImportList i)]
         ++ pkg
         ++ [T.pack (moduleNameString (unLoc (ideclName i)))]
         ++ concat [["as", T.pack (moduleNameString a)] | Just (L _ a) <- [ideclAs i]]

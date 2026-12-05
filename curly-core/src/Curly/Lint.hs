@@ -28,6 +28,7 @@
 -- [@L16 constraint-in-return-type@] @fn f\<a>(x: a): Show\<a> => String@
 -- [@L17 glued-operator@]         an unknown operator that starts with @=>@, @->@, @<-@ or @=@: @x=>-x@
 -- [@L18 export-doc-heading@]     @\/\/\/ * Heading@ or @\/\/\/ $chunk@: Haddock headings and named chunks have no notation
+-- [@L19 export-qualified-module@] @module F@ in the export list, where @F@ names only qualified imports: it exports nothing
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 -- [@N6 newline-pragma@]          a line break after a pragma that modifies what follows (@UNPACK@, @SCC@, ...)
@@ -72,6 +73,7 @@ import Curly.Cst
 import Curly.Diagnostic
 import Curly.Parser
 import Curly.Position
+import qualified Curly.Syntax as Sx
 import Curly.Token
 
 -- ---------------------------------------------------------------------------
@@ -108,6 +110,7 @@ lintRules =
   , LintRule "L16" "constraint-in-return-type" SevWarning "a constraint arrow in an inline return type"
   , LintRule "L17" "glued-operator" SevWarning "x=>-x has the operator =>-, not a lambda: a space is missing"
   , LintRule "L18" "export-doc-heading" SevWarning "/// * Heading, /// $chunk: no notation for Haddock headings and chunks"
+  , LintRule "L19" "export-qualified-module" SevWarning "module F in the export list exports nothing when F is a qualified import"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   , LintRule "N6" "newline-pragma" SevWarning "a line break after UNPACK, SCC, OVERLAPPING, ... ends the statement"
@@ -230,6 +233,7 @@ lintModule cfg parsed
     findings = concatMap (localRules ctx) (universe root)
       ++ tokenRules ctx
       ++ consAsAnnotation S.empty root
+      ++ exportQualifiedModule root
       ++ concatMap (shadowingLet ctx S.empty) (childNodes root)
     ignored = ignoreComments (elems (parseTokenArray parsed))
     report (Finding name sp msg) = do
@@ -483,6 +487,24 @@ pureBlockStatement fn =
       k | k `elem` [KTForall, KTQual, KTFun, KTParen]
         , (r : _) <- reverse [c | c <- childNodes ty, isTypeKind (nodeKind c)] -> applied r
       _ -> False
+
+-- L19: `module F` in the export list re-exports what is in scope both as
+-- `x` and as `F.x`.  When every import that goes by the name `F` is
+-- qualified (which `import M as F` is), that is nothing.
+exportQualifiedModule :: Node -> [Finding]
+exportQualifiedModule root =
+  [ Finding "export-qualified-module" (tokSpan (Sx.nameToken name))
+      ("`module " <> f <> "` exports nothing: `" <> f <> "` is a qualified import (`import M as " <> f
+        <> "` is one). Export the names themselves, or import the module without an alias to re-export it")
+  | Just hdr <- [Sx.modHeader m], Just es <- [Sx.mhExports hdr]
+  , Sx.EntityModule _ (Just name) <- es
+  , let f = Sx.nameText name
+        sameName = [i | i <- Sx.moduleImports m, fmap Sx.nameText (importName i) == Just f]
+  , not (null sameName), all Sx.impQualified sameName
+  ]
+  where
+    m = Sx.moduleView root
+    importName i = maybe (Sx.impModule i) Just (Sx.impAs i)
 
 -- L18: a documentation comment in the export list that starts like a
 -- section heading (`*`) or names a chunk (`$name`), and a named chunk

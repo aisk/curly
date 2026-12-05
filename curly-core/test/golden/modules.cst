@@ -73,12 +73,26 @@ KModule
   TkSemi auto
   KImport
     TkKeyword "import"
-    TkVarId "qualified"
     KName
       TkQConId "Data.Map.Strict"
     TkVarId "as"
     KName
       TkConId "M"
+  TkSemi auto
+  KImport
+    TkKeyword "import"
+    TkVarId "qualified"
+    KName
+      TkQConId "Data.Text"
+    TkVarId "as"
+    KName
+      TkConId "T"
+    KEntityList
+      TkOpenParen "("
+      KEntity
+        KName
+          TkVarId "pack"
+      TkCloseParen ")"
   TkSemi auto
   KImport
     TkKeyword "import"

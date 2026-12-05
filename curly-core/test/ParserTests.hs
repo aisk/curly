@@ -63,12 +63,14 @@ parserTests = testGroup "typed view"
       parseRules "module M\n(f, g)\n" @?= ["syntax/newline-before-context-keyword"]
   , testCase "module header, imports, items in order" $ do
       let m = moduleView (parseTree (parseModule
-                "{-# LANGUAGE GADTs #-}\nmodule A.B (f, T(..), module C) \nimport qualified Data.Map as M\nimport D hiding (x)\nlet f = 1\n"))
+                "{-# LANGUAGE GADTs #-}\nmodule A.B (f, T(..), module C) \nimport qualified Data.Map as M\nimport D hiding (x)\nimport Data.Set as S\nimport qualified E as F (y)\nlet f = 1\n"))
       length (modFilePragmas m) @?= 1
       fmap (fmap nameText . mhName) (modHeader m) @?= Just (Just "A.B")
       fmap (fmap length . mhExports) (modHeader m) @?= Just (Just 3)
       [ (fmap nameText (impModule i), impQualified i, fmap nameText (impAs i), impHiding i) | i <- moduleImports m ]
-        @?= [(Just "Data.Map", True, Just "M", False), (Just "D", False, Nothing, True)]
+        @?= [ (Just "Data.Map", True, Just "M", False), (Just "D", False, Nothing, True)
+            -- an alias without a list makes the import qualified
+            , (Just "Data.Set", True, Just "S", False), (Just "E", True, Just "F", False) ]
       length (moduleDecls m) @?= 1
   , testCase "fn with inline annotations keeps its sugar" $
       case decls "fn f<a>(x: a, n: Int): [a] where Show<a> = replicate(n, x)\n" of

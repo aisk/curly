@@ -42,6 +42,7 @@ module Curly.Syntax
   , SubList (..)
   , moduleView
   , moduleImports
+  , importAliasQualifies
   , moduleDecls
     -- * Declarations
   , Decl (..)
@@ -213,7 +214,7 @@ importView n = Import
   { impNode = n
   , impPragma = listToMaybe [t | t <- toks, tokKind t == TkPragma]
   , impSafe = ctx "safe"
-  , impQualified = ctx "qualified"
+  , impQualified = ctx "qualified" || importAliasQualifies n
   , impPackage = listToMaybe [t | t <- toks, tokKind t == TkString]
   , impModule = listToMaybe ns
   , impAs = if ctx "as" then listToMaybe (drop 1 ns) else Nothing
@@ -224,6 +225,13 @@ importView n = Import
     toks = childTokens n
     ns = names n
     ctx s = any (\t -> tokKind t == TkVarId && tokText t == s) toks
+
+-- | @import M as N@ without @qualified@ and without a list: the alias alone
+-- makes the import a qualified one.
+importAliasQualifies :: Node -> Bool
+importAliasQualifies n = ctx "as" && not (ctx "qualified" || ctx "hiding")
+    && null [c | c <- childNodes n, nodeKind c == KEntityList]
+  where ctx s = any (\t -> tokKind t == TkVarId && tokText t == s) (childTokens n)
 
 -- ---------------------------------------------------------------------------
 -- Declarations

@@ -200,6 +200,9 @@ cases =
     -- Haskell notation that curly leaves out, each with a message of its own
   , only "syntax/import-qualified-post" 1 18 "import Data.List qualified as L\n"
   , only "syntax/import-qualified-post" 1 18 "import Data.List qualified\n"
+    -- `import M as N` is qualified, so a list after it would be ambiguous
+  , only "syntax/import-alias-list" 1 22 "import Data.Map as M (lookup)\n"
+  , only "syntax/import-alias-list" 1 22 "import Data.Map as M hiding (lookup)\n"
   , only "syntax/infix-definition" 1 6 "fn a <+> b = a + b\n"
   , only "syntax/infix-definition" 1 6 "fn a `plus` b = a + b\n"
   , only "syntax/infix-definition" 1 3 "a <+> b = a + b\n"
