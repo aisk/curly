@@ -1,11 +1,13 @@
 {-# OPTIONS_GHC -F -pgmF curly #-}
-module Main (main)
+module Main
 
-import Data.List (intercalate)
+import Data.Text { Text }
+import Data.Text as T
+import Data.Text.IO as TIO
 
-fn greeting(name: String): String = "hello, " ++ name ++ "!"
+fn greeting(name: Text): Text = "hello, " <> name <> "!"
 
 fn main(): IO<()> {
   let names = ["curly", "haskell"]
-  putStrLn(intercalate(" ", map(name => greeting(name), names)))
+  TIO.putStrLn(T.intercalate(" ", map(name => greeting(name), names)))
 }

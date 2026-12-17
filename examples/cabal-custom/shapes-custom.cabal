@@ -6,6 +6,7 @@ build-type:         Custom
 -- Without this cabal does not notice that a .curly file changed, and the
 -- source distribution would not contain the sources.
 extra-source-files:
+    curly.toml
     src/**/*.curly
 
 custom-setup
@@ -20,4 +21,4 @@ executable shapes-custom
     -- autogen-modules: `cabal sdist` looks for a .hs file otherwise.
     other-modules:    Shapes.Area, Shapes.Report
     autogen-modules:  Shapes.Area, Shapes.Report
-    build-depends:    base >=4.17 && <5
+    build-depends:    base >=4.17 && <5, text

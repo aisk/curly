@@ -7,6 +7,9 @@ it into the build directory before the component is compiled.
 
     cabal run shapes-hooks
 
+`curly.toml` turns on `overloaded-strings`, so string literals can be `Text`;
+the package then depends on `text`.
+
 To use it in a package of your own, copy `SetupHooks.hs` and take four things
 from `shapes-hooks.cabal`: `build-type: Hooks` (with `cabal-version: 3.14`),
 the `custom-setup` stanza, the `.curly` files under `extra-source-files`, and
@@ -53,8 +56,6 @@ young, and `SetupHooks.hs` may need changes for a later Cabal.
   whoever builds it needs curly, cabal-install 3.14 and `Cabal-hooks`. A
   package that is meant for Hackage is better served by the generated
   directory of `curly build`.
-- No CPP in a curly module: the translation goes through the entry point
-  curly has for GHC's `-pgmF`, which refuses a module that switches `CPP` on.
 - GHC's errors point into the `.curly` files, but an editor with HLS cannot
   open the translated modules, which only exist below `dist-newstyle`.
 - stack does not build `build-type: Hooks` packages. It does build

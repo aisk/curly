@@ -13,7 +13,7 @@ import Distribution.Simple.PreProcess
 import Distribution.Simple.Program
 
 -- | Options for every run of curly, for example @["--lint=error"]@ or
--- @["-X", "MagicHash"]@ (what `-optF` passes to the preprocessor).
+-- @["--positions=header"]@ (what `-optF` passes to the preprocessor).
 curlyOptions :: [String]
 curlyOptions = []
 

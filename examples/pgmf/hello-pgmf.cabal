@@ -3,6 +3,8 @@ name:               hello-pgmf
 version:            0.1.0.0
 synopsis:           curly example: the -pgmF preprocessor workflow
 build-type:         Simple
+extra-source-files:
+    curly.toml
 
 -- `curly` must be on the PATH of whatever runs GHC (cabal, ghci, HLS).
 executable hello-pgmf
@@ -10,4 +12,4 @@ executable hello-pgmf
     ghc-options:      -Wall
     hs-source-dirs:   app
     main-is:          Main.hs
-    build-depends:    base >=4.17 && <5
+    build-depends:    base >=4.17 && <5, text

@@ -6,6 +6,7 @@ build-type:         Simple
 -- The .curly files are the sources; `curly build` writes gen/*.hs from them.
 -- An sdist carries both, so the package builds without curly.
 extra-source-files:
+    curly.toml
     src/Main.curly
     src/WordFreq/Count.curly
 
@@ -17,4 +18,4 @@ executable wordfreq
     hs-source-dirs:   gen
     main-is:          Main.hs
     other-modules:    WordFreq.Count
-    build-depends:    base >=4.17 && <5, containers
+    build-depends:    base >=4.17 && <5, containers, text

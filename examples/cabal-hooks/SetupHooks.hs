@@ -28,7 +28,7 @@ import System.FilePath (takeDirectory)
 import System.Process (callProcess)
 
 -- | Options for every run of curly, for example @["--lint=error"]@ or
--- @["-X", "MagicHash"]@ (what `-optF` passes to the preprocessor).
+-- @["--positions=header"]@ (what `-optF` passes to the preprocessor).
 curlyOptions :: [String]
 curlyOptions = []
 

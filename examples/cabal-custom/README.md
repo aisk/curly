@@ -7,6 +7,9 @@ directory before it compiles it.
 
     cabal run shapes-custom
 
+`curly.toml` turns on `overloaded-strings`, so string literals can be `Text`;
+the package then depends on `text`.
+
 To use it in a package of your own, copy `Setup.hs` and take four things from
 `shapes-custom.cabal`: `build-type: Custom`, the `custom-setup` stanza, the
 `.curly` files under `extra-source-files`, and every curly module listed
@@ -44,8 +47,6 @@ under `other-modules` (or `exposed-modules`) and again under
 - The source distribution has the `.curly` files and no Haskell for them:
   whoever builds it needs curly. A package that is meant for Hackage is
   better served by the generated directory of `curly build`.
-- No CPP in a curly module: the translation goes through the entry point
-  curly has for GHC's `-pgmF`, which refuses a module that switches `CPP` on.
 - GHC's errors point into the `.curly` files, but an editor with HLS cannot
   open the translated modules, which only exist below `dist-newstyle`.
 - `build-type: Custom` is on its way out of cabal: such a package is built as

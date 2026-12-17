@@ -1,9 +1,11 @@
-module Shapes.Report (run)
+module Shapes.Report
 
-import Shapes.Area (Shape(..), area, describe)
+import Data.Text as T
+import Data.Text.IO as TIO
+import Shapes.Area { Shape(..), area, describe }
 
-fn run(): IO<()> {
+export fn run(): IO<()> {
   let shapes = [Circle(1.0), Rect { width = 2.0, height = 3.0 }]
-  mapM_(s => putStrLn(describe(s)), shapes)
-  putStrLn("total: " ++ show(sum(map(area, shapes))))
+  mapM_(s => TIO.putStrLn(describe(s)), shapes)
+  TIO.putStrLn("total: " <> T.pack(show(sum(map(area, shapes)))))
 }

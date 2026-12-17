@@ -10,5 +10,8 @@ generated directory and nothing that can go stale. `curly` has to be on the
 
     cabal run hello-pgmf
 
-Limits: no CPP, no curly comment before the `OPTIONS_GHC`
-line, and every environment that compiles the package needs `curly`.
+`curly.toml` turns on `overloaded-strings`, so string literals can be `Text`;
+the package then depends on `text`.
+
+Limits: no curly comment before the `OPTIONS_GHC` line, and every
+environment that compiles the package needs `curly`.
