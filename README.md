@@ -110,7 +110,8 @@ English; the rule identifier in brackets, such as
   lint, GHC's diagnostics in the terms of the source and with hints
   (`curly diag`), the language server, `curly-tools to-hs`.
 - [editors/](editors/README.md): attaching `curly-lsp` to an editor; a VS Code
-  extension with a grammar for syntax highlighting.
+  extension with a grammar for syntax highlighting; a tree-sitter grammar,
+  for highlighting in Neovim.
 - [examples/gen-dir](examples/gen-dir) and [examples/pgmf](examples/pgmf):
   two small packages, one for each way of building with curly.
 - [examples/cabal-custom](examples/cabal-custom) and
@@ -208,6 +209,7 @@ Golden files live in `curly-core/test/golden`; run the suite with
     curly-lsp/    the `curly-lsp` language server; test-suite `lsp`
     curly-tools/  `curly-tools to-hs`, which needs GHC's parser;
                   test-suite `heavy`
-    editors/      editor configuration for curly-lsp, the VS Code extension
+    editors/      editor configuration for curly-lsp, the VS Code extension,
+                  the tree-sitter grammar
     examples/     minimal packages built with curly, one for each way
     docs/         language guide and tooling guide

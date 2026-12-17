@@ -1,0 +1,344 @@
+================================================================================
+Operators are a flat sequence
+================================================================================
+
+let a = x + y * z == w && not(p) || q
+let b = f . g <$> xs <*> ys >>= h
+let c = foldr((+), 0, xs)
+let d = a != b
+let e = x :| xs M.++ ys `//` zs
+let s = (,) <$> a <*> b
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)))
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (parenthesized_operator
+          (operator))
+        (integer)
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (constructor_operator)
+      (identifier)
+      (qualified_operator
+        (module)
+        (operator))
+      (identifier)
+      (escaped_operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (tuple_constructor)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier))))
+
+================================================================================
+Pipes
+================================================================================
+
+fn top(n: Int, scores: [(String, Int)]): [String] =
+  scores
+    |> filter(((_, s)) => s > 0)
+    |> sortOn(((_, s)) => -s)
+    |> take(n)
+    |> map(fst)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (list_type
+          (tuple_type
+            (type_identifier)
+            (type_identifier)))))
+    (list_type
+      (type_identifier))
+    (infix_expression
+      (identifier)
+      (operator)
+      (call_expression
+        (identifier)
+        (arguments
+          (lambda_expression
+            (parameters
+              (parameter
+                (tuple_pattern
+                  (wildcard)
+                  (identifier))))
+            (infix_expression
+              (identifier)
+              (operator)
+              (integer)))))
+      (operator)
+      (call_expression
+        (identifier)
+        (arguments
+          (lambda_expression
+            (parameters
+              (parameter
+                (tuple_pattern
+                  (wildcard)
+                  (identifier))))
+            (negation
+              (identifier)))))
+      (operator)
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)))
+      (operator)
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier))))))
+
+================================================================================
+Negation and subtraction
+================================================================================
+
+let a = -x
+let b = f(-1)
+let c = a * -b
+let d = a - b
+let e = a-b
+let f = (-x) ^ 2
+let g = (-)
+let h = a - -b
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (negation
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (negation
+          (integer)))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (negation
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (parenthesized_expression
+        (negation
+          (identifier)))
+      (operator)
+      (integer)))
+  (let_declaration
+    (identifier)
+    (parenthesized_operator
+      (operator)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (negation
+        (identifier)))))
+
+================================================================================
+Field access and composition
+================================================================================
+
+let a = r.name
+let b = p.city.name
+let c = f . g
+let d = M.f(x).field
+let e = record
+  .first
+  .second
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (field_expression
+      (identifier)
+      (field_identifier)))
+  (let_declaration
+    (identifier)
+    (field_expression
+      (field_expression
+        (identifier)
+        (field_identifier))
+      (field_identifier)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (field_expression
+      (call_expression
+        (qualified_identifier
+          (module)
+          (identifier))
+        (arguments
+          (identifier)))
+      (field_identifier)))
+  (let_declaration
+    (identifier)
+    (field_expression
+      (field_expression
+        (identifier)
+        (field_identifier))
+      (field_identifier))))
+
+================================================================================
+Open operands end an operator sequence
+================================================================================
+
+let a = 1 + if (c) 2 else 3 + 4
+let b = xs >>= x => pure(x + 1)
+let c = 1 + x => x
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (integer)
+      (operator)
+      (if_expression
+        (condition
+          (identifier))
+        (integer)
+        (infix_expression
+          (integer)
+          (operator)
+          (integer)))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (lambda_expression
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (infix_expression
+              (identifier)
+              (operator)
+              (integer)))))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (integer)
+      (operator)
+      (lambda_expression
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Typed expressions and tuples
+================================================================================
+
+let a = (x : Int)
+let b = (1, "two", '3')
+let c = ()
+let d = (f(x))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (typed_expression
+      (identifier)
+      (type_identifier)))
+  (let_declaration
+    (identifier)
+    (tuple_expression
+      (integer)
+      (string
+        (string_content))
+      (char)))
+  (let_declaration
+    (identifier)
+    (unit))
+  (let_declaration
+    (identifier)
+    (parenthesized_expression
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier))))))

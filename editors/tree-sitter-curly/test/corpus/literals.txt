@@ -1,0 +1,212 @@
+================================================================================
+Numbers and characters
+================================================================================
+
+let numbers = [42, 0xff, 0b101, 0o17, 1_000_000, 1.5e3, 6e2, 2.5e-3, 0x1.8p3]
+let chars = ['a', '\n', '\'', '\x41', '"']
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (list_expression
+      (integer)
+      (integer)
+      (integer)
+      (integer)
+      (integer)
+      (float)
+      (float)
+      (float)
+      (float)))
+  (let_declaration
+    (identifier)
+    (list_expression
+      (char)
+      (char)
+      (char)
+      (char)
+      (char))))
+
+================================================================================
+Names
+================================================================================
+
+let x' = M.empty
+let y = Data.Map.Strict.insert(k, v, Data.Map.Strict.Empty)
+let z = `match`(re, s)
+let _unused = _
+let via = stock + exported
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (qualified_identifier
+      (module)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (qualified_identifier
+        (module)
+        (identifier))
+      (arguments
+        (identifier)
+        (identifier)
+        (qualified_constructor
+          (module)
+          (constructor)))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (escaped_identifier)
+      (arguments
+        (identifier)
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (wildcard))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier))))
+
+================================================================================
+Strings
+================================================================================
+
+let a = ""
+let b = "a \"quoted\" // not a comment\n"
+let c = "tab\there\x41\1234\^A\NUL\
+   \gap"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (string))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (escape_sequence)
+      (escape_sequence)
+      (escape_sequence)
+      (escape_sequence)
+      (string_content))))
+
+================================================================================
+String interpolation
+================================================================================
+
+fn greet(name: String, n: Int): String =
+  "hello ${name}, you are number ${show(n + 1)}"
+let price = "it costs \${price}, or $5"
+let nested = "x ${"y ${"z"} w"} v"
+let braces = "}" ++ "${ { let x = 1; x } }"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (string
+      (string_content)
+      (interpolation
+        (identifier))
+      (string_content)
+      (interpolation
+        (call_expression
+          (identifier)
+          (arguments
+            (infix_expression
+              (identifier)
+              (operator)
+              (integer)))))))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content)
+      (escape_sequence)
+      (string_content)))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content)
+      (interpolation
+        (string
+          (string_content)
+          (interpolation
+            (string
+              (string_content)))
+          (string_content)))
+      (string_content)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (string
+        (string_content))
+      (operator)
+      (string
+        (interpolation
+          (block
+            (let_declaration
+              (identifier)
+              (integer))
+            (identifier)))))))
+
+================================================================================
+Multi-line strings
+================================================================================
+
+fn usage(prog: String): String = """
+  usage: ${prog} [--verbose] FILE
+    the file is "read" once, ""twice""
+  """
+let one = """one line"""
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (string
+      (string_content)
+      (interpolation
+        (identifier))
+      (string_content)))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content))))

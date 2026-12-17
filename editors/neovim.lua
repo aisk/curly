@@ -3,6 +3,41 @@
 
 vim.filetype.add({ extension = { curly = 'curly' } })
 
+-- Syntax highlighting and folds, from the tree-sitter grammar in
+-- editors/tree-sitter-curly.  Compile the parser in that directory,
+--
+--   cc -shared -fPIC -O2 -I src src/parser.c src/scanner.c -o curly.so
+--
+-- and copy it and the queries to where Neovim looks for them:
+--
+--   ~/.config/nvim/parser/curly.so
+--   ~/.config/nvim/queries/curly/highlights.scm   (and the other .scm files)
+--
+-- A parser somewhere else is named with `parser` below.  Without a parser a
+-- curly buffer is not highlighted, and everything else in this file works
+-- as before.
+local treesitter = {
+  enable = true,
+  -- parser = '/path/to/curly.so',   -- a parser outside the runtime path
+  folds = false,                     -- fold blocks and bodies with the grammar
+}
+
+vim.api.nvim_create_autocmd('FileType', {
+  pattern = 'curly',
+  callback = function(args)
+    vim.bo[args.buf].commentstring = '// %s'
+    if not treesitter.enable then return end
+    if treesitter.parser then
+      pcall(vim.treesitter.language.add, 'curly', { path = treesitter.parser })
+    end
+    if pcall(vim.treesitter.start, args.buf, 'curly') and treesitter.folds then
+      vim.wo[0][0].foldmethod = 'expr'
+      vim.wo[0][0].foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+      vim.wo[0][0].foldlevel = 99
+    end
+  end,
+})
+
 -- The diagnostics of GHC: with `enable = true` the server runs the build
 -- command in the root directory when a file is saved and shows what GHC
 -- reports on the curly sources.  Nothing is run while it is false.

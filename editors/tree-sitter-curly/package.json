@@ -1,0 +1,21 @@
+{
+  "name": "tree-sitter-curly",
+  "version": "0.1.0",
+  "description": "tree-sitter grammar for curly",
+  "private": true,
+  "main": "grammar.js",
+  "keywords": [
+    "tree-sitter",
+    "parser",
+    "curly"
+  ],
+  "scripts": {
+    "generate": "tree-sitter generate --abi=14",
+    "build": "tree-sitter build -o curly.so",
+    "test": "tree-sitter test && node test/check-repo.js",
+    "compare": "node test/compare-cst.js"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "^0.27.3"
+  }
+}

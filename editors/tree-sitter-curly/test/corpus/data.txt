@@ -1,0 +1,449 @@
+================================================================================
+Data types
+================================================================================
+
+data Color deriving Show, Eq, Ord { Red, Green, Blue }
+data Shape deriving Show {
+  Circle(Double),
+  Rect { width: Double, height: Double },
+}
+data Person deriving Show, Eq { name: String, age: !Int }
+data Pair<a, b>(a, b)
+data Tree<a> deriving Show, Functor {
+  Leaf,
+  Node(Tree<a>, a, Tree<a>),
+}
+data Void
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (data_declaration
+    (type_identifier)
+    (deriving_clause
+      (type_identifier)
+      (type_identifier)
+      (type_identifier))
+    (constructor_list
+      (constructor_declaration
+        (constructor))
+      (constructor_declaration
+        (constructor))
+      (constructor_declaration
+        (constructor))))
+  (data_declaration
+    (type_identifier)
+    (deriving_clause
+      (type_identifier))
+    (constructor_list
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (type_identifier)))
+      (constructor_declaration
+        (constructor)
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (type_identifier))
+          (field_declaration
+            (field_identifier)
+            (type_identifier))))))
+  (data_declaration
+    (type_identifier)
+    (deriving_clause
+      (type_identifier)
+      (type_identifier))
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (type_identifier))
+      (field_declaration
+        (field_identifier)
+        (strictness)
+        (type_identifier))))
+  (data_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)
+        (type_variable)))
+    (constructor_fields
+      (type_variable)
+      (type_variable)))
+  (data_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (deriving_clause
+      (type_identifier)
+      (type_identifier))
+    (constructor_list
+      (constructor_declaration
+        (constructor))
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_variable)))
+          (type_variable)
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_variable)))))))
+  (data_declaration
+    (type_identifier)))
+
+================================================================================
+newtype and type synonyms
+================================================================================
+
+newtype Age(Int) deriving Show, Eq deriving newtype Num
+newtype Parser<a> { run: String -> Maybe<(a, String)> }
+type Name = String
+type Table<v> = [(Name, v)]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (data_declaration
+    (type_identifier)
+    (constructor_fields
+      (type_identifier))
+    (deriving_clause
+      (type_identifier)
+      (type_identifier))
+    (deriving_clause
+      (type_identifier)))
+  (data_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (function_type
+          (type_identifier)
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (tuple_type
+                (type_variable)
+                (type_identifier))))))))
+  (type_declaration
+    (type_identifier)
+    (type_identifier))
+  (type_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (list_type
+      (tuple_type
+        (type_identifier)
+        (type_variable)))))
+
+================================================================================
+Operator constructors, strict and unpacked fields
+================================================================================
+
+data E<a> { a :+: Int, Tree<a> :*: !a, (:|)(a, [a]), K }
+data Rec { x: @unpack !Int, y: !Double }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (data_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (constructor_list
+      (constructor_declaration
+        (type_variable)
+        (constructor_operator)
+        (type_identifier))
+      (constructor_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_variable)))
+        (constructor_operator)
+        (strictness)
+        (type_variable))
+      (constructor_declaration
+        (parenthesized_operator
+          (constructor_operator))
+        (constructor_fields
+          (type_variable)
+          (list_type
+            (type_variable))))
+      (constructor_declaration
+        (constructor))))
+  (data_declaration
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (attribute
+          (identifier))
+        (strictness)
+        (type_identifier))
+      (field_declaration
+        (field_identifier)
+        (strictness)
+        (type_identifier)))))
+
+================================================================================
+Records
+================================================================================
+
+let ann = Person { name = "ann", age = 30, city = City { name = "Bern", zip = 3000 } }
+fn make(name: String, age: Int): Person = Person { name, age }
+fn birthday(p: Person): Person = { ...p, age = p.age + 1 }
+fn move(p: Person, zip: Int): Person = { ...p, city.zip = zip, age = p.age, }
+let ages = map(p => p.age, [ann])
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (record_expression
+      (constructor)
+      (record_fields
+        (field_assignment
+          (field_identifier)
+          (string
+            (string_content)))
+        (field_assignment
+          (field_identifier)
+          (integer))
+        (field_assignment
+          (field_identifier)
+          (record_expression
+            (constructor)
+            (record_fields
+              (field_assignment
+                (field_identifier)
+                (string
+                  (string_content)))
+              (field_assignment
+                (field_identifier)
+                (integer))))))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (record_expression
+      (constructor)
+      (record_fields
+        (field_assignment
+          (field_identifier))
+        (field_assignment
+          (field_identifier)))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (record_update
+      (identifier)
+      (field_assignment
+        (field_identifier)
+        (infix_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (operator)
+          (integer)))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (record_update
+      (identifier)
+      (field_assignment
+        (field_identifier)
+        (field_identifier)
+        (identifier))
+      (field_assignment
+        (field_identifier)
+        (field_expression
+          (identifier)
+          (field_identifier)))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (lambda_expression
+          (identifier)
+          (field_expression
+            (identifier)
+            (field_identifier)))
+        (list_expression
+          (identifier))))))
+
+================================================================================
+Deriving
+================================================================================
+
+newtype N(Int) deriving anyclass ToJSON deriving (Semigroup, Monoid) via Sum<Int>
+data D<a>
+  deriving Show, M.Generic
+  deriving anyclass NFData { D(a) }
+instance deriving Show<T<a>> where Show<a>
+instance deriving newtype Num<N>
+instance deriving Monoid<N> via Sum<Int>
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (data_declaration
+    (type_identifier)
+    (constructor_fields
+      (type_identifier))
+    (deriving_clause
+      (type_identifier))
+    (deriving_clause
+      (type_identifier)
+      (type_identifier)
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_identifier)))))
+  (data_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (deriving_clause
+      (type_identifier)
+      (qualified_type
+        (module)
+        (type_identifier)))
+    (deriving_clause
+      (type_identifier))
+    (constructor_list
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (type_variable)))))
+  (instance_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_variable)))))
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable)))))
+  (instance_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier))))
+  (instance_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))))
+
+================================================================================
+Constructors with their own types
+================================================================================
+
+data Expr<a> {
+  IntE(Int): Expr<Int>,
+  If(Expr<Bool>, Expr<a>, Expr<a>): Expr<a>,
+  Rec { v: a }: Expr<a>,
+}
+data Printable { Printable<a>(a) where (Show<a>) }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (data_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (constructor_list
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (type_identifier))
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier))))
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_identifier)))
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_variable)))
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_variable))))
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_variable))))
+      (constructor_declaration
+        (constructor)
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (type_variable)))
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_variable))))))
+  (data_declaration
+    (type_identifier)
+    (constructor_list
+      (constructor_declaration
+        (constructor)
+        (type_arguments
+          (type_variable))
+        (constructor_fields
+          (type_variable))
+        (constructor_context
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_variable))))))))

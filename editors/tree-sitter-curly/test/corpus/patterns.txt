@@ -1,0 +1,434 @@
+================================================================================
+match
+================================================================================
+
+fn area(shape: Shape): Double = match (shape) {
+  Circle(r) -> 3.14 * r * r
+  Square(a) | a > 1000 -> 1000
+            | otherwise -> a * a
+  Rect { width, height } -> width * height
+  Dot -> 0
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (match_expression
+      (match_subjects
+        (identifier))
+      (match_body
+        (match_arm
+          (constructor_pattern
+            (constructor)
+            (pattern_arguments
+              (identifier)))
+          (infix_expression
+            (float)
+            (operator)
+            (identifier)
+            (operator)
+            (identifier)))
+        (match_arm
+          (constructor_pattern
+            (constructor)
+            (pattern_arguments
+              (identifier)))
+          (guard
+            (infix_expression
+              (identifier)
+              (operator)
+              (integer))
+            (integer))
+          (guard
+            (identifier)
+            (infix_expression
+              (identifier)
+              (operator)
+              (identifier))))
+        (match_arm
+          (record_pattern
+            (constructor)
+            (field_pattern
+              (field_identifier))
+            (field_pattern
+              (field_identifier)))
+          (infix_expression
+            (identifier)
+            (operator)
+            (identifier)))
+        (match_arm
+          (constructor)
+          (integer))))))
+
+================================================================================
+Several patterns, several values, no value
+================================================================================
+
+fn extent(shape: Shape): Double = match (shape) {
+  Circle(a), Square(a) -> a
+  Rect { width = w } -> w
+  _ -> 0
+}
+fn merge(xs: [Int], ys: [Int]): [Int] = match (xs, ys) {
+  ([], _) -> ys
+  ([x, ...xs'], [y, ..._]) | x <= y -> [x, ...merge(xs', ys)]
+  (_, [y, ...ys']) -> [y, ...merge(xs, ys')]
+}
+let orZero = match { Just(x) -> x; Nothing -> 0 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (match_expression
+      (match_subjects
+        (identifier))
+      (match_body
+        (match_arm
+          (constructor_pattern
+            (constructor)
+            (pattern_arguments
+              (identifier)))
+          (constructor_pattern
+            (constructor)
+            (pattern_arguments
+              (identifier)))
+          (identifier))
+        (match_arm
+          (record_pattern
+            (constructor)
+            (field_pattern
+              (field_identifier)
+              (identifier)))
+          (identifier))
+        (match_arm
+          (wildcard)
+          (integer)))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (list_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (list_type
+          (type_identifier))))
+    (list_type
+      (type_identifier))
+    (match_expression
+      (match_subjects
+        (identifier)
+        (identifier))
+      (match_body
+        (match_arm
+          (tuple_pattern
+            (list_pattern)
+            (wildcard))
+          (identifier))
+        (match_arm
+          (tuple_pattern
+            (list_pattern
+              (identifier)
+              (spread_pattern
+                (identifier)))
+            (list_pattern
+              (identifier)
+              (spread_pattern
+                (wildcard))))
+          (guard
+            (infix_expression
+              (identifier)
+              (operator)
+              (identifier))
+            (list_expression
+              (identifier)
+              (spread_element
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier)
+                    (identifier)))))))
+        (match_arm
+          (tuple_pattern
+            (wildcard)
+            (list_pattern
+              (identifier)
+              (spread_pattern
+                (identifier))))
+          (list_expression
+            (identifier)
+            (spread_element
+              (call_expression
+                (identifier)
+                (arguments
+                  (identifier)
+                  (identifier)))))))))
+  (let_declaration
+    (identifier)
+    (match_expression
+      (match_body
+        (match_arm
+          (constructor_pattern
+            (constructor)
+            (pattern_arguments
+              (identifier)))
+          (identifier))
+        (match_arm
+          (constructor)
+          (integer))))))
+
+================================================================================
+Pattern forms
+================================================================================
+
+let f = match {
+  (-1, "s", 'c', 1.5) -> 1
+  a :| as -> 2
+  M.Person { name = n, age } -> 3
+  whole@Just(x) -> 4
+  (!x, (y : Int), ()) -> 5
+  [a, b] -> 6
+  [q|text|] -> 7
+  M.Con(x) -> 8
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (match_expression
+      (match_body
+        (match_arm
+          (tuple_pattern
+            (negative_literal
+              (integer))
+            (string
+              (string_content))
+            (char)
+            (float))
+          (integer))
+        (match_arm
+          (infix_pattern
+            (identifier)
+            (constructor_operator)
+            (identifier))
+          (integer))
+        (match_arm
+          (record_pattern
+            (qualified_constructor
+              (module)
+              (constructor))
+            (field_pattern
+              (field_identifier)
+              (identifier))
+            (field_pattern
+              (field_identifier)))
+          (integer))
+        (match_arm
+          (as_pattern
+            (identifier)
+            (constructor_pattern
+              (constructor)
+              (pattern_arguments
+                (identifier))))
+          (integer))
+        (match_arm
+          (tuple_pattern
+            (bang_pattern
+              (identifier))
+            (typed_pattern
+              (identifier)
+              (type_identifier))
+            (unit_pattern))
+          (integer))
+        (match_arm
+          (list_pattern
+            (identifier)
+            (identifier))
+          (integer))
+        (match_arm
+          (quasi_quote
+            (quasi_quote_start)
+            (quasi_quote_body))
+          (integer))
+        (match_arm
+          (constructor_pattern
+            (qualified_constructor
+              (module)
+              (constructor))
+            (pattern_arguments
+              (identifier)))
+          (integer))))))
+
+================================================================================
+Guards with pattern conditions
+================================================================================
+
+fn price(item: String, prices: [(String, Int)], discount: Int): Int =
+  match (item) {
+    "" -> 0
+    name
+      | let Just(p) = lookup(name, prices), p > discount -> p - discount
+      | let Just(p) = lookup(name, prices) -> p
+    _ -> -1
+  }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (list_type
+          (tuple_type
+            (type_identifier)
+            (type_identifier))))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (match_expression
+      (match_subjects
+        (identifier))
+      (match_body
+        (match_arm
+          (string)
+          (integer))
+        (match_arm
+          (identifier)
+          (guard
+            (binding
+              (constructor_pattern
+                (constructor)
+                (pattern_arguments
+                  (identifier)))
+              (call_expression
+                (identifier)
+                (arguments
+                  (identifier)
+                  (identifier))))
+            (infix_expression
+              (identifier)
+              (operator)
+              (identifier))
+            (infix_expression
+              (identifier)
+              (operator)
+              (identifier)))
+          (guard
+            (binding
+              (constructor_pattern
+                (constructor)
+                (pattern_arguments
+                  (identifier)))
+              (call_expression
+                (identifier)
+                (arguments
+                  (identifier)
+                  (identifier))))
+            (identifier)))
+        (match_arm
+          (wildcard)
+          (negation
+            (integer)))))))
+
+================================================================================
+List comprehensions and ranges
+================================================================================
+
+let pairs = [(x, y) | let x <- [1 .. 3], let y <- "ab", odd(x)]
+let sizes = [n | let m <- [Just(1), Nothing], let Just(n) = m]
+let ranges = [1 .. 3] ++ [1, 3 .. 9] ++ [1 ..]
+let lists = [] ++ [1] ++ [1, 2,] ++ [x, ...xs]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (list_comprehension
+      (tuple_expression
+        (identifier)
+        (identifier))
+      (binding
+        (identifier)
+        (range_expression
+          (integer)
+          (integer)))
+      (binding
+        (identifier)
+        (string
+          (string_content)))
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)))))
+  (let_declaration
+    (identifier)
+    (list_comprehension
+      (identifier)
+      (binding
+        (identifier)
+        (list_expression
+          (call_expression
+            (constructor)
+            (arguments
+              (integer)))
+          (constructor)))
+      (binding
+        (constructor_pattern
+          (constructor)
+          (pattern_arguments
+            (identifier)))
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (range_expression
+        (integer)
+        (integer))
+      (operator)
+      (range_expression
+        (integer)
+        (integer)
+        (integer))
+      (operator)
+      (range_expression
+        (integer))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (list_expression)
+      (operator)
+      (list_expression
+        (integer))
+      (operator)
+      (list_expression
+        (integer)
+        (integer))
+      (operator)
+      (list_expression
+        (identifier)
+        (spread_element
+          (identifier))))))

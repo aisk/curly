@@ -1,0 +1,679 @@
+================================================================================
+Functions and values
+================================================================================
+
+fn add(x: Int, y: Int): Int = x + y
+fn greet(name: String): IO<()> {
+  putStrLn("hi " ++ name)
+  putStrLn("bye")
+}
+fn main(): IO<()> = greet("ann")
+let tau: Double = 6.283185307179586
+let (one, two) = (1, 2)
+let !strict = compute()
+fn untyped(a, b) = a
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (infix_expression
+            (string
+              (string_content))
+            (operator)
+            (identifier))))
+      (call_expression
+        (identifier)
+        (arguments
+          (string
+            (string_content))))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (call_expression
+      (identifier)
+      (arguments
+        (string
+          (string_content)))))
+  (let_declaration
+    (identifier)
+    (type_identifier)
+    (float))
+  (let_declaration
+    (tuple_pattern
+      (identifier)
+      (identifier))
+    (tuple_expression
+      (integer)
+      (integer)))
+  (let_declaration
+    (bang_pattern
+      (identifier))
+    (call_expression
+      (identifier)
+      (arguments)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier))
+      (parameter
+        (identifier)))
+    (identifier)))
+
+================================================================================
+Type parameters and constraints
+================================================================================
+
+fn lookupOr<k, v>(def: v, key: k, entries: [(k, v)]): v where Eq<k> =
+  match (lookup(key, entries)) {
+    Just(v) -> v
+    Nothing -> def
+  }
+fn k<f: Type -> Type, a>(x: f<a>): Proxy<f> where Functor<f>, Show<f<a>> = Proxy
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_variable))
+      (type_parameter
+        (type_variable)))
+    (parameters
+      (parameter
+        (identifier)
+        (type_variable))
+      (parameter
+        (identifier)
+        (type_variable))
+      (parameter
+        (identifier)
+        (list_type
+          (tuple_type
+            (type_variable)
+            (type_variable)))))
+    (type_variable)
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (match_expression
+      (match_subjects
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (identifier))))
+      (match_body
+        (match_arm
+          (constructor_pattern
+            (constructor)
+            (pattern_arguments
+              (identifier)))
+          (identifier))
+        (match_arm
+          (constructor)
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_variable)
+        (function_type
+          (type_identifier)
+          (type_identifier)))
+      (type_parameter
+        (type_variable)))
+    (parameters
+      (parameter
+        (identifier)
+        (generic_type
+          (type_variable)
+          (type_arguments
+            (type_variable)))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable)))
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (generic_type
+            (type_variable)
+            (type_arguments
+              (type_variable))))))
+    (constructor)))
+
+================================================================================
+Operator definitions and fixity
+================================================================================
+
+infixl 6 <+>
+infixr 5 `op`, +++
+infix 4 ===
+fn (<+>)(a: (Int, Int), b: (Int, Int)): (Int, Int) =
+  (fst(a) + fst(b), snd(a) + snd(b))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (fixity_declaration
+    (integer)
+    (operator))
+  (fixity_declaration
+    (integer)
+    (escaped_identifier)
+    (operator))
+  (fixity_declaration
+    (integer)
+    (operator))
+  (function_declaration
+    (parenthesized_operator
+      (operator))
+    (parameters
+      (parameter
+        (identifier)
+        (tuple_type
+          (type_identifier)
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (tuple_type
+          (type_identifier)
+          (type_identifier))))
+    (tuple_type
+      (type_identifier)
+      (type_identifier))
+    (tuple_expression
+      (infix_expression
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (operator)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier))))
+      (infix_expression
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (operator)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))))))
+
+================================================================================
+Calls
+================================================================================
+
+let a = f(a, b)
+let b = map(f)
+let c = f((a, b))
+let d = f(g(x))
+let e = f()
+let g = f(())
+let h = read<Int>(s) + maxBound<Word>
+let i = f(
+  a,
+  b,
+)
+let j = f(x)(y).field<T>(z)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier)
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (tuple_expression
+          (identifier)
+          (identifier)))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier))))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments)))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (unit))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (call_expression
+        (type_application
+          (identifier)
+          (type_arguments
+            (type_identifier)))
+        (arguments
+          (identifier)))
+      (operator)
+      (type_application
+        (identifier)
+        (type_arguments
+          (type_identifier)))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier)
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (type_application
+        (field_expression
+          (call_expression
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))
+            (arguments
+              (identifier)))
+          (field_identifier))
+        (type_arguments
+          (type_identifier)))
+      (arguments
+        (identifier)))))
+
+================================================================================
+Lambdas
+================================================================================
+
+let inc = x => x + 1
+let add = (x, y) => x + y
+let first = ((a, b)) => a
+let typed = (x: Int) => x * 2
+let total = xs => {
+  let squares = map(x => x * x, xs)
+  sum(squares)
+}
+let ignore = _ => 1
+let nullary = () => 1
+let curried = x => y => x + y
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (identifier)
+      (infix_expression
+        (identifier)
+        (operator)
+        (integer))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters
+        (parameter
+          (identifier))
+        (parameter
+          (identifier)))
+      (infix_expression
+        (identifier)
+        (operator)
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters
+        (parameter
+          (tuple_pattern
+            (identifier)
+            (identifier))))
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters
+        (parameter
+          (identifier)
+          (type_identifier)))
+      (infix_expression
+        (identifier)
+        (operator)
+        (integer))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (identifier)
+      (block
+        (let_declaration
+          (identifier)
+          (call_expression
+            (identifier)
+            (arguments
+              (lambda_expression
+                (identifier)
+                (infix_expression
+                  (identifier)
+                  (operator)
+                  (identifier)))
+              (identifier))))
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier))))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (wildcard)
+      (integer)))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters)
+      (integer)))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (identifier)
+      (lambda_expression
+        (identifier)
+        (infix_expression
+          (identifier)
+          (operator)
+          (identifier))))))
+
+================================================================================
+A parenthesis starts a lambda only if `=>` follows its closing one
+================================================================================
+
+let a = (x)
+let b = ((x) => x)(1)
+let c = (c) => c == ')' || c == '(' || c == '\''
+let d = (x: Int, s: String) => "(${show(x)})" ++ s ++ ")"
+let e = (q) => [sql|select ( from|]
+let f = (x') => x' /* ) */ + 1
+let g = (x) // comment
+  => x
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (parenthesized_expression
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (parenthesized_expression
+        (lambda_expression
+          (parameters
+            (parameter
+              (identifier)))
+          (identifier)))
+      (arguments
+        (integer))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters
+        (parameter
+          (identifier)))
+      (infix_expression
+        (identifier)
+        (operator)
+        (char)
+        (operator)
+        (identifier)
+        (operator)
+        (char)
+        (operator)
+        (identifier)
+        (operator)
+        (char))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters
+        (parameter
+          (identifier)
+          (type_identifier))
+        (parameter
+          (identifier)
+          (type_identifier)))
+      (infix_expression
+        (string
+          (string_content)
+          (interpolation
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier))))
+          (string_content))
+        (operator)
+        (identifier)
+        (operator)
+        (string
+          (string_content)))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters
+        (parameter
+          (identifier)))
+      (quasi_quote
+        (quasi_quote_start)
+        (quasi_quote_body))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters
+        (parameter
+          (identifier)))
+      (infix_expression
+        (identifier)
+        (block_comment)
+        (operator)
+        (integer))))
+  (let_declaration
+    (identifier)
+    (lambda_expression
+      (parameters
+        (parameter
+          (identifier)))
+      (line_comment)
+      (identifier))))
+
+================================================================================
+Trailing blocks
+================================================================================
+
+fn run(counter, names) {
+  when(null(names)) {
+    putStrLn("nothing to do")
+  }
+  forM_(names) { name =>
+    putStrLn(name)
+    putStrLn("done")
+  }
+  forM_(pairs) { (k, v) => print(k) }
+  forM_(pairs) { ((k, v)) => print(k) }
+  zipWithM_(xs, ys) { a => b => print(a) }
+  atomically {
+    let n <- readTVar(counter)
+    writeTVar(counter, n + 1)
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier))
+      (parameter
+        (identifier)))
+    (block
+      (trailing_block_call
+        (call_expression
+          (identifier)
+          (arguments
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))))
+        (trailing_block
+          (call_expression
+            (identifier)
+            (arguments
+              (string
+                (string_content))))))
+      (trailing_block_call
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (trailing_block
+          (block_parameters
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))
+          (call_expression
+            (identifier)
+            (arguments
+              (string
+                (string_content))))))
+      (trailing_block_call
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (trailing_block
+          (block_parameters
+            (parameters
+              (parameter
+                (identifier))
+              (parameter
+                (identifier))))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (trailing_block_call
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (trailing_block
+          (block_parameters
+            (parameters
+              (parameter
+                (tuple_pattern
+                  (identifier)
+                  (identifier)))))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (trailing_block_call
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (identifier)))
+        (trailing_block
+          (block_parameters
+            (identifier))
+          (block_parameters
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (trailing_block_call
+        (identifier)
+        (trailing_block
+          (bind_statement
+            (identifier)
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier))))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)
+              (infix_expression
+                (identifier)
+                (operator)
+                (integer)))))))))

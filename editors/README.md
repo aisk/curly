@@ -92,7 +92,8 @@ file, and `curly-lsp` shows where the error is. Leave the build off there
 unless you want GHC's diagnostics twice.
 
 The outline is available through `vim.lsp.buf.document_symbol()`. For folds
-from the server Neovim 0.10 has nothing built in.
+from the server Neovim 0.10 has nothing built in; the tree-sitter grammar
+below gives folds without the server.
 
 `vim.lsp.buf.format()` formats the buffer; in a `.hs` buffer that HLS is
 attached to as well, `vim.lsp.buf.format({ name = 'curly-lsp' })` asks only
@@ -103,8 +104,57 @@ Tested with Neovim 0.10.4, without a user interface: the diagnostics of curly
 and those of a build, their move after an edit, the document symbols, the
 folding ranges and formatting on write were checked from a script; so were,
 with haskell-language-server 2.14 behind the server, a type error typed into
-a buffer, hover, definition, references and completion. There is no syntax
-highlighting for `.curly` in Neovim yet.
+a buffer, hover, definition, references and completion.
+
+### Syntax highlighting in Neovim
+
+Highlighting comes from the [tree-sitter grammar](#the-tree-sitter-grammar)
+in [tree-sitter-curly/](tree-sitter-curly). Neovim needs the compiled parser
+and the queries. The generated C source is in the repository, so a C compiler
+is all it takes:
+
+    cd editors/tree-sitter-curly
+    cc -shared -fPIC -O2 -I src src/parser.c src/scanner.c -o curly.so
+    mkdir -p ~/.config/nvim/parser ~/.config/nvim/queries
+    cp curly.so ~/.config/nvim/parser/
+    cp -r queries ~/.config/nvim/queries/curly
+
+Neovim looks for `parser/curly.so` and `queries/curly/*.scm` in every
+directory of its runtime path, so nothing has to be registered.
+[neovim.lua](neovim.lua) calls `vim.treesitter.start()` for curly buffers; its
+`treesitter` table has a `parser` entry for a parser that lies somewhere
+else, which is loaded with `vim.treesitter.language.add('curly', { path =
+... })`, and a `folds` switch that sets `foldexpr` to
+`v:lua.vim.treesitter.foldexpr()`. If the parser is not there, the buffer is
+simply not highlighted: there is no `syntax/curly.vim` to fall back on.
+
+With [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter)
+(its `master` branch) the parser can be installed by the plugin instead:
+
+    local parsers = require('nvim-treesitter.parsers').get_parser_configs()
+    parsers.curly = {
+      install_info = {
+        url = '/path/to/curly/editors/tree-sitter-curly',   -- a local directory
+        files = { 'src/parser.c', 'src/scanner.c' },
+      },
+      filetype = 'curly',
+    }
+
+followed by `:TSInstall curly`. The plugin takes queries from the runtime
+path only, so `queries/curly` is copied as above. `indents.scm` is written
+for its indent module.
+
+The parser is generated for ABI 14, the newest that Neovim 0.10 reads.
+
+Checked with Neovim 0.10.4, without a user interface, by
+`nvim --headless -u NONE -l test/nvim-check.lua` in the grammar's directory:
+the parser loads from a runtime directory laid out as above, `neovim.lua`
+starts the highlighter, the sample file of the VS Code extension parses
+without an error, the four query files compile and give captures, and
+fifteen tokens of the sample have the expected highlight. Colours on a
+screen have not been looked at, and neither the indent module nor the
+installation through nvim-treesitter has been tried: the plugin is not
+installed here.
 
 ## VS Code
 
@@ -114,24 +164,39 @@ highlighting, and a client that starts `curly-lsp` for curly and Haskell
 files.
 
 **It has never been run in VS Code.** What has been checked is what can be
-checked without an editor, by `node test/check.js` in that directory: the JSON
+checked without an editor. `node test/check.js` in that directory: the JSON
 files are well-formed and consistent with each other, the regular expressions
 of the grammar compile, the grammar gives the tokens of a sample file and of
 the curly files in this repository the intended scopes when it is run by a
 small tokenizer written for the purpose, and `extension.js` starts a client
 with the intended options when the editor's modules are replaced by
 stand-ins. The tokenizer uses JavaScript's regular expressions, not the
-engine of the editor, and the language client library has not been
-installed here; expect to fix things.
+engine of the editor. `node test/check-package.js`: the files that go into
+the package are the intended ones, and `extension.js` loads with the real
+`vscode-languageclient`, every module of it from the package, when only the
+module `vscode` is a stand-in. Expect to fix things.
 
-To try it:
+To try it from the directory:
 
     cd editors/vscode
     npm install
     code --extensionDevelopmentPath="$PWD"
 
-or open the directory in VS Code and press F5. `package.json` has no
-`publisher`, which packaging with `vsce` asks for.
+or open the directory in VS Code and press F5. To make a package and install
+it:
+
+    npm install
+    npm run package          # writes curly-0.1.0.vsix
+    code --install-extension curly-0.1.0.vsix
+
+`npm run package` is `vsce package --skip-license
+--allow-missing-repository`. The two options are there because this
+repository has no licence yet and `package.json` names no repository; `vsce`
+asks about both otherwise. The publisher in `package.json`, `curly-lang`, is
+a placeholder: nothing has been published under it. The package contains
+`node_modules` with `vscode-languageclient` and what it needs, unbundled,
+which makes it about 470 kB. `vscode-languageclient` 9 asks for VS Code 1.82
+or later, and so does the extension.
 
 | Setting | Default | |
 |---|---|---|
@@ -148,11 +213,89 @@ installed too, it starts a haskell-language-server of its own for the `.hs`
 files of the folder, the generated ones included; that one and the one
 behind `curly-lsp` know nothing of each other.
 
-The grammar knows comments (with documentation comments and nested block
-comments), pragmas, attributes, string, character and number literals,
+The TextMate grammar knows comments (with documentation comments and nested
+block comments), pragmas, attributes, string, character and number literals,
 keywords, the name after `fn`, capitalised names, module qualifiers,
 operators and quasi-quotes. It does not tell types from constructors, and identifiers are
-taken to be ASCII.
+taken to be ASCII. VS Code does not read tree-sitter grammars, so this
+grammar stays the one the extension uses; the tree-sitter grammar below is
+for the editors that do.
+
+## The tree-sitter grammar
+
+[tree-sitter-curly/](tree-sitter-curly) is a
+[tree-sitter](https://tree-sitter.github.io/) grammar for curly, the kind
+of grammar that Neovim, Helix and other editors highlight and fold with.
+Only Neovim has been tried; the setup is [above](#syntax-highlighting-in-neovim).
+
+| | |
+|---|---|
+| `grammar.js` | the grammar; it follows the parser of the translator rule by rule |
+| `src/scanner.c` | what a context-free grammar cannot say, written by hand |
+| `src/parser.c`, `src/grammar.json`, `src/node-types.json`, `src/tree_sitter/` | generated by `tree-sitter generate`, and committed so that a C compiler is enough to use the grammar |
+| `queries/` | `highlights.scm`, `locals.scm`, `folds.scm` and `indents.scm`, with the capture names of nvim-treesitter |
+| `test/corpus/` | sources with their expected trees, for `tree-sitter test` |
+
+The scanner does what the lexer of the translator does in these places, by
+the same rules:
+
+- A line break ends a statement if the grammar allows the statement to end
+  there and the next line does not start with an operator, a comma, a
+  closing bracket, `else`, `where` or `deriving`. Comments in between do not
+  count, and a `-` or `!` that touches its operand starts a statement.
+- A `<` that touches the name before it opens type arguments, and inside of
+  them each `>` closes one list: the two of `IO<Maybe<Int>>` are two tokens.
+- A `(` starts the parameters of a lambda if `=>` follows its closing
+  parenthesis. The scanner reads ahead to find out.
+- Strings with `${}` and `"""` strings, quasi-quotes, and `/* */`
+  comments, which nest.
+
+To work on the grammar, the tree-sitter command line tool is installed into
+the directory (`node_modules` is not committed):
+
+    cd editors/tree-sitter-curly
+    npm install
+    npm run generate     # tree-sitter generate --abi=14, after a change of grammar.js
+    npm test             # the corpus, then the sources of this repository
+
+`npm test` needs `curly` on the `PATH`, or its path in the environment
+variable `CURLY`. Its second half, `node test/check-repo.js`, parses every
+tracked `.curly` file and every `curly` block of
+[docs/language.md](../docs/language.md) that `curly check --lint=off`
+accepts, and fails if a tree has an `ERROR` or a `MISSING` node. At the
+time of writing that is 68 of the 69 files (the one left out is a test of
+the lexer that `curly check` rejects) and all 23 blocks, and all of them
+parse cleanly. `node test/compare-cst.js` goes further: it counts the nodes
+of `curly check --dump-cst` by kind and compares them with the counts of the
+corresponding nodes of the tree-sitter tree, which shows where the two
+parsers read a construct differently without either reporting an error. The
+counts agree for these sources and for the tests of the corpus.
+
+What the tree does not get right, or only roughly:
+
+- Operators are a flat sequence in an `infix_expression`, as in the
+  translator: their precedence is defined in other modules.
+- `(a, b) -> c` is a `function_type` whose parameters are a `tuple_type`,
+  and the arguments of an attribute are parsed as types, so the formula of
+  `@minimal(a | (b, c))` contains a tuple type.
+- The parameters of a constructor (`Con<a>(a)`) are `type_arguments`.
+- A capitalised name is a `constructor` in an expression or a pattern and a
+  `type_identifier` in a type, which is wrong for a promoted constructor.
+- `break` and `continue` are identifiers, highlighted by name. `var` and
+  `for` are keywords where a statement or an expression can start: a
+  function called `for` can be called, but a lambda `for => ...` or a
+  statement `var => ...` is an error.
+- The grammar accepts more than the language: an empty block, a `where`
+  clause or a missing body on any function, `export` in a block, a spread
+  anywhere in a list. A string without its closing quote ends with its line
+  and gives no error node. The diagnostics come from `curly-lsp`, not from
+  the tree.
+- Outside of ASCII, the operator characters are the arrows and mathematical
+  operators of Unicode, not every symbol, and the scanner takes any other
+  character for a letter.
+- After a syntax error the scanner gives up on everything but strings and
+  comments until the parser has recovered, so the tree around an error can
+  be rough.
 
 ## Other editors
 

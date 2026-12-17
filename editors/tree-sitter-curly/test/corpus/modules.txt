@@ -1,0 +1,177 @@
+================================================================================
+Module header and imports
+================================================================================
+
+module Data.Queue
+
+import Data.List { sortBy, nub }
+import Data.Map.Strict as Map { Map }
+import Data.Set as Set
+import Prelude hiding { lookup }
+import Data.Function { (&) }
+import Text.Regex { `match`, type T, pattern P, C(..), D(A, b) }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (module_name))
+  (import_declaration
+    (module_name)
+    (entity_list
+      (entity
+        (identifier))
+      (entity
+        (identifier))))
+  (import_declaration
+    (module_name)
+    (module_name)
+    (entity_list
+      (entity
+        (constructor))))
+  (import_declaration
+    (module_name)
+    (module_name))
+  (import_declaration
+    (module_name)
+    (entity_list
+      (entity
+        (identifier))))
+  (import_declaration
+    (module_name)
+    (entity_list
+      (entity
+        (parenthesized_operator
+          (operator)))))
+  (import_declaration
+    (module_name)
+    (entity_list
+      (entity
+        (escaped_identifier))
+      (entity
+        (constructor))
+      (entity
+        (constructor))
+      (entity
+        (constructor)
+        (entity_members
+          (all_members)))
+      (entity
+        (constructor)
+        (entity_members
+          (constructor)
+          (identifier))))))
+
+================================================================================
+Exports
+================================================================================
+
+module Shapes
+export import Data.List.NonEmpty { NonEmpty(..) }
+export data Shape { Circle(Double), Square(Double) }
+export opaque data Token { Token(Int) }
+export fn token(n: Int): Token = Token(n)
+let version = "1"
+export { version, T(..) }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (module_name))
+  (import_declaration
+    (module_name)
+    (entity_list
+      (entity
+        (constructor)
+        (entity_members
+          (all_members)))))
+  (data_declaration
+    (modifiers)
+    (type_identifier)
+    (constructor_list
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (type_identifier)))
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (type_identifier)))))
+  (data_declaration
+    (modifiers)
+    (type_identifier)
+    (constructor_list
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (type_identifier)))))
+  (function_declaration
+    (modifiers)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (call_expression
+      (constructor)
+      (arguments
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content)))
+  (export_list
+    (entity_list
+      (entity
+        (identifier))
+      (entity
+        (constructor)
+        (entity_members
+          (all_members))))))
+
+================================================================================
+A module that exports everything
+================================================================================
+
+export module Shapes
+let version = "1"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (module_name))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content))))
+
+================================================================================
+File pragma
+================================================================================
+
+{-# OPTIONS_GHC -Wno-missing-signatures #-}
+module Main
+let x = 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (pragma)
+  (module_header
+    (module_name))
+  (let_declaration
+    (identifier)
+    (integer)))
+
+================================================================================
+Empty file
+================================================================================
+
+
+
+--------------------------------------------------------------------------------
+
+(source_file)

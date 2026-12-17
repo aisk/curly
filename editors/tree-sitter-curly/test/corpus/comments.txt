@@ -1,0 +1,92 @@
+================================================================================
+Line, block and documentation comments
+================================================================================
+
+// a comment
+/// documentation
+/// of the declaration
+let x = 1 // trailing
+//// four slashes are an ordinary comment
+/* a block /* with one inside */ still the comment */
+let y = /* inline */ 2
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (line_comment)
+  (doc_comment)
+  (doc_comment)
+  (let_declaration
+    (identifier)
+    (integer))
+  (line_comment)
+  (line_comment)
+  (block_comment)
+  (let_declaration
+    (identifier)
+    (block_comment)
+    (integer)))
+
+================================================================================
+Slashes inside an operator are no comment
+================================================================================
+
+let op = a <//> b
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier))))
+
+================================================================================
+Comments between a statement and its continuation
+================================================================================
+
+fn f(a: Int, b: Int): Int {
+  let d = a
+    /* inside */ + b
+    // more
+    + 1
+  let e = g(a) /* over
+    two lines */
+  -1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (let_declaration
+        (identifier)
+        (infix_expression
+          (identifier)
+          (block_comment)
+          (operator)
+          (identifier)
+          (line_comment)
+          (operator)
+          (integer)))
+      (let_declaration
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier))))
+      (block_comment)
+      (negation
+        (integer)))))

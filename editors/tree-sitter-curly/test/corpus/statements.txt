@@ -1,0 +1,518 @@
+================================================================================
+Blocks
+================================================================================
+
+fn greet(): IO<()> {
+  let name <- getLine()
+  let message = "hi, " ++ name
+  putStrLn(message)
+}
+fn area(w: Double, h: Double): Double {
+  let a = scale(w)
+  fn scale(x: Double): Double = x * factor
+  @inline fn other(x) = x
+  let factor: Double = 2
+  a * scale(h)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (block
+      (bind_statement
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments)))
+      (let_declaration
+        (identifier)
+        (infix_expression
+          (string
+            (string_content))
+          (operator)
+          (identifier)))
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (let_declaration
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier))))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type_identifier)))
+        (type_identifier)
+        (infix_expression
+          (identifier)
+          (operator)
+          (identifier)))
+      (function_declaration
+        (modifiers
+          (attribute
+            (identifier)))
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)))
+        (identifier))
+      (let_declaration
+        (identifier)
+        (type_identifier)
+        (integer))
+      (infix_expression
+        (identifier)
+        (operator)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))))))
+
+================================================================================
+Semicolons
+================================================================================
+
+fn f() { a; b; c }
+fn g() {
+  ; a ;; b;
+}
+let x = 1; let y = 2
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (identifier)
+      (identifier)
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (identifier)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (integer))
+  (let_declaration
+    (identifier)
+    (integer)))
+
+================================================================================
+if and return
+================================================================================
+
+fn classify(n: Int): String =
+  if (n < 0) "negative" else if (n == 0) "zero" else "positive"
+fn fee(age: Int, member: Bool): Int {
+  if (age < 6) { return 0 }
+  let base = if (member) 5 else 8
+  if (age < 18) { return base - 2 }
+  base
+}
+fn label(m: Maybe<Int>): String =
+  if (let Just(n) = m, n > 0) "positive" else "other"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (if_expression
+      (condition
+        (infix_expression
+          (identifier)
+          (operator)
+          (integer)))
+      (string
+        (string_content))
+      (if_expression
+        (condition
+          (infix_expression
+            (identifier)
+            (operator)
+            (integer)))
+        (string
+          (string_content))
+        (string
+          (string_content)))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (if_expression
+        (condition
+          (infix_expression
+            (identifier)
+            (operator)
+            (integer)))
+        (block
+          (return_expression
+            (integer))))
+      (let_declaration
+        (identifier)
+        (if_expression
+          (condition
+            (identifier))
+          (integer)
+          (integer)))
+      (if_expression
+        (condition
+          (infix_expression
+            (identifier)
+            (operator)
+            (integer)))
+        (block
+          (return_expression
+            (infix_expression
+              (identifier)
+              (operator)
+              (integer)))))
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))))
+    (type_identifier)
+    (if_expression
+      (condition
+        (binding
+          (constructor_pattern
+            (constructor)
+            (pattern_arguments
+              (identifier)))
+          (identifier))
+        (infix_expression
+          (identifier)
+          (operator)
+          (integer)))
+      (string
+        (string_content))
+      (string
+        (string_content)))))
+
+================================================================================
+let else
+================================================================================
+
+fn parse(line: String): Either<String, (String, Int)> {
+  let [key, value] = words(line) else { return Left("two words expected") }
+  let scale = match (shape) {
+    Just((w, _)) -> w
+    Nothing -> return 0
+  }
+  Right((key, scale))
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)
+        (tuple_type
+          (type_identifier)
+          (type_identifier))))
+    (block
+      (let_declaration
+        (list_pattern
+          (identifier)
+          (identifier))
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (block
+          (return_expression
+            (call_expression
+              (constructor)
+              (arguments
+                (string
+                  (string_content)))))))
+      (let_declaration
+        (identifier)
+        (match_expression
+          (match_subjects
+            (identifier))
+          (match_body
+            (match_arm
+              (constructor_pattern
+                (constructor)
+                (pattern_arguments
+                  (tuple_pattern
+                    (identifier)
+                    (wildcard))))
+              (identifier))
+            (match_arm
+              (constructor)
+              (return_expression
+                (integer))))))
+      (call_expression
+        (constructor)
+        (arguments
+          (tuple_expression
+            (identifier)
+            (identifier)))))))
+
+================================================================================
+for
+================================================================================
+
+fn printAll(entries: [(String, Maybe<Int>)]): IO<()> {
+  for (let (name, value) <- entries, let Just(n) = value, n > 0) {
+    if (name == "stop") { break }
+    if (name == "skip") { continue }
+    putStrLn("${name} ${show(n)}")
+  }
+  putStrLn("end")
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (list_type
+          (tuple_type
+            (type_identifier)
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)))))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (block
+      (for_expression
+        (condition
+          (binding
+            (tuple_pattern
+              (identifier)
+              (identifier))
+            (identifier))
+          (binding
+            (constructor_pattern
+              (constructor)
+              (pattern_arguments
+                (identifier)))
+            (identifier))
+          (infix_expression
+            (identifier)
+            (operator)
+            (integer)))
+        (block
+          (if_expression
+            (condition
+              (infix_expression
+                (identifier)
+                (operator)
+                (string
+                  (string_content))))
+            (block
+              (identifier)))
+          (if_expression
+            (condition
+              (infix_expression
+                (identifier)
+                (operator)
+                (string
+                  (string_content))))
+            (block
+              (identifier)))
+          (call_expression
+            (identifier)
+            (arguments
+              (string
+                (interpolation
+                  (identifier))
+                (string_content)
+                (interpolation
+                  (call_expression
+                    (identifier)
+                    (arguments
+                      (identifier)))))))))
+      (call_expression
+        (identifier)
+        (arguments
+          (string
+            (string_content)))))))
+
+================================================================================
+`for` and `var` as ordinary names
+================================================================================
+
+fn f(xs) {
+  let var = 1
+  let r = for(xs, g)
+  for(xs) { x => print(x) }
+  var(r)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)))
+    (block
+      (let_declaration
+        (identifier)
+        (integer))
+      (let_declaration
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (identifier))))
+      (trailing_block_call
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (trailing_block
+          (block_parameters
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier))))))
+
+================================================================================
+var, assignment and while
+================================================================================
+
+fn collatz(start: Int): Int {
+  var n = start
+  var steps: Int = 0
+  while (n != 1) {
+    n = if (even(n)) div(n, 2) else 3 * n + 1
+    steps = steps + 1
+    if (steps > 100) n = 1 else steps = steps
+  }
+  steps
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (variable_declaration
+        (identifier)
+        (identifier))
+      (variable_declaration
+        (identifier)
+        (type_identifier)
+        (integer))
+      (while_expression
+        (condition
+          (infix_expression
+            (identifier)
+            (operator)
+            (integer)))
+        (block
+          (assignment
+            (identifier)
+            (if_expression
+              (condition
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier))))
+              (call_expression
+                (identifier)
+                (arguments
+                  (identifier)
+                  (integer)))
+              (infix_expression
+                (integer)
+                (operator)
+                (identifier)
+                (operator)
+                (integer))))
+          (assignment
+            (identifier)
+            (infix_expression
+              (identifier)
+              (operator)
+              (integer)))
+          (if_expression
+            (condition
+              (infix_expression
+                (identifier)
+                (operator)
+                (integer)))
+            (assignment
+              (identifier)
+              (integer))
+            (assignment
+              (identifier)
+              (identifier)))))
+      (identifier))))

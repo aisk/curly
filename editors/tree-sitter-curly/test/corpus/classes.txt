@@ -1,0 +1,495 @@
+================================================================================
+Classes and instances
+================================================================================
+
+class Pretty<a> where Show<a> {
+  fn pretty(x: a): String = show(x)
+  fn prettyList(xs: [a]): String
+  let separator: a
+}
+instance Pretty<Int> {
+  fn prettyList(xs) = concatMap(pretty, xs)
+  let separator = 0
+}
+instance Show<Tree<a> -> Bool> where Show<a> {
+  fn show(_) = "<function>"
+}
+class Marker<a>
+instance Marker<Int>
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (class_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type_variable)))
+        (type_identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier))))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (list_type
+              (type_variable))))
+        (type_identifier))
+      (let_declaration
+        (identifier)
+        (type_variable))))
+  (instance_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)))
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (identifier))))
+      (let_declaration
+        (identifier)
+        (integer))))
+  (instance_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (function_type
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_variable)))
+          (type_identifier))))
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (wildcard)))
+        (string
+          (string_content)))))
+  (class_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable))))
+  (instance_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))))
+
+================================================================================
+Type families
+================================================================================
+
+type family Elem<c> { Elem<[a]> = a }
+type family F<a>: Type {
+  F<Int> = Bool
+  F<a> = a
+}
+type instance Open<Int> = Bool
+class Container<f> {
+  type Key<f>
+  type Kinded<f>: Type
+  let empty: f
+  fn find(x: f, k: Key<f>): Maybe<Key<f>>
+  infixl 5 +++
+}
+instance Container<[Int]> {
+  type Key<[Int]> = Int
+  data Fam<[Int]> { FamList([Int]) }
+  let empty = []
+  fn find(xs, k) = if (elem(k, xs)) Just(k) else Nothing
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (type_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (type_family_body
+      (type_equation
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (list_type
+              (type_variable))))
+        (type_variable))))
+  (type_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (type_identifier)
+    (type_family_body
+      (type_equation
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))
+        (type_identifier))
+      (type_equation
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_variable)))
+        (type_variable))))
+  (type_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (type_identifier))
+  (class_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (declaration_list
+      (type_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_variable))))
+      (type_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_variable)))
+        (type_identifier))
+      (let_declaration
+        (identifier)
+        (type_variable))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type_variable))
+          (parameter
+            (identifier)
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_variable)))))
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_variable))))))
+      (fixity_declaration
+        (integer)
+        (operator))))
+  (instance_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (list_type
+          (type_identifier))))
+    (declaration_list
+      (type_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (list_type
+              (type_identifier))))
+        (type_identifier))
+      (data_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (list_type
+              (type_identifier))))
+        (constructor_list
+          (constructor_declaration
+            (constructor)
+            (constructor_fields
+              (list_type
+                (type_identifier))))))
+      (let_declaration
+        (identifier)
+        (list_expression))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier))
+          (parameter
+            (identifier)))
+        (if_expression
+          (condition
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)
+                (identifier))))
+          (call_expression
+            (constructor)
+            (arguments
+              (identifier)))
+          (constructor))))))
+
+================================================================================
+Attributes
+================================================================================
+
+@inline
+@deprecated("use volume")
+export fn area(s: Shape): Double = 1
+@specialize((Int) -> Int) fn twice(x) = x
+@minimal(pretty | prettyList) class P<a>
+@overlapping instance C<Int>
+@role(nominal, _) data R<a, b> { R }
+data U { x: @unpack !Int }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (modifiers
+      (attribute
+        (identifier))
+      (attribute
+        (identifier)
+        (attribute_arguments
+          (string
+            (string_content)))))
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (integer))
+  (function_declaration
+    (modifiers
+      (attribute
+        (identifier)
+        (attribute_arguments
+          (function_type
+            (parenthesized_type
+              (type_identifier))
+            (type_identifier)))))
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)))
+    (identifier))
+  (class_declaration
+    (modifiers
+      (attribute
+        (identifier)
+        (attribute_arguments
+          (type_variable)
+          (type_variable))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable))))
+  (instance_declaration
+    (modifiers
+      (attribute
+        (identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier))))
+  (data_declaration
+    (modifiers
+      (attribute
+        (identifier)
+        (attribute_arguments
+          (type_variable)
+          (wildcard))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)
+        (type_variable)))
+    (constructor_list
+      (constructor_declaration
+        (constructor))))
+  (data_declaration
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (attribute
+          (identifier))
+        (strictness)
+        (type_identifier)))))
+
+================================================================================
+Foreign functions
+================================================================================
+
+@foreign("math.h sin") fn csin(x: Double): Double
+@foreign("stdlib.h abs") fn cabs(x: Int32): IO<Int32>
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (modifiers
+      (attribute
+        (identifier)
+        (attribute_arguments
+          (string
+            (string_content)))))
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier))
+  (function_declaration
+    (modifiers
+      (attribute
+        (identifier)
+        (attribute_arguments
+          (string
+            (string_content)))))
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))))
+
+================================================================================
+Template Haskell
+================================================================================
+
+fn power(n: Int): Q<Exp> =
+  if (n == 0) [| _ => 1 |] else [| x => x * $(power(n - 1))(x) |]
+let t = [t| Maybe<Int> |]
+let names = ('f, ''T, '(+), 'M.g)
+let q = [sql|select 1|]
+let e = [M.expr||]
+let ty: $(mkType(1)) = x
+$(makeLenses(''Point))
+[decls|whatever ( ] here|]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (if_expression
+      (condition
+        (infix_expression
+          (identifier)
+          (operator)
+          (integer)))
+      (quotation
+        (lambda_expression
+          (wildcard)
+          (integer)))
+      (quotation
+        (lambda_expression
+          (identifier)
+          (infix_expression
+            (identifier)
+            (operator)
+            (call_expression
+              (splice
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (infix_expression
+                      (identifier)
+                      (operator)
+                      (integer)))))
+              (arguments
+                (identifier))))))))
+  (let_declaration
+    (identifier)
+    (type_quotation
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_identifier)))))
+  (let_declaration
+    (identifier)
+    (tuple_expression
+      (name_quote
+        (identifier))
+      (name_quote
+        (constructor))
+      (name_quote
+        (parenthesized_operator
+          (operator)))
+      (name_quote
+        (qualified_identifier
+          (module)
+          (identifier)))))
+  (let_declaration
+    (identifier)
+    (quasi_quote
+      (quasi_quote_start)
+      (quasi_quote_body)))
+  (let_declaration
+    (identifier)
+    (quasi_quote
+      (quasi_quote_start)))
+  (let_declaration
+    (identifier)
+    (splice
+      (call_expression
+        (identifier)
+        (arguments
+          (integer))))
+    (identifier))
+  (splice
+    (call_expression
+      (identifier)
+      (arguments
+        (name_quote
+          (constructor)))))
+  (quasi_quote
+    (quasi_quote_start)
+    (quasi_quote_body)))

@@ -1,0 +1,402 @@
+================================================================================
+Type forms
+================================================================================
+
+let a: Int = x
+let b: [a] = x
+let c: (a, b) = x
+let d: () = x
+let e: Map<k, [v]> = x
+let f: m<a> = x
+let g: M.Map<k, M.Set<v>> = x
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (type_identifier)
+    (identifier))
+  (let_declaration
+    (identifier)
+    (list_type
+      (type_variable))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (tuple_type
+      (type_variable)
+      (type_variable))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (unit_type)
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)
+        (list_type
+          (type_variable))))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_variable)
+      (type_arguments
+        (type_variable)))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (qualified_type
+        (module)
+        (type_identifier))
+      (type_arguments
+        (type_variable)
+        (generic_type
+          (qualified_type
+            (module)
+            (type_identifier))
+          (type_arguments
+            (type_variable)))))
+    (identifier)))
+
+================================================================================
+Function types
+================================================================================
+
+let a: a -> b = f
+let b: (a, b) -> c = f
+let c: ((a, b)) -> c = f
+let d: a -> (b -> c) = f
+let e: forall<a> a -> a = f
+fn f(k: Show<a> => a -> String): Int = 1
+fn g(k: forall<f: Type -> Type, a> Functor<f> => f<a> -> f<a>): Int = 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (function_type
+      (type_variable)
+      (type_variable))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (function_type
+      (tuple_type
+        (type_variable)
+        (type_variable))
+      (type_variable))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (function_type
+      (parenthesized_type
+        (tuple_type
+          (type_variable)
+          (type_variable)))
+      (type_variable))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (function_type
+      (type_variable)
+      (parenthesized_type
+        (function_type
+          (type_variable)
+          (type_variable))))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (forall_type
+      (type_parameters
+        (type_parameter
+          (type_variable)))
+      (function_type
+        (type_variable)
+        (type_variable)))
+    (identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (constrained_type
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_variable)))
+          (function_type
+            (type_variable)
+            (type_identifier)))))
+    (type_identifier)
+    (integer))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (forall_type
+          (type_parameters
+            (type_parameter
+              (type_variable)
+              (function_type
+                (type_identifier)
+                (type_identifier)))
+            (type_parameter
+              (type_variable)))
+          (constrained_type
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_variable)))
+            (function_type
+              (generic_type
+                (type_variable)
+                (type_arguments
+                  (type_variable)))
+              (generic_type
+                (type_variable)
+                (type_arguments
+                  (type_variable))))))))
+    (type_identifier)
+    (integer)))
+
+================================================================================
+Types from values, equality, kinds
+================================================================================
+
+let a: Proxy<True> = x
+let b: Vec<3, a> = x
+let c: Proxy<'[Int, Bool]> = x
+let d: Proxy<'(a, b)> = x
+let e: Proxy<'[a, ...as]> = x
+let f: Lit<"s", 'c'> = x
+fn eq<a, b>(x: a): b where a ~ b = x
+let g: (->)<Int, Int> = id
+let h: (,)<Int, Int> = p
+let i: Proxy<(a : Type)> = x
+let j: Either<a, _> = x
+let k: T<f: Type -> Type> = x
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (integer)
+        (type_variable)))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (promoted_type
+          (list_type
+            (type_identifier)
+            (type_identifier)))))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (promoted_type
+          (tuple_type
+            (type_variable)
+            (type_variable)))))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (promoted_type
+          (list_type
+            (type_variable)
+            (spread_type
+              (type_variable))))))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (string
+          (string_content))
+        (char)))
+    (identifier))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_variable))
+      (type_parameter
+        (type_variable)))
+    (parameters
+      (parameter
+        (identifier)
+        (type_variable)))
+    (type_variable)
+    (where_clause
+      (infix_type
+        (type_variable)
+        (operator)
+        (type_variable)))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (function_type_constructor)
+      (type_arguments
+        (type_identifier)
+        (type_identifier)))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (tuple_type_constructor)
+      (type_arguments
+        (type_identifier)
+        (type_identifier)))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (kind_annotation
+          (type_variable)
+          (type_identifier))))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)
+        (wildcard)))
+    (identifier))
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (kinded_type
+          (type_variable)
+          (function_type
+            (type_identifier)
+            (type_identifier)))))
+    (identifier)))
+
+================================================================================
+Closing several type argument lists at once
+================================================================================
+
+fn f(m: Map<Int, Maybe<[Int]>>): IO<Maybe<Int>> = pure(Nothing)
+let a = Map.empty<Int, Map<Int, Int>>
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (list_type
+                  (type_identifier))))))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))))
+    (call_expression
+      (identifier)
+      (arguments
+        (constructor))))
+  (let_declaration
+    (identifier)
+    (type_application
+      (qualified_identifier
+        (module)
+        (identifier))
+      (type_arguments
+        (type_identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)
+            (type_identifier)))))))
+
+================================================================================
+A `<` with a space in front of it is an operator
+================================================================================
+
+fn g(x: Int, y: Int): Bool = x < y && y > x && x >= y || (x<=y)
+let s = xs >>= f >> g
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (parenthesized_expression
+        (infix_expression
+          (identifier)
+          (operator)
+          (identifier)))))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)
+      (operator)
+      (identifier))))

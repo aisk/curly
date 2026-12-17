@@ -1,1 +1,4 @@
 test/**
+*.vsix
+.gitignore
+package-lock.json

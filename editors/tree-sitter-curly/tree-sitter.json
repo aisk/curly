@@ -1,0 +1,19 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "curly",
+      "camelcase": "Curly",
+      "scope": "source.curly",
+      "path": ".",
+      "file-types": ["curly"],
+      "highlights": "queries/highlights.scm",
+      "locals": "queries/locals.scm",
+      "injection-regex": "^curly$"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "description": "tree-sitter grammar for curly"
+  }
+}

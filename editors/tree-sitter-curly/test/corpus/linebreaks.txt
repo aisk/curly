@@ -1,0 +1,222 @@
+================================================================================
+A line that starts with an operator continues the one before
+================================================================================
+
+let total = 1
+  + 2
+let names = [1, 2, 3]
+  |> map(show)
+  |> concat
+fn check(x: Int): String =
+  if (x > 0)
+    "yes"
+  else
+    "no"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (integer)
+      (operator)
+      (integer)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (list_expression
+        (integer)
+        (integer)
+        (integer))
+      (operator)
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)))
+      (operator)
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (if_expression
+      (condition
+        (infix_expression
+          (identifier)
+          (operator)
+          (integer)))
+      (string
+        (string_content))
+      (string
+        (string_content)))))
+
+================================================================================
+No line ends inside parentheses and brackets
+================================================================================
+
+let a = f(
+  x
+  ,
+  y
+)
+let b = [
+  1,
+  2
+]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier)
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (list_expression
+      (integer)
+      (integer))))
+
+================================================================================
+A prefix minus starts a statement, a spaced one continues
+================================================================================
+
+fn f(a: Int, b: Int): Int {
+  let x = a
+    - b
+  let y = a
+  -b
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (let_declaration
+        (identifier)
+        (infix_expression
+          (identifier)
+          (operator)
+          (identifier)))
+      (let_declaration
+        (identifier)
+        (identifier))
+      (negation
+        (identifier)))))
+
+================================================================================
+where, deriving and else continue a line
+================================================================================
+
+fn f<a>(x: a): String
+  where Show<a>
+  = show(x)
+data T
+  deriving Show
+  deriving anyclass NFData { A, B }
+fn g(c: Bool): Int {
+  let x = if (c) 1
+    else 2
+  x
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_variable)))
+    (parameters
+      (parameter
+        (identifier)
+        (type_variable)))
+    (type_identifier)
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier))))
+  (data_declaration
+    (type_identifier)
+    (deriving_clause
+      (type_identifier))
+    (deriving_clause
+      (type_identifier))
+    (constructor_list
+      (constructor_declaration
+        (constructor))
+      (constructor_declaration
+        (constructor))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (let_declaration
+        (identifier)
+        (if_expression
+          (condition
+            (identifier))
+          (integer)
+          (integer)))
+      (identifier))))
+
+================================================================================
+A bracket at the start of a line starts a statement
+================================================================================
+
+fn h(xs) {
+  let a = f
+  (xs)
+  let b = g
+  [1]
+  "s"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)))
+    (block
+      (let_declaration
+        (identifier)
+        (identifier))
+      (parenthesized_expression
+        (identifier))
+      (let_declaration
+        (identifier)
+        (identifier))
+      (list_expression
+        (integer))
+      (string
+        (string_content)))))
