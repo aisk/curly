@@ -26,6 +26,16 @@
 -- Nothing that would edit a document is passed on in either direction: an
 -- edit of HLS is an edit of the generated file.  Completion items are reduced to the text they insert.
 --
+-- Completion is the one request that is also answered for a text that does
+-- not translate, which is what a text is most of the time while it is being
+-- typed.  HLS then gets a /probe/ ("Curly.Lsp.Probe"): the last translation
+-- with the word at the cursor in it, at a place of the kind the cursor is
+-- at.  The translation is put back when the answer is there, or earlier if
+-- the document changes or another completion is asked for.  What the probe
+-- makes HLS say about the text is not shown.  The local names around the
+-- cursor, which HLS cannot know then, come from the syntax tree
+-- ("Curly.Lsp.Complete") and are put in front of its items.
+--
 -- The proxy has identifiers of its own for the requests it sends to HLS, and
 -- the requests of HLS to its client are answered here (configuration,
 -- capability registration, edits) or sent on under a new identifier
@@ -79,8 +89,10 @@ import Curly.Ghc.Output
 import Curly.Ghc.Rewrite
 import Curly.Json
 import Curly.Lsp.Build (FileItems (..), Item (..))
+import Curly.Lsp.Complete
 import Curly.Lsp.Framing
 import Curly.Lsp.Position
+import Curly.Lsp.Probe
 import Curly.Lsp.Project
 import Curly.Lsp.SourceMap
 import Curly.Lsp.Uri
@@ -187,6 +199,9 @@ data Sent = Sent
   , sLines   :: M.Map Int Text -- ^ the lines of the source, from 0
   , sParsed  :: ParseResult
   , sMap     :: SourceMap
+  , sAnchors :: Anchors        -- ^ where a probe can put its word
+  , sProbe   :: !(Maybe Integer)
+    -- ^ the completion request for which HLS has a probe in the place of the text
   }
 
 data Unit = Unit
@@ -205,6 +220,8 @@ data Pending = Pending
   { pdKind   :: !Kind
   , pdClient :: !Value   -- ^ the identifier the editor gave the request
   , pdFile   :: !(Maybe FilePath)   -- ^ the curly file it asks about
+  , pdSite   :: !(Maybe (Site, Bool))
+    -- ^ of a completion: where the cursor is, and whether a probe was asked
   }
 
 data Proxy = Proxy
@@ -274,7 +291,8 @@ pump env changed px0
   | not (hlsEnable (envSettings env)) = (px0 { pxTrigger = False }, [])
   | otherwise =
       let (px1, synced) = if pxStatus px0 == Ready then foldl syncOne (px0, []) changed else (px0, [])
-          syncOne (px, out) file = case M.lookup file (pxUnits px) of
+          -- a completion that waits for an answer was asked about another text
+          syncOne (pxA, out0) file = let (px, settled) = settle file pxA; out = out0 ++ settled in case M.lookup file (pxUnits px) of
             Just unit -> let (unit', more) = sync env (pxGeneration px) file unit
                          in (px { pxUnits = M.insert file unit' (pxUnits px) }, out ++ more)
             -- a document the last scan did not see
@@ -329,7 +347,7 @@ start env px = case envRoot env of
         settings = envSettings env
         delay = if pxFailures px == 0 then 0 else envBackoff env * 4 ^ (pxFailures px - 1)
         px' = px { pxStatus = Launching, pxGeneration = generation, pxDecoder = newDecoder
-                 , pxNextId = 2, pxPending = M.singleton 1 (Pending KInitialize JNull Nothing), pxTokens = M.empty }
+                 , pxNextId = 2, pxPending = M.singleton 1 (Pending KInitialize JNull Nothing Nothing), pxTokens = M.empty }
     in ( px'
        , [ Start (HlsStart generation (T.unpack (hlsPath settings)) ("--lsp" : map T.unpack (hlsArguments settings)) root delay)
          , ToHls generation (request 1 "initialize" (initializeParams env root)) ] )
@@ -366,14 +384,14 @@ initializeParams env root = JObject
 -- | The settings HLS gets: those of the client, and below them the two
 -- plugins switched off that judge the style of the generated text.
 haskellSettings :: Env -> Value
-haskellSettings env = merge defaults (hlsHaskell (envSettings env))
+haskellSettings env = overlay defaults (hlsHaskell (envSettings env))
   where
     off = JObject [("globalOn", JBool False)]
     defaults = JObject [("plugin", JObject [("hlint", off), ("stan", off)])]
-    merge (JObject base) (JObject over) =
-      JObject ([(k, maybe v (merge v) (lookup k over)) | (k, v) <- base] ++ [kv | kv@(k, _) <- over, isNothing (lookup k base)])
-    merge base JNull = base
-    merge _ over = over
+    overlay (JObject base) (JObject over) =
+      JObject ([(k, maybe v (overlay v) (lookup k over)) | (k, v) <- base] ++ [kv | kv@(k, _) <- over, isNothing (lookup k base)])
+    overlay base JNull = base
+    overlay _ over = over
 
 -- Bring one module of HLS up to date with its source.
 sync :: Env -> Int -> FilePath -> Unit -> (Unit, [Action])
@@ -390,7 +408,7 @@ sync env generation file unit
               let positions = sourceMap text marked
                   haskell = plainText positions
                   new version = Sent version text (uOverloaded unit) haskell (M.fromDistinctAscList (zip [0 ..] (documentLines text))) parsed
-                                     positions
+                                     positions (anchors (generatedLexOptions haskell) haskell) Nothing
               in case uSent unit of
                    Nothing -> (unit { uSent = Just (new 1) }, [ToHls generation (didOpen (uOutput unit) haskell)])
                    Just sent
@@ -400,8 +418,33 @@ sync env generation file unit
                          , [ToHls generation (didChange (uOutput unit) (sVersion sent + 1) haskell)] )
 
 syncAll :: Env -> Proxy -> (Proxy, [Action])
-syncAll env px = (px { pxUnits = M.fromList [(f, u) | (f, (u, _)) <- results] }, concatMap (snd . snd) results)
-  where results = [(f, sync env (pxGeneration px) f u) | (f, u) <- M.toList (pxUnits px)]
+syncAll env px0 = (px { pxUnits = M.fromList [(f, u) | (f, (u, _)) <- results] }, settled ++ concatMap (snd . snd) results)
+  where
+    (px, settled) = foldl (\(p, out) f -> let (p', more) = settle f p in (p', out ++ more)) (px0, []) (M.keys (pxUnits px0))
+    results = [(f, sync env (pxGeneration px) f u) | (f, u) <- M.toList (pxUnits px)]
+
+-- Put the translation back where HLS has a probe, without waiting for the
+-- answer: the editor gets curly's own names for the completion it asked
+-- for, and HLS is told that its answer is not wanted.
+settle :: FilePath -> Proxy -> (Proxy, [Action])
+settle file px = case M.lookup file (pxUnits px) >>= uSent >>= sProbe of
+  Nothing -> (px, [])
+  Just n ->
+    let (px', restored) = restore n file px
+    in ( px' { pxPending = M.delete n (pxPending px') }
+       , [ a | Just p <- [M.lookup n (pxPending px)]
+             , a <- [ ToClient (response (pdClient p) (maybe JNull (ownAnswer True . fst) (pdSite p)))
+                    , hls px (notify "$/cancelRequest" (JObject [("id", JInt n)])) ] ]
+         ++ restored )
+
+-- Put the translation back if HLS has the probe of this request.
+restore :: Integer -> FilePath -> Proxy -> (Proxy, [Action])
+restore n file px = case M.lookup file (pxUnits px) of
+  Just unit | Just sent <- uSent unit, sProbe sent == Just n ->
+    let version = sVersion sent + 1
+    in ( px { pxUnits = M.insert file unit { uSent = Just sent { sVersion = version, sProbe = Nothing } } (pxUnits px) }
+       , [hls px (didChange (uOutput unit) version (sHaskell sent))] )
+  _ -> (px, [])
 
 -- The Haskell of a source, with position pragmas; 'Nothing' if the source
 -- does not translate.
@@ -460,7 +503,8 @@ reset :: Env -> Proxy -> (Proxy, [Action])
 reset _ px =
   ( px { pxGeneration = pxGeneration px + 1, pxDecoder = newDecoder, pxPending = M.empty, pxTokens = M.empty
        , pxUnits = M.map (\u -> u { uSent = Nothing, uItems = Nothing }) (pxUnits px), pxResolve = False }
-  , [ToClient (response (pdClient p) JNull) | p <- M.elems (pxPending px), pdKind p `notElem` [KInitialize, KShutdown]]
+  , [ ToClient (response (pdClient p) (maybe JNull (ownAnswer True . fst) (pdSite p)))
+    | p <- M.elems (pxPending px), pdKind p `notElem` [KInitialize, KShutdown] ]
     ++ [ ToClient (notify "$/progress" (JObject [("token", JString token), ("value", JObject [("kind", JString "end")])]))
        | (token, (_, True)) <- M.toList (pxTokens px) ]
     ++ [Refresh file | (file, u) <- M.toList (pxUnits px), isJust (uItems u)] )
@@ -518,35 +562,55 @@ forward :: Env -> Method -> Value -> Value -> Proxy -> Maybe (Proxy, [Action])
 forward env method ident ps px
   | pxStatus px /= Ready = Nothing
   | method == Resolve =
-      if pxResolve px && isJust (field "data" ps) then Just (ask KResolve "completionItem/resolve" ps) else Nothing
+      if pxResolve px && isJust (field "data" ps) then Just (ask px Nothing KResolve "completionItem/resolve" ps) else Nothing
   | otherwise = do
-      file <- collapse <$> (path ["textDocument", "uri"] ps >>= asText >>= uriToPath)
+      file <- source
       unit <- M.lookup file (pxUnits px)
       sent <- uSent unit
       line <- fromInteger <$> (path ["position", "line"] ps >>= asInteger)
       character <- fromInteger <$> (path ["position", "character"] ps >>= asInteger)
       let current = envOpen env file
-          lineText = fromMaybe "" (listToMaybe (drop line (documentLines (fromMaybe (sSource sent) current))))
+          text = fromMaybe (sSource sent) current
+          lineText = fromMaybe "" (listToMaybe (drop line (documentLines text)))
           column = characterToColumn (envEncoding env) lineText character
           document = ("textDocument", JObject [("uri", JString (pathToUri (uOutput unit)))])
-          context = [("context", c) | Just c <- [field "context" ps]]
+          site = siteAt text (positionToOffset (envEncoding env) (lineIndex text) (line, character))
+          -- HLS answers nothing behind a dot that is not the dot of a qualified name
+          context = [("context", c) | Just c <- [field "context" ps], method /= Completion || siteMode site /= Field]
           -- where a word is completed HLS looks at the text
           (l', c') = toGenerated (if method == Completion then Utf16 else Utf32) (sMap sent) (line + 1, column)
-          mapped = ("position", JObject [("line", JInt (toInteger l')), ("character", JInt (toInteger c'))])
+          at l c = ("position", JObject [("line", JInt (toInteger l)), ("character", JInt (toInteger c))])
+          mapped = at l' c'
       pure $ case method of
-        Hover -> ask KHover "textDocument/hover" (JObject [document, mapped])
-        Definition -> ask KLocations "textDocument/definition" (JObject [document, mapped])
-        References -> ask KLocations "textDocument/references" (JObject ([document, mapped] ++ context))
-        _ | maybe False (/= sSource sent) current ->
-              -- the text has changed and does not translate: HLS has another one
-              (px, [ToClient (response ident (JObject [("isIncomplete", JBool True), ("items", JArray [])]))])
-          | otherwise ->
-              ask KCompletion "textDocument/completion"
-                (JObject ([document, mapped] ++ context))
+        Hover -> ask px Nothing KHover "textDocument/hover" (JObject [document, mapped])
+        Definition -> ask px Nothing KLocations "textDocument/definition" (JObject [document, mapped])
+        References -> ask px Nothing KLocations "textDocument/references" (JObject ([document, mapped] ++ context))
+        _ -> case askFor site of
+          -- nothing that HLS could add
+          Nothing -> (px, [ToClient (response ident (ownAnswer False site))])
+          Just (wanted, word)
+            | text == sSource sent ->
+                ask px (Just (site, False)) KCompletion "textDocument/completion" (JObject ([document, mapped] ++ context))
+            -- the text has changed and does not translate: HLS has another
+            -- one, and is asked about the word alone
+            | otherwise ->
+                let (px1, settled) = settle file px
+                    found = case probe (sAnchors sent) (sHaskell sent) wanted word of
+                      Nothing | wanted `elem` [AtValue, AtType] -> probe (sAnchors sent) (sHaskell sent) AtNothing word
+                      other -> other
+                in case (found, M.lookup file (pxUnits px1), M.lookup file (pxUnits px1) >>= uSent) of
+                     (Just (probed, (pl, pc)), Just unit1, Just sent1) ->
+                       let version = sVersion sent1 + 1
+                           sent2 = sent1 { sVersion = version, sProbe = Just (pxNextId px1) }
+                           px2 = px1 { pxUnits = M.insert file unit1 { uSent = Just sent2 } (pxUnits px1) }
+                           (px3, asked) = ask px2 (Just (site, True)) KCompletion "textDocument/completion"
+                                              (JObject ([document, at pl pc] ++ context))
+                       in (px3, settled ++ [hls px1 (didChange (uOutput unit1) version probed)] ++ asked)
+                     _ -> (px1, settled ++ [ToClient (response ident (ownAnswer True site))])
   where
-    ask kind name params =
-      ( px { pxNextId = pxNextId px + 1, pxPending = M.insert (pxNextId px) (Pending kind ident source) (pxPending px) }
-      , [hls px (request (pxNextId px) name params)] )
+    ask p site kind name params =
+      ( p { pxNextId = pxNextId p + 1, pxPending = M.insert (pxNextId p) (Pending kind ident source site) (pxPending p) }
+      , [hls p (request (pxNextId p) name params)] )
     source = collapse <$> (path ["textDocument", "uri"] ps >>= asText >>= uriToPath)
 
 -- | The editor cancels a request.
@@ -589,7 +653,10 @@ message1 env message px = case (field "method" message >>= asText, field "id" me
   (Just method, Just ident) -> serverRequest env method ident params px
   (Just method, Nothing) -> serverNotification env method params px
   (Nothing, Just (JInt n)) | Just pending <- M.lookup n (pxPending px) ->
-    answered env pending message px { pxPending = M.delete n (pxPending px) }
+    -- the answer to a probe: HLS gets the translation back
+    let (px', restored) = maybe (px, []) (\file -> restore n file px) (pdFile pending)
+        (px'', out) = answered env pending message px' { pxPending = M.delete n (pxPending px') }
+    in (px'', restored ++ out)
   _ -> (px, [])
   where params = fromMaybe JNull (field "params" message)
 
@@ -637,6 +704,8 @@ serverNotification env method params px = case method of
     unit <- M.lookup source (pxUnits px)
     sent <- uSent unit
     diagnostics <- field "diagnostics" params >>= asArray
+    -- what HLS says about a probe is about no text the user has
+    if any (maybe False probeDiagnostic . (\d -> field "message" d >>= asText)) diagnostics then Nothing else Just ()
     let items = FileItems (sSource sent) (mapMaybe (item env px sent source) diagnostics)
     pure ( px { pxUnits = M.insert source unit { uItems = Just items } (pxUnits px), pxFailures = 0 }
          , [Refresh source | Just items /= uItems unit] )
@@ -802,7 +871,9 @@ answered env pending message px = case pdKind pending of
     translated kind result = case kind of
       KHover -> hover result
       KLocations -> locations result
-      KCompletion -> completions result
+      KCompletion -> case pdSite pending of
+        Just (site, probed) -> merge probed site (completions result)
+        Nothing -> completions result
       _ -> completionItem result
 
     asked = pdFile pending >>= (`M.lookup` pxUnits px) >>= uSent

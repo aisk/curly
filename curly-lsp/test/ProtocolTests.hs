@@ -85,6 +85,7 @@ lifecycle =
                     , ("foldingRangeProvider", JBool True)
                     , ("selectionRangeProvider", JBool True)
                     , ("documentFormattingProvider", JBool True)
+                    , ("completionProvider", JObject [("resolveProvider", JBool False), ("triggerCharacters", JArray [JString "."])])
                     ])
                 , ("serverInfo", JObject [("name", JString "curly-lsp"), ("version", JString "0")])
                 ])

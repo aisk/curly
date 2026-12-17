@@ -35,6 +35,8 @@ library
         Curly.Lsp.Runner
         Curly.Lsp.Project
         Curly.Lsp.SourceMap
+        Curly.Lsp.Probe
+        Curly.Lsp.Complete
         Curly.Lsp.Hls
         Curly.Lsp.Child
         Curly.Lsp.Server
@@ -81,6 +83,7 @@ test-suite lsp
         BuildTests
         OutlineTests
         FormatTests
+        CompleteTests
         ProxyTests
         HlsTests
         FakeHls

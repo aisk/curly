@@ -5,7 +5,7 @@
 -- to the generated text, and the modules of a project.
 module ProxyTests (tests) where
 
-import Control.Monad (forM_, unless)
+import Control.Monad (forM, forM_, unless)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as B
 import qualified Data.ByteString.Lazy as BL
@@ -26,6 +26,7 @@ import Curly.Lsp.Build
 import Curly.Lsp.Hls
 import Curly.Lsp.Json
 import Curly.Lsp.Position
+import Curly.Lsp.Probe (probeMarker)
 import Curly.Lsp.Project
 import Curly.Lsp.Server
 import Curly.Lsp.SourceMap
@@ -43,6 +44,7 @@ tests = testGroup "proxy"
   , testGroup "documents" documents
   , testGroup "diagnostics" diagnostics
   , testGroup "requests" requests
+  , testGroup "completion while typing" typing
   , testGroup "requests of the other server" serverRequests
   , testGroup "failures" failures
   , testGroup "settings" settings
@@ -337,6 +339,25 @@ starting =
       effects @?= []
       (hover, passed) <- client driver (request 5 "textDocument/hover" (at aUri 4 25))
       (map (path ["error", "code"]) hover, passed) @?= ([Just (JInt (-32601))], [])
+  , testCase "off: completion has the names of the syntax tree, and nothing to resolve" $ do
+      driver <- newDriver
+      (out, _) <- client driver (initializeHls (JObject []))
+      map (path ["result", "capabilities", "completionProvider", "resolveProvider"]) out @?= [Just (JBool False)]
+      let text = typed ["fn thrice(count: Int): Int = twice(co"]
+      _ <- client driver (didOpen aUri "curly" 1 text)
+      (reply, effects) <- client driver (request 5 "textDocument/completion" (at aUri 7 37))
+      effects @?= []
+      -- all of them: the editor does the choosing in an answer that is complete
+      map (path ["result", "isIncomplete"]) reply @?= [Just (JBool False)]
+      take 5 (concatMap labels reply) @?= ["count", "twice", "greet", "thrice", "helper"]
+      [path ["result", "items"] m >>= asArray >>= \is -> pure [(field "kind" i, field "detail" i) | i <- take 2 is] | m <- reply]
+        @?= [Just [(Just (JInt 6), Just (JString "local")), (Just (JInt 3), Nothing)]]
+      (resolve, _) <- client driver (request 6 "completionItem/resolve" (JObject [("label", JString "count")]))
+      map (path ["error", "code"]) resolve @?= [Just (JInt (-32601))]
+      -- a document that is not a curly source
+      _ <- client driver (didOpen "file:///work/app/Plain.hs" "haskell" 1 "module Plain where\n")
+      (plain, _) <- client driver (request 7 "textDocument/completion" (at "file:///work/app/Plain.hs" 0 8))
+      plain @?= [answer 7 JNull]
   , testCase "switched on: the capabilities, and a scan when a curly document is opened" $ do
       driver <- newDriver
       (out, _) <- client driver (initializeHls (hlsOn [("outDir", JString "out"), ("sourceDirs", JArray [JString "lib"])]))
@@ -648,16 +669,10 @@ requests =
         [ Just (JObject
             [ ("isIncomplete", JBool True)
             , ("items", JArray
+                -- a name the import of the module lists: in curly's place in the order
                 [ JObject [ ("label", JString "helper"), ("detail", JString ": Maybe<Int> -> Int\nfrom B")
-                          , ("data", JObject [("resolveURI", JString aGen)]), ("insertText", JString "helper") ]
+                          , ("data", JObject [("resolveURI", JString aGen)]), ("insertText", JString "helper"), ("sortText", JString "!10000") ]
                 , JObject [("label", JString "helpful"), ("insertText", JString "helpful")] ]) ]) ]
-  , testCase "completion in a text that does not translate asks nothing and offers nothing" $ do
-      (driver, _, _) <- ready (hlsOn []) modules aText
-      (out, effects) <- event driver (Received (framed (didChange aUri 2 (aText <> "fn broken(: Int = hel\n"))
-                                               <> framed (request 6 "textDocument/completion" (at aUri 7 21))))
-      toServer effects @?= []
-      [field "result" m | m <- out, field "id" m == Just (JInt 6)]
-        @?= [Just (JObject [("isIncomplete", JBool True), ("items", JArray [])])]
   , testCase "a request right behind a change: the change is handed on first" $ do
       (driver, _, _) <- ready (hlsOn []) modules aText
       let longer = aText <> "\nfn thrice(n: Int): Int = hel\n"
@@ -709,10 +724,226 @@ requests =
       (hover, _) <- client driver (request 2 "textDocument/hover" (at aUri 4 26))
       hover @?= [answer 2 JNull]
       _ <- event driver (Scanned (Scan modules))
-      (still, effects) <- client driver (request 3 "textDocument/completion" (at aUri 4 30))
-      (still, toServer effects) @?= ([answer 3 JNull], [])
+      -- completion has the names of the syntax tree until then, and says that more will come
+      (still, effects) <- client driver (request 3 "textDocument/completion" (at aUri 4 27))
+      toServer effects @?= []
+      map (path ["result", "isIncomplete"]) still @?= [Just (JBool True)]
+      concatMap labels still @?= ["helper"]
   ]
-  where answer' asked result = JObject [("jsonrpc", JString "2.0"), ("id", fromMaybe JNull (field "id" asked)), ("result", result)]
+
+answer' :: Value -> Value -> Value
+answer' asked result = JObject [("jsonrpc", JString "2.0"), ("id", fromMaybe JNull (field "id" asked)), ("result", result)]
+
+-- | The labels of the items of an answer to a completion request.
+labels :: Value -> [Text]
+labels m = [l | i <- fromMaybe [] (path ["result", "items"] m >>= asArray), Just l <- [field "label" i >>= asText]]
+
+-- | The text and the version of a change handed to the other server.
+changeOf :: Value -> Maybe (Integer, Text)
+changeOf m = do
+  JString "textDocument/didChange" <- field "method" m
+  version <- path ["params", "textDocument", "version"] m >>= asInteger
+  [change] <- path ["params", "contentChanges"] m >>= asArray
+  text <- field "text" change >>= asText
+  pure (version, text)
+
+-- | A source that does not translate: the module with something being
+-- typed behind it.
+typed :: [Text] -> Text
+typed more = aText <> T.unlines more
+
+-- | Ask for completion at the end of a line of a source that was just
+-- typed: what the editor is told at once, and what the other server gets.
+completeAt :: Driver -> Integer -> Integer -> Text -> Int -> IO ([Value], [Value])
+completeAt driver ident version text line = do
+  let character = T.length (T.splitOn "\n" text !! line)
+  (out, effects) <- event driver (Received (framed (didChange aUri version text)
+                                           <> framed (request ident "textDocument/completion" (at aUri line character))))
+  pure ([m | m <- out, field "id" m == Just (JInt ident)], toServer effects)
+
+-- | The probe among messages for the other server: its version, the line
+-- of the cursor up to the cursor, that line in the translation from one
+-- column in front of the cursor, and the request.
+probeOf :: Text -> [Value] -> IO (Integer, Text, Text, Value)
+probeOf haskell handed = case handed of
+  [change, asked] | Just (version, text) <- changeOf change -> do
+    field "method" asked @?= Just (JString "textDocument/completion")
+    path ["params", "textDocument", "uri"] asked @?= Just (JString aGen)
+    assertBool "the marker" (probeMarker `T.isPrefixOf` text)
+    let l = maybe 0 fromInteger (path ["params", "position", "line"] asked >>= asInteger)
+        c = maybe 0 fromInteger (path ["params", "position", "character"] asked >>= asInteger)
+        before = T.splitOn "\n" haskell
+        changed = T.splitOn "\n" text
+    -- one line is another, and the first one has the marker
+    [n | (n, x, y) <- zip3 [0 :: Int ..] before changed, x /= y] @?= [0, l]
+    pure (version, T.take c (changed !! l), T.drop (c - 1) (before !! l), asked)
+  other -> assertFailure ("a change and a request, not " ++ show (methodsOf other))
+
+typing :: [TestTree]
+typing =
+  [ testCase "a text that does not translate: a probe, the request, the translation again" $ do
+      (driver, generation, _) <- ready (hlsOn []) modules aText
+      let haskell = haskellOf "/work/gen/A.hs" aText
+      (told, handed) <- completeAt driver 6 2 (typed ["fn thrice(count: Int): Int = twice(co"]) 7
+      told @?= []
+      (version, upTo, _, asked) <- probeOf haskell handed
+      (version, T.strip upTo) @?= (2, "co")
+      (reply, effects) <- server driver generation (answer' asked (JObject
+        [ ("isIncomplete", JBool False)
+        , ("items", JArray
+            [ JObject [("label", JString "const"), ("kind", JInt 3), ("sortText", JString "00"), ("textEdit", JObject [("newText", JString "const")])]
+            , JObject [("label", JString "count"), ("kind", JInt 3), ("detail", JString "from Data.Text")]
+            , JObject [("label", JString "Const"), ("kind", JInt 22)]
+            , JObject [("label", JString "COMPLETE"), ("kind", JInt 14)] ]) ]))
+      -- the translation is there again, under the next version
+      map changeOf (toServer effects) @?= [Just (3, haskell)]
+      -- the parameter first; the function of that name from elsewhere is not it, and is not offered next to it
+      map (field "id") reply @?= [Just (JInt 6)]
+      concatMap labels reply @?= ["count", "const"]
+      [field "detail" i | m <- reply, i <- fromMaybe [] (path ["result", "items"] m >>= asArray)] @?= [Just (JString "local"), Nothing]
+      map (path ["result", "isIncomplete"]) reply @?= [Just (JBool True)]
+      -- what translates next is the next version
+      (_, later) <- client driver (didChange aUri 3 (typed ["fn thrice(count: Int): Int = twice(count)"]))
+      map (fmap fst . changeOf) (toServer later) @?= [Just 4]
+  , testCase "the word and the kind of place, for what is typed most" $ do
+      let haskell = haskellOf "/work/gen/A.hs" aText
+          value t = any (`T.isPrefixOf` t) ["twice n", "greet name"]
+          signature t = any (`T.isPrefixOf` t) ["twice ::", "greet ::"]
+          -- in front of the list of the import
+          imported t = "B ( helper);" `T.isSuffixOf` t
+          nowhere = T.null
+          states :: [(String, Text, Int, Text, Text -> Bool, Bool)]
+          states =
+            [ ("an open call bracket", typed ["fn thrice(n: Int): Int = twice(hel"], 7, "hel", value, True)
+            , ("an open block", typed ["fn thrice(n: Int): IO<()> {", "  forM_(items) { x =>", "    putS"], 9, "putS", value, True)
+            , ("an incomplete let", typed ["fn thrice(n: Int): Int {", "  let m = "], 8, "", value, True)
+            , ("behind a qualifier", typed ["fn thrice(n: Int): Int {", "  let m = M."], 8, "M.", value, True)
+            , ("behind the dot of a record", typed ["fn thrice(n: Int): Int = twice(n.fie"], 7, "fie", value, False)
+            , ("a type annotation", typed ["fn thrice(n: In"], 7, "In", signature, True)
+            , ("a qualified type", typed ["fn thrice(n: M.Ma"], 7, "M.Ma", signature, True)
+            , ("an import list", T.replace "import B { helper }" "import B { helper, hel" aText, 2, "hel", nowhere, True)
+            , ("the module of an import", T.replace "import B { helper }" "import B { helper }\nimport Data." aText, 3, "Data.", imported, True)
+            , ("a string interpolation", typed ["fn thrice(n: Int): String = \"${n}: ${sho"], 7, "sho", value, True)
+            , ("the end of the file", aText <> "fn thrice(n: Int): Int = twice(helper(", 7, "", value, True)
+            ]
+      forM_ states $ \(name, text, line, word, place, context) -> do
+        (driver, _, _) <- ready (hlsOn []) modules aText
+        let character = T.length (T.splitOn "\n" text !! line)
+            params = case at aUri line character of
+              JObject members -> JObject (members ++ [("context", JObject [("triggerKind", JInt 2), ("triggerCharacter", JString ".")])])
+              other -> other
+        (out, effects) <- event driver (Received (framed (didChange aUri 2 text) <> framed (request 6 "textDocument/completion" params)))
+        assertBool (name ++ ": no answer yet") (null [() | m <- out, field "id" m == Just (JInt 6)])
+        (_, upTo, there, asked) <- probeOf haskell (toServer effects)
+        assertEqual name word (T.strip upTo)
+        assertBool (name ++ ": the cursor in the translation is at " ++ show there) (place there)
+        -- behind the dot of a record the other server is not told of the dot: it would say nothing
+        assertEqual name context (path ["params", "context"] asked /= Nothing)
+  , testCase "no probe where there is no name to complete" $ do
+      (driver, _, _) <- ready (hlsOn []) modules aText
+      forM_ [(3, "fn thrice(n: Int): String = twice(\"hel"), (4, "fn thrice(n: Int): Int = twice( // hel"), (5, "fn thrice(cou")] $ \(ident, line) -> do
+        (told, handed) <- completeAt driver ident ident (typed [line]) 7
+        handed @?= []
+        map (field "result") told @?= [Just (JObject [("isIncomplete", JBool False), ("items", JArray [])])]
+  , testCase "cancelled: the other server is told, and gets the translation back with its answer" $ do
+      (driver, generation, _) <- ready (hlsOn []) modules aText
+      let haskell = haskellOf "/work/gen/A.hs" aText
+      (_, handed) <- completeAt driver 6 2 (typed ["fn thrice(n: Int): Int = twice(hel"]) 7
+      (_, _, _, asked) <- probeOf haskell handed
+      (_, cancelled) <- client driver (notify "$/cancelRequest" (JObject [("id", JInt 6)]))
+      [(field "method" m, path ["params", "id"] m) | m <- toServer cancelled] @?= [(Just (JString "$/cancelRequest"), field "id" asked)]
+      let problem = JObject [("code", JInt (-32800)), ("message", JString "cancelled")]
+      (reply, effects) <- server driver generation (JObject [("jsonrpc", JString "2.0"), ("id", fromMaybe JNull (field "id" asked)), ("error", problem)])
+      reply @?= [JObject [("jsonrpc", JString "2.0"), ("id", JInt 6), ("error", problem)]]
+      map changeOf (toServer effects) @?= [Just (3, haskell)]
+  , testCase "a second request before the answer: the first gets curly's names, the other server one probe at a time" $ do
+      (driver, generation, _) <- ready (hlsOn []) modules aText
+      let haskell = haskellOf "/work/gen/A.hs" aText
+          text = typed ["fn thrice(count: Int): Int = twice(co"]
+      (_, handed) <- completeAt driver 6 2 text 7
+      (_, _, _, first) <- probeOf haskell handed
+      (out, effects) <- client driver (request 7 "textDocument/completion" (at aUri 7 37))
+      -- the first is answered and given up
+      [(field "id" m, labels m) | m <- out] @?= [(Just (JInt 6), ["count"])]
+      (cancelled, again) <- case toServer effects of
+        [c, back, change, asked] -> do
+          changeOf back @?= Just (3, haskell)
+          pure (c, [change, asked])
+        other -> assertFailure (show (methodsOf other))
+      (field "method" cancelled, path ["params", "id"] cancelled) @?= (Just (JString "$/cancelRequest"), field "id" first)
+      (version, _, _, second) <- probeOf haskell again
+      version @?= 4
+      -- an answer to the first that was under way changes nothing
+      (late, none) <- server driver generation (answer' first (JArray []))
+      (late, toServer none) @?= ([], [])
+      (reply, done) <- server driver generation (answer' second (JArray [JObject [("label", JString "const")]]))
+      [(field "id" m, labels m) | m <- reply] @?= [(Just (JInt 7), ["count", "const"])]
+      map changeOf (toServer done) @?= [Just (5, haskell)]
+  , testCase "the document changes before the answer" $ do
+      (driver, generation, _) <- ready (hlsOn []) modules aText
+      let haskell = haskellOf "/work/gen/A.hs" aText
+      (_, handed) <- completeAt driver 6 2 (typed ["fn thrice(count: Int): Int = twice(co"]) 7
+      (_, _, _, first) <- probeOf haskell handed
+      -- still not a text that translates: the translation is put back
+      (out, effects) <- client driver (didChange aUri 3 (typed ["fn thrice(count: Int): Int = twice(cou"]))
+      [(field "id" m, labels m) | m <- out, field "id" m /= Nothing] @?= [(Just (JInt 6), ["count"])]
+      [(field "method" m, changeOf m) | m <- toServer effects]
+        @?= [(Just (JString "$/cancelRequest"), Nothing), (Just (JString "textDocument/didChange"), Just (3, haskell))]
+      (late, none) <- server driver generation (answer' first (JArray []))
+      (late, toServer none) @?= ([], [])
+      -- one that translates: the probe goes, then the new translation comes
+      (_, again) <- completeAt driver 7 4 (typed ["fn thrice(count: Int): Int = twice(c"]) 7
+      (version, _, _, _) <- probeOf haskell again
+      version @?= 4
+      let good = typed ["fn thrice(count: Int): Int = twice(count)"]
+      (answered, fixed) <- client driver (didChange aUri 5 good)
+      [field "id" m | m <- answered, field "id" m /= Nothing] @?= [Just (JInt 7)]
+      [changeOf m | m <- toServer fixed, field "method" m == Just (JString "textDocument/didChange")]
+        @?= [Just (5, haskell), Just (6, haskellOf "/work/gen/A.hs" good)]
+  , testCase "what the other server says about a probe is not shown" $ do
+      (driver, generation, _) <- ready (hlsOn []) modules aText
+      let haskell = haskellOf "/work/gen/A.hs" aText
+          real = diagnostic (inA (4, 3)) (inA (4, 8)) "Defined but not used"
+          probed = JObject
+            [ ("range", range (0, 13) (0, 31)), ("severity", JInt 1), ("source", JString "pragmas")
+            , ("message", JString "Unsupported extension: CurlyLspCompletion") ]
+      (before, _) <- server driver generation (publishFor aGen [real])
+      map fifth <$> shown aUri before @?= Just ["typecheck"]
+      (_, handed) <- completeAt driver 6 2 (typed ["fn thrice(n: Int): Int = twice(hel"]) 7
+      (_, _, _, asked) <- probeOf haskell handed
+      -- while the probe is there, and late, behind the answer
+      (during, _) <- server driver generation (publishFor aGen [probed])
+      published aUri during @?= []
+      _ <- server driver generation (answer' asked (JArray []))
+      (late, _) <- server driver generation (publishFor aGen [probed])
+      published aUri late @?= []
+      -- the same again for the translation: nothing new to show
+      (same, _) <- server driver generation (publishFor aGen [real])
+      published aUri same @?= []
+      (gone, _) <- server driver generation (publishFor aGen [])
+      fmap (map fifth) (shown aUri gone) @?= Just ["curly"]
+  , testCase "a document that never translated has curly's names only" $ do
+      let text = typed ["fn thrice(count: Int): Int = twice(co"]
+      (driver, _, opened) <- ready (hlsOn []) modules text
+      [u | m <- opened, Just u <- [path ["params", "textDocument", "uri"] m]] @?= [JString bGen]
+      (out, effects) <- client driver (request 6 "textDocument/completion" (at aUri 7 37))
+      toServer effects @?= []
+      [(path ["result", "isIncomplete"] m, labels m) | m <- out] @?= [(Just (JBool True), ["count"])]
+  , testCase "the versions of a document only go up, and the last text is the translation" $ do
+      (driver, generation, _) <- ready (hlsOn []) modules aText
+      let haskell = haskellOf "/work/gen/A.hs" aText
+          keys = [T.take n "fn thrice(count: Int): Int = twice(count" | n <- [35 .. 40]]
+      changes <- fmap concat $ forM (zip [2 ..] keys) $ \(version, line) -> do
+        (_, handed) <- completeAt driver (version + 10) version (typed [line]) 7
+        let asked = [m | m <- handed, field "method" m == Just (JString "textDocument/completion")]
+        answered <- forM asked $ \m -> snd <$> server driver generation (answer' m (JArray []))
+        pure (mapMaybe changeOf (handed ++ concatMap toServer answered))
+      assertBool "probes were handed" (length changes >= 2 * length keys - 2)
+      map fst changes @?= take (length changes) [2 ..]
+      snd (last changes) @?= haskell
+      assertBool "every second text is the translation" (and [t == haskell | (n, t) <- changes, odd n])
+  ]
+  where fifth (_, _, _, _, x) = x
 
 serverRequests :: [TestTree]
 serverRequests =

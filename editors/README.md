@@ -2,9 +2,11 @@
 
 `curly-lsp` is a language server that reports curly's own syntax errors and
 lint findings while you type, gives the outline, the folding ranges and
-the selection ranges of a file, and formats it as `curly fmt` does. It does that for `.curly` files and for `.hs`
-files that start with `{-# OPTIONS_GHC -F -pgmF curly #-}`; it stays silent on
-every other file.
+the selection ranges of a file, formats it as `curly fmt` does, and
+completes the names it can see in the file: the local names at the cursor,
+the declarations of the module and what its imports list. It does that for
+`.curly` files and for `.hs` files that start with
+`{-# OPTIONS_GHC -F -pgmF curly #-}`; it stays silent on every other file.
 
 It knows nothing about types itself, and has two ways to get at them, both
 off by default. It can run the build of the project when a file is saved
@@ -55,8 +57,8 @@ diagnostic ends, which is otherwise taken from the source excerpt.
 
 They travel like the build settings, as `{"curly": {"hls": {"enable":
 true}}}`, and have to be in the `initializationOptions` for the server to
-announce hover and completion. `curly-lsp --hls` or `--hls=PROGRAM` does the
-same from the command line.
+announce hover, definitions and references. `curly-lsp --hls` or
+`--hls=PROGRAM` does the same from the command line.
 
 This is for the layout in which the cabal file compiles `gen/`
 ([examples/gen-dir](../examples/gen-dir)). Before the first use:
@@ -303,10 +305,12 @@ Any LSP client will do: start `curly-lsp`, talk to it over stdin and stdout,
 and attach it to `.curly` files and to Haskell files. The server uses full
 text synchronisation; it publishes diagnostics and answers
 `textDocument/documentSymbol`, `textDocument/foldingRange`,
-`textDocument/selectionRange` and `textDocument/formatting` (the whole
-document; the options of the request are ignored, the style is fixed).
+`textDocument/selectionRange`, `textDocument/formatting` (the whole
+document; the options of the request are ignored, the style is fixed) and
+`textDocument/completion` (the local names at the cursor, the names of the
+module and of its import lists, keywords).
 With haskell-language-server switched on it also answers
-`textDocument/hover`, `textDocument/definition`, `textDocument/references`,
-`textDocument/completion` and `completionItem/resolve`, and it sends the
+`textDocument/hover`, `textDocument/definition`, `textDocument/references`
+and `completionItem/resolve`, completion has everything in scope, and it sends the
 client one kind of request, `window/workDoneProgress/create`, if the client
 said that it shows progress. Without it the server sends no requests.

@@ -13,6 +13,7 @@ module Curly.Lsp.Outline
     -- * As data
   , Symbol (..)
   , symbols
+  , kFunction, kVariable, kStruct, kConstructor, kField, kInterface, kMethod, kObject, kTypeParameter
   , Fold (..)
   , folds
   ) where
@@ -43,6 +44,7 @@ data Symbol = Symbol
   , symChildren :: [Symbol]
   } deriving (Eq, Show)
 
+-- | The kinds of symbols, as LSP numbers them.
 kFunction, kVariable, kStruct, kConstructor, kField, kInterface, kMethod, kObject, kTypeParameter :: Int
 kFunction = 12
 kVariable = 13

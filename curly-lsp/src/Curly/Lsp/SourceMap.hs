@@ -20,6 +20,7 @@ module Curly.Lsp.SourceMap
   ( SourceMap
   , sourceMap
   , plainText
+  , generatedLexOptions
   , toGenerated
   , toSource
   , rangeToSource
@@ -67,12 +68,7 @@ sourceMap source text = SourceMap
   , smSource = sourceLines
   }
   where
-    switches = concat
-      [ extensionSwitches (hsText t)
-      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex defaultHsLexOptions text)
-      , hsKind t == HsPragma ]
-    tokens = hsLex defaultHsLexOptions
-      { hsQuasiQuotes = switchedOn "QuasiQuotes" switches, hsThQuotes = switchedOn "TemplateHaskell" switches } text
+    tokens = hsLex (generatedLexOptions text) text
     sourceLines = M.fromDistinctAscList (zip [1 ..] (documentLines source))
 
     -- what goes: the pragmas, a `LINE` pragma with its line.  A pragma
@@ -101,6 +97,17 @@ sourceMap source text = SourceMap
       , plExact = hsText t `T.isPrefixOf` T.drop (columnIndex line (hsCol t)) line
       , plName = hsKind t `elem` [HsVarId, HsConId, HsKeyword] }
       where line = fromMaybe "" (M.lookup (hsLine t) sourceLines)
+
+-- | How to lex a generated text, with or without position pragmas: by the
+-- extensions its header switches on.
+generatedLexOptions :: Text -> HsLexOptions
+generatedLexOptions text = defaultHsLexOptions
+  { hsQuasiQuotes = switchedOn "QuasiQuotes" switches, hsThQuotes = switchedOn "TemplateHaskell" switches }
+  where
+    switches = concat
+      [ extensionSwitches (hsText t)
+      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex defaultHsLexOptions text)
+      , hsKind t == HsPragma ]
 
 -- The code points in front of a column.
 columnIndex :: Text -> Int -> Int

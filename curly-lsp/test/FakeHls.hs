@@ -12,7 +12,10 @@
 --   word @mistake@ of the text and none without it, and, the first time, one for a
 --   URI that is not an absolute path;
 -- * a hover, a definition and a completion say which position they were
---   asked about;
+--   asked about; a completion also offers the word in front of that
+--   position in the text the peer has, as @word|kind@ for a few kinds;
+-- * a text that asks for a language extension with @Completion@ in its
+--   name gets a diagnostic about that, as the real one would give it;
 -- * a document with the word @CRASH@ in a change ends the process with
 --   exit code 3.
 module FakeHls
@@ -25,7 +28,9 @@ import Control.Monad (forM_, when)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as B
 import qualified Data.ByteString.Char8 as BC
+import Data.Char (isAlphaNum)
 import Data.IORef
+import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -54,21 +59,22 @@ run dir = do
   pid <- getProcessID
   writeFile (dir </> "pid") (show pid)
   first <- newIORef True
+  texts <- newIORef Map.empty
   let loop decoder = do
         bytes <- BS.hGetSome stdin 65536
         when (BS.null bytes) (exitWith (ExitFailure 2))
         let (bodies, next) = feed bytes decoder
         forM_ bodies $ \body -> do
           BS.appendFile (dir </> "received.jsonl") (body <> "\n")
-          either (const (pure ())) (react first) (decode body)
+          either (const (pure ())) (react first texts) (decode body)
         either (const (exitWith (ExitFailure 4))) loop next
   loop newDecoder
 
 write :: Value -> IO ()
 write v = B.hPutBuilder stdout (frame (encode v)) >> hFlush stdout
 
-react :: IORef Bool -> Value -> IO ()
-react first message = case (field "method" message >>= asText, field "id" message) of
+react :: IORef Bool -> IORef (Map.Map Text Text) -> Value -> IO ()
+react first texts message = case (field "method" message >>= asText, field "id" message) of
   (Just "initialize", Just ident) -> write $ answer ident $ JObject
     [ ("capabilities", JObject [("completionProvider", JObject [("resolveProvider", JBool True)])])
     , ("serverInfo", JObject [("name", JString "fake-hls"), ("version", JString "0")]) ]
@@ -87,13 +93,18 @@ react first message = case (field "method" message >>= asText, field "id" messag
     , ("range", JObject [("start", position), ("end", position)]) ]
   (Just "textDocument/definition", Just ident) -> write $ answer ident $ JArray
     [JObject [("uri", JString uri), ("range", JObject [("start", position), ("end", position)])]]
-  (Just "textDocument/completion", Just ident) -> write $ answer ident $ JObject
-    [ ("isIncomplete", JBool False)
-    , ("items", JArray
-        [ JObject
+  (Just "textDocument/completion", Just ident) -> do
+    content <- Map.findWithDefault "" uri <$> readIORef texts
+    let upTo = T.take (integer "character") (fromMaybe "" (lookup (integer "line") (zip [0 ..] (T.splitOn "\n" content))))
+        word = T.takeWhileEnd (\c -> isAlphaNum c || c `elem` ("_'." :: String)) upTo
+    write $ answer ident $ JObject
+      [ ("isIncomplete", JBool False)
+      , ("items", JArray (
+          JObject
             [ ("label", JString ("completion " <> place))
             , ("textEdit", JObject [("range", JObject [("start", position), ("end", position)]), ("newText", JString "fromFake")])
-            , ("command", JObject [("title", JString "import"), ("command", JString "fake.import")]) ] ]) ]
+            , ("command", JObject [("title", JString "import"), ("command", JString "fake.import")]) ]
+          : [ JObject [("label", JString (word <> "|" <> T.pack (show kind))), ("kind", JInt kind)] | kind <- [3, 6, 9, 22] ])) ]
   (Just "shutdown", Just ident) -> write (answer ident JNull)
   (Just "exit", _) -> exitWith ExitSuccess
   (Just method, Just ident) -> write $ JObject
@@ -106,17 +117,24 @@ react first message = case (field "method" message >>= asText, field "id" messag
     uri = text ["textDocument", "uri"]
     position = fromMaybe JNull (field "position" params)
     number k = maybe "?" (T.pack . show) (field k position >>= asInteger)
+    integer k = maybe 0 fromInteger (field k position >>= asInteger) :: Int
     place = T.concat [number "line", ":", number "character", " ", uri]
     document content = do
+      modifyIORef' texts (Map.insert uri content)
+      let extension = T.takeWhile isAlphaNum (T.drop (T.length "{-# LANGUAGE ") content)
       write $ notify "textDocument/publishDiagnostics" $ JObject
         [ ("uri", JString uri)
-        , ("diagnostics", JArray
+        , ("diagnostics", JArray (
+            [ JObject
+                [ ("range", JObject [("start", at 0 13), ("end", at 0 (13 + toInteger (T.length extension)))])
+                , ("severity", JInt 1), ("source", JString "pragmas"), ("message", JString ("Unsupported extension: " <> extension)) ]
+            | "Completion" `T.isInfixOf` extension ] ++
             [ JObject
                 [ ("range", JObject [("start", at line column), ("end", at line (column + 7))])
                 , ("severity", JInt 1), ("source", JString "fake"), ("message", JString "a mistake") ]
             | (before, found) <- [T.breakOn "mistake" content], not (T.null found)
             , let line = toInteger (T.count "\n" before)
-                  column = toInteger (T.length (T.takeWhileEnd (/= '\n') before)) ]) ]
+                  column = toInteger (T.length (T.takeWhileEnd (/= '\n') before)) ])) ]
       isFirst <- atomicModifyIORef' first (\b -> (False, b))
       when isFirst $ write $ notify "textDocument/publishDiagnostics" $ JObject
         [ ("uri", JString "file://src/A.curly")

@@ -131,8 +131,10 @@ scripted =
         send input (request 2 "textDocument/completion" (JObject
           [("textDocument", JObject [("uri", JString aUri)]), ("position", JObject [("line", JInt 4), ("character", JInt 30)])]))
         completion <- last <$> receiveUntil output (\m -> field "id" m == Just (JInt 2))
+        -- the name the module imports first, then what the peer has
         case path ["result", "items"] completion >>= asArray of
-          Just [item] -> do
+          Just (own : item : _) -> do
+            field "label" own @?= Just (JString "helper")
             field "insertText" item @?= Just (JString "fromFake")
             (field "textEdit" item, field "command" item) @?= (Nothing, Nothing)
           other -> assertFailure (show other)
@@ -149,6 +151,73 @@ scripted =
       -- its two requests were answered, under its identifiers
       sort [n | m <- got, field "method" m == Nothing, Just (JInt n) <- [field "id" m]] @?= [1, 2]
       assertBool ("it was told to leave: " ++ show (methodsOf got)) (["shutdown", "exit"] == drop (length (methodsOf got) - 2) (methodsOf got))
+  , testCase "completion in texts that do not translate: the peer has the word, and the translation again afterwards" $ do
+      (dir, fake) <- project "hls-typing"
+      let aUri = pathToUri (dir </> "src/A.curly")
+          typed more = aText <> T.unlines more
+          states :: [(String, Text, Int, Text, [Text])]
+          states =
+            [ ("an open call bracket", typed ["fn thrice(count: Int): Int = twice(co"], 7, "co", ["count"])
+            , ("an open block", typed ["fn thrice(n: Int): IO<()> {", "  forM_(items) { item =>", "    putS"], 9, "putS", [])
+            , ("an incomplete let", typed ["fn thrice(n: Int): Int {", "  let m = "], 8, "", ["n"])
+            , ("behind a qualifier", typed ["fn thrice(n: Int): Int {", "  let m = M."], 8, "M.", [])
+            , ("behind the dot of a record", typed ["fn thrice(n: Int): Int = twice(n.fie"], 7, "fie", [])
+            , ("a type annotation", typed ["fn thrice(n: In"], 7, "In", [])
+            , ("an import list", T.replace "import B { helper }" "import B { helper, hel" aText, 2, "hel", [])
+            , ("the module of an import", T.replace "import B { helper }" "import B { helper }\nimport Data." aText, 3, "Data.", [])
+            , ("a string interpolation", typed ["fn thrice(n: Int): String = \"${n}: ${sho"], 7, "sho", [])
+            , ("the end of the file", aText <> "fn thrice(n: Int): Int = twice(helper(", 7, "", ["n"])
+            ]
+          labelsOf m = [l | i <- fromMaybe [] (path ["result", "items"] m >>= asArray), Just l <- [field "label" i >>= asText]]
+          completionAt ident text line = request ident "textDocument/completion" (JObject
+            [ ("textDocument", JObject [("uri", JString aUri)])
+            , ("position", JObject [("line", JInt (toInteger line)), ("character", JInt (toInteger (T.length (T.splitOn "\n" text !! line))))]) ])
+      shownToEditor <- withFake fake [] $ \input output wait -> do
+        open input dir aText
+        opened <- receiveUntil output (isPublish aUri (\p -> sources p == ["curly", "fake"]))
+        during <- forM (zip [10 ..] states) $ \(ident, (name, text, line, word, own)) -> do
+          send input (didChange aUri (ident - 8) text)
+          send input (completionAt ident text line)
+          got <- receiveUntil output (\m -> field "id" m == Just (JInt ident))
+          let offered = labelsOf (last got)
+          assertBool (name ++ ": the peer saw " ++ show word ++ ", offered " ++ show offered) (any ((word <> "|") `T.isPrefixOf`) offered)
+          assertEqual (name ++ ": the names of the syntax tree come first") own (take (length own) offered)
+          pure got
+        -- requests on each other's heels, one of them cancelled: an answer for each
+        let text = typed ["fn thrice(count: Int): Int = twice(co"]
+        send input (didChange aUri 30 text)
+        forM_ [40 .. 44] $ \ident -> send input (completionAt ident text 7)
+        send input (notify "$/cancelRequest" (JObject [("id", JInt 44)]))
+        send input (completionAt 45 text 7)
+        hurried <- receiveUntil output (\m -> field "id" m == Just (JInt 45))
+        sort [n | m <- hurried, Just (JInt n) <- [field "id" m]] @?= [40 .. 45]
+        send input (request 3 "shutdown" JNull)
+        end <- receiveUntil output (\m -> field "id" m == Just (JInt 3))
+        send input (notify "exit" JNull)
+        code <- wait
+        code @?= ExitSuccess
+        pure (opened ++ concat during ++ hurried ++ end)
+      -- the diagnostic the peer has for a probe never reaches the editor, and its own stays
+      assertBool "nothing about the probes" $
+        null [() | m <- shownToEditor, d <- fromMaybe [] (path ["params", "diagnostics"] m >>= asArray), field "source" d == Just (JString "pragmas")]
+      got <- FakeHls.received fake
+      let changes = [ (version, text)
+                    | m <- got, path ["params", "textDocument", "uri"] m == Just (JString (pathToUri (dir </> "gen/A.hs")))
+                    , Just version <- [path ["params", "textDocument", "version"] m >>= asInteger]
+                    , Just text <- [ path ["params", "textDocument", "text"] m >>= asText
+                                   , path ["params", "contentChanges"] m >>= asArray >>= \cs -> case cs of
+                                       [c] -> field "text" c >>= asText
+                                       _ -> Nothing ] ]
+          probing = T.isPrefixOf "{-# LANGUAGE CurlyLspCompletion #-}" . snd
+          translation = snd (head changes)
+      assertBool "the versions go up" (and (zipWith (<) (map fst changes) (drop 1 (map fst changes))))
+      assertBool ("a probe for every state: " ++ show (length (filter probing changes))) (length (filter probing changes) >= length states + 1)
+      -- behind every probe the translation, and never two probes in a row
+      assertBool "the translation behind every probe" $
+        and [not (probing x) || snd y == translation | (x, y) <- zip changes (drop 1 changes)] && not (probing (last changes))
+      assertBool "nothing but the translation and probes" (all (\c -> probing c || snd c == translation) changes)
+      let asked = [m | m <- got, field "method" m == Just (JString "textDocument/completion")]
+      assertBool "the requests reached the peer" (length asked >= length states + 1)
   , testCase "the peer dies: the user is told, it is started again and gets the documents again" $ do
       (dir, fake) <- project "hls-crash"
       let aUri = pathToUri (dir </> "src/A.curly")
@@ -329,7 +398,7 @@ session hls ghc cabal = do
           g <- group
           forM_ g $ \pid -> do
             kb <- groupMemory (fromIntegral pid)
-            atomicModifyIORef' peak (\p -> (max p kb, ()))
+            atomicModifyIORef' peak (\p -> let m = max p kb in m `seq` (m, ()))
           threadDelay 250000
           sample
         at uri l ch = JObject [("textDocument", JObject [("uri", JString uri)]), ("position", JObject [("line", JInt l), ("character", JInt ch)])]
@@ -418,6 +487,70 @@ session hls ghc cabal = do
     assertBool ("insertWith among " ++ show (labels qualified)) ("insertWith" `elem` labels qualified)
     send input (didChange countUri 3 countText)
 
+    -- completion while typing: texts that do not translate, the cursor at the ¦
+    let line = "    TIO.putStrLn(c.word <> \": \" <> tshow(c.times))"
+        swap old new base = let (front, rest) = T.breakOn old base in front <> new <> T.drop (T.length old) rest
+        cut old new base = fst (T.breakOn old base) <> new <> "\n"
+        behind old new base = let (front, rest) = T.breakOn old base
+                                  (upTo, more) = T.breakOn "\n" rest
+                              in front <> upTo <> "\n" <> new <> more
+        append new base = base <> "\n" <> new <> "\n"
+        inMain = (mainUri, mainText)
+        inCount = (countUri, countText)
+        states :: [(String, (Text, Text), Text -> Text, [Text])]
+        states =
+          [ ("an open call bracket", inMain, swap line "    TIO.putStrLn(c.word <> \": \" <> tsh¦", ["tshow"])
+          , ("a local name in an open call", inMain, behind "let counts =" "  let best = top(3, cou¦", ["counts"])
+          , ("an open block at the end of the file", inMain, cut line "    TIO.putS¦", ["putStrLn"])
+          , ("an incomplete let behind a qualifier", inCount, behind "let counted =" "  let keys = M.¦", ["assocs"])
+          , ("a qualified name in an open call", inCount, behind "let counted =" "  let keys = sum(M.ele¦", ["elems"])
+          , ("the variable of an unfinished arm", inCount, append "fn describe(c: Count): Text = match (c.times) {\n  0 -> T.pack(\"none\")\n  many -> tshow(ma¦", ["many"])
+          , ("the result type of a declaration", inCount, append "fn total(counts: M.Map<Text, Int>): In¦", ["Int"])
+          , ("a qualified type", inCount, append "fn total(counts: M.Ma¦", ["Map"])
+          , ("a type of the module", inCount, append "fn render(c: Cou¦", ["Count"])
+          , ("behind the dot of a record", inMain, swap line "    TIO.putStrLn(c.wo¦", ["word"])
+          , ("an import list", inCount, swap "import Data.List { sortBy }" "import Data.List { sortBy, sortO¦", ["sortOn"])
+          , ("the module of an import", inCount, behind "import Data.Text as T" "import Data.Li¦", ["List"])
+          , ("a string interpolation", inMain, swap line "    TIO.putStrLn(\"${c.word}: ${tsh¦", ["tshow"])
+          , ("a field in a string interpolation", inMain, swap line "    TIO.putStrLn(\"${c.word}: ${tshow(c.ti¦)}\")", ["times"])
+          , ("a parameter at the end of the file", inCount, append "fn total(counts: M.Map<Text, Int>): Int = sum(M.elems(cou¦", ["counts"])
+          , ("the parameter of a lambda", inCount, swap ", w, 1, seen), M.empty, tokens(text))" ", w, 1, se¦", ["seen"])
+          , ("a loop variable", inMain, swap ("  forM_(top(3, counts)) { c =>\n" <> line) "  for (let entry <- top(3, counts)) {\n    TIO.putStrLn(ent¦", ["entry"])
+          , ("a constraint", inCount, swap "where Show<a> = T.pack(show(x))" "where Sh¦", ["Show"])
+          , ("damage elsewhere in the file", inCount, swap "  take(n, sortBy(comparing" "fn broken(: Int = 1\n  take(n, sortB¦y(comparing", ["sortBy"])
+          , ("a local function", inCount, swap "  take(n, sortBy(comparing(c => (Down(c.times), c.word)), counted))" "  fn score(c: Count): Int = c.times\n  take(n, sortBy(comparing(sco¦", ["score"])
+          ]
+    beforeTyping <- seen c
+    typingTimes <- forM (zip [10 ..] states) $ \(version, (name, (uri, base), edit, wanted)) -> do
+      let (front, back) = T.breakOn "¦" (edit base)
+          text = front <> T.drop 1 back
+          l = toInteger (T.count "\n" front)
+          ch = toInteger (T.length (T.takeWhileEnd (/= '\n') front))
+      assertBool (name ++ ": the example has the place") (not (T.null back))
+      send input (didChange uri (2 * version) text)
+      (offered, time) <- timed (ask c "textDocument/completion" (at uri l ch))
+      assertBool (name ++ ": " ++ show wanted ++ " among " ++ show (labels offered)) (all (`elem` labels offered) wanted)
+      assertBool (name ++ ": nothing that edits") (all (\i -> all (\k -> field k i == Nothing) ["textEdit", "additionalTextEdits", "command"]) (items offered))
+      send input (didChange uri (2 * version + 1) base)
+      pure time
+    -- afterwards the language server has the translation again: the answers are those of before
+    (again, _) <- askUntil c 60 "textDocument/hover" (at mainUri 11 17) (/= JNull)
+    field "range" again @?= field "range" (location mainUri (11, 15) (11, 25))
+    there <- ask c "textDocument/definition" (at mainUri 11 28)
+    there @?= JArray [location mainUri (7, 3) (7, 9)]
+    -- and an error that comes now is at its place
+    planting <- seen c
+    send input (didChange mainUri 80 wrong)
+    replanted <- diagnosticsOf mainUri planting "the type error again" (not . null . typeErrors)
+    map (\(l1, c1, l2, c2, _, _) -> (l1, c1, l2, c2)) (typeErrors (fromMaybe JNull (field "params" replanted))) @?= [(13, 25, 13, 32)]
+    cleared <- seen c
+    send input (didChange mainUri 81 mainText)
+    _ <- diagnosticsOf mainUri cleared "the error to go again" (null . typeErrors)
+    typingMessages <- drop beforeTyping . reverse <$> readIORef inbox
+    assertBool "nothing of the probes is shown" $
+      null [d | m <- typingMessages, d <- fromMaybe [] (path ["params", "diagnostics"] m >>= asArray)
+              , field "source" d == Just (JString "pragmas") || maybe False ("CurlyLspCompletion" `T.isInfixOf`) (field "message" d >>= asText)]
+
     -- the outline is curly's own, with the language server running
     outline <- ask c "textDocument/documentSymbol" (JObject [("textDocument", JObject [("uri", JString mainUri)])])
     [n | s <- fromMaybe [] (asArray outline), Just n <- [field "name" s >>= asText]] @?= ["sample", "main"]
@@ -445,6 +578,8 @@ session hls ghc cabal = do
       , "hover " ++ ms hoverTime ++ ", definition " ++ ms sameTime ++ " (in another module: first answer after " ++ s1 otherWait ++ ")"
       , "references " ++ ms referencesTime ++ " (from another module: first complete answer after " ++ s1 acrossWait ++ ")"
       , "a type error " ++ ms errorTime ++ " after the change, gone " ++ ms fixTime ++ " after the correction; completion " ++ ms completionTime
+      , "completion while typing, " ++ show (length typingTimes) ++ " texts that do not translate: median "
+          ++ ms (sort typingTimes !! (length typingTimes `div` 2)) ++ ", slowest " ++ ms (maximum typingTimes)
       , "progress notifications passed on: " ++ show progress
       , "peak memory of the language server and its children: " ++ show (kb `div` 1024) ++ " MB" ]))
     `finally` killAll
@@ -457,14 +592,15 @@ groupMemory :: Int -> IO Int
 groupMemory group = do
   entries <- listDirectory "/proc"
   fmap sum $ forM [e | e <- entries, all (`elem` ['0' .. '9']) e] $ \pid -> do
-    stat <- try (readFile ("/proc" </> pid </> "stat")) :: IO (Either SomeException String)
+    -- read at once: the process may be gone a moment later
+    stat <- try (BC.unpack <$> BS.readFile ("/proc" </> pid </> "stat")) :: IO (Either SomeException String)
     case stat of
       -- pid (name) state ppid pgrp ...: the name can have blanks and parentheses
       Right text | (_ : _ : pgrp : _) <- words (reverse (takeWhile (/= ')') (reverse text))), pgrp == show group -> rss pid
       _ -> pure 0
   where
     rss pid = do
-      status <- try (readFile ("/proc" </> pid </> "status")) :: IO (Either SomeException String)
+      status <- try (BC.unpack <$> BS.readFile ("/proc" </> pid </> "status")) :: IO (Either SomeException String)
       pure (case status of
         Right text -> sum [read kb | ("VmRSS:" : kb : _) <- map words (lines text)]
         Left _ -> 0)

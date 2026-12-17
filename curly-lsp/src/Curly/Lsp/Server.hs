@@ -2,7 +2,7 @@
 -- Module      : Curly.Lsp.Server
 -- Description : The language server
 --
--- Six things, for the documents that are curly sources:
+-- Seven things, for the documents that are curly sources:
 --
 -- * the diagnostics of the parser, the lint and the emitter, published
 --   again after every change;
@@ -14,9 +14,13 @@
 -- * the outline, folding ranges and selection ranges of a document
 --   ("Curly.Lsp.Outline");
 -- * formatting of a whole document ("Curly.Format"), as @curly fmt@ does it;
+-- * completion of the names the syntax tree has: the local names in scope
+--   at the cursor, the declarations of the module, the names its imports
+--   list and the keywords ("Curly.Lsp.Complete");
 -- * if the client switched it on, what a haskell-language-server process
 --   says about the generated Haskell of a project: its diagnostics, hover,
---   definitions, references and completions ("Curly.Lsp.Hls");
+--   definitions, references and the names to complete that curly cannot
+--   know ("Curly.Lsp.Hls");
 -- * nothing else that needs types.
 --
 -- The server is a pure function of the events it gets.  'step' takes the
@@ -83,6 +87,7 @@ import Curly.Lint
 import Curly.Parser (parseModule)
 import Curly.Lsp.Build
 import Curly.Lsp.Child
+import Curly.Lsp.Complete (ownAnswer, siteAt)
 import Curly.Lsp.Framing
 import Curly.Lsp.Header
 import Curly.Lsp.Hls
@@ -254,8 +259,13 @@ request cfg st method ident ps = case method of
         in case forward (environment cfg st1) what ident ps (stProxy st1) of
              Just result -> let (st2, out) = absorb st1 result in (st2, published ++ out)
              -- it is not running or does not have the document: no answer
-             -- for a position, and an item stays as it is
-             Nothing -> (st1, published ++ [response ident (if what == Resolve then ps else JNull)])
+             -- for a position, an item stays as it is, and completion has
+             -- curly's own names until it is there
+             Nothing -> (st1, published ++ [response ident (case what of
+               Resolve -> ps
+               Completion -> completion True
+               _ -> JNull)])
+  "textDocument/completion" -> (st, [response ident (completion False)])
   _ -> (st, [errorResponse ident methodNotFound ("method not found: " <> method)])
   where
     formatting = fromMaybe JNull $ do
@@ -263,6 +273,16 @@ request cfg st method ident ps = case method of
       doc <- M.lookup uri (stDocs st)
       _ <- isCurlyDocument uri (docLanguage doc) (docText doc)
       pure (formattingEdits (stEncoding st) (docText doc))
+    -- the names the syntax tree has; marked incomplete if the other
+    -- language server is going to have more
+    completion incomplete = fromMaybe JNull $ do
+      uri <- path ["textDocument", "uri"] ps >>= asText
+      doc <- M.lookup uri (stDocs st)
+      _ <- isCurlyDocument uri (docLanguage doc) (docText doc)
+      line <- path ["position", "line"] ps >>= asInteger
+      character <- path ["position", "character"] ps >>= asInteger
+      let offset = positionToOffset (stEncoding st) (lineIndex (docText doc)) (fromInteger line, fromInteger character)
+      pure (ownAnswer incomplete (siteAt (docText doc) offset))
     -- the answer for the document of the request; null for one that is not
     -- open or not a curly source
     onDocument answer = fromMaybe JNull $ do
@@ -332,6 +352,8 @@ initializeResult cfg enc hls = JObject
       , ("foldingRangeProvider", JBool True)
       , ("selectionRangeProvider", JBool True)
       , ("documentFormattingProvider", JBool True)
+      -- the names of the syntax tree, and with haskell-language-server the rest
+      , ("completionProvider", JObject [("resolveProvider", JBool (hlsEnable hls)), ("triggerCharacters", JArray [JString "."])])
       ] ++
       -- answered through haskell-language-server
       [ member
@@ -339,8 +361,7 @@ initializeResult cfg enc hls = JObject
       , member <-
           [ ("hoverProvider", JBool True)
           , ("definitionProvider", JBool True)
-          , ("referencesProvider", JBool True)
-          , ("completionProvider", JObject [("resolveProvider", JBool True), ("triggerCharacters", JArray [JString "."])]) ] ])
+          , ("referencesProvider", JBool True) ] ])
   , ("serverInfo", JObject [("name", JString "curly-lsp"), ("version", JString (cfgVersion cfg))])
   ]
 

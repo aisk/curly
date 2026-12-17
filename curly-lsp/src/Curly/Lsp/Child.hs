@@ -49,10 +49,14 @@ data Children = Children
 
 data Running = Running
   { runGeneration :: !Int
-  , runQueue      :: Chan BS.ByteString
+  , runQueue      :: Chan Item
   , runThread     :: ThreadId      -- ^ waits, starts the process and reads its output
   , runSlot       :: MVar Slot
   }
+
+-- | What the writer of a process is given: bytes for its standard input, or
+-- a mark that is filled when everything before it has been written.
+data Item = Bytes BS.ByteString | Written (MVar ())
 
 -- | Where the process of a start is.
 data Slot = Waiting | Cancelled | Started ProcessHandle
@@ -71,7 +75,7 @@ newChildren output ended = do
         thread <- forkIO (run request queue slot)
         pure (Just (Running (startGeneration request) queue thread slot))
       send generation bytes = withMVar current $ \running -> case running of
-        Just r | runGeneration r == generation -> writeChan (runQueue r) bytes
+        Just r | runGeneration r == generation -> writeChan (runQueue r) (Bytes bytes)
         _ -> pure ()
       stop grace = modifyMVar_ current $ \running -> do
         mapM_ (end leaving grace) running
@@ -79,7 +83,7 @@ newChildren output ended = do
       kill = do
         stop 0
         handles <- readMVar leaving
-        mapM_ (finish 0) handles
+        mapM_ (finish soon) handles
   pure (Children start send (stop 2000000) kill)
   where
     run request queue slot = do
@@ -100,7 +104,9 @@ newChildren output ended = do
         Just (Right (Just stdinEnd, Just stdoutEnd, Just stderrEnd, ph)) -> do
           hSetBinaryMode stdinEnd True
           hSetBinaryMode stdoutEnd True
-          writer <- forkIO (ignore (forever (readChan queue >>= BS.hPut stdinEnd >> hFlush stdinEnd)))
+          writer <- forkIO (ignore (forever (readChan queue >>= \item -> case item of
+            Bytes bytes -> BS.hPut stdinEnd bytes >> hFlush stdinEnd
+            Written mark -> putMVar mark ())))
           drain <- forkIO (ignore (forever (BS.hGetSome stderrEnd 65536 >>= \b -> when (BS.null b) (throwIO (userError "end")))))
           let pump = do
                 bytes <- either (\e -> const BS.empty (e :: IOException)) id <$> try (BS.hGetSome stdoutEnd 65536)
@@ -122,11 +128,17 @@ newChildren output ended = do
         _ -> (Cancelled, Nothing)
       case state of
         Nothing -> killThread (runThread running)
-        Just ph
-          | grace > 0 -> do
+        Just ph -> do
+          -- what was queued for it, the request to leave above all, is
+          -- written before anything is done to the process
+          mark <- newEmptyMVar
+          writeChan (runQueue running) (Written mark)
+          void (timeout 500000 (takeMVar mark))
+          if grace > 0
+            then do
               modifyMVar_ leaving (pure . (ph :))
               void (forkIO (finish grace ph >> killThread (runThread running)))
-          | otherwise -> finish 0 ph >> killThread (runThread running)
+            else finish soon ph >> killThread (runThread running)
 
     -- Wait for a process to end, then interrupt its group, then terminate it.
     finish :: Int -> ProcessHandle -> IO ()
@@ -138,5 +150,8 @@ newChildren output ended = do
           ignore (interruptProcessGroupOf ph)
           stopped <- timeout 2000000 (waitForProcess ph)
           when (isNothing stopped) (ignore (terminateProcess ph) >> void (timeout 2000000 (waitForProcess ph)))
+
+    -- the time a process has to read what was just written to it
+    soon = 300000 :: Int
 
     ignore io = void (try io :: IO (Either SomeException ()))

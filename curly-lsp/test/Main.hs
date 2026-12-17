@@ -4,6 +4,7 @@ import System.Environment (lookupEnv)
 import Test.Tasty
 
 import qualified BuildTests
+import qualified CompleteTests
 import qualified FakeHls
 import qualified FormatTests
 import qualified HlsTests
@@ -22,5 +23,5 @@ main = do
   case fake of
     Just dir -> FakeHls.run dir
     Nothing -> defaultMain $ testGroup "curly-lsp"
-      [ JsonTests.tests, PositionTests.tests, ProtocolTests.tests, BuildTests.tests, OutlineTests.tests, FormatTests.tests
+      [ JsonTests.tests, PositionTests.tests, ProtocolTests.tests, BuildTests.tests, OutlineTests.tests, FormatTests.tests, CompleteTests.tests
       , ProxyTests.tests, ProcessTests.tests, HlsTests.tests ]

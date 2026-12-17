@@ -11,7 +11,7 @@ in a project. The language itself is described in [language.md](language.md).
 | `curly diag` | `curly` | run a build command, show the types in GHC's messages in curly notation and add hints to its diagnostics |
 | `curly fmt` | `curly` | format curly source files |
 | `curly migrate` | `curly` | move a package from the generated-directory layout to the preprocessor layout, or back |
-| `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, formatting; if that is switched on, GHC's diagnostics from the build, or types, hover, completion and definitions from a haskell-language-server it runs |
+| `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, formatting, completion of the names in the file; if that is switched on, GHC's diagnostics from the build, or types, hover, completion and definitions from a haskell-language-server it runs |
 | `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output, for GHC or, with `--pretty`, for readers |
 
 Every program and every subcommand prints its usage with `--help` or `-h`, on
@@ -965,6 +965,21 @@ syntax tree; the first three work on files with syntax errors:
   syntax errors, which is left alone. The formatting options of the request
   (tab size and the like) are ignored: the style is fixed. There is no range
   formatting.
+- `textDocument/completion`: the names the syntax tree has. These are the
+  local names in scope at the cursor (parameters, `let` and `var` bindings,
+  the variables of the patterns of the enclosing `match` arms, loop and
+  generator variables, the parameters of lambdas and trailing blocks, local
+  `fn`s), the declarations of the module with its constructors, fields and
+  methods, the names its imports list and their `as` aliases, and the
+  keywords that can start a declaration or a statement there. A name bound
+  further down is not offered, a name bound twice is offered once. The
+  place decides the kind: types behind a `:`, in a type argument and in a
+  `where` constraint, constructors in a pattern, fields behind the dot of a
+  record, nothing in a comment, in the text of a string or where a new name
+  is being written. It works in a file with syntax errors: the cursor
+  usually is in one. It does not know what an import without a list brings
+  into scope, nor the Prelude; that takes
+  haskell-language-server (below).
 
 It knows nothing about types itself. For a project with the
 generated-directory layout it can run haskell-language-server and pass on
@@ -1068,8 +1083,9 @@ They are read like the build settings: from `initializationOptions` and
 or without the outer `curly`. On the command line `--hls` switches the proxy
 on, `--hls=PROGRAM` names the program as well, and `--hls-arg=ARG`,
 `--hls-out-dir=DIR` and `--hls-source-dir=DIR` are the other three (the
-first and the last may be repeated). The server announces hover, completion,
-definitions and references in its answer to `initialize`, so switch the
+first and the last may be repeated). The server announces hover,
+definitions, references and the resolving of completion items in its answer
+to `initialize`, so switch the
 proxy on there or on the command line; when it is switched on later the
 process is started, but an editor that goes by the announcement will not
 ask.
@@ -1109,8 +1125,12 @@ What you get, in the `.curly` files:
 - **Go to definition** and **find references**, within a module and across
   the curly modules of the project. HLS brings its index of references up
   to date when a file is saved.
-- **Completion**, with the type and the documentation of an item when the
-  editor asks for them. An item inserts its name and nothing else.
+- **Completion** of everything in scope, also qualified names (`M.ins`),
+  the modules that can be imported and the names for an import list, with
+  the type and the documentation of an item when the editor asks for them.
+  The names curly knows itself come first, the local ones in front. An item
+  inserts its name and nothing else. It works while you type, when the text
+  does not translate; see below for how.
 
 The outline (`textDocument/documentSymbol`) stays curly's own. It needs no
 compiler, works in a file with syntax errors and before HLS has loaded the
@@ -1135,6 +1155,21 @@ How it works, as far as it explains the limits:
 - A text with syntax errors is not translated. HLS keeps the last
   translation, its diagnostics stay on the lines that did not change, and
   curly's own diagnostics say what is wrong.
+- Completion in such a text, which is most of the texts completion is asked
+  in, goes by what HLS does: it takes the word in front of the cursor from
+  the text and the names from the last module it could compile. So the
+  server gives HLS the last translation with one line replaced by the word
+  that is being typed (a qualifier included), asks for the completion at
+  the end of that word, and gives HLS the translation back when the answer
+  is there. The line is one inside a declaration of the right kind, a
+  function for an expression, a type signature for a type, an import for a
+  module name, because HLS chooses between values, types and modules by the
+  declaration the cursor is in. The first line of that text asks for a
+  language extension that does not exist; HLS then does not compile the
+  text and says one thing about it, which the server recognises and does
+  not show. One such question is under way at a time: a new request or a
+  change of the document answers the one before with curly's names and
+  takes it back. On the example below it took 25 to 35 milliseconds.
 
 What is not there:
 
@@ -1146,10 +1181,28 @@ What is not there:
 - hlint and stan are switched off in HLS (they would judge the style of
   generated code). Settings for HLS itself can be given as the member
   `haskell` of the settings object, next to `curly`; they are passed on.
-- Completion needs a text that translates. While a bracket is open or a
-  statement is incomplete, the answer is an empty list marked incomplete,
-  and the editor asks again at the next keystroke. Completions know the
-  names in scope of the module, not the local variables around the cursor.
+- Completion while the text does not translate has the names HLS knew when
+  the text last translated. A declaration or an import written since then
+  is known to curly (the declaration, and the names an import lists) but
+  not to HLS: after `import Data.Map as M`, `M.` offers nothing until the
+  text has translated once. A document that never translated since it was
+  opened has curly's names only.
+- Local names have no types in the list: they are curly's, and HLS does not
+  see the function that is being written.
+- Behind the dot of a record the type of the record is not used. The fields
+  of the module and the names HLS has for the word are offered; with
+  nothing typed behind the dot only the fields of the module are, so a
+  field of a type from another module needs its first letter.
+- In an import list HLS is asked for every name with that start, and the
+  list is narrowed to the module of the import where HLS says which module
+  a name is from; a module that only re-exports its names gets them all.
+- HLS answers with 40 items at most and marks the list incomplete, so the
+  editor asks again at the next key. Behind `import Data.` that is 40 of
+  many modules.
+- The kinds of place are those of curly's syntax tree. Where the tree of a
+  broken text is too far from the text (a cursor behind several unclosed
+  constructs of different declarations) the place is taken to be an
+  expression.
 - A position between two tokens, on punctuation that the translation
   removes, is only roughly the same place for HLS. Hover and definitions on
   names, operators and literals are exact.
@@ -1185,11 +1238,13 @@ The process:
 On [examples/gen-dir](../examples/gen-dir), two modules, on a small ARM
 board with a cold cache: the first hover was answered 6 seconds after the
 file was opened; after that a hover, a definition and the references took
-about 5 milliseconds each, the first completion a second, and a type error
-was there some 30 milliseconds after the change that caused it.
+about 5 milliseconds each, the first completion a quarter of a second and
+the later ones 20 to 35 milliseconds, in a text that translates or not, and
+a type error was there some 30 milliseconds after the change that caused it.
 
 [editors/README.md](../editors/README.md) has the setup for Neovim, a VS Code
-extension with a syntax highlighting grammar, and notes for other editors.
+extension with a syntax highlighting grammar, a tree-sitter grammar for
+highlighting and folds in Neovim, and notes for other editors.
 
 ## `curly-tools to-hs`
 
