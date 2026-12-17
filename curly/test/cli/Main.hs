@@ -2,8 +2,8 @@
 -- Tests of the command line tool that do not need GHC: @curly build@
 -- (manifest, incremental writes, stale files, @--check@, the position
 -- switches, @--watch@), the @-pgmF@ entry point, @curly check@,
--- the lint options of all three, @curly diag@ on build output that is
--- given to it, @curly fmt@, and @curly migrate@.
+-- the lint options of all three, the project file @curly.toml@, @curly diag@
+-- on build output that is given to it, @curly fmt@, and @curly migrate@.
 --
 -- The tool is run as a process; cabal puts it on the PATH
 -- (@build-tool-depends@).
@@ -56,17 +56,21 @@ fails n dir args = do
   pure (out ++ err)
 
 moduleA, moduleB, broken :: String
-moduleA = "module A (a)\n\nfn a(x: Int): Int = x + 1\n"
-moduleB = "module Sub.B (b)\n\nimport A\n\nfn b(): Int = a(1)\n"
-broken = "module A (a)\n\nfn a(x: Int): Int = (x + \n"
+moduleA = "module A\n\nexport fn a(x: Int): Int = x + 1\n"
+moduleB = "module Sub.B\n\nimport A\n\nexport fn b(): Int = a(1)\n"
+broken = "module A\n\nexport fn a(x: Int): Int = (x + \n"
 
 twoModules :: [(FilePath, String)]
 twoModules = [("src/A.curly", moduleA), ("src/Sub/B.curly", moduleB)]
 
+-- A string literal, whose type depends on the project file.
+textModule :: String
+textModule = "module A\n\nexport let name: String = \"x\"\n"
+
 -- A warning of the lint (L7), and an error of the lint (L3).
 withWarning, withLintError :: String
-withWarning = "module A (a)\n\nfn a(x: Int): Int = (() => x + 1)\n"
-withLintError = "module A (a)\n\nfn a(): IO<()> = pure()\n"
+withWarning = "module A\n\nexport fn a(x: Int): Int = (() => x + 1)\n"
+withLintError = "module A\n\nexport fn a(): IO<()> = pure()\n"
 
 -- | Put a file in place in one step, the way an editor that writes a
 -- temporary file and renames it does: a watcher never sees half of it.
@@ -238,28 +242,6 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "build-quote" [("src/Odd\"Name.curly", moduleA)]
           out <- fails 1 dir ["build"]
           assertBool out ("emit/line-path" `isInfixOf` out)
-      , testCase "-X switches an extension that the files do not name" $ do
-          dir <- package "build-extension" [("src/A.curly", "module A (x)\n\nlet x = $(y) + z#\n")]
-          out <- fails 1 dir ["build"]
-          assertBool out ("syntax/extension-off" `isInfixOf` out)
-          _ <- succeeds dir ["build", "--check-output", "-X", "TemplateHaskell", "-XMagicHash"]
-          hs <- readFile (dir </> "gen/A.hs")
-          assertBool hs ("$(y) + z#" `isInfixOf` hs)
-          manifest <- readFile (dir </> "gen/.curly-manifest")
-          assertBool manifest ("extensions=TemplateHaskell,MagicHash" `isInfixOf` manifest)
-          off <- fails 1 dir ["build", "-X", "TemplateHaskell", "-XMagicHash", "-XNoTemplateHaskell"]
-          assertBool off ("syntax/extension-off" `isInfixOf` off)
-          bad <- fails 2 dir ["build", "-X"]
-          assertBool bad ("-X needs the name of an extension" `isInfixOf` bad)
-          bad' <- fails 2 dir ["build", "-Xmagic"]
-          assertBool bad' ("-X needs the name of an extension" `isInfixOf` bad')
-      , testCase "a file with preprocessor directives: line directives, and the directives in the first column" $ do
-          dir <- package "build-cpp" [("src/A.curly", "{-# LANGUAGE CPP #-}\nmodule A (x)\n\n#if FOO\nlet x = 1\n#else\nlet x = 2\n#endif\n")]
-          _ <- succeeds dir ["build", "--check-output"]
-          hs <- readFile (dir </> "gen/A.hs")
-          assertBool hs ("\n#line 1 \"src/A.curly\"\n" `isInfixOf` hs)
-          assertBool hs (all (`elem` lines hs) ["#if FOO", "#else", "#endif"])
-          assertBool hs (not ("{-# LINE" `isInfixOf` hs))
       , testCase "unknown options and missing directories" $ do
           dir <- package "build-usage" twoModules
           out <- fails 2 dir ["build", "--frobnicate"]
@@ -271,13 +253,13 @@ main = defaultMain $ testGroup "curly command line"
       , testCase "a lint warning is printed and does not fail the build" $ do
           dir <- package "build-lint-warning" [("src/A.curly", withWarning)]
           out <- succeeds dir ["build"]
-          assertBool out ("src/A.curly:3:22: warning: [lint/nullary-lambda]" `isInfixOf` out)
+          assertBool out ("src/A.curly:3:29: warning: [lint/nullary-lambda]" `isInfixOf` out)
           assertBool out ("1 written" `isInfixOf` out)
           doesFileExist (dir </> "gen/A.hs") >>= assertBool "no output"
       , testCase "a lint error fails the build like a syntax error" $ do
           dir <- package "build-lint-error" [("src/A.curly", withLintError), ("src/Sub/B.curly", moduleB)]
           out <- fails 1 dir ["build"]
-          assertBool out ("src/A.curly:3:18: error: [lint/unit-call-pure]" `isInfixOf` out)
+          assertBool out ("src/A.curly:3:25: error: [lint/unit-call-pure]" `isInfixOf` out)
           assertBool out ("1 failed" `isInfixOf` out)
           doesFileExist (dir </> "gen/A.hs") >>= assertBool "output of a file with a lint error" . not
           doesFileExist (dir </> "gen/Sub/B.hs") >>= assertBool "the other file was not generated"
@@ -306,18 +288,18 @@ main = defaultMain $ testGroup "curly command line"
           assertBool out' ("--lint=loud" `isInfixOf` out')
       , testCase "a curly-ignore comment silences the finding" $ do
           dir <- package "build-lint-ignore"
-            [("src/A.curly", "module A (a)\n\nfn a(): IO<()> = pure() // curly-ignore: unit-call-pure\n")]
+            [("src/A.curly", "module A\n\nexport fn a(): IO<()> = pure() // curly-ignore: unit-call-pure\n")]
           out <- succeeds dir ["build"]
           assertBool out (not ("lint/" `isInfixOf` out))
       , testCase "--help lists the lint rules" $ do
           dir <- package "build-help" []
           out <- succeeds dir ["build", "--help"]
           assertBool out ("--watch" `isInfixOf` out)
-          assertBool out ("cons-as-annotation" `isInfixOf` out && "newline-backtick" `isInfixOf` out)
+          assertBool out ("cons-as-annotation" `isInfixOf` out && "newline-prefix-operator" `isInfixOf` out)
       ]
   , testGroup "curly build --watch"
       [ testCase "translates what changes, survives errors, removes what is deleted" $ do
-          dir <- package "watch" (twoModules ++ [("src/Keep.curly", "module Keep (k)\n\nlet k: Int = 0\n")])
+          dir <- package "watch" (twoModules ++ [("src/Keep.curly", "module Keep\n\nexport let k: Int = 0\n")])
           watching dir [] $ \process await -> do
             first <- await "curly: 3 file(s) translated"
             assertBool first ("3 written" `isInfixOf` first)
@@ -333,7 +315,7 @@ main = defaultMain $ testGroup "curly command line"
 
             -- an error: reported, the old output stays, the process goes on
             oldB <- readFile (dir </> "gen/Sub/B.hs")
-            length oldB `seq` writeAtOnce dir "src/Sub/B.curly" "module Sub.B (b)\n\nfn b(): Int = (1 +\n"
+            length oldB `seq` writeAtOnce dir "src/Sub/B.curly" "module Sub.B\n\nexport fn b(): Int = (1 +\n"
             failed <- await "curly: "
             failed @?= "curly: 1 changed, 0 written, 0 removed, 1 failed"
             getProcessExitCode process >>= (@?= Nothing)
@@ -348,7 +330,7 @@ main = defaultMain $ testGroup "curly command line"
             assertBool newB ("b2" `isInfixOf` newB)
 
             -- a new file in a new directory
-            writeAtOnce dir "src/New/C.curly" "module New.C (c)\n\nlet c: Int = 3\n"
+            writeAtOnce dir "src/New/C.curly" "module New.C\n\nexport let c: Int = 3\n"
             added <- await "curly: "
             added @?= "curly: 1 changed, 1 written, 0 removed"
             doesFileExist (dir </> "gen/New/C.hs") >>= assertBool "gen/New/C.hs missing"
@@ -380,6 +362,68 @@ main = defaultMain $ testGroup "curly command line"
             waitFor (doesFileExist (dir </> "gen/A.hs"))
             getProcessExitCode process >>= (@?= Nothing)
       ]
+  , testGroup "curly.toml"
+      [ testCase "without the file, and with the setting off: string literals are strings" $ do
+          dir <- package "toml-off" [("src/A.curly", textModule)]
+          _ <- succeeds dir ["build", "--check-output"]
+          none <- readFile (dir </> "gen/A.hs")
+          assertBool none ("NoOverloadedStrings" `isInfixOf` none && not ("as Curly" `isInfixOf` none))
+          length none `seq` write (dir </> "curly.toml") "# nothing on\noverloaded-strings = false # yet\n"
+          out <- succeeds dir ["build", "--check-output"]
+          assertBool out ("0 written, 1 unchanged" `isInfixOf` out)
+      , testCase "overloaded-strings = true: the extension and Text as a default type; a change rewrites the files" $ do
+          dir <- package "toml-on" [("src/A.curly", textModule)]
+          _ <- succeeds dir ["build"]
+          write (dir </> "curly.toml") "\n  overloaded-strings=true\n"
+          out <- succeeds dir ["build", "--check-output"]
+          assertBool out ("1 written" `isInfixOf` out)
+          hs <- readFile (dir </> "gen/A.hs")
+          assertBool hs (", OverloadedStrings" `isInfixOf` hs && not ("NoOverloadedStrings" `isInfixOf` hs))
+          assertBool hs ("import qualified Data.Text as Curly" `isInfixOf` hs && "default (Integer, Double, Curly.Text)" `isInfixOf` hs)
+          _ <- succeeds dir ["build", "--check"]
+          write (dir </> "curly.toml") ""
+          stale <- fails 1 dir ["build", "--check"]
+          assertBool stale ("gen/A.hs: out of date" `isInfixOf` stale)
+      , testCase "a mistake in the file stops every command that translates" $ do
+          dir <- package "toml-wrong" [("src/A.curly", textModule), ("curly.toml", "# settings\noverloaded-string = true\n")]
+          let commands = [["build"], ["check", "src/A.curly"], ["src/A.curly", "src/A.curly", "out.hs"]]
+          mapM_ (\args -> do
+            out <- fails 1 dir args
+            assertBool out ("curly.toml:2:1: error: [config]\n    unknown setting `overloaded-string`" `isInfixOf` out)) commands
+          write (dir </> "curly.toml") "overloaded-strings = yes\n"
+          mapM_ (\args -> do
+            out <- fails 1 dir args
+            assertBool out ("curly.toml:1:1: error: [config]\n    `overloaded-strings` is `true` or `false`" `isInfixOf` out)) commands
+          doesFileExist (dir </> "gen/A.hs") >>= assertBool "output despite the error" . not
+          doesFileExist (dir </> "out.hs") >>= assertBool "output despite the error" . not
+      , testCase "the nearest file above a source counts, not the current directory" $ do
+          dir <- package "toml-search"
+            [ ("curly.toml", "overloaded-strings = true\n"), ("on/src/Deep/A.curly", textModule)
+            , ("off/curly.toml", ""), ("off/src/A.curly", textModule) ]
+          _ <- succeeds (dir </> "on") ["build"]
+          on <- readFile (dir </> "on/gen/Deep/A.hs")
+          assertBool on (not ("NoOverloadedStrings" `isInfixOf` on))
+          _ <- succeeds (dir </> "off") ["build"]
+          off <- readFile (dir </> "off/gen/A.hs")
+          assertBool off ("NoOverloadedStrings" `isInfixOf` off)
+      , testCase "the preprocessor looks from the original path, not from the temporary input" $ do
+          dir <- package "toml-pgmf" [("pkg/curly.toml", "overloaded-strings = true\n"), ("pkg/src/Keep.txt", ""), ("tmp/in.hspp", textModule)]
+          _ <- succeeds dir ["pkg/src/A.hs", "tmp/in.hspp", "tmp/on.hs"]
+          on <- readFile (dir </> "tmp/on.hs")
+          assertBool on (not ("NoOverloadedStrings" `isInfixOf` on))
+          _ <- succeeds dir ["src/A.hs", "tmp/in.hspp", "tmp/off.hs"]
+          off <- readFile (dir </> "tmp/off.hs")
+          assertBool off ("NoOverloadedStrings" `isInfixOf` off)
+      , testCase "a file does not choose its own extensions, and there is no -X" $ do
+          dir <- package "toml-language" [("src/A.curly", "{-# LANGUAGE OverloadedStrings #-}\n" ++ textModule), ("src/B.curly", "{-# OPTIONS_GHC -XCPP #-}\n" ++ moduleA)]
+          out <- fails 1 dir ["check", "src/A.curly"]
+          assertBool out ("src/A.curly:1:1: error: [syntax/language-pragma]" `isPrefixOf` out && "curly.toml" `isInfixOf` out)
+          _ <- fails 1 dir ["check", "src/B.curly"]
+          mapM_ (\args -> do
+            bad <- fails 2 dir args
+            assertBool bad ("unknown" `isInfixOf` bad && "-XCPP" `isInfixOf` bad))
+            [["build", "-XCPP"], ["check", "-XCPP", "src/A.curly"], ["fmt", "-XCPP", "src/A.curly"], ["A.hs", "src/B.curly", "out.hs", "-XCPP"]]
+      ]
   , testGroup "preprocessor entry point (-pgmF)"
       [ testCase "the LINE pragma has the first argument verbatim; the input may be anywhere" $ do
           dir <- package "pgmf-basic" [("tmp/ghc123/input.hspp", "{-# OPTIONS_GHC -F -pgmF curly #-}\n" ++ moduleA)]
@@ -388,7 +432,7 @@ main = defaultMain $ testGroup "curly command line"
           takeWhile (/= '\n') out @?= "{-# LINE 1 \"./app/../app/A.hs\" #-}"
           assertBool out (not ("pgmF" `isInfixOf` out))
           assertBool out (not ("curly-source-hash" `isInfixOf` out))
-          assertBool out ("module A (a) where {" `isInfixOf` out)
+          assertBool out ("module A (A.a) where {" `isInfixOf` out)
       , testCase "other options of the OPTIONS_GHC pragma are kept" $ do
           dir <- package "pgmf-options" [("in.hs", "{-# OPTIONS_GHC -Wall -F -pgmF curly -Wno-unused-imports #-}\n" ++ moduleA)]
           _ <- succeeds dir ["A.hs", "in.hs", "out.hs"]
@@ -403,18 +447,6 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "pgmf-cpp" [("in.hs", "# 1 \"A.hs\"\n" ++ moduleA)]
           out <- fails 1 dir ["A.hs", "in.hs", "out.hs"]
           assertBool out ("pgmf/cpp" `isInfixOf` out)
-      , testCase "a file that switches CPP on is rejected; -X comes as an -optF argument" $ do
-          dir <- package "pgmf-extension" [ ("cpp.hs", "{-# LANGUAGE CPP #-}\n" ++ moduleA)
-                                          , ("th.hs", "module A (x)\n\nlet x = $(y)\n") ]
-          out <- fails 1 dir ["A.hs", "cpp.hs", "out.hs"]
-          assertBool out ("pgmf/cpp" `isInfixOf` out)
-          out' <- fails 1 dir ["A.hs", "th.hs", "out.hs", "-XCPP"]
-          assertBool out' ("pgmf/cpp" `isInfixOf` out')
-          off <- fails 1 dir ["A.hs", "th.hs", "out.hs"]
-          assertBool off ("syntax/extension-off" `isInfixOf` off)
-          _ <- succeeds dir ["A.hs", "th.hs", "out.hs", "--check-output", "-XTemplateHaskell"]
-          hs <- readFile (dir </> "out.hs")
-          assertBool hs ("$(y)" `isInfixOf` hs)
       , testCase "--positions=header and --check-output as -optF arguments" $ do
           dir <- package "pgmf-optf" [("in.hs", "{-# OPTIONS_GHC -F -pgmF curly #-}\n" ++ moduleA)]
           _ <- succeeds dir ["A.hs", "in.hs", "out.hs", "--positions=header", "--check-output"]
@@ -423,12 +455,12 @@ main = defaultMain $ testGroup "curly command line"
       , testCase "a lint warning goes to stderr and the output is written" $ do
           dir <- package "pgmf-lint-warning" [("in.hs", "{-# OPTIONS_GHC -F -pgmF curly #-}\n" ++ withWarning)]
           out <- succeeds dir ["src/A.hs", "in.hs", "out.hs"]
-          assertBool out ("src/A.hs:4:22: warning: [lint/nullary-lambda]" `isInfixOf` out)
+          assertBool out ("src/A.hs:4:29: warning: [lint/nullary-lambda]" `isInfixOf` out)
           doesFileExist (dir </> "out.hs") >>= assertBool "no output"
       , testCase "a lint error fails the preprocessor; lint options come as -optF arguments" $ do
           dir <- package "pgmf-lint-error" [("in.hs", "{-# OPTIONS_GHC -F -pgmF curly #-}\n" ++ withLintError)]
           out <- fails 1 dir ["src/A.hs", "in.hs", "out.hs"]
-          assertBool out ("src/A.hs:4:18: error: [lint/unit-call-pure]" `isInfixOf` out)
+          assertBool out ("src/A.hs:4:25: error: [lint/unit-call-pure]" `isInfixOf` out)
           doesFileExist (dir </> "out.hs") >>= assertBool "output despite the error" . not
           off <- succeeds dir ["src/A.hs", "in.hs", "out.hs", "--lint=off"]
           off @?= ""
@@ -446,25 +478,14 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "check-error" [("src/A.curly", broken)]
           out <- fails 1 dir ["check", "src/A.curly"]
           assertBool out ("src/A.curly:" `isPrefixOf` out && ": error: [" `isInfixOf` out)
-      , testCase "-X: an extension from outside, and the file's own pragma after it" $ do
-          dir <- package "check-extension" [ ("src/A.curly", "module A (x)\n\nlet x = [q|not ( curly|]\n")
-                                           , ("src/B.curly", "{-# LANGUAGE NoQuasiQuotes #-}\nmodule B (x)\n\nlet x = [q|not ( curly|]\n") ]
-          out <- fails 1 dir ["check", "src/A.curly"]
-          assertBool out ("src/A.curly:3:9: error: [syntax/extension-off]" `isPrefixOf` out)
-          on <- succeeds dir ["check", "-X", "QuasiQuotes", "src/A.curly"]
-          on @?= ""
-          own <- fails 1 dir ["check", "-XQuasiQuotes", "src/B.curly"]
-          assertBool own ("syntax/extension-off" `isInfixOf` own)
-          help <- succeeds dir ["check", "--help"]
-          assertBool help ("-X EXT" `isInfixOf` help)
       , testCase "a lint warning: printed, exit code 0" $ do
           dir <- package "check-lint-warning" [("src/A.curly", withWarning)]
           out <- succeeds dir ["check", "src/A.curly"]
-          assertBool out ("src/A.curly:3:22: warning: [lint/nullary-lambda]" `isPrefixOf` out)
+          assertBool out ("src/A.curly:3:29: warning: [lint/nullary-lambda]" `isPrefixOf` out)
       , testCase "a lint error: exit code 1; the options change the level" $ do
           dir <- package "check-lint-error" [("src/A.curly", withLintError), ("src/W.curly", withWarning)]
           out <- fails 1 dir ["check", "src/A.curly"]
-          assertBool out ("src/A.curly:3:18: error: [lint/unit-call-pure]" `isPrefixOf` out)
+          assertBool out ("src/A.curly:3:25: error: [lint/unit-call-pure]" `isPrefixOf` out)
           off <- succeeds dir ["check", "--lint=off", "src/A.curly", "src/W.curly"]
           off @?= ""
           one <- succeeds dir ["check", "--no-lint=unit-call-pure,L7", "src/A.curly", "src/W.curly"]
@@ -492,7 +513,7 @@ main = defaultMain $ testGroup "curly command line"
           _ <- succeeds dir ["build", "-q"]
           _ <- succeeds dir ["check", "--gen-dir", "gen", "src/A.curly"]
           -- a file the directory knows nothing about
-          write (dir </> "src/New.curly") "module New (n)\n\nlet n: Int = 1\n"
+          write (dir </> "src/New.curly") "module New\n\nexport let n: Int = 1\n"
           new <- fails 1 dir ["check", "--gen-dir", "gen", "src/New.curly"]
           assertBool new ("src/New.curly:1:1: error: [gen/missing]" `isInfixOf` new)
           -- an output that was deleted
@@ -503,17 +524,14 @@ main = defaultMain $ testGroup "curly command line"
           doesFileExist (dir </> "gen/New.hs") >>= assertBool "check wrote an output" . not
       , testCase "an error only the emitter finds is reported, as by build" $ do
           dir <- package "check-emit"
-            [ ("src/A.curly", "module A\n\nfn `type`(x: Int): Int = x\n")
-            , ("src/R.curly", "module R\n\n[hs|\n  f :: Int\n  f = 1\n g = 2\n|]\n")
-            , ("src/Ok.curly", "module Ok\n\nfn `rec`(x: Int): Int = x\n") ]
+            [ ("src/A.curly", "module A\n\nexport fn `type`(x: Int): Int = x\n")
+            , ("src/Ok.curly", "module Ok\n\nexport fn `rec`(x: Int): Int = x\n") ]
           out <- fails 1 dir ["check", "src/A.curly"]
-          assertBool out ("src/A.curly:3:4: error: [emit/escaped-keyword]" `isPrefixOf` out)
-          raw <- fails 1 dir ["check", "src/R.curly"]
-          assertBool raw ("src/R.curly:6:2: error: [raw/" `isPrefixOf` raw)
+          assertBool out ("src/A.curly:3:11: error: [emit/escaped-keyword]" `isPrefixOf` out)
           ok <- succeeds dir ["check", "src/Ok.curly"]
           ok @?= ""
           built <- fails 1 dir ["build"]
-          assertBool built (all (`isInfixOf` built) ["src/A.curly:3:4: error: [emit/escaped-keyword]", "src/R.curly:6:2: error: [raw/"])
+          assertBool built ("src/A.curly:3:11: error: [emit/escaped-keyword]" `isInfixOf` built)
           -- check wrote nothing
           doesDirectoryExist (dir </> "gen") >>= \made -> when made $
             listDirectory (dir </> "gen") >>= \fs -> assertBool (show fs) ("A.hs" `notElem` fs)
@@ -591,8 +609,8 @@ main = defaultMain $ testGroup "curly command line"
           ok @?= ""
       , testCase "the arguments after -- belong to the command" $ do
           dir <- package "diag-args" []
-          out <- succeeds dir ["diag", "--", "echo", "--help", "-X", "--"]
-          out @?= "--help -X --\n"
+          out <- succeeds dir ["diag", "--", "echo", "--help", "-x", "--"]
+          out @?= "--help -x --\n"
       , testCase "a path relative to a package below the current directory" $ do
           dir <- package "diag-packages" [("pkg-a/pkg-a.cabal", "name: pkg-a\n"), ("pkg-a/src/Main.curly", letBind), ("pkg-b/pkg-b.cabal", "name: pkg-b\n"), ("pkg-b/src/Main.curly", moduleA)]
           (_, out, _) <- curlyWith dir ["diag"] ("Building executable 'x' for pkg-a-0.1.0.0...\n" ++ ghcOutput)
@@ -667,12 +685,8 @@ main = defaultMain $ testGroup "curly command line"
           assertBool err' ("src/Bad.curly:" `isPrefixOf` err')
           (code'', out'', _) <- curlyWith dir ["fmt", "--stdin"] broken
           (code'', out'') @?= (ExitFailure 1, "")
-      , testCase "-X and --width" $ do
-          dir <- package "fmt-options" [("Q.curly", "let q=[text|a  b|]\n"), ("W.curly", "let w = f(aaaaaaaaaa, bbbbbbbbbb, cccccccccc)\n")]
-          off <- fails 1 dir ["fmt", "Q.curly"]
-          assertBool off ("QuasiQuotes" `isInfixOf` off)
-          on <- succeeds dir ["fmt", "-X", "QuasiQuotes", "Q.curly"]
-          on @?= "let q = [text|a  b|]\n"
+      , testCase "--width" $ do
+          dir <- package "fmt-options" [("W.curly", "let w = f(aaaaaaaaaa, bbbbbbbbbb, cccccccccc)\n")]
           narrow <- succeeds dir ["fmt", "--width", "30", "W.curly"]
           narrow @?= "let w = f(\n  aaaaaaaaaa,\n  bbbbbbbbbb,\n  cccccccccc\n)\n"
       , testCase "usage errors and --help" $ do
@@ -707,7 +721,7 @@ main = defaultMain $ testGroup "curly command line"
           before <- fileTree dir
           there <- succeeds dir ["migrate", "--to=pgmf"]
           pgmf <- fileTree dir
-          map fst pgmf @?= ["README.md", "cabal.project", "expected-output.txt", "src/Main.hs", "src/WordFreq/Count.hs", "wordfreq.cabal"]
+          map fst pgmf @?= ["README.md", "cabal.project", "curly.toml", "expected-output.txt", "src/Main.hs", "src/WordFreq/Count.hs", "wordfreq.cabal"]
           -- the source behind the line that makes curly the preprocessor
           lookup "src/Main.hs" pgmf @?= fmap (pgmfLine ++) (lookup "src/Main.curly" before)
           assertBool there ("src/Main.curly -> src/Main.hs" `isInfixOf` there && "removed gen/Main.hs" `isInfixOf` there
@@ -781,36 +795,25 @@ main = defaultMain $ testGroup "curly command line"
           out2 <- fails 1 dir2 ["migrate", "--to=gen"]
           assertBool out2 ("src/A.curly exists already" `isInfixOf` out2)
           fileTree dir2 >>= (@?= before2)
-      , testCase "the extensions of the build become -optF arguments, and come back" $ do
-          dir <- package "migrate-extensions" twoModules
-          _ <- succeeds dir ["build", "-q", "-X", "MagicHash", "--positions=header"]
+      , testCase "the switches of the build become -optF arguments, and come back" $ do
+          dir <- package "migrate-switches" twoModules
+          _ <- succeeds dir ["build", "-q", "--positions=header"]
           before <- fileTree dir
           _ <- succeeds dir ["migrate", "--to=pgmf"]
           a <- readFile (dir </> "src" </> "A.hs")
-          assertBool a ("{-# OPTIONS_GHC -F -pgmF curly -optF --positions=header -optF -XMagicHash #-}\n" `isPrefixOf` a)
+          assertBool a ("{-# OPTIONS_GHC -F -pgmF curly -optF --positions=header #-}\n" `isPrefixOf` a)
           back <- succeeds dir ["migrate", "--to=gen"]
-          assertBool back ("run `curly build --positions=header -XMagicHash`" `isInfixOf` back)
+          assertBool back ("run `curly build --positions=header`" `isInfixOf` back)
           fileTree dir >>= (@?= before)
-      , testCase "a file with CPP stays in the generated directory" $ do
-          dir <- package "migrate-cpp" (("src/P.curly", "{-# LANGUAGE CPP #-}\nmodule P (p)\n\nfn p(): Int = 1\n") : twoModules)
-          _ <- succeeds dir ["build", "-q"]
-          out <- succeeds dir ["migrate", "--to=pgmf"]
-          assertBool out ("src/P.curly: not converted: the file uses CPP" `isInfixOf` out)
-          assertBool out ("hs-source-dirs:      add src; gen stays" `isInfixOf` out)
-          files <- fileTree dir
-          map fst files @?= ["gen/.curly-manifest", "gen/P.hs", "src/A.hs", "src/P.curly", "src/Sub/B.hs"]
-          -- the manifest still describes what is there
-          _ <- succeeds dir ["build", "--check"]
-          pure ()
       , testCase "the preprocessor line: other options stay, an ordinary Haskell file is not touched" $ do
           dir <- package "migrate-header"
-            [ ("src/A.hs", "{-# LANGUAGE BangPatterns #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports -F -pgmF=curly -optF --no-lint=nullary-lambda #-}\n" ++ moduleA)
+            [ ("src/A.hs", "{-# OPTIONS_GHC -Wall #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports -F -pgmF=curly -optF --no-lint=nullary-lambda #-}\n" ++ moduleA)
             , ("src/Plain.hs", "module Plain where\n\nplain :: Int\nplain = 1\n") ]
           out <- succeeds dir ["migrate", "--to=gen"]
           assertBool out ("run `curly build --no-lint=nullary-lambda`" `isInfixOf` out)
           assertBool out ("hs-source-dirs:      add gen; src still has Haskell modules" `isInfixOf` out)
           a <- readFile (dir </> "src" </> "A.curly")
-          a @?= "{-# LANGUAGE BangPatterns #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports #-}\n" ++ moduleA
+          a @?= "{-# OPTIONS_GHC -Wall #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports #-}\n" ++ moduleA
           files <- fileTree dir
           map fst files @?= ["gen/.curly-manifest", "gen/A.hs", "src/A.curly", "src/Plain.hs"]
       , testCase "files that pass different options to curly are not converted" $ do
@@ -877,8 +880,8 @@ fileTree root = sort <$> go ""
 
 -- A source the formatter changes, and what it makes of it.
 messy, tidy :: String
-messy = "module A(a)\n\n\n\nfn a(x:Int):Int {\n      let y=x+1;\n  y*2\n}\n"
-tidy = "module A (a)\n\nfn a(x: Int): Int {\n  let y = x + 1\n  y * 2\n}\n"
+messy = "module A\n\n\n\nexport fn a(x:Int):Int {\n      let y=x+1;\n  y*2\n}\n"
+tidy = "module A\n\nexport fn a(x: Int): Int {\n  let y = x + 1\n  y * 2\n}\n"
 
 -- | Like 'curly', with something on standard input.
 curlyWith :: FilePath -> [String] -> String -> IO (ExitCode, String, String)
@@ -888,7 +891,7 @@ curlyWith dir args = runTimed 60 (proc "curly" args) { cwd = Just dir }
 -- about the use of the name (with the quotation marks of a terminal that
 -- is not UTF-8).
 letBind, ghcOutput :: String
-letBind = "module Main (main)\n\nfn main(): IO<()> {\n  let line = getLine()\n  putStrLn(line)\n}\n"
+letBind = "module Main\n\nfn main(): IO<()> {\n  let line = getLine()\n  putStrLn(line)\n}\n"
 ghcOutput = unlines
   [ "[1 of 1] Compiling Main             ( gen/Main.hs, nothing )"
   , ""
