@@ -192,7 +192,7 @@ lintOptionsHelp =
   , "                           turn rules off, or report them as remarks, warnings or errors;"
   , "                           an error fails the command.  RULE is a name or a code:"
   ] ++
-  [ "                             " ++ pad 4 (T.unpack (lrCode r)) ++ pad 27 (T.unpack (lrName r))
+  [ "                             " ++ pad 4 (T.unpack (lrCode r)) ++ pad 30 (T.unpack (lrName r))
       ++ (case lrSeverity r of { SevError -> "error  "; SevWarning -> "warning"; SevInfo -> "info   " }) ++ "  " ++ T.unpack (lrSummary r)
   | r <- lintRules ] ++
   [ "                           In a source file, `// curly-ignore: RULE, RULE` turns rules"

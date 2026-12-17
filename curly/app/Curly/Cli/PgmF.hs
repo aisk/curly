@@ -40,7 +40,7 @@ pgmfCommand original input output extra = do
   (_, src, valid) <- readSource input
   if afterCpp src
     then do
-      hPutStrLn stderr (original ++ ":1:1: error: [pgmf/cpp]\n    `-pgmF` mode does not support CPP: cpp runs before the preprocessor and would corrupt curly source (comments, strings); use the generated-directory mode instead (`curly build`)")
+      hPutStrLn stderr (original ++ ":1:1: error: [pgmf/cpp]\n    curly does not support CPP: cpp runs before the preprocessor and corrupts curly source (comments, strings); remove `-XCPP` and `CPP` from the options of this module")
       exitWith (ExitFailure 1)
     else do
       config <- projectConfig original
