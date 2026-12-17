@@ -762,7 +762,7 @@ special end s rest = case nodeKind s of
   where
     bindVar e p = do
       trail "case" >> e >> trail "of {"
-      bang
+      mapM_ (bangBefore . tokenPos) (take 1 (concatMap nodeTokens (take 1 (childNodes s))))
       void p
       trail "->"
       chain end rest
@@ -770,6 +770,13 @@ special end s rest = case nodeKind s of
 
 bang :: E ()
 bang = emitPiece (leadPiece "!") { pcPrefix = True, pcGlueNext = True, pcAttach = Trail }
+
+-- The same in front of a name of the source: the column of the name is then
+-- that of the source, and no pragma has to stand between the two.
+bangBefore :: (Int, Int) -> E ()
+bangBefore (line, column)
+  | column > 1 = emitPiece (piece "!" (line, column - 1)) { pcPrefix = True, pcGlueNext = True }
+  | otherwise = bang
 
 nodeText :: Node -> Text
 nodeText = T.concat . map respell . nodeTokens

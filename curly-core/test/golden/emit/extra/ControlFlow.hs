@@ -30,24 +30,24 @@ data Point = Point Int  Int;
 );
 
    total ::    Map String  Account -> Int;{-# COLUMN 4 #-}total bank = (case
-            0 of { !sum -> curly'for
+            0 of {{-# COLUMN 6 #-}!sum -> curly'for
                  (Map.elems bank) (\{-# COLUMN 12 #-}acc curly'next1 !sum ->
     if (acc.balance < 0) then curly'next1 sum else case curly'set sum
-         (sum + acc.balance) of { !sum -> curly'next1 sum }) (\ !sum ->
+         (sum + acc.balance) of {{-# COLUMN 4 #-}!sum -> curly'next1 sum }) (\ !sum ->
 
   sum) sum }
 );
 
    collatz ::     Int ->Int;{-# COLUMN 4 #-}collatz start = (case
-          start of { !n -> case
-              0 of { !count -> curly'while (\curly'next1 !count !n -> if
+          start of {{-# COLUMN 6 #-}!n -> case
+              0 of {{-# COLUMN 6 #-}!count -> curly'while (\curly'next1 !count !n -> if
         (n /= 1) then case curly'set count
-           (count + 1) of { !count ->
+           (count + 1) of {{-# COLUMN 4 #-}!count ->
     if (even n ) then case curly'set n
-         (div n  2) of { !n -> curly'next1 count n } else case curly'set n
+         (div n  2) of {{-# COLUMN 6 #-}!n -> curly'next1 count n } else case curly'set n
 
 
-       (3 * n + 1) of { !n -> curly'next1 count n } } else
+       (3 * n + 1) of {{-# COLUMN 4 #-}!n -> curly'next1 count n } } else
 
   count) count n } }
 );
@@ -60,14 +60,14 @@ data Point = Point Int  Int;
 );
 
    sumPoints ::  [Point] ->Int;{-# COLUMN 4 #-}sumPoints ps = (case
-               0 of { !({-# COLUMN 7 #-}t::Int) -> curly'for
-                          ps (\curly'x1 curly'next1 !t -> case curly'x1 of {{-# COLUMN 12 #-}Point x  y | Curly.null [] -> case curly'set t ({-# COLUMN 37 #-}t + x * y) of { !t -> curly'next1 t }; _ -> curly'next1 t }) (\ !t ->
+               0 of {{-# COLUMN 6 #-}!({-# COLUMN 7 #-}t::Int) -> curly'for
+                          ps (\curly'x1 curly'next1 !t -> case curly'x1 of {{-# COLUMN 12 #-}Point x  y | Curly.null [] -> case curly'set t ({-# COLUMN 37 #-}t + x * y) of {{-# COLUMN 32 #-}!t -> curly'next1 t }; _ -> curly'next1 t }) (\ !t ->
   t) t }
 );
 
    justs ::  [Maybe Int ] ->Int;{-# COLUMN 4 #-}justs ms = (case
-          0 of { !t -> case
-             0 of { !seen -> curly'join (\ !seen !t ->
+          0 of {{-# COLUMN 6 #-}!t -> case
+             0 of {{-# COLUMN 6 #-}!seen -> curly'join (\ !seen !t ->
 
 
 
@@ -76,9 +76,9 @@ data Point = Point Int  Int;
   t * 1000 + seen) (\curly'k1 -> curly'for
 {-# LINE 60 "ControlFlow.curly" #-}
                       ms (\curly'x2 curly'next2 !seen !t -> case curly'x2 of {{-# COLUMN 12 #-}Just x | Curly.null [] -> case curly'set seen
-          (seen + 1) of { !seen ->
+          (seen + 1) of {{-# COLUMN 4 #-}!seen ->
     if (x > 100) then curly'k1 seen t else case curly'set t
-       (t + x) of { !t -> curly'next2 seen t } }; _ -> curly'next2 seen t }) (\ !seen !t -> curly'k1 seen t) seen t) } }
+       (t + x) of {{-# COLUMN 4 #-}!t -> curly'next2 seen t } }; _ -> curly'next2 seen t }) (\ !seen !t -> curly'k1 seen t) seen t) } }
 
 
 );
@@ -131,35 +131,35 @@ data Point = Point Int  Int;
 );
 
    guess :: Int;{-# COLUMN 4 #-}guess = (case
-          0 of { !i -> curly'while (\curly'next1 !i -> case curly'set i
+          0 of {{-# COLUMN 6 #-}!i -> curly'while (\curly'next1 !i -> case curly'set i
 
-       (i + 1) of { !i ->
+       (i + 1) of {{-# COLUMN 4 #-}!i ->
     if (i * i > 200) then     i else curly'next1 i }) i }
 
 );
 
    both :: Bool ->  Bool ->Int;{-# COLUMN 4 #-}both c        d = (case
-          1 of { !x -> curly'join (\ !x -> case
+          1 of {{-# COLUMN 6 #-}!x -> curly'join (\ !x -> case
 
-          x of { !y -> curly'join (\ !y ->
+          x of {{-# COLUMN 6 #-}!y -> curly'join (\ !y ->
 
   x * 100 + y) (\curly'k1 -> case () of { _ |
 {-# LINE 111 "ControlFlow.curly" #-}
-          Just z <- lookup x  [(2, 5)],  z > 1 -> case curly'set y{-# COLUMN 55 #-}z of { !y -> curly'k1 y }; _ -> curly'k1 y }) }) (\curly'k1 ->
+          Just z <- lookup x  [(2, 5)],  z > 1 -> case curly'set y{-# COLUMN 55 #-}z of {{-# COLUMN 50 #-}!y -> curly'k1 y }; _ -> curly'k1 y }) }) (\curly'k1 ->
 {-# LINE 109 "ControlFlow.curly" #-}
-  if (c) then case curly'set x{-# COLUMN 16 #-}2 of { !x -> curly'k1 x }{-# COLUMN 20 #-}else   if (d) then case curly'set x ({-# COLUMN 40 #-}x + 10) of { !x -> curly'k1 x } else curly'k1 x) }
+  if (c) then case curly'set x{-# COLUMN 16 #-}2 of {{-# COLUMN 11 #-}!x -> curly'k1 x }{-# COLUMN 20 #-}else   if (d) then case curly'set x ({-# COLUMN 40 #-}x + 10) of {{-# COLUMN 35 #-}!x -> curly'k1 x } else curly'k1 x) }
 
 
 
 );
 
    popAll ::  [Int] ->[Int];{-# COLUMN 4 #-}popAll q0 = (case
-          q0 of { !q -> case
-            [] of { !out -> curly'while (\curly'next1 !out !q -> case () of { _ |
+          q0 of {{-# COLUMN 6 #-}!q -> case
+            [] of {{-# COLUMN 6 #-}!out -> curly'while (\curly'next1 !out !q -> case () of { _ |
              (x :   rest) <-q -> case curly'set q
-        rest of { !q ->
+        rest of {{-# COLUMN 4 #-}!q ->
     if (x == 0) then curly'next1 out q else case curly'set out
-          (x :   out) of { !out -> curly'next1 out q } }; _ ->
+          (x :   out) of {{-# COLUMN 4 #-}!out -> curly'next1 out q } }; _ ->
 
   out }) out q } }
 );
@@ -196,10 +196,10 @@ data Point = Point Int  Int;
     pure x; curly'next1 } }) (Curly.pure ());
 
   if (a > 100) then do {{-# COLUMN 18 #-}putStrLn "never"  } else Curly.pure (); case
-          0 of { !i -> curly'while (\curly'next1 !i -> if
+          0 of {{-# COLUMN 6 #-}!i -> curly'while (\curly'next1 !i -> if
         (i < 3) then do {
     putStr(show i); case curly'set i
-       (i + 1) of { !i -> curly'next1 i } } else do {
+       (i + 1) of {{-# COLUMN 4 #-}!i -> curly'next1 i } } else do {
 
   putStrLn "";
   if (i == 3) then     putStrLn "done" else

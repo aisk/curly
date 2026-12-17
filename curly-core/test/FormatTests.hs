@@ -66,6 +66,8 @@ repositorySources = do
 unformatted :: [(FilePath, String)]
 unformatted =
   [ ("curly-core/test/golden/emit/extra/Layout.curly", "tabs, odd indentation and line breaks are what the program tests")
+  , ("curly/test/compile/programs/Layout.curly", "the same")
+  , ("curly-tools/test/samples/Layout.curly", "the same")
   , ("curly-core/test/data/ghc/src/Tabs.curly", "the tab is what the recorded GHC output is about")
   , ("curly-core/test/data/ghc/src/Synth.curly", "a function head over two lines with the columns of the recorded GHC output")
   ]

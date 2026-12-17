@@ -1,0 +1,22 @@
+left: 70
+failed: NotFound "bob"
+failed: Insufficient "ann" 100
+111
+Just (3,8)
+14
+6003
+[Left "empty",Right 1,Left "four",Right 6,Left "long"]
+got
+3
+4
+none
+-1
+("small",99)
+("big",7)
+15
+(205,1111,101)
+[3,2,1]
+(1,'a')
+(3,'a')
+012
+done

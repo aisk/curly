@@ -1,0 +1,71 @@
+module Main
+
+import Data.Char { toUpper }
+import Data.Int { Int32 }
+import Data.List { sortOn }
+
+data City deriving Show { name: String, zip: Int }
+data Addr deriving Show { city: City, street: String }
+data Person deriving Show { age: Int, addr: Addr }
+data Shape { Circle(Double), Square(Double), Dot, Line(Double, Double) }
+
+@foreign("math.h sin") fn csin(x: Double): Double
+@foreign("stdlib.h abs")
+fn cabs(x: Int32): IO<Int32>
+
+fn size(s: Shape): Double = match (s) {
+  Circle(r), Square(r) | r > 100 -> 100
+                       | otherwise -> r
+  Dot, Line(_, _) -> 0
+}
+
+fn kind(n: Int): String {
+  let k = match (n) {
+    0, 1, 2 -> "small"
+    3 -> return "three"
+    _ -> "big"
+  }
+  "kind ${k}"
+}
+
+fn older(p: Person): Person = {
+  ...p,
+  age = p.age + 1,
+  addr.city.name = map(toUpper, p.addr.city.name),
+  addr.street = "x",
+  addr.city.zip = 7
+}
+
+fn mk(): IO<Person> = pure(
+  Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } }
+)
+
+fn main(): IO<()> {
+  let who = "ann"
+  let n = 3
+  putStrLn("hello ${who}, ${show(n + 1)}${"!" ++ "?"} $5 \${x} \$")
+  putStrLn("${who}")
+  putStrLn("a${if (n > 2) "b" else "c"}d ${map(c => toUpper(c), "nested ${who}")}")
+  putStrLn("""
+    usage: ${who} "quoted"
+      --flag \t tab
+
+    end
+    """)
+  putStrLn("""one line""")
+  putStrLn("""
+    trailing
+
+    """)
+  [3, 1, 2] |> sortOn(x => -x) |> map(x => x * 10) |> print
+  "abc" |> map(toUpper) |> putStrLn
+  [1, 2] ++ [3] |> sum |> (x => x + 1) |> print
+  print(kind(1)); print(kind(3)); print(kind(9))
+  print([size(Circle(2)), size(Square(200)), size(Dot), size(Line(1, 2))])
+  let p <- mk
+  print(older(p))
+  print({ ...older(p), addr.city.zip = 99 })
+  print(csin(0))
+  let a <- cabs(-4)
+  print(a)
+}

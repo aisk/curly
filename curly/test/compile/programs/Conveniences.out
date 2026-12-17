@@ -1,0 +1,21 @@
+hello ann, 4!? $5 ${x} $
+ann
+abd NESTED ANN
+usage: ann "quoted"
+  --flag 	 tab
+
+end
+one line
+trailing
+
+[30,20,10]
+ABC
+7
+"kind small"
+"three"
+"kind big"
+[2.0,100.0,0.0,0.0]
+Person {age = 2, addr = Addr {city = City {name = "AB", zip = 7}, street = "x"}}
+Person {age = 2, addr = Addr {city = City {name = "AB", zip = 99}, street = "x"}}
+0.0
+4

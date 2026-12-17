@@ -1,0 +1,109 @@
+export module Main
+
+import Control.Monad { forM_, when }
+
+data Op { Add(Int), Mul(Int), Stop }
+
+// a name of the branch must not be seen by the rest
+fn capture(x: Int, c: Bool): Int {
+  if (c) {
+    let y = x * 2
+    if (y > 10) { return y }
+  }
+  let z = y
+  z + 1
+}
+
+let y: Int = 100
+
+fn run(ops: [Op]): (Int, Int) {
+  var acc = 1
+  var steps = 0
+  for (let op <- ops) {
+    steps = steps + 1
+    let next = match (op) {
+      Add(n) -> acc + n
+      Mul(0) -> { acc = 0; break }
+      Mul(n) | n > 100 -> continue
+             | otherwise -> { steps = steps + 10; acc * n }
+      Stop -> return (acc, -steps)
+    }
+    acc = next
+  }
+  (acc, steps)
+}
+
+fn grid(n: Int): [(Int, Int)] {
+  var found = []
+  for (let i <- [1..n]) {
+    for (let j <- [1..n]) {
+      if (j > i) { break }
+      if (i * j == 6) { found = [(i, j), ...found]; continue }
+      if (i + j > 9) { return found }
+    }
+  }
+  found
+}
+
+fn firstPair(xs: [Maybe<Int>]): IO<Int> {
+  for (let i <- [0..3]) {
+    let Just(v) <- if (i > 2) { return pure(0) } else { pure(xs !! i) }
+    putStrLn("v " ++ show(v))
+    if (v > 1) { return pure(v) }
+  }
+  pure(-1)
+}
+
+class Scorer<a> { fn score(x: a): Int }
+instance Scorer<[b]> {
+  fn score(xs) {
+    var n = 0
+    for (let _ <- xs) { n = n + 1 }
+    n
+  }
+}
+
+fn letElse(m: Maybe<(Int, Int)>): String {
+  let Just((a, b)) = m else {
+    return "none"
+  }
+  var s = show(a)
+  if (a > b) { s = "gt " ++ s } else if (a < b) { s = "lt " ++ s }
+  s
+}
+
+fn down(n: Int): IO<()> {
+  var i = n
+  while (True) {
+    if (i <= 0) { break }
+    putStr(show(i) ++ " ")
+    i = i - 1
+  }
+  putStrLn("lift off")
+}
+
+fn main(): IO<()> {
+  print((capture(3, True), capture(6, True), capture(6, False)))
+  print(run([Add(2), Mul(3)]))
+  print(run([Add(2), Mul(101), Add(1), Stop, Add(5)]))
+  print(run([Add(2), Mul(0), Add(1)]))
+  print(grid(6))
+  let r <- firstPair([Just(0), Just(5)])
+  print(r)
+  print(score("abcd"))
+  putStrLn(letElse(Nothing))
+  putStrLn(letElse(Just((2, 1))))
+  putStrLn(letElse(Just((1, 2))))
+  down(3)
+  forM_([1, 2, 3]) { x =>
+    if (x == 2) { return pure(()) }
+    print(x)
+  }
+  when(r > 3) { putStrLn("big") }
+  var total = 0
+  for (let x <- [1, 2, 3], let k = x * x, odd(k)) {
+    print(k)
+    total = total + k
+  }
+  print(total)
+}
