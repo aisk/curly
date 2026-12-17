@@ -40,6 +40,7 @@ import qualified Data.Text.Encoding as TE
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath
 
+import Curly.Config (Config, cfgOverloadedStrings, configFor)
 import Curly.Ghc.Locate (collapse, findPackages)
 
 -- | Where @curly build@ reads and writes, relative to a package root: its
@@ -64,6 +65,7 @@ data Module = Module
   , modOutput :: !FilePath       -- ^ its generated file, absolute
   , modExists :: !Bool           -- ^ the generated file exists
   , modText   :: !(Maybe Text)   -- ^ the content of the source, if it can be read and is UTF-8
+  , modOverloadedStrings :: !Bool  -- ^ the setting of the @curly.toml@ that applies to it
   } deriving (Eq, Show)
 
 newtype Scan = Scan { scanModules :: [Module] }
@@ -87,7 +89,10 @@ scanProject (ScanRequest root layout) = do
   modules <- forM (M.toAscList bySource) $ \(source, output) -> do
     exists <- doesFileExist output
     text <- readText source
-    pure (Module source output exists (either (const Nothing) Just text))
+    -- a file with a mistake in it counts as none: `curly build` reports it
+    settings <- try (configFor source) :: IO (Either IOException (Either String Config))
+    pure (Module source output exists (either (const Nothing) Just text)
+                 (either (const False) (either (const False) cfgOverloadedStrings) settings))
   pure (Scan [m | m <- modules, modExists m || modText m /= Nothing])
   where
     readText file = do

@@ -99,8 +99,6 @@ data Config = Config
     -- ^ from the command line of the server; a @.hs@ document adds the
     -- @-optF@ options of its own header
   , cfgVersion :: !Text
-  , cfgOverloadedStrings :: !Bool
-    -- ^ the setting of the curly.toml of the project
   , cfgSettings :: !Settings
     -- ^ the settings before the client sends any; @--build@ on the command
     -- line of the server switches the build on here
@@ -116,7 +114,7 @@ data Config = Config
   }
 
 defaultConfig :: Config
-defaultConfig = Config defaultLintConfig "0" False defaultSettings 200000 defaultHlsSettings 1000000 Nothing
+defaultConfig = Config defaultLintConfig "0" defaultSettings 200000 defaultHlsSettings 1000000 Nothing
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -434,7 +432,6 @@ curlyFile uri
 environment :: Config -> State -> Env
 environment cfg st = Env
   { envEncoding = stEncoding st
-  , envOverloadedStrings = cfgOverloadedStrings cfg
   , envRaw = setRawMessages (stSettings st)
   , envRoot = stRoot st
   , envSettings = stHlsSettings st

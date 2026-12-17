@@ -122,7 +122,12 @@ scripted =
         send input (request 1 "textDocument/hover" (JObject
           [("textDocument", JObject [("uri", JString aUri)]), ("position", JObject [("line", JInt 4), ("character", JInt 26)])]))
         hover <- last <$> receiveUntil output (\m -> field "id" m == Just (JInt 1) && isJust (field "result" m))
-        path ["result", "contents", "value"] hover @?= Just (JString ("hover 4:26 " <> pathToUri (dir </> "src/A.curly")))
+        -- the peer was asked about the place of `helper` in the text it has
+        texts <- mapMaybe (\m -> path ["params", "textDocument", "text"] m >>= asText) <$> FakeHls.received fake
+        let (front, body) = T.breakOnEnd "twice" (head (filter ("twice" `T.isInfixOf`) texts))
+            upTo = front <> fst (T.breakOn "helper" body)
+            atHelper = T.concat [T.pack (show (T.count "\n" upTo)), ":", T.pack (show (T.length (T.takeWhileEnd (/= '\n') upTo) + 2))]
+        path ["result", "contents", "value"] hover @?= Just (JString ("hover " <> atHelper <> " " <> pathToUri (dir </> "src/A.curly")))
         send input (request 2 "textDocument/completion" (JObject
           [("textDocument", JObject [("uri", JString aUri)]), ("position", JObject [("line", JInt 4), ("character", JInt 30)])]))
         completion <- last <$> receiveUntil output (\m -> field "id" m == Just (JInt 2))
@@ -136,6 +141,7 @@ scripted =
         send input (notify "exit" JNull)
         code <- wait
         code @?= ExitSuccess
+      waitFor "the peer to be gone" (not <$> alive fake)
       got <- FakeHls.received fake
       -- both modules, though the editor opened one
       sort [u | m <- got, field "method" m == Just (JString "textDocument/didOpen"), Just (JString u) <- [path ["params", "textDocument", "uri"] m]]
@@ -143,7 +149,6 @@ scripted =
       -- its two requests were answered, under its identifiers
       sort [n | m <- got, field "method" m == Nothing, Just (JInt n) <- [field "id" m]] @?= [1, 2]
       assertBool ("it was told to leave: " ++ show (methodsOf got)) (["shutdown", "exit"] == drop (length (methodsOf got) - 2) (methodsOf got))
-      waitFor "the peer to be gone" (not <$> alive fake)
   , testCase "the peer dies: the user is told, it is started again and gets the documents again" $ do
       (dir, fake) <- project "hls-crash"
       let aUri = pathToUri (dir </> "src/A.curly")

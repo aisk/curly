@@ -8,8 +8,8 @@
 -- * after @initialized@ it asks its client for the configuration and for a
 --   progress report, under the identifiers 1 and 2, which a test also uses
 --   for its own requests;
--- * for every document it gets it publishes one diagnostic if the text has
---   the word @mistake@ and none otherwise, and, the first time, one for a
+-- * for every document it gets it publishes one diagnostic at the first
+--   word @mistake@ of the text and none without it, and, the first time, one for a
 --   URI that is not an absolute path;
 -- * a hover, a definition and a completion say which position they were
 --   asked about;
@@ -112,9 +112,11 @@ react first message = case (field "method" message >>= asText, field "id" messag
         [ ("uri", JString uri)
         , ("diagnostics", JArray
             [ JObject
-                [ ("range", JObject [("start", at 2 3), ("end", at 2 10)])
+                [ ("range", JObject [("start", at line column), ("end", at line (column + 7))])
                 , ("severity", JInt 1), ("source", JString "fake"), ("message", JString "a mistake") ]
-            | "mistake" `T.isInfixOf` content ]) ]
+            | (before, found) <- [T.breakOn "mistake" content], not (T.null found)
+            , let line = toInteger (T.count "\n" before)
+                  column = toInteger (T.length (T.takeWhileEnd (/= '\n') before)) ]) ]
       isFirst <- atomicModifyIORef' first (\b -> (False, b))
       when isFirst $ write $ notify "textDocument/publishDiagnostics" $ JObject
         [ ("uri", JString "file://src/A.curly")

@@ -23,9 +23,11 @@ module Curly.Lsp.SourceMap
   , toGenerated
   , toSource
   , rangeToSource
+  , spanToSource
   ) where
 
-import Data.Array (Array, bounds, listArray, (!))
+import Data.Array (Array, bounds, elems, listArray, (!))
+import Data.Char (isAlphaNum, isSpace)
 import Data.List (minimumBy)
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe)
@@ -52,6 +54,7 @@ data SourceMap = SourceMap
   , smIndex  :: LineIndex
   , smPlaces :: Array Int Place          -- in the order of the text
   , smLines  :: M.Map Int [Place]        -- by the line of the source
+  , smSource :: M.Map Int Text
   }
 
 -- | The map for a curly source and the Haskell generated from it.
@@ -61,6 +64,7 @@ sourceMap source text = SourceMap
   , smIndex = lineIndex plain
   , smPlaces = listArray (0, length places - 1) places
   , smLines = M.fromListWith (flip (++)) [(plLine p, [p]) | p <- places]
+  , smSource = sourceLines
   }
   where
     switches = concat
@@ -71,19 +75,25 @@ sourceMap source text = SourceMap
       { hsQuasiQuotes = switchedOn "QuasiQuotes" switches, hsThQuotes = switchedOn "TemplateHaskell" switches } text
     sourceLines = M.fromDistinctAscList (zip [1 ..] (documentLines source))
 
-    (plain, places) = go 0 tokens [] []
-    go _ [] done found = (T.concat (reverse done), reverse found)
-    go offset (t : rest) done found
-      | isPosition t =
-          -- a `LINE` pragma takes its line with it
-          let rest' = case rest of
-                (n : more) | isLine t, Just after <- T.stripPrefix "\n" (hsText n) -> [n { hsText = after } | not (T.null after)] ++ more
-                _ -> rest
-          in go offset rest' done found
-      | otherwise =
-          let found' | hsIsTrivia t || hsKind t == HsPragma = found
-                     | otherwise = place offset t : found
-          in go (offset + T.length (hsText t)) rest (hsText t : done) found'
+    -- what goes: the pragmas, a `LINE` pragma with its line.  A pragma
+    -- between two tokens is also the blank between them.
+    gone =
+      [ (from, to, blank)
+      | t <- tokens, isPosition t
+      , let from = hsOffset t
+            rest = T.drop (hsEndOffset t) text
+            to = hsEndOffset t + (if isLine t && "\n" `T.isPrefixOf` rest then 1 else 0)
+            blank = if from > 0 && not (isSpace (T.index text (from - 1))) && not (T.null rest) && not (isSpace (T.head rest)) then 1 else 0 ]
+    plain = T.concat (pieces 0 gone)
+    pieces from cuts = case cuts of
+      [] -> [T.drop from text]
+      ((a, b, blank) : rest) -> T.take (a - from) (T.drop from text) : T.replicate blank " " : pieces b rest
+    -- the offsets without what is gone in front of them
+    places = go 0 gone [t | t <- tokens, not (hsIsTrivia t), hsKind t /= HsPragma]
+    go :: Int -> [(Int, Int, Int)] -> [HsToken] -> [Place]
+    go _ _ [] = []
+    go !before ((a, b, blank) : rest) ts@(t : _) | a < hsOffset t = go (before + b - a - blank) rest ts
+    go before cuts (t : ts) = place (hsOffset t - before) t : go before cuts ts
     isPosition t = hsKind t == HsPragma && any (`T.isPrefixOf` hsText t) ["{-# LINE ", "{-# COLUMN "]
     isLine t = "{-# LINE " `T.isPrefixOf` hsText t
     place offset t = Place
@@ -91,7 +101,10 @@ sourceMap source text = SourceMap
       , plExact = hsText t `T.isPrefixOf` T.drop (columnIndex line (hsCol t)) line
       , plName = hsKind t `elem` [HsVarId, HsConId, HsKeyword] }
       where line = fromMaybe "" (M.lookup (hsLine t) sourceLines)
-    columnIndex line column = columnToCharacter Utf32 line column
+
+-- The code points in front of a column.
+columnIndex :: Text -> Int -> Int
+columnIndex = columnToCharacter Utf32
 
 -- | The generated text without position pragmas.
 plainText :: SourceMap -> Text
@@ -101,16 +114,28 @@ plEnd, plEndCol :: Place -> Int
 plEnd p = plOffset p + T.length (plText p)
 plEndCol p = plCol p + T.length (plText p)
 
--- | The place in the generated text (line from 0, UTF-16 units) for a line
+-- | The place in the generated text (line and character from 0) for a line
 -- and column of the source (both from 1, a column as GHC counts it).
-toGenerated :: SourceMap -> (Int, Int) -> (Int, Int)
-toGenerated sm (line, column) = offsetToLsp Utf16 (smIndex sm) offset
+--
+-- The language server compares the characters of most requests with the
+-- columns of GHC, which are code points, although the protocol wants UTF-16
+-- units; where it looks into the text it does count those.
+toGenerated :: Encoding -> SourceMap -> (Int, Int) -> (Int, Int)
+toGenerated enc sm (line, column) = offsetToLsp enc (smIndex sm) offset
   where
     here = fromMaybe [] (M.lookup line (smLines sm))
+    sourceLine = fromMaybe "" (M.lookup line (smSource sm))
+    (left, right) = T.splitAt (columnIndex sourceLine column) sourceLine
+    front = T.takeWhileEnd nameChar left
+    word = front <> T.takeWhile nameChar right
+    nameChar c = isAlphaNum c || c == '_' || c == '\''
     touching = [p | p <- here, plCol p <= column, column <= plEndCol p]
     inside p = plOffset p + (column - plCol p)
     -- in a token or at its end: a word that is being typed ends at the cursor
     offset = case [p | p <- touching, plExact p, plName p] ++ [p | p <- touching, plExact p] ++ touching of
+      (p : _) | plExact p -> inside p
+      -- a name that the translation moved, like those of an export list
+      _ | not (T.null word), (p : _) <- [p | p <- elems (smPlaces sm), plText p == word, plExact p] -> plOffset p + T.length front
       (p : _) -> inside p
       [] -> case [p | p <- here, plExact p] of
         -- between two tokens: the end of the one before, or the start of the next
@@ -126,16 +151,27 @@ toGenerated sm (line, column) = offsetToLsp Utf16 (smIndex sm) offset
           Nothing -> 0
 
 -- | The line (from 0) and column (from 1) of the source for a place in the
--- generated text (line from 0, UTF-16 units).
+-- generated text (line and character from 0, code points).
 toSource :: SourceMap -> (Int, Int) -> (Int, Int)
 toSource sm at = fst (rangeToSource sm (at, at))
 
 -- | The range of the source for a range of the generated text.
 rangeToSource :: SourceMap -> ((Int, Int), (Int, Int)) -> ((Int, Int), (Int, Int))
-rangeToSource sm (from, to) = (start, max start end)
+rangeToSource sm (from, to) = offsetsToSource sm (offset from, offset to)
+  where offset = positionToOffset Utf32 (smIndex sm)
+
+-- | The same for a place as GHC writes it in a message, about the generated
+-- text and about the source: lines and columns from 1, code points.
+spanToSource :: SourceMap -> ((Int, Int), (Int, Int)) -> ((Int, Int), (Int, Int))
+spanToSource sm (from, to) = (up s, up e)
   where
-    a = positionToOffset Utf16 (smIndex sm) from
-    b = positionToOffset Utf16 (smIndex sm) to
+    (s, e) = offsetsToSource sm (offset from, offset to)
+    offset (l, c) = positionToOffset Utf32 (smIndex sm) (l - 1, c - 1)
+    up (l, c) = (l + 1, c)
+
+offsetsToSource :: SourceMap -> (Int, Int) -> ((Int, Int), (Int, Int))
+offsetsToSource sm (a, b) = (start, max start end)
+  where
     places = smPlaces sm
     (lo, hi) = bounds places
     -- the first token that ends behind the offset

@@ -5,11 +5,10 @@
 -- to the generated text, and the modules of a project.
 module ProxyTests (tests) where
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, unless)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as B
 import qualified Data.ByteString.Lazy as BL
-import Data.Char (isAlphaNum)
 import Data.IORef
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
@@ -22,6 +21,7 @@ import Test.Tasty
 import Test.Tasty.HUnit
 
 import Curly.Emit
+import Curly.HsLex
 import Curly.Lsp.Build
 import Curly.Lsp.Hls
 import Curly.Lsp.Json
@@ -72,16 +72,30 @@ aText = T.unlines
   ]
 bText = "module B\nexport { helper }\nfn helper(n: Int): Int = n * 2\n"
 
+-- | The map between a source and the Haskell the proxy hands over for it.
+mapOf :: FilePath -> Text -> SourceMap
+mapOf output source = case emitSource (defaultEmitOptions (T.pack output)) source of
+  (_, Just result) -> sourceMap source (erText result)
+  (ds, Nothing) -> error ("the fixture does not translate: " ++ show ds)
+
 -- | The Haskell the proxy has to hand over for a source.
 haskellOf :: FilePath -> Text -> Text
-haskellOf output source = case emitSource (defaultEmitOptions (T.pack output)) source of
-  (_, Just result) -> erText result
-  (ds, Nothing) -> error ("the fixture does not translate: " ++ show ds)
+haskellOf output = plainText . mapOf output
+
+-- | The place in the generated text for one in the source, both as lines
+-- and characters from 0 (in the source: code points, a tab up to the next
+-- multiple of eight).
+inA, inB :: (Int, Int) -> (Int, Int)
+inA = generated aText
+inB = generated bText
+
+generated :: Text -> (Int, Int) -> (Int, Int)
+generated source (l, c) = toGenerated Utf32 (mapOf "/work/gen/M.hs" source) (l + 1, c + 1)
 
 modules :: [Module]
 modules =
-  [ Module "/work/src/A.curly" "/work/gen/A.hs" True (Just aText)
-  , Module "/work/src/B.curly" "/work/gen/B.hs" True (Just bText) ]
+  [ Module "/work/src/A.curly" "/work/gen/A.hs" True (Just aText) False
+  , Module "/work/src/B.curly" "/work/gen/B.hs" True (Just bText) False ]
 
 -- | The settings a client sends to switch the proxy on.
 hlsOn :: [(Text, Value)] -> Value
@@ -182,47 +196,76 @@ shown uri out = case published uri out of
 
 sourceMaps :: [TestTree]
 sourceMaps =
-  [ testCase "every name of the source is found at its place in the generated text" $
-      forM_ [aText, bText, shifted] $ \source -> do
+  [ testCase "every name of the source is found in the generated text, and back" $
+      forM_ [aText, bText, shifted, loops] $ \source -> do
         let parsed = parseModule source
-            haskell = haskellOf "/work/gen/M.hs" source
-            sm = sourceMap haskell
-            -- the names of an export list are in the header of the translation
-            exportLines = [n | (n, l) <- zip [1 ..] (T.lines source), "export {" `T.isPrefixOf` l]
-            names = [t | t <- nodeTokens (parseTree parsed), tokKind t `elem` [TkVarId, TkConId], not (tokAuto t), posLine (spanStart (tokSpan t)) `notElem` exportLines]
+            sm = mapOf "/work/gen/M.hs" source
+            index = lineIndex (plainText sm)
+            names = [t | t <- nodeTokens (parseTree parsed), tokKind t `elem` [TkVarId, TkConId], not (tokAuto t), not (isKeyword (tokText t))]
         assertBool "the fixture has names" (length names > 5)
         forM_ names $ \t -> do
           let Span s e = tokSpan t
               -- the cursor behind the name, as when it has just been typed
-              offset = physicalOffset sm (posLine e, posCol e)
-              before = T.take offset haskell
-          assertBool (T.unpack (tokText t) ++ " at " ++ show (posLine s, posCol s) ++ ": the generated text has "
-                      ++ show (T.takeEnd 12 before) ++ " in front of the mapped position")
-                     (tokText t `T.isSuffixOf` before
-                      && not (maybe False (isAlphaNum . snd) (T.unsnoc (T.dropEnd (T.length (tokText t)) before))))
-  , testCase "a position is a line from 0 and UTF-16 units of the physical line" $ do
-      let source = "module M\nexport { s, t }\nlet s: String = \"😀\"; let t: String = s\n"
-          haskell = haskellOf "/work/gen/M.hs" source
-          sm = sourceMap haskell
-          -- behind the last `s`: column 41 in code points
-          (line, character) = physicalPosition sm (3, 41)
-          physical = T.splitOn "\n" haskell !! line
-      assertBool "the line is not the source line: the LINE pragma comes first" (line >= 3)
-      -- the smiley is two units, so the units are one more than the code points in front
-      let codePoints = length (takeWhile (< character) (scanl (+) 0 (map (units Utf16 . T.singleton) (T.unpack physical))))
-      T.takeEnd 4 (T.take codePoints physical) @?= " = s"
-  , testCase "a position between tokens stays in the white space between them" $ do
-      let haskell = haskellOf "/work/gen/A.hs" aText
-          sm = sourceMap haskell
-          -- inside the parentheses of `helper(n)`, behind the `(`
-          offset = physicalOffset sm (5, 32)
-      assertBool "nothing but blanks around it" (T.all (== ' ') (T.take 1 (T.drop (offset - 1) haskell)))
-  , testCase "a line that has no token maps below the last one that has" $ do
-      let haskell = haskellOf "/work/gen/A.hs" aText
-          sm = sourceMap haskell
-      physicalPosition sm (6, 1) @?= (fst (physicalPosition sm (5, 1)) + 1, 0)
+              behind = positionToOffset Utf16 index (toGenerated Utf16 sm (posLine e, posCol e))
+              front = behind - T.length (tokText t)
+              place = T.unpack (tokText t) ++ " at " ++ show (posLine s, posCol s)
+              text = T.take (T.length (tokText t) + 2) (T.drop (front - 1) (" " <> plainText sm))
+          assertBool (place ++ ": the generated text has " ++ show text)
+                     (tokText t == T.take (T.length (tokText t)) (T.drop front (plainText sm)))
+          -- the names of an export list have no place in the translation: they stand for the definition
+          unless (posLine s `elem` [n | (n, l) <- zip [1 ..] (T.lines source), "export {" `T.isPrefixOf` l]) $ (place, rangeToSource sm (offsetToLsp Utf32 index front, offsetToLsp Utf32 index behind))
+            @?= (place, ((posLine s - 1, posCol s), (posLine e - 1, posCol e)))
+  , testCase "the text has no position pragmas and is otherwise the one that is built" $ do
+      let plain = haskellOf "/work/gen/M.hs" shifted
+      assertBool (T.unpack plain) ("module M (area, describe) where" `T.isInfixOf` plain)
+      assertBool (T.unpack plain) (not (any (`T.isInfixOf` plain) ["{-# LINE", "{-# COLUMN"]))
+      assertBool "its header" ("{-# LANGUAGE GHC2021" `T.isPrefixOf` plain)
+  , testCase "without the pragmas the tokens are the same, those of every program of the repository" $ do
+      let dirs = [".." </> "curly" </> "test" </> "compile" </> "programs", ".." </> "curly-tools" </> "test" </> "samples", ".." </> "examples" </> "gen-dir" </> "src"]
+      files <- concat <$> mapM (\d -> map (d </>) . filter ((== ".curly") . takeExtension) <$> listDirectory d) dirs
+      assertBool "there are some" (length files > 8)
+      forM_ files $ \file -> do
+        source <- TE.decodeUtf8 <$> BS.readFile file
+        case emitSource (defaultEmitOptions "M.hs") source of
+          (_, Just result) -> do
+            let tokens = [hsText t | t <- hsLex defaultHsLexOptions { hsQuasiQuotes = True, hsThQuotes = True } (erText result), not (isPosition (hsText t))]
+                plain = [hsText t | t <- hsLex defaultHsLexOptions { hsQuasiQuotes = True, hsThQuotes = True } (plainText (sourceMap source (erText result)))]
+            (file, plain) @?= (file, tokens)
+          (ds, Nothing) -> assertFailure (file ++ ": " ++ show ds)
+  , testCase "a position in the generated text in UTF-16 units and in code points" $ do
+      let source = "module M\nexport { s, t }\nlet s: String = \"\128512\"; let t: String = s\n"
+          sm = mapOf "/work/gen/M.hs" source
+          -- behind the last `s`: column 39 in code points
+          (line, character) = toGenerated Utf16 sm (3, 39)
+          physical = T.splitOn "\n" (plainText sm) !! line
+          codePoints = length (takeWhile (< character) (scanl (+) 0 (map (units Utf16 . T.singleton) (T.unpack physical))))
+      T.takeEnd 2 (T.take codePoints physical) @?= " s"
+      (line, toSource sm (toGenerated Utf32 sm (3, 38))) @?= (2, (2, 38))
+  , testCase "what the translation adds belongs to the source next to it" $ do
+      let sm = mapOf "/work/gen/M.hs" "module M\nfn f(x: Int): Int {\n  if (x > 1) { return 2 }\n  x\n}\n"
+          index = lineIndex (plainText sm)
+          spot = T.length (fst (T.breakOn "else" (plainText sm)))
+          (line, _) = toSource sm (offsetToLsp Utf32 index spot)
+      assertBool ("line " ++ show line) (line `elem` [2, 3])
+  , testCase "GHC's places in a message" $ do
+      let sm = mapOf "/work/gen/M.hs" aText
+          (l, c) = toGenerated Utf32 sm (5, 4)
+      spanToSource sm ((l + 1, c + 1), (l + 1, c + 6)) @?= ((5, 4), (5, 9))
   ]
   where
+    isPosition t = any (`T.isPrefixOf` t) ["{-# LINE ", "{-# COLUMN "]
+    isKeyword = (`elem` ["export", "var", "stock", "break", "continue", "while", "for"])
+    loops = T.unlines
+      [ "module M"
+      , "fn search(limit: Int, items: [Int]): Maybe<Int> {"
+      , "  var total = 0"
+      , "  for (let item <- items, item > 1) {"
+      , "    if (item > limit) { return Nothing }"
+      , "    total = total + item"
+      , "  }"
+      , "  Just(total)"
+      , "}"
+      ]
     -- annotations that the translation moves into a signature, so that
     -- columns shift and COLUMN pragmas appear
     shifted = T.unlines
@@ -247,14 +290,15 @@ projects =
   [ testCase "the manifest names the pairs; a source it does not know goes by its path" $ do
       dir <- scratch "project-manifest"
       write (dir </> "lib/Data/Queue.curly") "module Data.Queue\n"
+      write (dir </> "lib/curly.toml") "overloaded-strings = true\n"
       write (dir </> "src/New.curly") "module New\n"
       write (dir </> "src/.hidden/Skip.curly") "module Skip\n"
       write (dir </> "gen/Data/Queue.hs") "module Data.Queue where\n"
       write (dir </> "gen/.curly-manifest") "curly-manifest 1\nversion\t0.1.0.0\noptions\tline-path=relative\nfile\t0123456789abcdef\tData/Queue.hs\tlib/Data/Queue.curly\nfile\tffff\t../evil.hs\tsrc/Evil.curly\n"
       Scan found <- scanProject (ScanRequest dir defaultLayout)
       found @?=
-        [ Module (dir </> "lib/Data/Queue.curly") (dir </> "gen/Data/Queue.hs") True (Just "module Data.Queue\n")
-        , Module (dir </> "src/New.curly") (dir </> "gen/New.hs") False (Just "module New\n") ]
+        [ Module (dir </> "lib/Data/Queue.curly") (dir </> "gen/Data/Queue.hs") True (Just "module Data.Queue\n") True
+        , Module (dir </> "src/New.curly") (dir </> "gen/New.hs") False (Just "module New\n") False ]
   , testCase "the packages below the root, with another output directory" $ do
       dir <- scratch "project-packages"
       write (dir </> "cabal.project") "packages: one two\n"
@@ -322,14 +366,13 @@ starting =
           -- the style of generated text is nobody's business
           path ["params", "initializationOptions", "haskell", "plugin", "hlint", "globalOn"] m @?= Just (JBool False)
         other -> assertFailure ("one message, not " ++ show other)
-  , testCase "all modules are opened, with LINE pragmas that name the generated file" $ do
+  , testCase "all modules are opened, without position pragmas" $ do
       (_, _, opened) <- ready (hlsOn []) modules aText
       methodsOf opened @?= ["initialized", "workspace/didChangeConfiguration", "textDocument/didOpen", "textDocument/didOpen"]
       let docs = [fromMaybe JNull (path ["params", "textDocument"] m) | m <- withMethod "textDocument/didOpen" opened]
       map (field "uri") docs @?= [Just (JString aGen), Just (JString bGen)]
       map (field "languageId") docs @?= replicate 2 (Just (JString "haskell"))
       map (field "text") docs @?= [Just (JString (haskellOf "/work/gen/A.hs" aText)), Just (JString (haskellOf "/work/gen/B.hs" bText))]
-      assertBool "the pragma" ("{-# LINE 1 \"/work/gen/A.hs\" #-}" `T.isPrefixOf` haskellOf "/work/gen/A.hs" aText)
   , testCase "the editor's text counts, not the file's; a module that does not translate is left out" $ do
       let edited = T.replace "helper(n) + helper(n)" "helper(n)" aText
           broken = [head modules, (modules !! 1) { modText = Just "module B\nexport { helper\n" }]
@@ -392,7 +435,7 @@ documents =
   , testCase "a new module is opened, a module that is gone is closed, a file that changed is sent" $ do
       (driver, _, _) <- ready (hlsOn []) modules aText
       _ <- client driver (didSave aUri)
-      let c = Module "/work/src/C.curly" "/work/gen/C.hs" True (Just "module C\nexport { c }\nlet c: Int = 1\n")
+      let c = Module "/work/src/C.curly" "/work/gen/C.hs" True (Just "module C\nexport { c }\nlet c: Int = 1\n") False
           b' = (modules !! 1) { modText = Just (bText <> "\nlet extra: Int = 2\n") }
       (_, e1) <- event driver (Scanned (Scan [head modules, b', c]))
       [(field "method" m, path ["params", "textDocument", "uri"] m) | m <- toServer e1]
@@ -420,7 +463,7 @@ diagnostics =
       let text = aText <> "\nfn noisy(): IO<()> {\n  let line = getLine()\n  putStrLn(\"😀\" ++ line)\n}\n"
       (driver, generation, _) <- ready (hlsOn []) modules text
       (out, _) <- server driver generation (publishFor aGen
-        [diagnostic (10, 18) (10, 22) "• Couldn't match type: IO String\n                 with: [Char]\n  Expected: String\n    Actual: IO String\n• In the second argument of ‘(++)’, namely ‘line’"])
+        [diagnostic (generated text (10, 18)) (generated text (10, 22)) "• Couldn't match type: IO String\n                 with: [Char]\n  Expected: String\n    Actual: IO String\n• In the second argument of ‘(++)’, namely ‘line’"])
       -- GHC's column 19 is the 18th code point; the smiley before it is two UTF-16 units
       shown aUri out @?= Just [(9, 13, 9, 22, "curly"), (10, 19, 10, 23, "typecheck")]
       let message = [m | d <- fromMaybe [] (field "diagnostics" (last (published aUri out)) >>= asArray)
@@ -434,7 +477,7 @@ diagnostics =
       let text = "module A\nexport { v }\nlet v: Int =\n\t1 + nope\n"
       (driver, generation, _) <- ready (hlsOn []) modules text
       -- behind a tab the first column is 9
-      (out, _) <- server driver generation (publishFor aGen [diagnostic (3, 12) (3, 16) "Variable not in scope: nope"])
+      (out, _) <- server driver generation (publishFor aGen [diagnostic (generated text (3, 12)) (generated text (3, 16)) "Variable not in scope: nope"])
       [d | d@(_, _, _, _, source) <- fromMaybe [] (shown aUri out), source == "typecheck"] @?= [(3, 5, 3, 9, "typecheck")]
   , testCase "code points for a client that asked for them" $ do
       driver <- newDriver
@@ -444,13 +487,13 @@ diagnostics =
       _ <- client driver (didOpen aUri "curly" 1 aText)
       _ <- event driver (Scanned (Scan modules))
       _ <- server driver 1 (answer 1 (JObject []))
-      (out, _) <- server driver 1 (publishFor aGen [diagnostic (6, 41) (6, 45) "no"])
+      (out, _) <- server driver 1 (publishFor aGen [diagnostic (inA (6, 41)) (inA (6, 45)) "no"])
       shown aUri out @?= Just [(6, 41, 6, 45, "typecheck")]
       (_, effects) <- client driver (request 2 "textDocument/hover" (at aUri 6 41))
-      [path ["params", "position"] m | m <- toServer effects] @?= [Just (position 6 41)]
+      [path ["params", "position"] m | m <- toServer effects] @?= [Just (uncurry position (inA (6, 41)))]
   , testCase "a module that is not open in the editor gets its diagnostics too" $ do
       (driver, generation, _) <- ready (hlsOn []) modules aText
-      (out, _) <- server driver generation (publishFor bGen [diagnostic (2, 25) (2, 30) "no"])
+      (out, _) <- server driver generation (publishFor bGen [diagnostic (inB (2, 25)) (inB (2, 30)) "no"])
       shown bUri out @?= Just [(2, 25, 2, 30, "typecheck")]
       (gone, _) <- server driver generation (publishFor bGen [])
       shown bUri gone @?= Just []
@@ -461,12 +504,12 @@ diagnostics =
         (uri, out, effects) @?= (uri, [], [])
   , testCase "the same diagnostics again publish nothing" $ do
       (driver, generation, _) <- ready (hlsOn []) modules aText
-      (first, _) <- server driver generation (publishFor aGen [diagnostic (4, 24) (4, 30) "no"])
-      (again, _) <- server driver generation (publishFor aGen [diagnostic (4, 24) (4, 30) "no"])
+      (first, _) <- server driver generation (publishFor aGen [diagnostic (inA (4, 24)) (inA (4, 30)) "no"])
+      (again, _) <- server driver generation (publishFor aGen [diagnostic (inA (4, 24)) (inA (4, 30)) "no"])
       (length (published aUri first), again) @?= (1, [])
   , testCase "after an edit that does not translate they move with their lines" $ do
       (driver, generation, _) <- ready (hlsOn []) modules aText
-      _ <- server driver generation (publishFor aGen [diagnostic (4, 24) (4, 30) "no"])
+      _ <- server driver generation (publishFor aGen [diagnostic (inA (4, 24)) (inA (4, 30)) "no"])
       (out, effects) <- client driver (didChange aUri 2 ("fn broken(: Int = (\n" <> aText))
       toServer effects @?= []
       [d | d@(_, _, _, _, source) <- fromMaybe [] (shown aUri out), source == "typecheck"] @?= [(5, 24, 5, 30, "typecheck")]
@@ -484,7 +527,7 @@ diagnostics =
       (_, started) <- event driver (Scanned (Scan modules))
       let generation = head [startGeneration s | StartHls s <- started]
       _ <- server driver generation (answer 1 (JObject []))
-      (out, _) <- server driver generation (publishFor aGen [diagnostic (4, 24) (4, 30) "no"] )
+      (out, _) <- server driver generation (publishFor aGen [diagnostic (inA (4, 24)) (inA (4, 30)) "no"] )
       fmap (map fifth) (shown aUri out) @?= Just ["typecheck"]
       (outB, _) <- server driver generation (publishFor bGen [])
       fmap (map fifth) (shown bUri outB) @?= Just ["curly"]
@@ -497,7 +540,7 @@ diagnostics =
       _ <- event driver (Scanned (Scan modules))
       _ <- server driver 1 (answer 1 (JObject []))
       let message = "• Couldn't match type: IO String\n                 with: [Char]"
-      (out, _) <- server driver 1 (publishFor aGen [diagnostic (10, 11) (10, 15) message])
+      (out, _) <- server driver 1 (publishFor aGen [diagnostic (generated text (10, 11)) (generated text (10, 15)) message])
       [m | d <- fromMaybe [] (field "diagnostics" (last (published aUri out)) >>= asArray)
          , field "source" d == Just (JString "typecheck"), Just m <- [field "message" d >>= asText]] @?= [message]
   ]
@@ -510,10 +553,12 @@ requests =
       -- on `name` at the end of line 7: two smileys in front, 41 code points, 43 units
       (out, effects) <- client driver (request 1 "textDocument/hover" (at aUri 6 43))
       out @?= []
+      let (helperLine, helperColumn) = (\(l, c) -> (l + 1, c + 1)) (inB (2, 3))
+          helperAt = T.concat ["/work/gen/B.hs:", T.pack (show helperLine), ":", T.pack (show helperColumn)]
       ident <- case toServer effects of
         [m] -> do
           field "method" m @?= Just (JString "textDocument/hover")
-          field "params" m @?= Just (at aGen 6 41)
+          field "params" m @?= Just (uncurry (at aGen) (inA (6, 41)))
           assertBool "not the identifier of the editor" (field "id" m /= Just (JInt 1))
           pure (fromMaybe JNull (field "id" m))
         other -> assertFailure (show other)
@@ -522,8 +567,8 @@ requests =
         , ("result", JObject
             [ ("contents", JObject
                 [ ("kind", JString "markdown")
-                , ("value", JString "```haskell\nhelper :: Map String [Int] -> Int\n```\n*Defined at /work/gen/B.hs:3:4* [here](file:///work/gen/B.hs#L3)") ])
-            , ("range", range (6, 41) (6, 45)) ]) ])))
+                , ("value", JString ("```haskell\nhelper :: Map String [Int] -> Int\n```\n*Defined at " <> helperAt <> "* [here](file:///work/gen/B.hs#L" <> T.pack (show helperLine) <> ")")) ])
+            , ("range", range (inA (6, 41)) (inA (6, 45))) ]) ])))
       reply @?=
         [ JObject
             [ ("jsonrpc", JString "2.0"), ("id", JInt 1)
@@ -542,14 +587,14 @@ requests =
         ident <- case toServer effects of
           [m] -> do
             field "method" m @?= Just (JString method)
-            field "params" m @?= Just (with (at aGen 4 26))
+            field "params" m @?= Just (with (uncurry (at aGen) (inA (4, 26))))
             pure (fromMaybe JNull (field "id" m))
           other -> assertFailure (show other)
         (reply, _) <- server driver generation (JObject
           [ ("jsonrpc", JString "2.0"), ("id", ident)
           , ("result", JArray
-              [ JObject [("uri", JString bGen), ("range", range (2, 3) (2, 9))]
-              , JObject [("uri", JString aGen), ("range", range (6, 41) (6, 45))]
+              [ JObject [("uri", JString bGen), ("range", range (inB (2, 3)) (inB (2, 9)))]
+              , JObject [("uri", JString aGen), ("range", range (inA (6, 41)) (inA (6, 45)))]
               , JObject [("uri", JString "file:///work/app/Plain.hs"), ("range", range (1, 2) (1, 3))]
               , JObject [("uri", JString "file://src/A.curly"), ("range", range (0, 0) (0, 1))] ]) ])
         map (field "result") reply @?=
@@ -563,7 +608,7 @@ requests =
       (_, e1) <- client driver (request 3 "textDocument/definition" (at aUri 4 26))
       (one, _) <- server driver generation (JObject
         [ ("jsonrpc", JString "2.0"), ("id", fromMaybe JNull (field "id" (head (toServer e1))))
-        , ("result", JObject [("uri", JString bGen), ("range", range (2, 3) (2, 9))]) ])
+        , ("result", JObject [("uri", JString bGen), ("range", range (inB (2, 3)) (inB (2, 9)))]) ])
       map (field "result") one @?= [Just (JObject [("uri", JString bUri), ("range", range (2, 3) (2, 9))])]
       (_, e2) <- client driver (request 4 "textDocument/definition" (at aUri 0 0))
       (none, _) <- server driver generation (answer' (head (toServer e2)) JNull)
@@ -585,7 +630,6 @@ requests =
               before = T.take c (T.splitOn "\n" haskell !! l)
           assertBool ("the generated line up to the position: " ++ show before)
                      ("helper" `T.isSuffixOf` before && not ("helper(n) + helper" `T.isInfixOf` before))
-          assertBool "a physical line: below the pragma" (l > 4)
           pure (fromMaybe JNull (field "id" m))
         other -> assertFailure (show other)
       (reply, _) <- server driver generation (JObject
@@ -763,7 +807,7 @@ failures =
       hover @?= [answer 2 JNull]
   , testCase "a process that ends is started again, later each time, and given up after the fourth" $ do
       (driver, generation, _) <- ready (hlsOn []) modules aText
-      _ <- server driver generation (publishFor aGen [diagnostic (4, 24) (4, 30) "no"])
+      _ <- server driver generation (publishFor aGen [diagnostic (inA (4, 24)) (inA (4, 30)) "no"])
       (_, pending) <- client driver (request 3 "textDocument/hover" (at aUri 4 26))
       length (toServer pending) @?= 1
       let crash g = do
@@ -780,7 +824,7 @@ failures =
       let g1 = startGeneration (head start1)
       assertBool "a new generation" (g1 > generation)
       -- news of the old process is not listened to
-      (old, oldEffects) <- server driver generation (publishFor aGen [diagnostic (4, 24) (4, 30) "no"])
+      (old, oldEffects) <- server driver generation (publishFor aGen [diagnostic (inA (4, 24)) (inA (4, 30)) "no"])
       (old, oldEffects) @?= ([], [])
       (again, nothing) <- event driver (HlsExited generation (Right 1))
       (again, nothing) @?= ([], [])
@@ -855,7 +899,7 @@ settings =
       effects @?= [ScanProject (ScanRequest "/work" defaultLayout)]
   , testCase "switched off: the process is ended and its diagnostics are taken back" $ do
       (driver, generation, _) <- ready (hlsOn []) modules aText
-      _ <- server driver generation (publishFor aGen [diagnostic (4, 24) (4, 30) "no"])
+      _ <- server driver generation (publishFor aGen [diagnostic (inA (4, 24)) (inA (4, 30)) "no"])
       (out, effects) <- client driver (notify "workspace/didChangeConfiguration" (JObject [("settings", JObject [("curly", JObject [("hls", JObject [("enable", JBool False)])])])]))
       shown aUri out @?= Just []
       methodsOf (toServer effects) @?= ["shutdown", "exit"]

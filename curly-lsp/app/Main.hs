@@ -9,8 +9,6 @@ import System.Environment (getArgs)
 import System.Exit (ExitCode (..), exitWith)
 import System.IO (hPutStr, hPutStrLn, stderr, stdin, stdout)
 
-import Curly.Config (configFor)
-import qualified Curly.Config as C
 import Curly.Lint (lintOption, lintOptionsHelp)
 import Curly.Lsp.Build (Settings (..), defaultCommand)
 import Curly.Lsp.Hls (HlsSettings (..), defaultHlsSettings)
@@ -62,9 +60,7 @@ main = do
         hPutStr stderr usage
         exitWith (ExitFailure 2)
       Right cfg -> do
-        -- an editor starts the server in the folder of the project
-        project <- configFor "curly.toml"
-        serve cfg { cfgOverloadedStrings = either (const False) C.cfgOverloadedStrings project } stdin stdout >>= exitWith
+        serve cfg stdin stdout >>= exitWith
 
 -- The --hls-source-dir options of a command line.
 sourceDirs :: [String] -> Config -> Config

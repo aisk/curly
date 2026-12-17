@@ -12,17 +12,10 @@
 --
 -- What the proxy relies on:
 --
--- * The Haskell given to HLS is translated with @LINE@ pragmas that name the
---   generated file itself by its absolute path.  Every position HLS reports
---   or accepts is then a line and column of the curly source, and every
---   location it returns names a generated file, which is mapped back to its
---   source.  No source map is needed for diagnostics, hover, definitions and
---   references; only the column has to be converted, because HLS passes
---   GHC's columns (code points from 1, tabs to the next multiple of eight)
---   on as characters from 0.
--- * A completion is different: HLS reads the word in front of the cursor
---   from the text of the generated file, so the position has to be the
---   physical one ("Curly.Lsp.SourceMap").
+-- * The Haskell given to HLS has no @LINE@ and @COLUMN@ pragmas: HLS looks
+--   into the text of a document at the positions GHC gave it, and several of
+--   its features do nothing where the two disagree.  "Curly.Lsp.SourceMap"
+--   converts every position, in both directions, also those in messages.
 -- * All curly modules of the project are opened in HLS, not only those open
 --   in the editor, so that a result in another module is in terms of text
 --   the proxy has translated.
@@ -31,8 +24,7 @@
 --   translation.
 --
 -- Nothing that would edit a document is passed on in either direction: an
--- edit of HLS is an edit of the generated file, in mapped lines that are not
--- its physical lines.  Completion items are reduced to the text they insert.
+-- edit of HLS is an edit of the generated file.  Completion items are reduced to the text they insert.
 --
 -- The proxy has identifiers of its own for the requests it sends to HLS, and
 -- the requests of HLS to its client are answered here (configuration,
@@ -168,7 +160,6 @@ clientOf ps = Client
 -- | What the server knows when it calls the proxy.
 data Env = Env
   { envEncoding   :: !Encoding            -- ^ of the positions exchanged with the editor
-  , envOverloadedStrings :: Bool          -- ^ the setting of the project's curly.toml
   , envRaw        :: !Bool                -- ^ leave GHC's messages as they are
   , envRoot       :: !(Maybe FilePath)    -- ^ the workspace root
   , envSettings   :: !HlsSettings
@@ -191,6 +182,7 @@ data Status
 data Sent = Sent
   { sVersion :: !Integer
   , sSource  :: !Text          -- ^ the curly text it was translated from
+  , sOverloaded :: !Bool
   , sHaskell :: !Text
   , sLines   :: M.Map Int Text -- ^ the lines of the source, from 0
   , sParsed  :: ParseResult
@@ -201,6 +193,7 @@ data Unit = Unit
   { uOutput :: !FilePath
   , uExists :: !Bool
   , uDisk   :: !(Maybe Text)       -- ^ the source as it was on disk at the last scan
+  , uOverloaded :: !Bool           -- ^ the setting of its curly.toml
   , uSent   :: !(Maybe Sent)
   , uItems  :: !(Maybe FileItems)  -- ^ the diagnostics HLS published for the generated file
   }
@@ -306,7 +299,7 @@ scanned env (Scan modules) px0
   where
     old = pxUnits px0
     found = M.fromList
-      [ (modSource m, Unit (modOutput m) (modExists m) (modText m) (kept >>= uSent) (kept >>= uItems))
+      [ (modSource m, Unit (modOutput m) (modExists m) (modText m) (modOverloadedStrings m) (kept >>= uSent) (kept >>= uItems))
       | m <- modules
       , let kept = case M.lookup (modSource m) old of
               Just u | uOutput u == modOutput m, modExists m -> Just u
@@ -389,13 +382,15 @@ sync env generation file unit
   | otherwise = case maybe (uDisk unit) Just (envOpen env file) of
       Nothing -> (unit, [])
       Just text
-        | Just sent <- uSent unit, sSource sent == text -> (unit, [])
-        | otherwise -> case translate env (uOutput unit) text of
+        | Just sent <- uSent unit, sSource sent == text, sOverloaded sent == uOverloaded unit -> (unit, [])
+        | otherwise -> case translate (uOverloaded unit) (uOutput unit) text of
             -- syntax errors: HLS keeps the last text that was translated
             Nothing -> (unit, [])
-            Just (haskell, parsed) ->
-              let new version = Sent version text haskell (M.fromDistinctAscList (zip [0 ..] (documentLines text))) parsed
-                                     (sourceMap haskell)
+            Just (marked, parsed) ->
+              let positions = sourceMap text marked
+                  haskell = plainText positions
+                  new version = Sent version text (uOverloaded unit) haskell (M.fromDistinctAscList (zip [0 ..] (documentLines text))) parsed
+                                     positions
               in case uSent unit of
                    Nothing -> (unit { uSent = Just (new 1) }, [ToHls generation (didOpen (uOutput unit) haskell)])
                    Just sent
@@ -408,17 +403,17 @@ syncAll :: Env -> Proxy -> (Proxy, [Action])
 syncAll env px = (px { pxUnits = M.fromList [(f, u) | (f, (u, _)) <- results] }, concatMap (snd . snd) results)
   where results = [(f, sync env (pxGeneration px) f u) | (f, u) <- M.toList (pxUnits px)]
 
--- The Haskell of a source whose @LINE@ pragmas name the generated file
--- itself; 'Nothing' if the source does not translate.
-translate :: Env -> FilePath -> Text -> Maybe (Text, ParseResult)
-translate env output text
+-- The Haskell of a source, with position pragmas; 'Nothing' if the source
+-- does not translate.
+translate :: Bool -> FilePath -> Text -> Maybe (Text, ParseResult)
+translate overloaded output text
   | any isError (parseDiagnostics parsed) = Nothing
   | otherwise = case emitModule options parsed of
       Right result -> Just (erText result, parsed)
       Left _ -> Nothing
   where
     parsed = parseModule text
-    options = (defaultEmitOptions (T.pack output)) { eoOverloadedStrings = envOverloadedStrings env }
+    options = (defaultEmitOptions (T.pack output)) { eoOverloadedStrings = overloaded }
 
 -- | A curly document was saved: HLS brings its index of references up to
 -- date when a document is saved.
@@ -535,9 +530,9 @@ forward env method ident ps px
           column = characterToColumn (envEncoding env) lineText character
           document = ("textDocument", JObject [("uri", JString (pathToUri (uOutput unit)))])
           context = [("context", c) | Just c <- [field "context" ps]]
-          at (l, c) = ("position", JObject [("line", JInt (toInteger l)), ("character", JInt (toInteger c))])
-          -- the position as GHC has it
-          mapped = at (line, column - 1)
+          -- where a word is completed HLS looks at the text
+          (l', c') = toGenerated (if method == Completion then Utf16 else Utf32) (sMap sent) (line + 1, column)
+          mapped = ("position", JObject [("line", JInt (toInteger l')), ("character", JInt (toInteger c'))])
       pure $ case method of
         Hover -> ask KHover "textDocument/hover" (JObject [document, mapped])
         Definition -> ask KLocations "textDocument/definition" (JObject [document, mapped])
@@ -547,7 +542,7 @@ forward env method ident ps px
               (px, [ToClient (response ident (JObject [("isIncomplete", JBool True), ("items", JArray [])]))])
           | otherwise ->
               ask KCompletion "textDocument/completion"
-                (JObject ([document, at (physicalPosition (sMap sent) (line + 1, column))] ++ context))
+                (JObject ([document, mapped] ++ context))
   where
     ask kind name params =
       ( px { pxNextId = pxNextId px + 1, pxPending = M.insert (pxNextId px) (Pending kind ident source) (pxPending px) }
@@ -663,12 +658,12 @@ serverNotification env method params px = case method of
 -- One diagnostic of HLS for the text a generated file was translated from.
 item :: Env -> Proxy -> Sent -> FilePath -> Value -> Maybe Item
 item env px sent source d = do
-  (first, final) <- field "range" d >>= rangeOf
+  (first, final) <- rangeToSource (sMap sent) <$> (field "range" d >>= rangeOf)
   message <- field "message" d >>= asText
   let severity = fromMaybe 1 (field "severity" d >>= asInteger)
       code = field "code" d
       number = case code of
-        Just (JString c) | Just digits <- T.stripPrefix "GHC-" c, not (T.null digits), T.all isDigit digits -> Just (read (T.unpack digits))
+        Just (JString c) | Just (n, "") <- T.stripPrefix "GHC-" c >>= digits -> Just n
         _ -> Nothing
       ghc = GhcDiagnostic
         { ghcFile = source, ghcStart = oneBased first, ghcEnd = Just (oneBased final), ghcOpenEnd = False
@@ -676,8 +671,7 @@ item env px sent source d = do
         , ghcRule = Nothing, ghcMessage = message, ghcPackage = Nothing }
       hints = if envRaw env then [] else map renderHint (ghcHints (sParsed sent) ghc)
       text = paths px (if envRaw env then message else rewriteMessage message)
-      from = toClient env sent first
-      to = toClient env sent final
+      (from, to) = toClient env sent (first, final)
   pure Item
     { itemStart = from
     , itemEnd = max from to
@@ -690,7 +684,7 @@ item env px sent source d = do
            , ("message", JString (T.intercalate "\n\n" (text : hints))) ]
         ++ [("tags", t) | Just t@(JArray (_ : _)) <- [field "tags" d]]
     }
-  where oneBased (l, c) = (l + 1, c + 1)
+  where oneBased (l, c) = (l + 1, c)
 
 -- The path of a URI that names a file of this machine.  HLS makes a URI
 -- with a host out of a relative path (@file:\/\/src\/Foo.curly@); that is
@@ -705,25 +699,81 @@ rangeOf :: Value -> Maybe ((Int, Int), (Int, Int))
 rangeOf r = (,) <$> (field "start" r >>= position) <*> (field "end" r >>= position)
   where position p = (,) <$> (fromInteger <$> (field "line" p >>= asInteger)) <*> (fromInteger <$> (field "character" p >>= asInteger))
 
--- A position of HLS in the units of the editor.
-toClient :: Env -> Sent -> (Int, Int) -> (Int, Int)
-toClient env sent (line, character) =
-  (line, columnToCharacter (envEncoding env) (fromMaybe "" (M.lookup line (sLines sent))) (character + 1))
+-- A range of the source (lines from 0, columns from 1) in the units of the
+-- editor.
+toClient :: Env -> Sent -> ((Int, Int), (Int, Int)) -> ((Int, Int), (Int, Int))
+toClient env sent (s, e) = (one s, one e)
+  where one (line, column) = (line, columnToCharacter (envEncoding env) (fromMaybe "" (M.lookup line (sLines sent))) column)
 
 rangeJson :: ((Int, Int), (Int, Int)) -> Value
 rangeJson (s, e) = JObject [("start", position s), ("end", position (max s e))]
   where position (l, c) = JObject [("line", JInt (toInteger l)), ("character", JInt (toInteger c))]
 
 -- The generated files of the project in a text, as paths and as URIs,
--- replaced by their sources.
+-- replaced by their sources, and the places in them (@:5:3@, @:5:3-7@,
+-- @:(5,3)-(6,2)@, @#L5@) by those in the source.
 paths :: Proxy -> Text -> Text
 paths px text = foldl one text (M.toList (pxByOutput px))
   where
     one t (output, source)
       | T.pack (takeName output) `T.isInfixOf` t =
-          T.replace (T.pack output) (T.pack source) (T.replace (pathToUri output) (pathToUri source) t)
+          replaced (T.pack output) (T.pack source) message (replaced (pathToUri output) (pathToUri source) link t)
       | otherwise = t
+      where
+        positions = sMap <$> (M.lookup source (pxUnits px) >>= uSent)
+        message rest = fromMaybe ("", rest) $ do
+          sm <- positions
+          (from, to, extent, more) <- place rest
+          let ((l1, c1), (l2, c2)) = spanToSource sm (from, to)
+              shownPlace
+                | extent == Point = [":", number l1, ":", number c1]
+                | l1 == l2 && c2 <= c1 + 1 = [":", number l1, ":", number c1]
+                | l1 == l2 = [":", number l1, ":", number c1, "-", number (c2 - 1)]
+                | otherwise = [":(", number l1, ",", number c1, ")-(", number l2, ",", number (c2 - 1), ")"]
+          pure (T.concat shownPlace, more)
+        link rest = fromMaybe ("", rest) $ do
+          sm <- positions
+          (l, more) <- T.stripPrefix "#L" rest >>= digits
+          pure ("#L" <> number (fst (fst (spanToSource sm ((l, 1), (l, maxBound))))), more)
+    number = T.pack . show
     takeName = reverse . takeWhile (/= '/') . reverse
+    -- every occurrence of a name, with what is made of the text behind it
+    replaced old new behind t = case T.breakOn old t of
+      (_, found) | T.null found -> t
+      (before, found) -> let (written, rest) = behind (T.drop (T.length old) found)
+                         in T.concat [before, new, written, replaced old new behind rest]
+
+-- | Whether GHC wrote one position or a range.
+data Extent = Point | Extent
+  deriving Eq
+
+-- The place at the start of a text, its end behind the last character, and
+-- the text after it.
+place :: Text -> Maybe ((Int, Int), (Int, Int), Extent, Text)
+place t = do
+  rest <- T.stripPrefix ":" t
+  case T.stripPrefix "(" rest of
+    Just inner -> do
+      (from, r1) <- pair inner
+      (to, r2) <- T.stripPrefix ")-(" r1 >>= pair
+      r3 <- T.stripPrefix ")" r2
+      pure (from, (+ 1) <$> to, Extent, r3)
+    Nothing -> do
+      (l, r1) <- digits rest
+      (c, r2) <- T.stripPrefix ":" r1 >>= digits
+      pure (case T.stripPrefix "-" r2 >>= digits of
+        Just (c', r3) -> ((l, c), (l, c' + 1), Extent, r3)
+        Nothing -> ((l, c), (l, c), Point, r2))
+  where
+    pair x = do
+      (a, r1) <- digits x
+      (b, r2) <- T.stripPrefix "," r1 >>= digits
+      pure ((a, b), r2)
+
+digits :: Text -> Maybe (Int, Text)
+digits t = case T.span isDigit t of
+  (ds, rest) | not (T.null ds) && T.length ds < 10 -> Just (read (T.unpack ds), rest)
+  _ -> Nothing
 
 -- The answer of HLS to a request of the proxy.
 answered :: Env -> Pending -> Value -> Proxy -> (Proxy, [Action])
@@ -761,7 +811,7 @@ answered env pending message px = case pdKind pending of
       other -> other
     hoverMember (k, v) = case k of
       "contents" -> [(k, contents v)]
-      "range" -> [(k, rangeJson (toClient env sent s, toClient env sent e)) | Just sent <- [asked], Just (s, e) <- [rangeOf v]]
+      "range" -> [(k, rangeJson (toClient env sent (rangeToSource (sMap sent) r))) | Just sent <- [asked], Just r <- [rangeOf v]]
       _ -> [(k, v)]
     contents v = case v of
       JString t -> JString (prose t)
@@ -781,8 +831,7 @@ answered env pending message px = case pdKind pending of
       case M.lookup file (pxByOutput px) of
         Just source -> do
           sent <- M.lookup source (pxUnits px) >>= uSent
-          let (s, e) = range
-          pure (JObject [("uri", JString (pathToUri source)), ("range", rangeJson (toClient env sent s, toClient env sent e))])
+          pure (JObject [("uri", JString (pathToUri source)), ("range", rangeJson (toClient env sent (rangeToSource (sMap sent) range)))])
         -- a Haskell module of the project: the location as HLS gives it
         Nothing -> Just (JObject [("uri", JString uri), ("range", rangeJson range)])
 
