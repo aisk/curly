@@ -134,12 +134,22 @@ data Fidelity = Fidelity
 -- @opaque@, and the names of attributes, which become pragmas or role
 -- annotations.
 notCopied :: [Text]
-notCopied = ["export", "opaque", "inline", "noinline", "role", "nominal"]
+notCopied =
+  [ "export", "opaque", "inline", "noinline", "role", "nominal"
+  , "var", "for", "break", "continue" ]
 
--- | The parameter names of class methods without a body: the signature has
--- only the types.
-signatureNames :: [String]
-signatureNames = ["Shapes.curly:93:10 x", "Shapes.curly:93:16 k"]
+-- | Single tokens that are not copied: the parameter names of class methods
+-- and foreign functions, whose signature has only the types; the text of an
+-- attribute and the condition of an endless loop; the outer field of a
+-- nested update that a field before it has already.
+dropped :: [String]
+dropped =
+  [ "Shapes.curly:93:10 x", "Shapes.curly:93:16 k"
+  , "Variables.curly:57:28 x"
+  , "ControlFlow.curly:101:10 True", "Variables.curly:77:10 True"
+  , "Conveniences.curly:12:10 \"math.h sin\"", "Conveniences.curly:12:32 x"
+  , "Conveniences.curly:13:10 \"stdlib.h abs\"", "Conveniences.curly:14:9 x"
+  , "Conveniences.curly:35:3 addr", "Conveniences.curly:36:3 addr", "Conveniences.curly:36:8 city" ]
 
 -- | Compare the identifiers and literals of a source with what GHC's lexer
 -- reports for the translation.
@@ -149,7 +159,7 @@ fidelity name overloaded src = do
   toks <- ghcTokens name hs
   let onLine = M.fromListWith (++) [(gtLine t, [t]) | t <- toks]
       wanted = [t | t <- elems (parseTokenArray (parseModule src)), isIdentKind (tokKind t) || isLiteralKind (tokKind t)
-               , tokText t `notElem` notCopied, describe t `notElem` signatureNames]
+               , tokText t `notElem` notCopied, not ("\"\"\"" `T.isPrefixOf` tokText t), describe t `notElem` dropped]
       place t = let p = spanStart (tokSpan t) in (posLine p, posCol p)
       same t g = gtText g == T.unpack (tokText t) || gtText g == "IT" ++ T.unpack (tokText t)
                  -- under LexicalNegation `-1` is one literal that starts at the minus
