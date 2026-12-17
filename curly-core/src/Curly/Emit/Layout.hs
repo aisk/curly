@@ -3,19 +3,21 @@
 -- Description : The layout pass: lines, columns and separators
 --
 -- Turns the piece list of the tree walk into text.  Nothing in here knows
--- about syntactic constructs; the rules are the lexical halves of the
--- emission invariants:
+-- about syntactic constructs, and the pieces may come in any order: the pass
+-- follows the position GHC assigns to the next character and corrects it
+-- when the next piece comes from somewhere else.
 --
--- [E1] The first physical line is the @LINE@ pragma of the file.  An anchored
---      piece is written on its source line: forward by newlines, backward
---      (which only the pieces of a synthesized signature ask for) by a
---      @LINE@ pragma on a physical line of its own.
+-- * The first physical line is the @LINE@ pragma of the file.  An anchored
+--   piece is written on its source line: forward by newlines, backward by a
+--   @LINE@ pragma on a physical line of its own.
 --
--- [E2] An anchored piece is written at its source column: by padding when
---      the output is to the left of it, by @{-\# COLUMN n \#-}@ when the
---      output has drifted to the right.  No pragma is written where GHC
---      would not treat it as whitespace-neutral: before a glued piece and
---      before the @{@ of a layout keyword; those pieces drift.
+-- * An anchored piece is written at its source column: by padding when the
+--   output is to the left of it, by @{-\# COLUMN n \#-}@ when the output has
+--   drifted to the right.
+--
+-- * The unit is the glued group (@r.x@, @-x@, @!x@, @x\@p@): no pragma and no
+--   line break is written inside of one, nor between a layout keyword and
+--   its @{@.  Those pieces drift.
 --
 -- [E3] Two pieces never touch when their adjacent characters would lex as
 --      one token or as a comment delimiter.
@@ -132,7 +134,9 @@ layoutPieces opts pieces =
 
     place l0 p (ln, c) =
       let leads = lPend l0
-          l = toLine (breakLine l0 { lPend = [] }) ln
+          -- a glued piece stays with its neighbour, wherever the source had it
+          l | (pcGlue p || lGlue l0) && null (lPend l0) = breakLine l0 { lPend = [] }
+            | otherwise = toLine (breakLine l0 { lPend = [] }) ln
           leadText = joinLeads leads
           w = T.length leadText
           text = pcText p

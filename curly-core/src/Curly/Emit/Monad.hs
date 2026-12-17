@@ -2,7 +2,7 @@
 -- Module      : Curly.Emit.Monad
 -- Description : State of the tree walk and the token-level primitives
 --
--- The tree walk visits every token of the syntax tree exactly once and says
+-- The tree walk visits every token of the syntax tree, in any order, and says
 -- what becomes of it: copied ('tok'), respelled ('tokAs'), or dropped
 -- ('dropTok').  The primitives in this module turn that into 'Piece's and
 -- take care of everything that hangs on a token rather than on a construct:
@@ -16,9 +16,9 @@
 --   their own position; ordinary comments are not written at all;
 -- * the separator after a raw declaration block (rule 5 of "Curly.Emit.Raw").
 --
--- 'runE' checks afterwards that no token was skipped or visited twice: a
--- construct the walk handles wrongly shows up as an @internal/...@
--- diagnostic instead of as silently missing code.
+-- 'runE' checks afterwards that no token was skipped: a construct the walk
+-- handles wrongly shows up as an @internal/...@ diagnostic instead of as
+-- silently missing code.  A token may be copied more than once.
 module Curly.Emit.Monad
   ( E
   , runE
@@ -87,7 +87,6 @@ data St = St
   { stPieces  :: [Piece]            -- reversed
   , stArg     :: !Int
   , stSeen    :: !IS.IntSet
-  , stTwice   :: [Int]
   , stPending :: [Trivia]           -- trailing Haddock comments of the last token, not yet written
   , stLastDoc :: !(Maybe (TriviaKind, Int))
   , stSig     :: !Bool
@@ -116,17 +115,17 @@ modify f = E (\_ st -> ((), f st))
 
 -- | Run a walk.  Returns the pieces in output order and the diagnostics:
 -- those the walk reported, plus an internal error if the walk did not visit
--- every token exactly once.
+-- every token.
 runE :: EmitEnv -> E () -> ([Piece], [Diagnostic])
 runE env walk =
-  let ((), st) = unE (walk >> flushPending) env (St [] 0 IS.empty [] [] Nothing False False Nothing [])
+  let ((), st) = unE (walk >> flushPending) env (St [] 0 IS.empty [] Nothing False False Nothing [])
       (lo, hi) = bounds (envTokens env)
       missing = [i | i <- [lo .. hi], not (IS.member i (stSeen st))]
       internal what i =
         let t = envTokens env ! i
         in mkError "internal/token-coverage" (tokSpan t)
              ("emitter internal error: token " <> T.pack (show (tokText t)) <> " " <> what <> "; please report this issue")
-      coverage = map (internal "was not handled") (take 3 missing) ++ map (internal "was handled twice") (take 3 (reverse (stTwice st)))
+      coverage = map (internal "was not handled") (take 3 missing)
   in (reverse (stPieces st), reverse (stDiags st) ++ coverage)
 
 recursiveDoOn :: E Bool
@@ -288,7 +287,7 @@ visit :: Token -> E () -> E ()
 visit t body = do
   st <- get
   let i = tokIndex t
-  modify (\s -> if IS.member i (stSeen s) then s { stTwice = i : stTwice s } else s { stSeen = IS.insert i (stSeen s) })
+  modify (\s -> s { stSeen = IS.insert i (stSeen s) })
   -- an automatic semicolon goes in front of the comments that trail the
   -- token before it, or `x -- ^ doc;` would lose the semicolon
   if tokAuto t

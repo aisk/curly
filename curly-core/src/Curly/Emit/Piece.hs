@@ -48,8 +48,8 @@ data Piece = Piece
     -- ^ no pragma directly before this piece: the @{@ after a layout keyword
     -- (E2); its column is allowed to drift
   , pcSig       :: !Bool
-    -- ^ part of a synthesized signature (E1): the only place where the mapped
-    -- line may go backwards
+    -- ^ part of a synthesized signature: without an anchor with
+    -- @--positions=header@
   , pcForce     :: !Bool
     -- ^ restore the column in every position mode: required for correctness,
     -- not just for diagnostics (multi-line raw blocks)

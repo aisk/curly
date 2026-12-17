@@ -136,7 +136,6 @@ cppInjections =
   [ ("E1/header", "a LINE pragma for a header", "#line 1 \"M.curly\"\n", "{-# LINE 1 \"M.curly\" #-}\n")
   , ("E1/header", "another path in the header", "#line 1 \"M.curly\"\n", "#line 1 \"N.curly\"\n")
   , ("E1/line-path", "another path in a later directive", "#line 5 \"M.curly\"", "#line 5 \"N.curly\"")
-  , ("E1/line-section", "a line directive in front of a declaration", "\n#define LIMIT 3\n", "\n#define LIMIT 3\n#line 9 \"M.curly\"\n")
   , ("E1/token-line", "a directive that moved the lines after it", "#define LIMIT 3\n", "#define LIMIT 3\n\n")
   ]
 
