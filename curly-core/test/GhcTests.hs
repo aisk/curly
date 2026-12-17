@@ -145,7 +145,7 @@ textFormat diagnostics versions =
         \• In the expression: \"hello \" + name\n\
         \  In an equation for ‘greet’: greet name = \"hello \" + name"
   , testCase "positions inside a message are not diagnostics" $ do
-      -- `(bound at src/Hole.curly:3:9)`, `at src/Hole.curly:1:8-11`
+      -- `(bound at src/Hole.curly:3:9)`, `at src/Hole.curly:1:15-18`
       map ghcStart (diagnostics "Hole.9.6.6.txt") @?= [(3, 33), (3, 35), (5, 22)]
       assertBool "the message has them" ("bound at src/Hole.curly:3:9" `T.isInfixOf` ghcMessage (head (diagnostics "Hole.9.6.6.txt")))
   , testCase "the same diagnostics from all three compilers" $
@@ -154,7 +154,7 @@ textFormat diagnostics versions =
                in do
                  assertBool (name ++ " has diagnostics") (not (null (starts "9.6.6")))
                  mapM_ (\v -> assertEqual (name ++ " " ++ v) (starts "9.6.6") (starts v)) versions)
-            ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Kind", "LetBind", "Ops", "Plus", "Synth", "Synth2", "Tabs", "Trailing", "Warn"]
+            ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"]
   , testCase "forms of the position" $ do
       shape (one "a.curly:3:5: error:\n    m\n") @?= ((3, 5), Nothing, False, GhcError, Nothing, [])
       shape (one "a.curly:3:5-9: error: m\n") @?= ((3, 5), Just (3, 10), False, GhcError, Nothing, [])
@@ -219,10 +219,8 @@ jsonFormat diagnostics =
       filter (`elem` text) (positions "json.9.12.4.txt") @?= text
   , testCase "the message, and the suggestions after it" $ do
       let ext = [d | d <- diagnostics "json.9.12.4.txt", ghcFile d == "src/Ext.curly"]
-      map ghcStart ext @?= [(4, 31), (7, 5)]
-      ghcMessage (head ext) @?=
-        "Illegal type signature: `Int'\n  Type signatures are only allowed in patterns with ScopedTypeVariables\n\
-        \Suggested fix: Perhaps you intended to use the `ScopedTypeVariables' extension"
+      map ghcStart ext @?= [(3, 14), (5, 10)]
+      assertBool (T.unpack (ghcMessage (head ext))) ("\nSuggested fix: Perhaps you intended to use the `ImpredicativeTypes' extension" `T.isSuffixOf` ghcMessage (head ext))
   , testCase "objects that are not diagnostics, and diagnostics without a span" $
       parseBuildOutput (T.unlines
         [ "{\"version\":\"1.1\",\"span\":null,\"severity\":\"Error\",\"message\":[\"no span\"],\"hints\":[]}"
@@ -307,13 +305,16 @@ capturedHints sources diagnostics versions =
       , ("Field", [(5, "field-access"), (5, "field-access")])
       , ("Ops", [(3, "operator-name"), (5, "operator-name"), (7, "operator-name")])
       , ("Plus", [(3, "string-plus"), (5, "string-plus")])
-      , ("Arrow", [(3, "constraint-arrow"), (6, "constraint-arrow")])
+      , ("Arrow", [(3, "constraint-arrow"), (5, "constraint-arrow")])
       , ("Kind", [(5, "kind-annotation")])
       , ("Forall", [(3, "binder-list"), (3, "binder-list")])
       , ("Trailing", [(7, "trailing-block"), (9, "trailing-block")])
-      , ("Hole", [(3, "hole-in-argument")])
-      , ("Ext", [(4, "extension"), (7, "extension")])
-      , ("Synth", [(3, "placeholder")])
+      , ("Hole", [(3, "hole"), (5, "hole")])
+      , ("Ext", [(3, "extension"), (5, "extension")])
+      , ("Stock", [(3, "not-stock-derivable"), (5, "not-stock-derivable")])
+      , ("LetPattern", [(4, "failed-pattern")])
+      , ("TupleParam", [(3, "tuple-parameter")])
+      , ("Synth", [])
       , ("Synth2", [])
       , ("Tabs", [])
       , ("Warn", [])
@@ -321,7 +322,7 @@ capturedHints sources diagnostics versions =
   ] ++
   [ testCase "the same hints for JSON output, whose quotation marks differ" $
       [ (fst (ghcStart d), hintRule h) | d <- diagnostics "json.9.12.4.txt", h <- hintsIn sources d ]
-        @?= [(4, "hint/extension"), (7, "hint/extension")]
+        @?= [(3, "hint/extension"), (5, "hint/extension")]
   , testCase "cabal output of two packages" $
       [ (ghcFile d, hintRule h) | d <- diagnostics "cabal-j1.9.6.6.txt", h <- hintsIn sources d ]
         @?= [("src/Moda.curly", "hint/string-plus")]
@@ -346,7 +347,8 @@ hintCases =
   [ testCase "every rule is covered here" $
       sort hintRules @?= sort (map ("hint/" <>)
         [ "let-bind", "empty-call", "field-access", "operator-name", "string-plus", "constraint-arrow", "kind-annotation"
-        , "binder-list", "trailing-block", "hole-in-argument", "extension", "placeholder", "generated-signature" ])
+        , "binder-list", "trailing-block", "hole", "extension", "not-stock-derivable", "failed-pattern", "tuple-parameter"
+        , "generated-signature" ])
   , testCase "let-bind" $ do
       let src = "fn main(): IO<()> {\n  let line = getLine()\n  let n = length(line)\n  let w = words\n  putStrLn(line)\n  print(n)\n  print(w)\n}\n"
           expectedActual e a = "• Couldn't match type: " <> a <> "\n                 with: " <> e <> "\n  Expected: " <> e <> "\n    Actual: " <> a
@@ -387,16 +389,16 @@ hintCases =
       fired src (diag 1 24 (Just 39999) "• No instance for ‘Show (Int -> Int)’") @?= []
       fired "fn n(xs: [Int]): Int = getField(xs)\n" (diag 1 24 (Just 39999) missing) @?= []
   , testCase "operator-name" $ do
-      let src = "fn f(a: Int, b: Int): Bool = a != b && a %% b && a === b\nfn g(a: Int): Int = a % 2\n"
+      let src = "fn f(a: Int, b: Int): Bool = a !== b && a %% b && a === b\nfn g(a: Int): Int = a % 2\n"
           scope op = "Variable not in scope: (" <> op <> ") :: Int -> Int -> Bool"
-      fired src (diag 1 32 (Just 88464) (scope "!=")) @?= ["operator-name"]
-      fired src (diag 1 52 (Just 88464) (scope "===")) @?= ["operator-name"]
+      fired src (diag 1 32 (Just 88464) (scope "!==")) @?= ["operator-name"]
+      fired src (diag 1 53 (Just 88464) (scope "===")) @?= ["operator-name"]
       fired src (diag 2 23 Nothing (scope "%")) @?= ["operator-name"]
-      hintText' src (diag 1 32 Nothing (scope "!=")) @?= "inequality is `/=`."
+      hintText' src (diag 1 32 Nothing (scope "!==")) @?= "inequality is `!=`."
       -- an operator without another name; a name; an operator elsewhere
-      fired src (diag 1 42 (Just 88464) (scope "%%")) @?= []
+      fired src (diag 1 43 (Just 88464) (scope "%%")) @?= []
       fired src (diag 1 30 (Just 88464) "Variable not in scope: a") @?= []
-      fired src (diag 1 37 (Just 88464) (scope "!=")) @?= []
+      fired src (diag 1 38 (Just 88464) (scope "!==")) @?= []
   , testCase "string-plus" $ do
       let src = "fn greet(name: String): String = \"hello \" + name\nfn add(a: Int): Int = a + \"1\" - \"2\"\nfn cat(xs: [Int]): [Int] = xs - xs\n"
           noInstance t = "• No instance for ‘Num " <> t <> "’ arising from a use of ‘+’"
@@ -410,14 +412,14 @@ hintCases =
       fired src (diag 3 31 (Just 39999) "• No instance for ‘Num [Int]’ arising from a use of ‘-’") @?= []
       fired src (diag 2 33 (Just 83865) literal) @?= []
   , testCase "constraint-arrow" $ do
-      let src = "apply : (Int => Int) -> Int\nshown : Show<a> => a -> Maybe\n"
+      let src = "fn apply(f: Int => Int, x: Int): Int = f(x)\nfn shown(x: Int, y: Maybe): Int = 1\n"
           msg = "• Expected a constraint, but ‘Int’ is a type\n• In the type signature: apply :: (Int => Int) -> Int"
-      fired src (diag 1 10 (Just 83865) msg) @?= ["constraint-arrow"]
-      assertBool "the text" ("`Int -> Int`" `T.isInfixOf` hintText' src (diag 1 10 Nothing msg))
+      fired src (diag 1 13 (Just 83865) msg) @?= ["constraint-arrow"]
+      assertBool "the text" ("`Int -> Int`" `T.isInfixOf` hintText' src (diag 1 13 Nothing msg))
       -- to the right of the arrow; outside of it; another message
-      fired src (diag 1 17 (Just 83865) msg) @?= []
-      fired src (diag 1 25 (Just 83865) msg) @?= []
-      fired src (diag 2 9 (Just 83865) "• Expecting one more argument to ‘Maybe’") @?= []
+      fired src (diag 1 20 (Just 83865) "• Expected a constraint, but ‘Int’ is a type") @?= []
+      fired src (diag 1 41 (Just 83865) msg) @?= []
+      fired src (diag 2 21 (Just 83865) "• Expecting one more argument to ‘Maybe’") @?= []
   , testCase "kind-annotation" $ do
       let src = "fn showIt<a: Show, b>(x: a, y: b): Maybe = show(x)\n"
           msg = "• Expecting one more argument to ‘Show’\n  Expected a type, but ‘Show’ has kind ‘* -> Constraint’"
@@ -427,14 +429,14 @@ hintCases =
       fired src (diag 1 36 (Just 83865) "• Expecting one more argument to ‘Maybe’") @?= []
       fired src (diag 1 14 (Just 76037) "Not in scope: type constructor or class ‘Show’") @?= []
   , testCase "binder-list" $ do
-      let src = "fn pair<a>(x: a, y: b): (a, b) = (x, y)\nfn loose(x: c): c = x\nsig : forall a. a -> b\n"
+      let src = "fn pair<a>(x: a, y: b): (a, b) = (x, y)\nfn loose(x: c): c = x\nlet sig: forall<a> a -> b = f\n"
           msg v = "Not in scope: type variable ‘" <> v <> "’"
       fired src (diag 1 21 (Just 76037) (msg "b")) @?= ["binder-list"]
       fired src (diag 1 21 Nothing "Not in scope: type variable `b'") @?= ["binder-list"]
       assertBool "the text" ("`<a, b>`" `T.isInfixOf` hintText' src (diag 1 21 Nothing (msg "b")))
-      -- a function without a binder list; a standalone signature; a variable the list has
+      -- a function without a binder list; the annotation of a `let`; a variable the list has
       fired src (diag 2 13 (Just 76037) (msg "c")) @?= []
-      fired src (diag 3 22 (Just 76037) (msg "b")) @?= []
+      fired src (diag 3 25 (Just 76037) (msg "b")) @?= []
       fired src (diag 1 15 (Just 76037) (msg "a")) @?= []
   , testCase "trailing-block" $ do
       let src = "fn older(p: P, age: Int): P = p { age }\nfn run(c: Bool): IO<()> = when(c) { step() }\nfn make(): P = P { age = 1 }\n"
@@ -448,46 +450,49 @@ hintCases =
       fired src (diag 2 27 (Just 83865) msg) @?= []
       fired src (diag 3 16 (Just 83865) msg) @?= []
       fired src (diag 1 31 (Just 83865) (mismatchMsg "Int" "P")) @?= []
-  , testCase "hole-in-argument" $ do
-      let src = "fn incs(xs: [Int]): [Int] = map(_ + 1, xs)\nfn h(x: Int): Int = _ + x\nfn k(xs: [Int]): [Int] = map(_named, xs)\n"
-          hole = "• Found hole: _ :: Int -> Int\n• In the first argument of ‘(+)’, namely ‘_’"
-      fired src (diag 1 33 (Just 88464) hole) @?= ["hole-in-argument"]
-      -- a hole that is not inside an argument; a named hole; another message at the `_`
-      fired src (diag 2 21 (Just 88464) hole) @?= []
-      fired src (diag 3 30 (Just 88464) "• Found hole: _named :: Int -> Int") @?= []
+  , testCase "hole" $ do
+      let src = "fn incs(xs: [Int]): [Int] = map(_ + 1, xs)\nfn k(xs: [Int]): [Int] = map(_named, xs)\n"
+          found = "• Found hole: _ :: Int -> Int\n• In the first argument of ‘(+)’, namely ‘_’"
+      fired src (diag 1 33 (Just 88464) found) @?= ["hole"]
+      assertBool "the text" ("`x => x + 1`" `T.isInfixOf` hintText' src (diag 1 33 Nothing found))
+      -- a named hole; another message at the `_`
+      fired src (diag 2 30 (Just 88464) "• Found hole: _named :: Int -> Int") @?= []
       fired src (diag 1 33 (Just 83865) (mismatchMsg "Int" "Bool")) @?= []
   , testCase "extension" $ do
-      let src = "fn f(xs: [Int]): [Int] = map((x: Int) => x + 1, xs)\nfn g(p: (Int, Int)): Int = match (p) {\n  ((a: Int), b) -> a + b\n}\ndata T = forall a. MkT(a)\n"
-          old = "Illegal type signature: ‘Int’\n  Type signatures are only allowed in patterns with ScopedTypeVariables"
-          new = "Illegal type signature: ‘Int’\nSuggested fix:\n  Perhaps you intended to use the ‘ScopedTypeVariables’ extension"
-      fired src (diag 1 34 Nothing old) @?= ["extension"]
-      fired src (diag 3 8 (Just 74097) new) @?= ["extension"]
-      assertBool "the lambda" ("a type annotation on a lambda parameter needs" `T.isPrefixOf` hintText' src (diag 1 34 Nothing old))
-      assertBool "the pattern" ("a type annotation inside a pattern needs" `T.isPrefixOf` hintText' src (diag 3 8 Nothing new))
-      assertBool "the pragma" ("`{-# LANGUAGE ScopedTypeVariables #-}`" `T.isInfixOf` hintText' src (diag 1 34 Nothing old))
-      -- any other extension GHC asks for
-      hintText' src (diag 5 10 Nothing "Illegal symbol ‘forall’ in type\nSuggested fix: Perhaps you intended to use RankNTypes") @?=
-        "this needs the extension `RankNTypes`, which curly does not switch on by itself. Put `{-# LANGUAGE RankNTypes #-}` at the top of the file, or name it under `default-extensions` in the cabal file. The language `GHC2021` includes it."
-      fired src (diag 5 10 Nothing "Enable any of the following extensions: GADTs, TypeFamilies") @?= ["extension"]
+      let src = "fn f(x: Int): Int = x\n"
+      hintText' src (diag 1 5 Nothing "Illegal thing\nSuggested fix: Perhaps you intended to use MagicHash") @?=
+        "the language extensions of curly are fixed and `MagicHash` is not one of them: write what needs it in a Haskell module of the same package."
+      fired src (diag 1 5 Nothing "Enable any of the following extensions: ImplicitParams, Arrows") @?= ["extension"]
+      assertBool "curly.toml" ("curly.toml" `T.isInfixOf` hintText' src (diag 1 5 Nothing "Perhaps you intended to use OverloadedStrings"))
       -- a message that only mentions a word, or names no extension
-      fired src (diag 1 34 Nothing "Not in scope: data constructor ‘RankNTypes’") @?= []
-      fired src (diag 1 34 Nothing "Perhaps you intended to use Foo") @?= []
-  , testCase "placeholder" $ do
-      let src = "fn g(xs: [Int]): [Int] = map(add3(_, 1, _), xs)\nfn h(xs: [Int]): [Int] = map(add3(1, 2, True), xs)\n"
-          msg = mismatchMsg "Int" "Bool" <> "\n• In the expression: add3 __arg1 1 __arg2"
-      fired src (diag 1 38 (Just 83865) msg) @?= ["placeholder"]
-      assertBool "the lambda" ("`(x, y) => add3(x, 1, y)`" `T.isInfixOf` hintText' src (diag 1 38 Nothing msg))
-      -- a message that shows no generated name; a call without a placeholder
-      fired src (diag 1 38 (Just 83865) (mismatchMsg "Int" "Bool")) @?= []
-      fired src (diag 2 41 (Just 83865) msg) @?= []
+      fired src (diag 1 5 Nothing "Not in scope: data constructor ‘MagicHash’") @?= []
+      fired src (diag 1 5 Nothing "Perhaps you intended to use Foo") @?= []
+  , testCase "not-stock-derivable" $ do
+      let src = "newtype Age(Int) deriving Show, Num\n"
+          msg = "• Can't make a derived instance of\n    ‘Num Age’ with the stock strategy:\n    ‘Num’ is not a stock derivable class (Eq, Show, etc.)"
+      fired src (diag 1 33 (Just 158) msg) @?= ["not-stock-derivable"]
+      fired src (diag 1 33 Nothing "• No instance for ‘Num Age’") @?= []
+  , testCase "failed-pattern" $ do
+      let src = "fn f(m: Maybe<Int>): Int {\n  let Just(x) = m\n  x\n}\nlet g = match (m) { Just(x) -> x }\n"
+          at l c = (diag l c (Just 62161) "Pattern match(es) are non-exhaustive") { ghcSeverity = GhcWarning, ghcFlags = ["incomplete-uni-patterns"] }
+      fired src (at 2 7) @?= ["failed-pattern"]
+      fired src (at 2 7) { ghcFlags = ["incomplete-patterns"] } @?= []
+  , testCase "tuple-parameter" $ do
+      let src = "let v = map((a, b) => a + b, xs)\nlet w = map(p => fst(p), xs)\n"
+          msg = mismatchMsg "Int" "(Int, Int) -> (Int, Int)"
+      fired src (diag 1 13 (Just 83865) msg) @?= ["tuple-parameter"]
+      assertBool "the text" ("`((a, b)) => …`" `T.isInfixOf` hintText' src (diag 1 13 Nothing msg))
+      -- one parameter; types without a tuple
+      fired src (diag 2 13 (Just 83865) msg) @?= []
+      fired src (diag 1 13 (Just 83865) (mismatchMsg "Int" "Bool")) @?= []
   , testCase "generated-signature" $ do
-      let src = "fn f<a>(x: Maybe, y: a): Int = size(y)\nsig : Maybe -> Int\nfn sig(x) = 1\n"
+      let src = "fn f<a>(x: Maybe, y: a): Int = size(y)\nfn sig(x) = 1\n"
           msg name = "• Expecting one more argument to ‘Maybe’\n• In the type signature: " <> name <> " :: forall a. Maybe -> a -> Int"
       fired src (diag 1 12 (Just 83865) (msg "f")) @?= ["generated-signature"]
       assertBool "the text" ("generated from the annotations of `fn f`" `T.isInfixOf` hintText' src (diag 1 12 Nothing (msg "f")))
-      -- in the body; a signature that was written; a message without a signature
+      -- in the body; a function without annotations; a message without a signature
       fired src (diag 1 32 (Just 83865) (msg "f")) @?= []
-      fired src (diag 2 7 (Just 83865) (msg "sig")) @?= []
+      fired src (diag 2 8 (Just 83865) (msg "sig")) @?= []
       fired src (diag 1 12 (Just 83865) "• Expecting one more argument to ‘Maybe’") @?= []
   , testCase "a diagnostic of curly itself gets no hint" $ do
       let src = "fn total(): Int = bump() + 1\n"

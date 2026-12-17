@@ -18,26 +18,27 @@ import Curly.Emit
 
 -- One file with everything the injections need: a module header, a Haddock
 -- comment, synthesized signatures (one of them over several lines),
--- placeholders, both kinds of record update, a lambda parameter named
+-- both kinds of record update, a lambda parameter named
 -- `cases`, guards, a `match` and a `let` qualifier.
 source :: Text
 source = T.unlines
-  [ "module M (f, h, c, m, u, w)"
+  [ "module M"
   , ""
   , "/// A documented function."
-  , "fn f(x: Int): Int = g(_, 1)(x) - -x + g(_, _)(1, 2)"
+  , "export fn f(x: Int): Int = g(1, x) - -x + g(x, 2)"
   , "fn g(a: Int, b: Int): Int = a + b"
   , "data P { n: Int }"
-  , "fn h(p: P, q: P): (P, P) = ({ ...k(p), n = 1 }, { ...q, n = 2 })"
+  , "export fn h(p: P, q: P): (P, P) = ({ ...k(p), n = 1 }, { ...q, n = 2 })"
   , "fn k(p: P): P = p"
-  , "fn c(): Int -> Int = (cases => cases)"
-  , "fn m(x: Int): Int"
-  , "  | x > 0 = 1"
-  , "  | otherwise = match (x) { 0 -> 1; _ -> 2 }"
-  , "fn w<a>("
+  , "export fn c(): Int -> Int = (cases => cases)"
+  , "export fn m(x: Int): Int {"
+  , "  let y = x"
+  , "  match (y) { 0 -> 1; _ | y > 0 -> 2 | otherwise -> 3 }"
+  , "}"
+  , "export fn w<a>("
   , "  x: a,"
   , "): a = x"
-  , "let u = [a | let a <- [(1 : Int)], let b = a, b > 0]"
+  , "export let u = [a | let a <- [(1 : Int)], let b = a, b > 0]"
   ]
 
 path :: Text
@@ -59,34 +60,34 @@ injections =
   , ("E1/header", "the header names another file",
      "{-# LINE 1 \"M.curly\" #-}\n{-# LANGUAGE", "{-# LINE 1 \"N.curly\" #-}\n{-# LANGUAGE")
   , ("E1/line-own-line", "code after a LINE pragma on its physical line",
-     "{-# LINE 13 \"M.curly\" #-}\n   w", "{-# LINE 13 \"M.curly\" #-}   w")
+     "{-# LINE 14 \"M.curly\" #-}\n          w", "{-# LINE 14 \"M.curly\" #-}          w")
   , ("E1/line-path", "a LINE pragma with another path",
-     "{-# LINE 13 \"M.curly\" #-}", "{-# LINE 13 \"N.curly\" #-}")
+     "{-# LINE 14 \"M.curly\" #-}", "{-# LINE 14 \"N.curly\" #-}")
   , ("E1/line-path", "a LINE pragma without a file name",
-     "{-# LINE 13 \"M.curly\" #-}", "{-# LINE 13 #-}")
+     "{-# LINE 14 \"M.curly\" #-}", "{-# LINE 14 #-}")
   , ("E1/token-line", "an extra line break",
      "\ndata P =", "\n\ndata P =")
   , ("E2/column-number", "COLUMN 0",
      "{-# COLUMN 1 #-}module", "{-# COLUMN 0 #-}module")
   , ("E2/layout-brace", "a pragma between a layout keyword and its brace",
-     "of {{-# COLUMN 29 #-}0", "of {-# COLUMN 28 #-}{0")
+     "of {{-# COLUMN 15 #-}0", "of {-# COLUMN 14 #-}{0")
   , ("E2/layout-brace", "a layout keyword without a brace",
-     "let{b = a }", "let b = a  ")
+     "let {b = a }", "let b = a  ")
   , ("E3/comment", "two minus signs glued into a line comment",
      "- -x", " --x")
   , ("E3/comment", "a minus glued to a closing brace",
-     "{ n = 2 })", "{ n = 2 -})")
+     "{n = 2 })", "{n = 2 -})")
   , ("E9/record-update", "an update of a call result without parentheses",
-     "((    k p){ n = 1 }", "(     k p { n = 1 }")
+     "(k p) {n = 1 }", " k p  {n = 1 }")
   , ("E9/record-update", "an update that became a construction",
-     "      q{ n = 2 }", "      Q{ n = 2 }")
+     " q {n = 2 }", " Q {n = 2 }")
   , ("E11/cases", "a lambda parameter `cases` directly after the backslash",
-     "(\\({-# COLUMN 23 #-}cases)->", "(\\cases ->")
+     "(\\({-# COLUMN 30 #-}cases) ->", "(\\cases ->")
   ]
 
 headerInjections :: [(Text, String, Text, Text)]
 headerInjections =
-  [ ("E2/layout-brace", "a layout keyword without a brace", "let{b = a }", "let b = a  ")
+  [ ("E2/layout-brace", "a layout keyword without a brace", "let {b = a }", "let b = a  ")
   , ("E3/comment", "two minus signs glued into a line comment", "- -x", " --x")
   , ("E11/cases", "a lambda parameter `cases` directly after the backslash", "(\\(cases)", "(\\cases ")
   ]

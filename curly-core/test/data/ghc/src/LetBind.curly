@@ -1,4 +1,4 @@
-module LetBind (main)
+export module LetBind
 
 fn main(): IO<()> {
   let line = getLine()

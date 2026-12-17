@@ -1,0 +1,4 @@
+src/Stock.curly:3:33-3:36 error GHC-00158 | • Can't make a derived instance of
+    hint/not-stock-derivable: `Num Age` cannot be derived this way. For a `newtype` write `deriving newtype C`, which reuses the instance of the type inside; `deriving (C) via T` reuses the instance of `T`; `deriving anyclass C` takes the default methods of the class.
+src/Stock.curly:5:17-5:26 error GHC-00158 | • Can't make a derived instance of
+    hint/not-stock-derivable: `Semigroup P` cannot be derived this way. For a `newtype` write `deriving newtype C`, which reuses the instance of the type inside; `deriving (C) via T` reuses the instance of `T`; `deriving anyclass C` takes the default methods of the class.

@@ -1,6 +1,6 @@
-module Trailing (older, P(..), q, r)
+export module Trailing
 
-import Control.Monad (when)
+import Control.Monad { when }
 
 data P { name: String, age: Int }
 

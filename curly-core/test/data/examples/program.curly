@@ -1,38 +1,38 @@
-module Main (main)
+module Main
 
-import Control.Monad (forM_, when)
-import Data.List (intercalate)
-import qualified Data.Map as M
+import Control.Monad { forM_, when }
+import Data.List { intercalate }
+import Data.Map as M
 
 /// 算术表达式。
-data Expr
-  = Num(Double)
-  | Var(String)
-  | BinOp(Op, Expr, Expr)
-  | Let(String, Expr, Expr)
-  deriving (Show, Eq)
+data Expr deriving Show, Eq {
+  Num(Double),
+  Var(String),
+  BinOp(Op, Expr, Expr),
+  Let(String, Expr, Expr),
+}
 
-data Op = Add | Sub | Mul | Div
-  deriving (Show, Eq, Enum, Bounded)
+data Op deriving Show, Eq, Enum, Bounded { Add, Sub, Mul, Div }
 
-data EvalError = Unbound(String) | DivByZero
+data EvalError { Unbound(String), DivByZero }
 
 instance Show<EvalError> {
-  fn show(Unbound(x)) = "unbound variable " ++ x
-  fn show(DivByZero) = "division by zero"
+  fn show(e) = match (e) {
+    Unbound(x) -> "unbound variable " ++ x
+    DivByZero -> "division by zero"
+  }
 }
 
 type Env = M.Map<String, Double>
 
 /// 求值过程中的统计信息。
-data Stats { steps: Int, maxDepth: Int }
-  deriving (Show)
+data Stats deriving Show { steps: Int, maxDepth: Int }
 
 /// 手写的 State + Either monad。
-newtype Eval<a> = Eval { runEval: Stats -> Either<EvalError, (a, Stats)> }
+newtype Eval<a> { runEval: Stats -> Either<EvalError, (a, Stats)> }
 
 instance Functor<Eval> {
-  fn fmap(f, Eval(g)) = Eval(s => match (g(s)) {
+  fn fmap(f, m) = Eval(s => match (runEval(m, s)) {
     Left(e) -> Left(e)
     Right((a, s1)) -> Right((f(a), s1))
   })
@@ -48,18 +48,15 @@ instance Applicative<Eval> {
 }
 
 instance Monad<Eval> {
-  fn (>>=)(Eval(g), k) = Eval(s => match (g(s)) {
+  fn (>>=)(m, k) = Eval(s => match (runEval(m, s)) {
     Left(e) -> Left(e)
     Right((a, s1)) -> runEval(k(a), s1)
   })
 }
 
-class Show<a> => Pretty<a> {
-  pretty : a -> String
-  fn pretty(x) = show(x)
-
-  prettyList : [a] -> String
-  fn prettyList(xs) = "[" ++ intercalate(", ", map(pretty, xs)) ++ "]"
+class Pretty<a> where Show<a> {
+  fn pretty(x: a): String = show(x)
+  fn prettyList(xs: [a]): String = "[" ++ intercalate(", ", map(pretty, xs)) ++ "]"
 }
 
 instance Pretty<Op> {
@@ -72,13 +69,15 @@ instance Pretty<Op> {
 }
 
 instance Pretty<Expr> {
-  fn pretty(Num(n)) = show(n)
-  fn pretty(Var(x)) = x
-  fn pretty(BinOp(op, l, r)) = "(" ++ pretty(l) ++ " " ++ pretty(op) ++ " " ++ pretty(r) ++ ")"
-  fn pretty(Let(x, e, body)) = "let " ++ x ++ " = " ++ pretty(e) ++ " in " ++ pretty(body)
+  fn pretty(e) = match (e) {
+    Num(n) -> show(n)
+    Var(x) -> x
+    BinOp(op, l, r) -> "(" ++ pretty(l) ++ " " ++ pretty(op) ++ " " ++ pretty(r) ++ ")"
+    Let(x, v, body) -> "let " ++ x ++ " = " ++ pretty(v) ++ " in " ++ pretty(body)
+  }
 }
 
-instance Pretty<EvalError> {}
+instance Pretty<EvalError>
 
 fn showAll<a>(xs: [a]): String where Pretty<a> = prettyList(xs)
 
@@ -91,47 +90,43 @@ fn withDepth<a>(d: Int, m: Eval<a>): Eval<a> {
   m
 }
 
-applyOp : Op -> Double -> Double -> Eval<Double>
-fn applyOp(Div, _, 0) = throwE(DivByZero)
-fn applyOp(op, x, y) = pure(f(x, y))
-  where {
-    let f = match (op) {
-      Add -> (+)
-      Sub -> (-)
-      Mul -> (*)
-      Div -> (/)
-    }
+fn applyOp(op: Op, x: Double, y: Double): Eval<Double> = match (op, y) {
+  (Div, 0) -> throwE(DivByZero)
+  (Add, _) -> pure(x + y)
+  (Sub, _) -> pure(x - y)
+  (Mul, _) -> pure(x * y)
+  (Div, _) -> pure(x / y)
+}
+
+fn eval(env: Env, d: Int, expr: Expr): Eval<Double> = match (expr) {
+  Num(n) -> pure(n)
+  Var(x) -> match (M.lookup(x, env)) {
+    Just(v) -> pure(v)
+    Nothing -> throwE(Unbound(x))
   }
-
-eval : Env -> Int -> Expr -> Eval<Double>
-fn eval(_, _, Num(n)) = pure(n)
-fn eval(env, _, Var(x)) = match (M.lookup(x, env)) {
-  Just(v) -> pure(v)
-  Nothing -> throwE(Unbound(x))
-}
-fn eval(env, d, BinOp(op, l, r)) = withDepth(d) {
-  tick()
-  let x <- eval(env, d + 1, l)
-  let y <- eval(env, d + 1, r)
-  applyOp(op, x, y)
-}
-fn eval(env, d, Let(x, e, body)) {
-  let v <- eval(env, d + 1, e)
-  let env1 = M.insert(x, v, env)
-  eval(env1, d + 1, body)
+  BinOp(op, l, r) -> withDepth(d) {
+    tick()
+    let x <- eval(env, d + 1, l)
+    let y <- eval(env, d + 1, r)
+    applyOp(op, x, y)
+  }
+  Let(x, e, body) -> {
+    let v <- eval(env, d + 1, e)
+    let env1 = M.insert(x, v, env)
+    eval(env1, d + 1, body)
+  }
 }
 
-simplify : Expr -> Expr
-fn simplify(BinOp(Mul, Num(0), _)) = Num(0)
-fn simplify(BinOp(Add, Num(0), e)) = simplify(e)
-fn simplify(e@BinOp(op, l, r))
-  | l1 == l && r1 == r = e
-  | otherwise = simplify(BinOp(op, l1, r1))
-  where {
+fn simplify(expr: Expr): Expr = match (expr) {
+  BinOp(Mul, Num(0), _) -> Num(0)
+  BinOp(Add, Num(0), e) -> simplify(e)
+  BinOp(op, l, r) -> {
     let l1 = simplify(l)
     let r1 = simplify(r)
+    if (l1 == l && r1 == r) expr else simplify(BinOp(op, l1, r1))
   }
-fn simplify(e) = e
+  _ -> expr
+}
 
 fn runExpr(env: Env, e: Expr): Either<EvalError, (Double, Stats)> =
   runEval(eval(env, 0, simplify(e)), Stats { steps = 0, maxDepth = 0 })
@@ -146,19 +141,20 @@ let examples: [Expr] = [
 fn report(e: Expr): String =
   match (runExpr(M.fromList([("y", 41)]), e)) {
     Left(err) -> pretty(e) ++ " => error: " ++ pretty(err)
-    Right((v, st))
-      | st.steps > 1 ->
+    Right((v, st)) -> {
+      let line = pretty(e) ++ " => " ++ show(v)
+      if (st.steps > 1)
         line ++ " (" ++ show(st.steps) ++ " steps, depth " ++ show(st.maxDepth) ++ ")"
-      | otherwise -> line
-      where { let line = pretty(e) ++ " => " ++ show(v) }
+      else line
+    }
   }
 
 fn main(): IO<()> {
   forM_(examples, e => putStrLn(report(e)))
-  let results = map(runExpr(M.empty, _), examples)
+  let results = map(e => runExpr(M.empty, e), examples)
   let total = sum([s.steps | let Right((_, s)) <- results])
   when(total > 0) {
     putStrLn("total steps: " ++ show(total))
   }
-  putStrLn(showAll(map(BinOp(_, Num(1), Num(2)), [minBound .. maxBound])))
+  putStrLn(showAll(map(op => BinOp(op, Num(1), Num(2)), [minBound .. maxBound])))
 }

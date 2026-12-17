@@ -1,4 +1,4 @@
-src/Ext.curly:4:31-4:37 error GHC-74097 | Illegal type signature: ‘Int’
-    hint/extension: a type annotation on a lambda parameter needs the extension `ScopedTypeVariables`, which curly does not switch on by itself. Put `{-# LANGUAGE ScopedTypeVariables #-}` at the top of the file, or name it under `default-extensions` in the cabal file. The language `GHC2021` includes it.
-src/Ext.curly:7:5-7:11 error GHC-74097 | Illegal type signature: ‘Int’
-    hint/extension: a type annotation inside a pattern needs the extension `ScopedTypeVariables`, which curly does not switch on by itself. Put `{-# LANGUAGE ScopedTypeVariables #-}` at the top of the file, or name it under `default-extensions` in the cabal file. The language `GHC2021` includes it.
+src/Ext.curly:3:14-3:38 error GHC-91510 | • Illegal polymorphic type: forall a. a -> a
+    hint/extension: the language extensions of curly are fixed and `ImpredicativeTypes` is not one of them: write what needs it in a Haskell module of the same package.
+src/Ext.curly:5:10-5:28 error GHC-91510 | • Illegal polymorphic type: forall a. a -> a
+    hint/extension: the language extensions of curly are fixed and `ImpredicativeTypes` is not one of them: write what needs it in a Haskell module of the same package.

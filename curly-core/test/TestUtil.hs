@@ -46,13 +46,13 @@ showTokens = T.unwords . map one . lexTokens'
         OccLoose -> "{l}"
 
 -- | Like 'showTokens' but showing the marks of opening parentheses
--- (@(LAM@, @(VIEW@, @(COND@, combined with @+@) instead of occurrence classes.
+-- (@(LAM@, @(COND@, combined with @+@) instead of occurrence classes.
 showMarks :: Text -> Text
 showMarks = T.unwords . map one . lexTokens'
   where
     one t
       | tokKind t == TkOpenParen =
-          let ms = [m | (m, on) <- [("LAM", tokLam t), ("VIEW", tokView t), ("COND", tokCond t)], on]
+          let ms = [m | (m, on) <- [("LAM", tokLam t), ("COND", tokCond t)], on]
           in "(" <> T.intercalate "+" ms
       | tokAuto t = ";A"
       | otherwise = tokText t

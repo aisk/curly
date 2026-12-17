@@ -1,0 +1,19 @@
+[1 of 1] Compiling Stock            ( gen/Stock.hs, nothing )
+
+src/Stock.curly:3:33: error: [GHC-00158]
+    • Can't make a derived instance of
+        ‘Num Age’ with the stock strategy:
+        ‘Num’ is not a stock derivable class (Eq, Show, etc.)
+    • In the newtype declaration for ‘Age’
+  |
+3 | newtype Age(Int) deriving Show, Num
+  |                                 ^^^
+
+src/Stock.curly:5:17: error: [GHC-00158]
+    • Can't make a derived instance of
+        ‘Semigroup P’ with the stock strategy:
+        ‘Semigroup’ is not a stock derivable class (Eq, Show, etc.)
+    • In the data declaration for ‘P’
+  |
+5 | data P deriving Semigroup { x: Int }
+  |                 ^^^^^^^^^

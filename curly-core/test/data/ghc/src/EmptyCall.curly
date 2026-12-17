@@ -1,4 +1,4 @@
-module EmptyCall (total, twice)
+export module EmptyCall
 
 fn bump(n: Int): Int = n + 1
 

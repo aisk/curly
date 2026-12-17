@@ -1,11 +1,11 @@
-module Warn (f, T(..))
+module Warn
 
-import Data.List (sortOn, nub)
-import qualified Data.Map as M
+import Data.List { sortOn, nub }
+import Data.Map as M
 
-data T = A | B | C
+export data T { A, B, C }
 
-fn f(t: T, unused: Int): Int = match (t) {
+export fn f(t: T, unused: Int): Int = match (t) {
   A -> 1
   B -> 2
 }

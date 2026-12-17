@@ -1,45 +1,36 @@
-{-# LANGUAGE TemplateHaskell #-}
-/** Template Haskell: splices, quotation brackets and name quotes. */
-module Main (main)
+/// Template Haskell and quasi-quotes: splices, quotations, names.
+module Main
 
-import Gen (describe, mkConst, power)
+import Gen { describe, mkConst, power }
+import Quoters { constant, named, text }
 
-data Colour = Red | Green deriving Show
+data Colour deriving Show { Red, Green }
 
-/// A declaration splice.
+/// A declaration splice, and a declaration quasi-quote.
 $(mkConst("seven", 7))
 
-/// The declarations of a quotation are curly declarations.
-$([d|
-  fn double(n: Int): Int = n * 2
-  let limit: Int = 10
-|])
+[constant|answer 42|]
 
 fn cube(x: Int): Int = $(power(3))(x)
 
-/// Name quotes: a function, a constructor, a type, an operator.
-let names: [String] = [
-  $(describe('cube)),
-  $(describe('Red)),
-  $(describe(''Colour)),
-  $(describe('(+)))
-]
+/// Name quotes: a function, a constructor, a type.
+let names: [String] = [$(describe('cube)), $(describe('Red)), $(describe(''Colour))]
 
-/// A type from a quotation, and a typed splice of a typed quotation.
-let small: $([t| Maybe<Int> |]) = Just($$([|| 40 + 2 ||]))
+/// A type from a quotation.
+let small: $([t| Maybe<Int> |]) = Just(40 + 2)
 
-fn isZero(n: Int): Bool = match (n) {
-  $([p| 0 |]) -> True
-  _ -> False
-}
+/// The text of a quasi-quote is not curly: it is copied as it stands.
+let banner: String = [text|== a banner // not a comment,
+   over { two lines ==|]
 
-fn main(): IO<()> = {
-  print(seven)
-  print(double(limit))
+fn size(s: String): [named|Int|] = length(s) + answer
+
+fn main(): IO<()> {
+  print((seven, Green))
   print(cube(3))
   print(names)
   print(small)
-  print(map(isZero, [0, 1]))
   print($([| map(x => x + 1, [1, 2, (3 : Int)]) |]))
-  print($([e| (Green, if (cube(2) > 7) "big" else "small") |]))
+  putStrLn(banner)
+  print(size([text|a | b |]))
 }

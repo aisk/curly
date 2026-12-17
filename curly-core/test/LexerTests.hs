@@ -28,13 +28,13 @@ tokenCases =
   , ("type arguments: TIGHT_LT after a backtick name", "x : `type`<a>", "x : `type` <T a >T")
   , ("type arguments: no TIGHT_LT after a keyword", "if<a", "if < a")
   , ("lambda: => glues with following symbols", "x=>-x", "x =>- x")
-  , ("spread: spread cut from ...?", "{ ...?cfg, port = 80 }", "{ ...S ?{p} cfg , port = 80 }")
+  , ("spread: spread cut from ...?", "{ ...?cfg, port = 80 }", "{ ...S ? cfg , port = 80 }")
   , ("spread: spread cut from ...-", "{ ...-v, x = 0 }", "{ ...S -{p} v , x = 0 }")
   , ("spread: spread cut from ...$", "{ ...$(e), a = 1 }", "{ ...S ${p} ( e ) , a = 1 }")
   , ("spread: ... elsewhere is an operator", "a ... b", "a ... b")
   , ("dot: qualified names", "M.foo(M.Con, f . g, e.x)", "M.foo ( M.Con , f .{l} g , e .{t} x )")
-  , ("dot: qualified operator and M.do", "a M.Sub.+ b; M.do { x }", "a M.Sub.+ b ; M.do { x }")
-  , ("operators: : and :: and constructor operators", "x : a :: b :| c :+: d", "x : a :: b :| c :+: d")
+  , ("dot: qualified operator", "a M.Sub.+ b; M.f { x }", "a M.Sub.+ b ; M.f { x }")
+  , ("operators: : and constructor operators", "x : a :| c :+: d", "x : a :| c :+: d")
   , ("operators: backtick operator and escaped name", "a `div` b; let `type` = 1", "a `div` b ; let `type` = 1")
   , ("operators: negation classes", "-x; a + -b; a - b; a-b; a - -b; -(-x)", "-{p} x ; a + -{p} b ; a -{l} b ; a -{t} b ; a -{l} -{p} b ; -{p} ( -{p} x )")
   , ("operators: a -b is a prefix minus (the parser rejects it)", "a -b", "a -{p} b")
@@ -52,8 +52,7 @@ tokenCases =
   , ("literals: escaped char literals", "'\\n' '\\'' '\\x41' '\\\\'", "'\\n' '\\'' '\\x41' '\\\\'")
   , ("literals: promoted constructor tick", "x : 'Just<a>", "x : ' Just <T a >T")
   , ("special tokens: pragma is one token", "{-# INLINE f #-}\nlet x = 1", "{-# INLINE f #-} ;A let x = 1")
-  , ("special tokens: raw block is one token", "let x = [hs| a |] b |]", "let x = [hs| a |] b | ]")
-  , ("special tokens: raw block with a tag", "[hs:END| a |] b |END]", "[hs:END| a |] b |END]")
+  , ("special tokens: a quasi-quote is one token", "let x = [q| a // |] + b", "let x = [q| a // |] + b")
   , ("special tokens: [hs | is a list comprehension", "[hs | let hs <- handles]", "[ hs | let hs <- handles ]")
   , ("occurrence classes: classes of -", "a - b; a-b; f(-b); (- 1); (-1)", "a -{l} b ; a -{t} b ; f ( -{p} b ) ; ( -{l} 1 ) ; ( -{p} 1 )")
   , ("occurrence classes: keyword is closing", "else-b", "else -{t} b")
@@ -61,7 +60,7 @@ tokenCases =
   , ("occurrence classes: comments count as whitespace", "x/* c */-1; - /* c */x", "x -{p} 1 ; -{l} x")
   , ("comments: /* in the middle of a symbol string is not a comment", "a -/* b", "a -/* b")
   , ("occurrence classes: - glued to a symbol is one operator", "a -?v", "a -? v")
-  , ("occurrence classes: classes of ! and ~", "!x; a ! b; a!b; ~x; a ~ b", "!{p} x ; a !{l} b ; a !{t} b ; ~{p} x ; a ~{l} b")
+  , ("occurrence classes: classes of !", "!x; a ! b; a!b", "!{p} x ; a !{l} b ; a !{t} b")
   , ("occurrence classes: classes of @", "x@p; @a; f@Int(x)", "x @{t} p ; @{p} a ; f @{t} Int ( x )")
   , ("occurrence classes: classes of .", "(.x); a.b; a . b; f .g", "( .{p} x ) ; a .{t} b ; a .{l} b ; f .{p} g")
   , ("line breaks: operator line continues", "let total = a\n  + b\nfoo(x)\n  . bar", "let total = a + b ;A foo ( x ) .{l} bar")
@@ -73,14 +72,14 @@ tokenCases =
   , ("line breaks, N1: brackets suppress, braces inside re-enable", "f(\n  a,\n  {\n    b\n    c\n  }\n)", "f ( a , { b ;A c } )")
   , ("line breaks, N1: square brackets suppress", "[\n  a,\n  b\n]\nc", "[ a , b ] ;A c")
   , ("line breaks, N2: backtick after a field dot ends a statement", "r.`match`\nx", "r .{t} `match` ;A x")
-  , ("line breaks, N2: pragma and raw block end a statement", "{-# INLINE f #-}\n[hs| x |]\ny", "{-# INLINE f #-} ;A [hs| x |] ;A y")
+  , ("line breaks, N2: pragma and quasi-quote end a statement", "{-# INLINE f #-}\n[q| x |]\ny", "{-# INLINE f #-} ;A [q| x |] ;A y")
   , ("line breaks, N3: where continues", "fn f(x) = y\n  where { let y = 1 }", "fn f ( x ) = y where { let y = 1 }")
   , ("line breaks, N3: closers continue", "{\n  a\n}", "{ a }")
-  , ("line breaks, N3: backtick continues", "a\n  `div` b", "a `div` b")
+  , ("line breaks, N3: an escaped name starts a statement", "a\n`match`(b)", "a ;A `match` ( b )")
   , ("line breaks, N3: explicit ; gets no second semicolon", "a\n; b", "a ; b")
   , ("line breaks: an opening bracket on a new line starts a statement", "f\n(x)\ng\n{ y }", "f ;A ( x ) ;A g ;A { y }")
   , ("line breaks: a line that starts with - b or -d", "a\n- b\nc\n-d", "a -{l} b ;A c ;A -{p} d")
-  , ("line breaks: !x and ~x start a statement", "a\n!x\n~y", "a ;A !{p} x ;A ~{p} y")
+  , ("line breaks: !x and @x start a statement", "a\n!x\n@y", "a ;A !{p} x ;A @{p} y")
   , ("line breaks: context keywords do not continue", "import M\n  as X", "import M ;A as X")
   , ("line breaks: fixity ends a line", "infixl 6 <+>\nfn f(a) = a", "infixl 6 <+> ;A fn f ( a ) = a")
   , ("line breaks: fixity with a backtick operator", "infixr 5 `cons`\nx", "infixr 5 `cons` ;A x")
@@ -92,7 +91,7 @@ tokenCases =
   , ("brackets: no > is cut after a mismatch", "f(a<b) >> c", "f ( a <T! b ) >> c")
   , ("brackets: decl keyword closes, A = ','", "x : Map<k,\nfn f() = 1", "x : Map <T! k , fn f ( ) = 1")
   , ("brackets: decl keyword closes, A in END", "x : Map<k\nfn f() = 1", "x : Map <T! k ;A fn f ( ) = 1")
-  , ("forall: the dot after forall binders is reserved", "f : forall a b. a -> b", "f : forall a b .R a -> b")
+  , ("forall: its variables are type arguments", "f : forall<a, b: K> a -> b", "f : forall <T a , b : K >T a -> b")
   ]
 
 markCases :: [(String, Text, Text)]
@@ -100,11 +99,7 @@ markCases =
   [ ("brackets: LAM", "(x, y) => x", "(LAM x , y ) => x")
   , ("brackets: LAM on the outer group only", "((a, b)) => a", "(LAM ( a , b ) ) => a")
   , ("brackets: no LAM without =>", "(x, y) + 1", "( x , y ) + 1")
-  , ("brackets: VIEW", "(f -> p)", "(VIEW f -> p )")
-  , ("brackets: no VIEW when a level-0 : comes first", "(x : a -> b)", "( x : a -> b )")
-  , ("brackets: VIEW ignores inner groups", "((a -> b), c)", "( (VIEW a -> b ) , c )")
   , ("brackets: COND", "if (c) a else b; match (e) { }", "if (COND c ) a else b ; match (COND e ) { }")
-  , ("brackets: LAM and VIEW together", "((f -> p)) => p; (a -> b) => c", "(LAM (VIEW f -> p ) ) => p ; (LAM+VIEW a -> b ) => c")
   ]
 
 lexerTests :: TestTree
@@ -123,11 +118,10 @@ lexerTests = testGroup "lexer"
           showTokens "r & ratio //~ 2" @?= "r & ratio"
       , testCase "comments: //= //- //* are errors" $
           map lexRules ["a //= b", "a //- b", "a //* b"] @?= replicate 3 ["lex/slash-operator"]
-      , testCase "identifiers: __arg1 is reserved" $ lexRules "__arg1" @?= ["lex/reserved-identifier"]
-      , testCase "identifiers: __arg and __argx are ordinary" $ lexRules "__arg __argx" @?= []
-      , testCase "literals: char literal inside type arguments (warning)" $
-          lexRules "x : T<'Z','S>" @?= ["lex/char-in-type-args"]
-      , testCase "literals: no warning with a space after the comma" $ lexRules "x : T<'Z, 'S>" @?= []
+      , testCase "identifiers: the names of the translation are reserved" $ do
+          lexRules "curly'x" @?= ["lex/reserved-identifier"]
+          lexRules "Curly.x" @?= ["lex/reserved-identifier"]
+          lexRules "curly __arg1 Curl.x" @?= []
       , testCase "special tokens: a backtick token contains no whitespace" $ lexRules "a ` b" @?= ["lex/bad-backtick"]
       , testCase "brackets: unmatched and unclosed brackets" $ do
           lexRules "f(a]" @?= ["lex/unclosed-bracket", "lex/unmatched-bracket"]
@@ -139,9 +133,9 @@ lexerTests = testGroup "lexer"
       [ testCase "identifiers: hard keywords" $
           map tokKind (lexTokens' (T.unwords hardKeywords)) @?= map (const TkKeyword) hardKeywords
       , testCase "token kinds" $
-          map tokKind (lexTokens' "x Con M.x M.Con M.+ M.:+ M.do _ 1 1.5 'c' \"s\" + :+ `f` ' {-# P #-} [hs| |]")
-            @?= [ TkVarId, TkConId, TkQVarId, TkQConId, TkQVarSym, TkQConSym, TkQDo, TkUnderscore, TkInteger
-                , TkFloat, TkChar, TkString, TkVarSym, TkConSym, TkBacktick, TkTick, TkPragma, TkRawHs ]
+          map tokKind (lexTokens' "x Con M.x M.Con M.+ M.:+ _ 1 1.5 'c' \"s\" + :+ `f` ' {-# P #-} [q| |] [t| |]")
+            @?= [ TkVarId, TkConId, TkQVarId, TkQConId, TkQVarSym, TkQConSym, TkUnderscore, TkInteger
+                , TkFloat, TkChar, TkString, TkVarSym, TkConSym, TkBacktick, TkTick, TkPragma, TkQuasiQuote, TkThOpen, TkThClose ]
       , testCase "operators: reserved symbols" $
           map tokKind (lexTokens' "= : | <- -> => \\ ..") @?= replicate 8 TkReservedOp
       , testCase "operators: :: is a constructor operator" $ map tokKind (lexTokens' "::") @?= [TkConSym]
@@ -161,9 +155,9 @@ lexerTests = testGroup "lexer"
       ]
   , testGroup "trivia"
       [ testCase "comments: comment kinds are kept as trivia" $
-          [ triviaKind tr | t <- lexTokens' "/// d\na //^ e\n/** f */ b /* g */ // h\n", tr <- tokLeading t ++ tokTrailing t
+          [ triviaKind tr | t <- lexTokens' "/// d\na // e\nb /* g */ // h\n", tr <- tokLeading t ++ tokTrailing t
                           , triviaKind tr `notElem` [TrWhitespace, TrNewline] ]
-            @?= [TrDocLine, TrDocAfter, TrDocBlock, TrBlockComment, TrLineComment]
+            @?= [TrDocLine, TrLineComment, TrBlockComment, TrLineComment]
       , testCase "trailing trivia ends with the first newline" $
           case lexTokens' "a // c\n\n  b" of
             (a : _) -> T.concat (map triviaText (tokTrailing a)) @?= " // c\n"

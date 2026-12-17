@@ -1,42 +1,38 @@
 {-# LINE 1 "Statements.curly" #-}
-{-# LANGUAGE ExplicitForAll, LexicalNegation, RecursiveDo #-}
-module Main (main) where {
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}
+module Main (Main.main) where {
 
-import Control.Monad (forM_, when, unless);
-import Control.Monad.Fix (MonadFix);
+import Control.Monad ( forM_, when, unless);
 import Data.IORef;
 
-   counter :: IO Int;{-# COLUMN 4 #-}counter        = do{
+   counter :: IO Int;{-# COLUMN 4 #-}counter = do {
       ref <- newIORef (0 ::Int);
-  forM_ [1 .. 10] (do { \{-# COLUMN 22 #-}i ->
-    modifyIORef' ref  (+ i)
+  forM_ [1 .. 10]  (\i -> do {
+    modifyIORef' ref(\n -> n + i)
   });
   forM_ [(1 ::Int), 2, 3](\i -> do {
     when(even i) (do {
-      modifyIORef' ref  (+ 100)
+      modifyIORef' ref(\n -> n + 100)
     });
-    unless(even i) (do {{-# COLUMN 23 #-}modifyIORef' ref  (+ 1000)  })
+    unless(even i) (do {{-# COLUMN 23 #-}modifyIORef' ref(\n -> n + 1000) })
   });
   readIORef ref
 };
 
 -- | Consecutive declarations form one group and may refer to each other.
-   groups :: Int ->IO Int;{-# COLUMN 4 #-}groups n            = do{
-  let{a = b + 1;
+   groups :: Int ->IO Int;{-# COLUMN 4 #-}groups n = do {
+ let {a = b + 1;
       b = n * 2 };
   print a;
-let {{-# COLUMN 3 #-}isEven ::Int -> Bool;
-     isEven 0  = True;
-     isEven k  = isOdd(k - 1);
-     isOdd 0  = False;
-     isOdd k  = isEven(k - 1) };
+let {isEven :: Int ->Bool;{-# COLUMN 6 #-}isEven k             = if (k == 0) then{-# COLUMN 41 #-}True else isOdd(k - 1);
+     isOdd :: Int ->Bool;{-# COLUMN 6 #-}isOdd k             = if (k == 0) then{-# COLUMN 40 #-}False else isEven(k - 1) };
   print(isEven a);
-  let{(q, r) = a `divMod` 3;
-      total::Int;{-# COLUMN 7 #-}total      = q + r };
+ let {(q, r) = divMod a  3;
+      total ::{-# COLUMN 14 #-}Int;{-# COLUMN 7 #-}total      = q + r };
   pure total
 };
 
-   loop :: Int ->IO ();{-# COLUMN 4 #-}loop n           = do{
+   loop :: Int ->IO ();{-# COLUMN 4 #-}loop n = do {
 let {go i = do {
     if (i > n) then{-# COLUMN 16 #-}pure ()  else do {
       putStr(show i  ++ " ");
@@ -47,38 +43,29 @@ let {go i = do {
   putStrLn ""
 };
 
-   knot :: forall{-# COLUMN 9 #-}m.                   MonadFix m =>{-# COLUMN 15 #-}m [Int];{-# COLUMN 4 #-}knot                                  = mdo {
-      xs <- pure(1 :  map (* 2) (take 4  xs));
-  pure xs
-};
-
-   recBlock :: IO [Int];{-# COLUMN 4 #-}recBlock          = do{
-  rec {
-        ys <- pure(1 :  map (+ 1) (take 3  ys))
-  };
-  pure ys
-};
-
-   annotatedBind :: IO Int;{-# COLUMN 4 #-}annotatedBind        = do{
+   binds :: IO Int;{-# COLUMN 4 #-}binds = do {
      (n::Int)<- pure 41;
-  let { ({-# COLUMN 7 #-}Just m ::Maybe Int) = Just(n + 1) };
+      (a, _) <- pure (n, 'x');
+let { ({-# COLUMN 7 #-}Just m ::Maybe Int) = Just(a + 1) };
   pure m
 };
 
-   main :: IO ();{-# COLUMN 4 #-}main       = do{
+   withValue :: forall{-# COLUMN 14 #-}a.    Int ->  (Int ->{-# COLUMN 34 #-}Int  -> IO a) ->IO a;{-# COLUMN 4 #-}withValue    x       k                              = k x (x + 1);
+
+   main :: IO ();{-# COLUMN 4 #-}main = do {
       c <- counter;
   print c;
       g <- groups 4;
   print g;
   loop 5;
-      k <- knot;
-  print k;
-      r <- recBlock;
-  print r;
-      a <- annotatedBind;
-  print a;
-  let{result = (
-    let{x = 20;
+      b <- binds;
+  print b;
+  withValue 1   (\x  y -> do {
+    print x;
+    print y
+  });
+ let {result =
+  (let {x = 20;
         y = 22 } in
     x + y
   ) };

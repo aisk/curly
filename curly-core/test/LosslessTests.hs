@@ -22,7 +22,6 @@ import Curly.Diagnostic
 import Curly.Lexer
 import Curly.Parser
 import Curly.Position
-import Curly.Syntax (moduleView)
 import Curly.Token
 import TestUtil
 
@@ -35,7 +34,7 @@ fixed =
   , ("comments of every kind", "/// doc\nlet x = 1 //^ after\n/** block */ let y = /* a /* nested */ b */ 2 // end\n")
   , ("unterminated block comment", "let x = 1 /* never closed\nlet y = 2\n")
   , ("unterminated string", "let s = \"abc\nlet t = 1\n")
-  , ("unterminated raw block", "let s = [hs| abc\nlet t = 1\n")
+  , ("unterminated quasi-quote", "let s = [sql| abc\nlet t = 1\n")
   , ("stray closers", "let x = 1 ) ] }\nlet y = 2\n")
   , ("unclosed openers", "let x = f(g[h{ 1\n")
   , ("mismatched brackets", "let x = (a]\nlet y = [b)\nlet z = {c)\n")
@@ -43,19 +42,19 @@ fixed =
   , ("invalid characters", "let x = \SOH 1 \DEL\n")
   , ("non-ASCII text", "let 名字 = \"值\" // 注释\nlet π = 3.14\n")
   , ("tabs", "let x =\t1\n\tlet y = 2\n")
-  , ("angle mismatch recovery", "let v = a<b\nfoo >>= bar\nx : Map<k,\nfn f() = 1\n")
-  , ("everything wrong", "module\nimport ( = \ndata = | deriving\nfn fn fn\nclass { instance }\n")
+  , ("angle mismatch recovery", "let v = a<b\nfoo >>= bar\nlet x: Map<k,\nfn f() = 1\n")
+  , ("everything wrong", "module\nimport { = \ndata = | deriving\nfn fn fn\nclass { instance }\nexport export @inline\n")
   ]
 
 -- Fragments chosen to hit every lexer mode and every parser entry point.
 fragments :: [Text]
 fragments =
   [ "let", "fn", "if", "else", "match", "where", "data", "newtype", "type", "class", "instance", "import"
-  , "module", "deriving", "forall", "mdo", "rec", "infixl", "pattern", "default", "foreign", "family", "via"
+  , "module", "deriving", "forall", "infixl", "pattern", "default", "foreign", "family", "via", "export", "opaque", "hiding", "as"
   , "x", "y", "f", "Con", "M.x", "M.Con", "M.do", "_", "`let`", "0", "42", "1.5e3", "0xFF", "'a'", "\"s\"", "'", "''"
   , "(", ")", "[", "]", "{", "}", "<", ">", ",", ";", "...", "..", ".", "=", "==", "=>", "->", "<-", ":", "::", "|"
   , "@", "\\", "-", "+", "*", "!", "~", "?", "$", "#", "%", ">>", ">>=", "<*>", "<>", "--", "//", "/*", "*/", "/**"
-  , "///", "//^", "//~", "{-#", "#-}", "{-# INLINE f #-}", "{-# LANGUAGE GADTs #-}", "[hs|", "|]", "[hs| x |]"
+  , "///", "//^", "//~", "{-#", "#-}", "{-# OPTIONS_GHC -Wall #-}", "@inline", "@role(", "[sql|", "|]", "[q| x |]", "[|", "$("
   , " ", "  ", "\n", "\n  ", "\t", "\r\n", "\"", "`", "\SOH", "名", "é"
   ]
 
@@ -73,14 +72,13 @@ instance Arbitrary Bytes where
   arbitrary = Bytes . BS.pack <$> listOf (frequency [(6, choose (32, 126)), (1, elements [9, 10, 13]), (2, arbitrary)])
   shrink (Bytes b) = [Bytes (BS.take n b <> BS.drop (n + 1) b) | n <- [0 .. min 40 (BS.length b) - 1]]
 
--- Everything a consumer can observe: tokens, diagnostics, tree, typed view.
+-- Everything a consumer can observe: tokens, diagnostics, tree.
 -- Returns a description of the first problem.
 wellBehaved :: Text -> Maybe String
 wellBehaved src
   | Just why <- losslessProblem src = Just why
   | not (monotonic (elems toks)) = Just "token spans are not in source order"
   | any (badSpan . diagSpan) diags = Just "a diagnostic lies outside the source"
-  | length (show (moduleView tree)) < 0 = Just "unreachable"
   | length (T.unpack (renderDiagnostics "f" src diags)) < 0 = Just "unreachable"
   | T.length (dumpNode defaultDumpOptions tree) < 0 = Just "unreachable"
   | otherwise = Nothing
@@ -118,19 +116,20 @@ losslessTests = testGroup "lossless and robust"
 
 sampleProgram :: Text
 sampleProgram = T.unlines
-  [ "module Main (main)"
-  , "import qualified Data.Map as M"
-  , "data Shape = Circle(Double) | Rect { w: Double, h: Double } deriving (Show, Eq)"
-  , "fn area(s: Shape): Double = match (s) {"
+  [ "module Main"
+  , "import Data.Map as M"
+  , "export data Shape deriving Show, Eq { Circle(Double), Rect { w: Double, h: Double } }"
+  , "@inline"
+  , "export fn area(s: Shape): Double = match (s) {"
   , "  Circle(r) -> pi * r * r"
   , "  Rect { w, h } | w > 0 -> w * h"
   , "                | otherwise -> 0"
   , "}"
-  , "main : IO<()>"
-  , "fn main() {"
+  , "class C<a> where Show<a> { fn m(x: a): Int = 1; type F<a> }"
+  , "fn main(): IO<()> {"
   , "  let xs <- pure([1, 2 .. 10])"
   , "  forM_(xs) { x =>"
-  , "    when(x > -1) { print({ ...cfg, n = x }.n) }"
+  , "    when(x > -1) { print({ ...cfg, n = read<Int>(x) }.n) }"
   , "  }"
   , "  pure(())"
   , "}"

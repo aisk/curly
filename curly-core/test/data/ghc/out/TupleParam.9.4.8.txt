@@ -1,0 +1,12 @@
+[1 of 1] Compiling TupleParam       ( gen/TupleParam.hs, nothing )
+
+src/TupleParam.curly:3:40: error:
+    • Couldn't match expected type ‘Int’
+                  with actual type ‘(Int, Int) -> (Int, Int)’
+    • The lambda expression ‘\ a b -> a + b’ has two value arguments,
+        but its type ‘(Int, Int) -> Int’ has only one
+      In the first argument of ‘map’, namely ‘(\ a b -> a + b)’
+      In the expression: map (\ a b -> a + b) xs
+  |
+3 | fn sums(xs: [(Int, Int)]): [Int] = map((a, b) => a + b, xs)
+  |                                        ^^^^^^^^^^^^^^^

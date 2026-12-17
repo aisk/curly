@@ -1,7 +1,7 @@
-module Constraints (lookupAll, showAll, keys, same)
+export module Constraints
 
-import Data.Map (Map)
-import qualified Data.Map as M
+import Data.Map { Map }
+import Data.Map as M
 
 fn lookupAll<k, v>(m: Map<k, [v]>, key: k): Maybe<[v]> where Ord<k> = M.lookup(key, m) + 1
 

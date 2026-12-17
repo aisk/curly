@@ -1,20 +1,19 @@
-// Blocks: statements, `let` groups, trailing blocks, mdo and rec.
-module Main (main)
+// Blocks: statements, `let` groups, trailing blocks.
+module Main
 
-import Control.Monad (forM_, when, unless)
-import Control.Monad.Fix (MonadFix)
+import Control.Monad { forM_, when, unless }
 import Data.IORef
 
 fn counter(): IO<Int> {
   let ref <- newIORef((0 : Int))
   forM_([1 .. 10]) { i =>
-    modifyIORef'(ref, (+ i))
+    modifyIORef'(ref, n => n + i)
   }
   forM_([(1 : Int), 2, 3], i => {
     when(even(i)) {
-      modifyIORef'(ref, (+ 100))
+      modifyIORef'(ref, n => n + 100)
     }
-    unless(even(i)) { modifyIORef'(ref, (+ 1000)) }
+    unless(even(i)) { modifyIORef'(ref, n => n + 1000) }
   })
   readIORef(ref)
 }
@@ -24,13 +23,10 @@ fn groups(n: Int): IO<Int> {
   let a = b + 1
   let b = n * 2
   print(a)
-  isEven : Int -> Bool
-  fn isEven(0) = True
-  fn isEven(k) = isOdd(k - 1)
-  fn isOdd(0) = False
-  fn isOdd(k) = isEven(k - 1)
+  fn isEven(k: Int): Bool = if (k == 0) True else isOdd(k - 1)
+  fn isOdd(k: Int): Bool = if (k == 0) False else isEven(k - 1)
   print(isEven(a))
-  let (q, r) = a `divMod` 3
+  let (q, r) = divMod(a, 3)
   let total: Int = q + r
   pure(total)
 }
@@ -46,23 +42,14 @@ fn loop(n: Int): IO<()> {
   putStrLn("")
 }
 
-fn knot<m>(): m<[Int]> where MonadFix<m> = mdo {
-  let xs <- pure(1 :: map((* 2), take(4, xs)))
-  pure(xs)
-}
-
-fn recBlock(): IO<[Int]> {
-  rec {
-    let ys <- pure(1 :: map((+ 1), take(3, ys)))
-  }
-  pure(ys)
-}
-
-fn annotatedBind(): IO<Int> {
+fn binds(): IO<Int> {
   let n: Int <- pure(41)
-  let Just(m): Maybe<Int> = Just(n + 1)
+  let (a, _) <- pure((n, 'x'))
+  let Just(m): Maybe<Int> = Just(a + 1)
   pure(m)
 }
+
+fn withValue<a>(x: Int, k: (Int, Int) -> IO<a>): IO<a> = k(x, x + 1)
 
 fn main(): IO<()> {
   let c <- counter()
@@ -70,12 +57,12 @@ fn main(): IO<()> {
   let g <- groups(4)
   print(g)
   loop(5)
-  let k <- knot()
-  print(k)
-  let r <- recBlock()
-  print(r)
-  let a <- annotatedBind()
-  print(a)
+  let b <- binds()
+  print(b)
+  withValue(1) { (x, y) =>
+    print(x)
+    print(y)
+  }
   let result = {
     let x = 20
     let y = 22

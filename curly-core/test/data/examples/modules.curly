@@ -1,14 +1,44 @@
-module Data.Queue (
-  Queue, empty, push,
-  Shape(..), Color(Red, Green),
-  module Data.Foldable,
-  pattern Empty, type (+++),
-)
+module Data.Queue
 
-import Data.List (sortBy, nub)
-import Data.Map.Strict as M
-import qualified Data.Text as T (pack)
-import Data.Maybe hiding (fromJust)
-import "containers" Data.Set (Set)
-import {-# SOURCE #-} Foo.Types (T)
-import safe Foo as F
+export import Data.Foldable { toList }
+export import Data.List.NonEmpty { NonEmpty(..), (<|) }
+import Data.Map as Map
+
+/// * 队列
+
+/// A queue.
+export opaque data Queue<a> { front: [a], back: [a] }
+
+/// The empty one
+export let empty: Queue<a> = Queue { front = [], back = [] }
+
+fn rebalance<a>(q: Queue<a>): Queue<a> = match (q.front) {
+  [] -> Queue { front = reverse(q.back), back = [] }
+  _ -> q
+}
+
+/// * Ops
+
+@noinline
+/// Looks up.
+export fn lookup(
+  /// the index
+  n: Int,
+  /// the queue
+  q: Queue<a>,
+): Maybe<a> {
+  let q' = rebalance(q)
+  Map.lookup(n, Map.fromList(zip([0..], q'.front)))
+}
+export fn filter(p: a -> Bool, q: Queue<a>): Queue<a> = {
+  ...q,
+  front = [x | let x <- q.front, p(x)],
+  back = [x | let x <- q.back, p(x)],
+}
+export let (one, two) = ((1 : Int), 'x')
+export type (~>)<f, g> = forall<a> f<a> -> g<a>
+export type Pair<a> = (a, a)
+export class Def<a> { let def: a }
+export data Void
+export fn (!=.)(a: Int, b: Int): Bool = a != b
+infix 4 !=.

@@ -1,14 +1,11 @@
 [1 of 1] Compiling Ops              ( gen/Ops.hs, nothing )
 
 src/Ops.curly:3:32: error:
-    Variable not in scope: (!=) :: Int -> Int -> Bool
-    Suggested fix:
-      Perhaps use one of these:
-        ‘!!’ (imported from Prelude), ‘/=’ (imported from Prelude),
-        ‘<=’ (imported from Prelude)
+    Variable not in scope: (!==) :: Int -> Int -> Bool
+    Suggested fix: Perhaps use ‘==’ (imported from Prelude)
   |
-3 | fn f(a: Int, b: Int): Bool = a != b
-  |                                ^^
+3 | fn f(a: Int, b: Int): Bool = a !== b
+  |                                ^^^
 
 src/Ops.curly:5:31: error:
     Variable not in scope: (%) :: Int -> Int -> Int

@@ -1,42 +1,31 @@
 {-# LINE 1 "Imports.curly" #-}
-{-# LANGUAGE ExplicitNamespaces, KindSignatures, LexicalNegation, PackageImports, PatternSynonyms, TypeOperators #-}{-# COLUMN 1 #-}{-# LANGUAGE Trustworthy, PatternSynonyms, TypeFamilies, PackageImports #-}
--- | Imports and exports: package imports, safe imports, namespaces,
--- operators and backtick names in lists.
-module Main {-# WARNING "an example" #-} (
-  main,
-  type (+++), T(.., Zero), module Data.Maybe,
-  (<+>), match  , C(F, meth)
-) where {
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{-# COLUMN 1 #-}-- | Imports: aliases, entity lists, hiding, operators.
+module Main (Main.main) where {
 
-import "base" Data.List (sortOn);
-import qualified "base" Data.Char as C;
-import Data.Type.Equality (type (~~));
-import Data.Maybe (fromMaybe);
-import safe qualified Data.Ord as O;
-import safe Data.Functor.Const (Const(..));
-import Data.Functor.Identity (Identity(Identity, runIdentity));
-import Prelude hiding (lookup, (^));
-import Data.Kind (type Type);
-import qualified Data.List.NonEmpty as NE (NonEmpty((:|)), head);
-import Data.Function ((&), on);
 import Data.Bits ();
+import qualified{-# COLUMN 8 #-}Data.Char as C;
+import Data.Function ( (&), on);
+import Data.Functor.Identity ( Identity(Identity, runIdentity));
+import Data.Kind ( type Type);
+import Data.List ( sortOn);
+import qualified{-# COLUMN 8 #-}Data.List.NonEmpty as NE;
+import Data.Maybe;
+import qualified{-# COLUMN 8 #-}Data.Ord as O;
+import Data.Traversable ( for);
+import Data.Type.Equality ( type (~~));
+import Prelude hiding ( lookup, (^));
 
-type a +++ b = Either a  b;
-data T = MkT Int;
-pattern Zero ::T;
-pattern Zero = MkT 0;
+   (^) :: Int ->  Int ->Int;{-# COLUMN 4 #-}(^) a       b            = a + b;
+   lookup :: Int ->Int;{-# COLUMN 4 #-}lookup a            = a;
+   same :: forall{-# COLUMN 9 #-}a (b::Type).                     a ~~ b =>{-# COLUMN 24 #-}a ->  b ->a;{-# COLUMN 4 #-}same             x     _                     = x;
 
-class C a where {{-# COLUMN 14 #-}type F a  ::Type; meth ::a -> F a  };
-
-infixl 6 <+>;
-   (<+>) :: Int ->  Int ->Int;{-# COLUMN 4 #-}(<+>) a       b            = a + b;
-   match ::   Int ->Int;{-# COLUMN 4 #-}match   a            = a;
-
-   main :: IO ();{-# COLUMN 4 #-}main       = do{
+   main :: IO ();{-# COLUMN 4 #-}main = do {
   print(sortOn O.Down  [C.ord 'a' , 2]);
-  print(runIdentity(Identity(1 <+> (match  ) 2))  & (+ 1));
-  print(NE.head((1 ::Int) NE.:| []) + ((+) `on` negate) 1  2);
-  print(getConst (Const(fromMaybe 1  Nothing)  ::Const Int  (Int ~~ Int) ));
-  case  (Zero) of {{-# COLUMN 18 #-}MkT n  -> print n  }
+  print(runIdentity(Identity(1 ^ lookup 2))  & (\{-# COLUMN 49 #-}x -> x + 1));
+  print(NE.head((1 ::Int) NE.:| []) + on (+)  negate  1  2);
+  print(fromMaybe (1 ::Int)  Nothing);
+      units <- for [1, (2 ::Int)]  (\n -> do {{-# COLUMN 43 #-}print n  });
+  print(length units);
+  print(same 'a'  'b')
 }
 }

@@ -1,0 +1,11 @@
+export module LetPattern
+
+fn first(xs: [Int]): Int {
+  let [x, ..._] = xs
+  x
+}
+
+fn both(p: (Int, Int)): Int {
+  let (a, b) = p
+  a + b
+}

@@ -1,0 +1,8 @@
+[1 of 1] Compiling LetPattern       ( gen/LetPattern.hs, nothing )
+
+src/LetPattern.curly:4:8: warning: [-Wincomplete-uni-patterns]
+    Pattern match(es) are non-exhaustive
+    In a pattern binding: Patterns of type ‘[Int]’ not matched: []
+  |
+4 |   let [x, ..._] = xs
+  |        ^^^^^^^^^^^^^

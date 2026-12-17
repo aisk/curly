@@ -1,31 +1,38 @@
-module A (Shape(..), f,
-  g)
-import Data.List (sortBy)
+export module A
+import Data.List { sortBy }
+@inline @deprecated("x")
 fn add<a>(x: Int, y: a): Int where Num<a> = f(x, y) { z }
 let tau: Double = 6.28   // tau
-sig : forall a. Show<a> => a -> Int
-data P = P { x: Int, y, z: Double } | Q(Int) deriving (Show)
-fn g(Just(x), `match`) = r.`match` + (`fn`)(x) + (y => y)(1) + ((a, b) => a)(1)
-let h = match (v) { P { x = 1, .. } -> [1 .. 2]; _ -> { ...p, x = 2 } }
+let sig: forall<a, b: K> (a, b) -> Int = s
+data P deriving Show, Eq { P { x: Int, y: !Double }, Q(Int), a :| b }
+data E<a> { I(Int): E<Int>, M(b): E<b> }
+data S { M<b>(b) where (Show<b>) }
+newtype N(Int) deriving newtype Num deriving (A, B) via Sum<Int>
+fn g(Just(x), `match`) = r.x + `match`(x) + (y => y)(1) + ((a, b) => a)(1)
+let h = match (v) {
+  P { x = 1, y } | x > 0, let z = y -> z | otherwise -> [1 .. 2]
+  _ -> { ...p, x = 2 }
+}
 
-let k = fn { (0, m) -> m }
-let i = [x | let x <- xs, x > 1]
+let k = match { (0, m) -> m }
+let i = [x | let x <- xs, x > 1, let y = [x, ...xs]]
 // comment
-infixl 6 <+>, `foo`
-let t = (1 : Int) - -x + a-b + (- 1) + f(-1) + subtract(1) . g
-pattern Pair(x, y) = (x, y)
+infixl 6 <+>, <->
+let t = (1 : Int) - -x + a-b + f(-1) + subtract(1) . g
+class C<a> where Show<a> { type F<a> : K; fn m(x: a): Int }
+type family G<a>: Type { G<Int> = Bool }
 fn run(n, xs) {
   when(n > 0) {
     step()
     run(n - 1, xs);
   }
-  forM_(xs, x => {
+  forM_(xs) { x =>
     print(x)
-    record(x)
-  })
+    record(read<Int>(x))
+  }
   let total = a
     + b
-  let z = if (x > 0)
+  let z = if (let Just(y) = x, y > 0)
     foo
   else
     bar

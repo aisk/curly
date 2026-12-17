@@ -1,130 +1,101 @@
 {-# LINE 1 "Types.curly" #-}
-{-# LANGUAGE DerivingStrategies, EmptyCase, EmptyDataDecls, ExistentialQuantification, ExplicitForAll, KindSignatures, LambdaCase, LexicalNegation, NamedFieldPuns, OverloadedRecordDot, RecordWildCards, TypeOperators #-}{-| Data declarations, records, classes and instances.
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}
+module Main (Main.main) where {
 
-    A block doc comment with a { - nested comment opener - } in it.
--}
-module Main (main) where {
+import Data.Kind ( Constraint, Type);
+import Data.Monoid ( Sum(..));
+import Data.Proxy ( Proxy(..));
 
-import Data.Kind (Type);
-import Data.List (intercalate);
+data Nat = Z |S Nat;
+data Vec(n::Nat) a where {
+  Nil :: Vec Z a;
+  Cons :: a -> Vec n a -> Vec (S n) a
+}; toList' :: forall (n :: Nat) a. Vec n a -> [a];
+   toList'            v                  = case  (v) of {
+  Nil -> [];
+  Cons x  xs  -> (x :   toList' xs)
+}; headV :: forall (n :: Nat) a. Vec (S n) a -> a;
+   headV            v                   = case  (v) of { Cons x _-> x };
 
--- | A sum type.
-data Shape
-  = Circle Double             -- ^ radius
-  | Rect Double  Double       -- ^ width, height
-  | Unit
-  deriving (Show, Eq);
-
-data Pair a  b  = Pair a  b  deriving (Show);
-
-data Person = Person {
-  name::String,
-  age:: !Int,
-  x, y::Double
-} deriving (Show, Eq);
-
--- | Record shorthand: the constructor has the name of the type.
-data Stats = Stats { steps :: Int, maxDepth :: Int }
-  deriving (Show);
-
-newtype Age = Age { unAge :: Int };
-newtype Wrapper a  = Wrapper a
-  deriving newtype (Show, Eq, Ord);
-
-data Strict = Strict !Int  {-# UNPACK #-} !Double  deriving (Show);
-data Complex = !Double :+ !Double deriving (Show);
-data Void;
-data Proxy(a::k) = Proxy;
-data Some = forall a. Show a  => Some a;
-data Tagged(f::Type -> Type) a  = Tagged(f a);
-
-type Name = String;
-type Table v  = [(Name, v)];
-type f ~> g = forall x. f x  -> g x;
-
-class Describe a where {
-  describe ::a -> String;
-     describe _  = "thing";
-
-  describeAll ::[a] -> String;
-     describeAll xs  = intercalate ", " (map describe  xs)
+data HList(ts::[Type]) where {
+  HNil :: HList '[];
+  (:&) :: t -> HList ts -> HList (t ': ts)
+};
+infixr 5 :&;
+type family All(c::Type -> Constraint)(ts::[Type])::Constraint where {
+  All c  '[]  = ();
+  All c   (t ':  ts)  = (c t , All c  ts )
+}; showH :: forall (ts :: [Type]). All Show ts => HList ts -> [String];
+   showH             h                                           = case  (h) of {
+  HNil -> [];
+  x :& xs -> (show x :    showH xs)
 };
 
-instance Describe Shape where {
-     describe(Circle r)  = "circle " ++ show r;
-     describe(Rect w  h)  = "rect " ++ show w  ++ "x" ++ show h;
-     describe Unit  = "unit"
+data Some = forall a.         Show a => Some a; showSome :: Some -> String;
+   showSome s                = case  (s) of { Some x -> show x};
+
+newtype Age = Age Int deriving stock (Show, Eq, Ord) deriving newtype (Num);
+newtype Score = Score Int deriving stock (Show) deriving (Semigroup, Monoid) via (Sum Int);
+data Point = Point Int !Int deriving stock (Show, Eq, Ord);
+data Opts = Opts            { level:: !Int,name::Maybe String  } deriving stock (Show, Eq);
+data Wrap(f::Type -> Type) a =  Wrap(f a);
+deriving stock instance                  Show(f a) => Show (Wrap f a);
+
+class Container f where {
+  type Elem f ::Type; empty :: f; insert :: Elem f -> f -> f; toL :: f -> [Elem f]
+
+
+
+};
+instance Container [a] where {
+  type Elem [a]  = a;
+      empty = [];
+     insert x  c  = (x :   c);
+     toL c  = c
 };
 
-instance Describe Bool;
 
-instance Describe a  => Describe(Maybe a) where {
-     describe m  = case  (m) of {
-    Just v  -> "just " ++ describe v;
-    Nothing -> "nothing"
-  }
+class Described a where { {-# MINIMAL describe | name' #-}; describe :: a -> String;
+     describe x             = "<" ++ name' x  ++ ">"; name' :: a -> String;
+     name' x             = describe x
 };
+instance Described Bool where { name' b= if (b) then "yes" else "no" };
+instance                      Described a => Described [a] where { describe xs = concatMap describe xs };
 
-instance Show Some where {
-     showsPrec d (Some v)  = showParen(d > 10)(showString "Some "  . showsPrec 11  v)
-}; area :: Shape -> Double;
+instance {-# OVERLAPPING #-} Described [Char] where { describe s = s };
 
-   area s                 = case  (s) of {
-  Circle r  -> 3 * r * r;
-  Rect w  h  -> w * h;
-  Unit -> 1
-}; older :: Person -> Person;
+class (                Semigroup a,  Eq a) => Monoid' a where { unit :: a };
+instance Monoid' String where {unit = "" }; applyAll :: (forall a. [a] -> Int) -> [Int] -> String -> Int;
 
-   older p                  =      p{ age = p.age + 1 }; moved :: Person -> Double -> Person;
+   applyAll f                        xs         s               = f xs  + f s;
+type Pair a  = (a, a);
+type NatTrans f  g  = forall a. f a  -> g a; listToMaybe' :: NatTrans [] Maybe;
+    listToMaybe'                      = \case { (x :   _) -> Just x;  [] -> Nothing }; swap' :: forall a. Pair a -> Pair a;
+   swap' p                    = (snd p , fst p ); curried :: (Int -> Int -> Int) -> (((Int, Int)) -> Int) -> (Int -> (Int -> Int)) -> Int;
+   curried f                     g                       h                            =
+  f 1  2  + g (3, 4)  + (h 5 ) 6; proxies :: (Proxy '(Int, Bool), Proxy "sym", Proxy 3, Proxy '[Int]);
+    proxies                                                               = (
+  Proxy,
+  Proxy,
+  Proxy,
+  Proxy
+); main :: IO ();
 
-   moved p          dx                  = (    older p){ x = p.x + dx, y = p.y }; birthday :: [Person] -> [Int];
-
-   birthday ps                   = map (.age) (map older  ps); punned :: String -> Int -> Person;
-
-   punned name          age               = Person { name, age, x = 0, y = 0 };
-
-wild ::Person -> String;
-   wild Person { name, .. }  = name ++ " " ++ show age  ++ " " ++ show(x + y); headOr :: forall a. a -> Table a -> a;
-
-   headOr    def     xs               = case  (xs) of {
-  [] -> def;
-  (_, v) :  _ -> v
-}; nat :: Maybe ~> [];
-
-   nat                = \case {
-  Just v  -> [v];
-  Nothing -> []
-}; chain :: Person -> Int;
-
-   chain p               =
- (older(older p)
-   ).age; proxyName :: forall (a :: Type). Proxy a -> Name;
-
-   proxyName          _p                  = "proxy";
-
-strictSum ::Strict -> Complex -> Double;
-   strictSum(Strict a  b) (re :+ im) = fromIntegral a  + b + re + im; absurd :: forall a. Void -> a;
-
-   absurd    v           = case  (v) of { }; main :: IO ();
-
-   main       = do{
-  let{p = Person { name = "ann", age = 30, x = 1, y = 2 } };
-  print(map area  [Circle 1 , Rect 2  3 , Unit]);
-  putStrLn(describeAll [Circle 1 , Unit]);
-  putStrLn(describe(Just True)  ++ "; " ++ describe (Nothing ::Maybe Shape ));
-  print(older p);
-  print(moved p  0.5);
-  print(birthday [p, punned "bob"  4 ]);
-  putStrLn(wild p);
-  print Stats { steps = 1, maxDepth = 2 };
-  print (unAge(Age 3) , Wrapper (4 ::Int) , Pair 'a'  "b" );
-  print(headOr (0 ::Int)  [("a", 1)]);
-  print(nat  (Just 'c'));
-  print(chain p);
-  putStrLn(proxyName (Proxy ::Proxy Int ));
-  print(strictSum(Strict 1  2) (3 :+ 4));
-  print [Some (1 ::Int) , Some "s" ];
-  let{Tagged t  = Tagged(Just Unit) };
-  print(fmap absurd  ([] ::[Void])  ++ [t])
+   main = do {
+  print (toList'(Cons 'a' (Cons 'b'  Nil)) , headV(Cons (1 ::Int)  Nil) );
+  print(showH((1 ::Int) :& True :& "x" :& HNil));
+  putStrLn(concatMap showSome  [Some (1 ::Int) , Some 'c' ]);
+  print (Age 1  + 2, Score 1  <> Score 2  <> mempty, Point 1  2  < Point 1  3 );
+  print (Opts { level = 1, name = Nothing }, Wrap(Just 'x') );
+  print (
+    toL(insert (1 ::Int)  ([] ::[Int])) ,
+    null(toL (empty ::[Int])) ,
+    describe [True, False] ,
+    describe "s"
+  );
+  print (unit ::String);
+  print (applyAll length  [1, 2]  "abc" , listToMaybe' "z" , swap' (1, (2 ::Int)) );
+  print(curried(\a  b ->  a + b)(\(a, b) ->  a * b) (\a -> \b -> a - b));
+  print proxies
 }
 }

@@ -1,5 +1,5 @@
-module Moda (f)
+export module Moda
 
-import Data.List (nub)
+import Data.List { nub }
 
 fn f(x: Int): Int = x + "1"

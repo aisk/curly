@@ -1,4 +1,4 @@
-module Field (lens, P(..))
+export module Field
 
 data P { name: String }
 

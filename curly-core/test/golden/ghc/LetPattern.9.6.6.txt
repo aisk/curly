@@ -1,0 +1,2 @@
+src/LetPattern.curly:4:8-4:21 warning GHC-62161 -Wincomplete-uni-patterns | Pattern match(es) are non-exhaustive
+    hint/failed-pattern: this `let` fails at run time for the values its pattern does not match: use `match`, or `if (let P = e) … else …`.

@@ -80,7 +80,7 @@ rewriteTests = do
         , testProperty "curly translates the rewritten type back to the Haskell tokens" $
             withNumTests 1500 $ \ty -> case curlyType (haskell ty) of
               Nothing -> counterexample "not rewritten" False
-              Just c -> counterexample (T.unpack c) (translate c === Just (tokens (haskell ty)))
+              Just c -> counterexample (T.unpack c) (fmap plain (translate c) === Just (plain (tokens (haskell ty))))
         , testProperty "a random type in a message: the words around it stay" $
             withNumTests 1000 $ \ty ->
               rewriteMessage ("    • Couldn't match expected type ‘" <> haskell ty <> "’ with actual type ‘Int’")
@@ -108,7 +108,19 @@ typeCase :: (Text, Text) -> TestTree
 typeCase (hs, expected) = testCase (T.unpack hs) $ do
   curlyType hs @?= Just expected
   -- and curly reads the result as the type GHC printed
-  if T.any (== '*') hs then pure () else translate expected @?= Just (tokens hs)
+  if T.any (== '*') hs then pure () else fmap plain (translate expected) @?= Just (plain (tokens hs))
+
+-- | Without the ticks of promotion, which curly does not write, and with one
+-- pair of parentheses around a parameter that is a tuple.
+plain :: [Text] -> [Text]
+plain = once . filter (/= "'")
+  where
+    once ts = case ts of
+      ("(" : rest@("(" : _)) | (inner, ")" : after) <- splitAt (end rest) rest -> once (inner ++ after)
+      (t : rest) -> t : once rest
+      [] -> []
+    end ts = 1 + length (takeWhile (> (0 :: Int)) (drop 1 (scanl depth 0 ts)))
+    depth n t = case t of { "(" -> n + 1; ")" -> n - 1; _ -> n }
 
 typeCases :: [(Text, Text)]
 typeCases =
@@ -121,11 +133,11 @@ typeCases =
   , ("IO ()", "IO<()>")
   , ("[Maybe a]", "[Maybe<a>]")
   , ("(a, Either String a)", "(a, Either<String, a>)")
-  , ("m a -> (a -> m b) -> m b", "m<a> -> (a -> m<b>) -> m<b>")
-  , ("forall a. a -> a", "forall a. a -> a")
-  , ("forall a b. (Integral a, Num b) => a -> b", "forall a b. (Integral<a>, Num<b>) => a -> b")
-  , ("forall (f :: Type -> Type) a. f a -> f a", "forall (f : Type -> Type) a. f<a> -> f<a>")
-  , ("(forall s. ST s a) -> a", "(forall s. ST<s, a>) -> a")
+  , ("m a -> (a -> m b) -> m b", "(m<a>, a -> m<b>) -> m<b>")
+  , ("forall a. a -> a", "forall<a> a -> a")
+  , ("forall a b. (Integral a, Num b) => a -> b", "forall<a, b> (Integral<a>, Num<b>) => a -> b")
+  , ("forall (f :: Type -> Type) a. f a -> f a", "forall<f: Type -> Type, a> f<a> -> f<a>")
+  , ("(forall s. ST s a) -> a", "(forall<s> ST<s, a>) -> a")
   , ("Show a => a -> String", "Show<a> => a -> String")
   , ("(a ~ b) => a -> b", "(a ~ b) => a -> b")
   , ("Num (Maybe [v])", "Num<Maybe<[v]>>")
@@ -135,19 +147,23 @@ typeCases =
   , ("(->) r a", "(->)<r, a>")
   , ("(,) a b", "(,)<a, b>")
   , ("[] a", "[]<a>")
-  , ("Proxy 'True", "Proxy<'True>")
-  , ("Vec ('S n) a", "Vec<'S<n>, a>")
+  , ("Proxy 'True", "Proxy<True>")
+  , ("Vec ('S n) a", "Vec<S<n>, a>")
   , ("HList '[Int, Bool]", "HList<'[Int, Bool]>")
   , ("f :+: g", "f :+: g")
   , ("Sum f g a -> Either (f a) (g a)", "Sum<f, g, a> -> Either<f<a>, g<a>>")
   , ("T (a :: Type)", "T<(a : Type)>")
   , ("* -> *", "Type -> Type")
   , ("*", "Type")
-  , ("forall (f :: * -> *) a. a -> f (Maybe a)", "forall (f : Type -> Type) a. a -> f<Maybe<a>>")
+  , ("forall (f :: * -> *) a. a -> f (Maybe a)", "forall<f: Type -> Type, a> a -> f<Maybe<a>>")
   , ("t0 -> P", "t0 -> P")
   , ("Maybe (Int)", "Maybe<(Int)>")
   , ("a %1 -> b", "a %1 -> b")
-  , ("a -> forall b. b -> Maybe b", "a -> forall b. b -> Maybe<b>")
+  , ("a -> forall b. b -> Maybe b", "a -> forall<b> b -> Maybe<b>")
+  , ("a -> b -> c", "(a, b) -> c")
+  , ("(a, b) -> c", "((a, b)) -> c")
+  , ("() -> c", "(()) -> c")
+  , ("a -> (b, c) -> d", "(a, (b, c)) -> d")
   ]
 
 untouched :: Text -> TestTree
@@ -187,7 +203,7 @@ messageCases =
     , ["    * Couldn't match expected type `String' with actual type `IO<String>'"] )
   , ( "a promoted constructor between those quotation marks"
     , ["    * Couldn't match type `Proxy 'True' with `Proxy 'False'"]
-    , ["    * Couldn't match type `Proxy<'True>' with `Proxy<'False>'"] )
+    , ["    * Couldn't match type `Proxy<True>' with `Proxy<False>'"] )
   , ( "the labels of the long form"
     , [ "    • Couldn't match type: IO String"
       , "                     with: [Char]"
@@ -211,10 +227,10 @@ messageCases =
       , "          (imported from ‘Prelude’ at src/T.curly:1:8-11" ]
     , [ "    • Relevant bindings include"
       , "        m : Map<String, [a]> (bound at src/T.curly:7:34)"
-      , "        apply : Maybe<a -> b> -> Map<String, [a]> -> [b]"
+      , "        apply : (Maybe<a -> b>, Map<String, [a]>) -> [b]"
       , "          (bound at src/T.curly:7:4)"
       , "      Valid hole fits include"
-      , "        negate : forall a. Num<a> => a -> a"
+      , "        negate : forall<a> Num<a> => a -> a"
       , "          with negate @Int"
       , "          (imported from ‘Prelude’ at src/T.curly:1:8-11" ] )
   , ( "holes, names that are not in scope, missing signatures"
@@ -222,7 +238,7 @@ messageCases =
       , "    Variable not in scope: (+++) :: [a] -> Maybe a -> t"
       , "    Top-level binding with no type signature: helper :: Maybe p -> p" ]
     , [ "    • Found hole: _ : Maybe<Int>"
-      , "    Variable not in scope: (+++) : [a] -> Maybe<a> -> t"
+      , "    Variable not in scope: (+++) : ([a], Maybe<a>) -> t"
       , "    Top-level binding with no type signature: helper : Maybe<p> -> p" ] )
   , ( "the signature a type variable is bound by"
     , [ "      ‘a’ is a rigid type variable bound by"
@@ -231,7 +247,7 @@ messageCases =
       , "        at src/T.curly:11:4-45" ]
     , [ "      ‘a’ is a rigid type variable bound by"
       , "        the type signature for:"
-      , "          wrap : forall a. a -> Maybe<Maybe<a>>"
+      , "          wrap : forall<a> a -> Maybe<Maybe<a>>"
       , "        at src/T.curly:11:4-45" ] )
   , ( "constraints"
     , [ "    • No instance for ‘Show (Maybe a)’ arising from a use of ‘show’"
@@ -357,11 +373,19 @@ curly = go False
       Con c -> c
       Var v -> v
       App h as -> go True h <> "<" <> T.intercalate ", " (map (go False) as) <> ">"
-      Arrow a b -> paren operand (go True a <> " -> " <> go False b)
+      Arrow a b -> paren operand (params (parts a b) <> " -> " <> result (end b))
       List a -> "[" <> go False a <> "]"
       Tuple as -> "(" <> T.intercalate ", " (map (go False) as) <> ")"
-      Forall vs t -> paren operand ("forall " <> T.unwords vs <> ". " <> go False t)
+      Forall vs t -> paren operand ("forall<" <> T.intercalate ", " vs <> "> " <> go False t)
       Qual cs t -> paren operand (context cs <> " => " <> go False t)
+    -- `a -> b -> c` is a function of two parameters
+    parts a b = a : case b of { Arrow a' b' -> parts a' b'; _ -> [] }
+    end = \case { Arrow _ b -> end b; t -> t }
+    params = \case
+      [t@(Tuple _)] -> "(" <> go False t <> ")"
+      [t] -> go True t
+      ts -> "(" <> T.intercalate ", " (map (go False) ts) <> ")"
+    result t = go False t
     context [c] = go True c
     context cs = "(" <> T.intercalate ", " (map (go False) cs) <> ")"
     paren b t = if b then "(" <> t <> ")" else t
@@ -371,12 +395,17 @@ tokens = map hsText . hsLex defaultHsLexOptions
 
 -- | What curly's parser and emitter make of a type, as Haskell tokens.
 translate :: Text -> Maybe [Text]
-translate c = case emitSource (defaultEmitOptions "T.curly") ("sig : " <> c <> "\n") of
+translate c = case emitSource (defaultEmitOptions "T.curly") ("let sig: [" <> c <> "] = x\n") of
   (_, Just r) -> case filter (not . T.null) (T.splitOn "sig ::" (withoutPragmas (erText r))) of
-    [_, ty] -> Just (tokens (T.dropWhileEnd (\ch -> isSpace ch || ch == '}') ty))
+    [_, ty] -> Just (generated (tokens (T.takeWhile (/= ';') ty)))
     _ -> Nothing
   _ -> Nothing
   where
+    -- the brackets, and in front of them the type variables the emitter binds
+    generated ts = case ts of
+      ("[" : rest@(_ : _)) -> init rest
+      ("forall" : rest) -> generated (drop 1 (dropWhile (/= ".") rest))
+      _ -> ts
     withoutPragmas t = case T.breakOn "{-#" t of
       (before, rest)
         | T.null rest -> before

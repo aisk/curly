@@ -1,13 +1,13 @@
 {-# LINE 1 "Layout.curly" #-}
-{-# LANGUAGE ExplicitForAll, LexicalNegation #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}
 {-# OPTIONS_GHC -Wno-unused-top-binds #-}
-module Main (main) where {
+module Main (Main.main) where {
 
-import Data.Char (toUpper);
+import Data.Char ( toUpper);
 
 -- | Tabs before and inside the code.
-   tabbed :: Int ->Int;{-# COLUMN 4 #-}tabbed x           =(
-        let    {y = x + 1;
+   tabbed :: Int ->Int;{-# COLUMN 4 #-}tabbed x =
+          (let {y = x + 1;
             z   =       y * 2 } in
         z       +       1
 );
@@ -21,12 +21,12 @@ import Data.Char (toUpper);
 
 -- | A function head over several lines: the signature is synthesized from
 -- tokens on different lines.
-   longHead :: forall{-# COLUMN 13 #-}a  b.
+   longHead :: forall{-# COLUMN 13 #-}a  b. (
 
 
 
 
-       (Show a ,
+        Show a,
         Eq b) =>
 {-# LINE 24 "Layout.curly" #-}
          a ->
@@ -37,12 +37,12 @@ import Data.Char (toUpper);
    longHead
   first
   second
-  third
+  third =
 
 
-             =(
-  let{n = length(filter (\{-# COLUMN 25 #-}b -> [b] == take 1  second)  second)  + length(show first) } in
-  pure (first, n + third)  !! 0
+
+(let {n = length(filter (\{-# COLUMN 25 #-}b -> [b] == take 1  second)  second)  + length(show first) } in
+  (first, n + third)
 );
 
 
@@ -55,25 +55,35 @@ import Data.Char (toUpper);
 
   = a + 1;
 
-{-# INLINE inlined #-};
-   inlined :: Int ->Int;{-# COLUMN 4 #-}inlined x            = x * 3;
+           inlined :: Int ->Int;{-# COLUMN 12 #-}inlined x            = x * 3;{-# INLINE inlined #-};
 
-{-# NOINLINE plain #-};
-plain ::Int -> Int;
-   plain x  = x - 1;
 
-    answer::Int;{-# COLUMN 5 #-}answer      = 42;
+
+
+   plain :: Int ->Int;{-# COLUMN 4 #-}plain x            = x - 1;{-# NOINLINE plain #-};{-# DEPRECATED plain ["old"] #-};
+
+    answer ::{-# COLUMN 13 #-}Int;{-# COLUMN 5 #-}answer      = 42;
    deep :: Int ->Int;{-# COLUMN 4 #-}deep x            = case  (x) of {
   0 -> 1; 1 -> 2;
-  _ -> ( let{a = x;     b = a * a } in{-# COLUMN 36 #-}b - a )
+  _ -> (let {a = x;     b = a * a } in{-# COLUMN 36 #-}b - a )
 };
 
-   main :: IO ();{-# COLUMN 4 #-}main       = do{
-  print(tabbed 1) ; putStrLn emoji;
+data Wide =               A
+  Int
+  Int | B deriving stock (
+{-# LINE 53 "Layout.curly" #-}
+                   Show);
+
+
+
+
+   main :: IO ();{-# COLUMN 4 #-}main = do {
+  print(tabbed 1);  putStrLn emoji;
   print(αβ 1);
   print(longHead 'x'  [True, False, True]  10);
-  let { ({-# COLUMN 7 #-}(lo, hi)::(Int, Int))= (1, 2) };
-  print (split 1 , inlined 2 , plain 3 , answer, lo + hi);
-  print(map deep  [0, 1, 5])
+let { ({-# COLUMN 7 #-}(lo, hi)::(Int, Int))= (1, 2) };
+  print (split 1 , inlined 2 , answer, lo + hi);
+  print(map deep  [0, 1, 5]);  print [A 1
+    2 , B]
 }
 }

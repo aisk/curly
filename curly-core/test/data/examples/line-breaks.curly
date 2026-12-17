@@ -1,7 +1,7 @@
 let total = a          // the next line starts with an operator: continuation
   + b
-foo(x)                 // A = ')', B = identifier: ends
-  . bar                // starts with an operator: continues the previous line (i.e. foo(x) . bar)
+foo(x)                 // a `)` ends a statement, an identifier starts one
+  & bar                // starts with an operator: continues the previous line
 let y = f(             // inside parentheses: line breaks mean nothing
   1,
   2
@@ -9,15 +9,19 @@ let y = f(             // inside parentheses: line breaks mean nothing
 type Big = Either<     // inside angle brackets: line breaks mean nothing
   Map<k, v>,
   Int
->                      // the closing bracket is in END, the next line starts anew
-if (x > 0)             // the ')' matching 'if (' is not END: continuation
+>                      // the closing bracket ends the statement, the next line starts anew
+if (x > 0)             // the `)` matching `if (` ends nothing: continuation
   foo
-else                   // else is in CONT
+else                   // `else` continues
   bar
 data Shape
-  = Circle(Double)     // '=' and '|' are in CONT
-  | Rect(Double, Double)
-  deriving (Show)      // deriving is in CONT
+  deriving Show {      // so does `deriving`
+  Circle(Double),
+  Rect(Double, Double),
+}
 user
   .profile             // .field at the start of a line: field access continuation
   .name
+foo
+(a, b)                 // an opening bracket starts a statement
+-b                     // and so does a prefix minus

@@ -1,0 +1,5 @@
+export module TupleParam
+
+fn sums(xs: [(Int, Int)]): [Int] = map((a, b) => a + b, xs)
+
+fn sums2(xs: [(Int, Int)]): [Int] = map(((a, b)) => a + b, xs)

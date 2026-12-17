@@ -1,8 +1,8 @@
-// Layout stress: tabs, wide characters, function heads over several lines, pragmas.
+// Layout stress: tabs, wide characters, function heads over several lines, attributes.
 {-# OPTIONS_GHC -Wno-unused-top-binds #-}
-module Main (main)
+module Main
 
-import Data.Char (toUpper)
+import Data.Char { toUpper }
 
 /// Tabs before and inside the code.
 fn tabbed(x: Int): Int {
@@ -28,7 +28,7 @@ fn longHead<a, b>(
   where Show<a>,
         Eq<b> {
   let n = length(filter(b => [b] == take(1, second), second)) + length(show(first))
-  pure((first, n + third)) !! 0
+  (first, n + third)
 }
 
 fn
@@ -37,12 +37,12 @@ fn
   ): Int
   = a + 1
 
-{-# INLINE inlined #-}
-fn inlined(x: Int): Int = x * 3
+@inline fn inlined(x: Int): Int = x * 3
 
-{-# NOINLINE plain #-}
-plain : Int -> Int
-fn plain(x) = x - 1
+@noinline
+/* between */
+@deprecated("old")
+fn plain(x: Int): Int = x - 1
 
 let answer: Int = 42
 fn deep(x: Int): Int = match (x) {
@@ -50,11 +50,17 @@ fn deep(x: Int): Int = match (x) {
   _ -> { let a = x; let b = a * a; b - a }
 }
 
+data Wide deriving Show { A(
+  Int,
+  Int), B
+}
+
 fn main(): IO<()> {
   print(tabbed(1)); putStrLn(emoji())
   print(αβ(1))
   print(longHead('x', [True, False, True], 10))
   let (lo, hi): (Int, Int) = (1, 2)
-  print((split(1), inlined(2), plain(3), answer, lo + hi))
-  print(map(deep, [0, 1, 5]))
+  print((split(1), inlined(2), answer, lo + hi))
+  print(map(deep, [0, 1, 5])); print([A(1,
+    2), B])
 }

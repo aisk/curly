@@ -1,0 +1,62 @@
+module Declarations
+
+/// * Data types
+
+export data Colour deriving Show, Eq { Red, Green, Blue }
+data Pair<a, b>(a, b)
+data Person deriving Show { name: String, age: !Int }
+data Shape deriving Show, Eq {
+  Circle(Double),
+  Rect { width: Double, height: @unpack !Double },
+  (:+)(Int, Int),
+  Int :| [Int],
+}
+data Expr<a> {
+  IntE(Int): Expr<Int>,
+  If(Expr<Bool>, Expr<a>, Expr<a>): Expr<a>,
+}
+data Some { MkSome<a>(a) where (Show<a>, Eq<a>) }
+export opaque data Void
+newtype Age(Int) deriving newtype Num deriving anyclass ToJSON
+newtype Score(Int) deriving (Semigroup, Monoid) via Sum<Int>
+@role(nominal, _)
+data Tagged<t: Type, a>(a)
+data instance Vec<Int> { VecInt(Int) }
+
+/// * Types
+
+export type Name = String
+type (~>)<f, g> = forall<a> f<a> -> g<a>
+type family Elem<c>: Type { Elem<[a]> = a; Elem<Text> = Char }
+type instance Elem2<Int> = Bool
+
+/// * Classes
+
+class Marker<a>
+class Container<f: Type -> Type> where Functor<f>, Show<Int> {
+  type Key<f>
+  fn get<a>(x: f<a>, k: Key<f>): Maybe<a>
+  let none: f<a>
+  @inline
+  fn size(x: f<a>): Int = length(toList(x))
+}
+instance Container<[]> {
+  type Key<[]> = Int
+  fn get(x, k) = lookup(k, zip([0..], x))
+  let none = []
+}
+@overlapping
+instance Pretty<[a]> where Pretty<a> { fn pretty(xs) = concatMap(pretty, xs) }
+instance deriving Show<Pair<a, b>> where Show<a>, Show<b>
+instance deriving newtype Num<Age>
+
+/// * Values
+
+infixl 6 <+>
+@inline fn (<+>)(a: Int, b: Int): Int = a + b
+export let limit: Int = 10
+let (lo, hi) = (1, 2)
+@specialize((Int) -> Int)
+@deprecated("use limit")
+fn old<a>(x: a): a where Num<a> { let y = x; y + 1 }
+export { lo, Age(..) }

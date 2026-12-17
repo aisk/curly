@@ -2,13 +2,12 @@
 #
 #   <expectation> <category> <source>          // comment
 #
-# expectation: ok = parses without errors; no = at least one error;
-#              ok+Ext+Ext2, no+Ext = the same with these extensions switched on from outside
-# category:    E expression (wrapped as `let v = <source>`), T type (`v : <source>`),
+# expectation: ok = parses without errors; no = at least one error
+# category:    E expression (wrapped as `let v = <source>`), T type (`let v: <source> = v`),
 #              P pattern (`let <source> = v`), D declarations (as written)
 
 
-# ---- calls, trailing blocks, record construction (postfix ::= primary {suffix} [trailing]) ----
+# ---- calls, trailing blocks, record construction ----
 ok E f ( a , b )
 ok E f ( ) ( a ).x ( b )
 no E f x                                                     // juxtaposition is not application
@@ -18,15 +17,13 @@ ok E C { x = 1 , y = 2 }
 ok E M.C { x = 1 , }
 ok E C { }
 ok E C { x }                                                 // after a bare qcon: record construction (pun), not a trailing block
-ok E C { x , .. }
 ok E f { x }                                                 // after a non-qcon: trailing block
-no E f { x = 1 }                                             // after a non-qcon it is not record construction
+no E f { x = 1 }
 no E f { x , y }                                             // likewise: "x , y" in a block is not a statement
-ok E f { x , y : Int ; x }                                   // trailing block that starts with a multi-name signature
 no E C { x , y : Int ; x }                                   // after a bare qcon it is always record construction, never a block
 ok E C ( a ) { x }                                           // C(a) is not a bare qcon: trailing block
 no E C { x = 1 } { y }                                       // no trailing block after a record construction
-no E C { x = 1 }.x                                            // no suffix after a record construction
+no E C { x = 1 }.x                                           // no suffix after a record construction
 no E f ( a ) { x } { y }                                     // at most one trailing block
 no E f { x } ( b )                                           // the trailing block must be the last item of the chain
 no E f ( a ) { x }.y
@@ -35,8 +32,18 @@ ok E ( f ( a ) { x } ).y
 no E f ( k ) { ... s , n = 1 }                               // a record update cannot be in trailing position
 ok E f ( k , { ... s , n = 1 } )
 ok E Just ( { a ; b } )
+ok E f ( a ) ( b ).x
+ok E f ( x ) { ( k , v ) => g ( k ) ; h ( v ) }              // a trailing lambda whose body is the rest of the block
+ok E f { _ => a ; b }
+ok E read<Int> ( s )
+ok E M.f<Map<k , v> , [ a ]> ( x ) . y
+ok E maxBound<Word>
+ok E a < b
+no E f <Int>                                                 // with a blank it is the operator
+no E f<Int> { a }.b
+no E f@Int ( x )
 
-# ---- '{' in primary position: block vs record update ----
+# ---- `{` at the start of an operand: block or record update ----
 ok E { let y = f ( x ) ; y + 1 }
 ok E { ... p , age = 2 }
 ok E { ... f ( x ) , age = 2 , name = "b" , }
@@ -47,11 +54,10 @@ no E { a = 1 , ... p }
 no E { ... a , ... b }
 no E { ... }
 no E C { ... p , age = 2 }
-ok E mdo { a ; b }
-ok E M.do { a ; b }
-no E mdo { ... p , a = 1 }
+no E { ... p , .. }
+no E { }
 
-# ---- greedy bodies of if / lambda (expr ::= {closed op} (closed | open)) ----
+# ---- if, lambdas, match ----
 ok E if ( c ) a else b
 no E if ( c ) a                                              // else is required
 ok E if ( c ) f ( x ) { a } else { b }                       // then branch = f(x) with the trailing block { a }
@@ -65,73 +71,70 @@ ok E x => a + b
 ok E a + x => b + c
 ok E x => y => x + y
 ok E `rec` => 1                                              // escaped name as a lambda parameter
-ok E a `f` `x` => 1
 ok E ( x => a ) + b
 ok E ( x , y ) => x + y
 ok E ( ) => e
 ok E ( ( a , b ) ) => a
 ok E ( x : Int , !y ) => x
-ok E ( ( f -> p ) ) => p                                     // the outer parentheses carry both LAM and VIEW: an expression context reads only LAM
-ok E ( x , y ) => x                                          // source level: `=>` follows the matching `)`, so the lexer always sets the LAM mark (the token-level cases have the "unmarked" counterexample)
-ok E if { | c -> a | let p <- e , d -> b }
+ok E ( x , y ) => x
 ok E match ( e ) { C ( x ) -> x ; _ -> 0 }
-ok E match ( e ) { p | c -> a | d -> b where { y : T } ; q -> z }
 ok E match { p -> a ; q -> b } ( x )
-ok E match ( e ) { -1 -> a ; ( f -> Just ( y ) ) -> y ; ( x : a -> b ) -> x }
-ok E fn { ( x , y ) -> x ; ( _ , _ ) | c -> 1 }
 no E match e { p -> a }                                      // the scrutinee needs parentheses
+ok E if ( let Just ( x ) = m , x > 0 ) x else y
+ok E if ( a , b ) x else y
+no E if ( let Just ( x ) <- m ) x else y
+no E if { c -> a }
+ok E match ( a , b ) { ( x , y ) | x , let z = y -> z | otherwise -> x }
+ok E match ( e ) { x -> { a ; b } ; _ -> y => y }
+no E match ( ) { x -> x }
+no E match ( e ) { x => x }
+no E match ( e ) { ( f -> y ) -> y }
+no E fn { x -> x }
+no E ( x -> x )
 
-# ---- '_' arguments ----
+# ---- parentheses, operators, negation ----
 ok E foldr ( _ , 0 , xs )
 ok E f ( _ => 1 , _ )
 ok E _ => 1
 ok E _
-
-# ---- dispatch of parenthesised groups ----
 ok E ( )
-ok E ( , )
-ok E ( , , )
 ok E ( a )
 ok E ( a : Map<k , v> )
 ok E ( a , b )
-ok E ( , a )
-ok E ( a , )
-ok E ( a , , b )
-ok E ( , , a , )
 ok E ( + )
-ok E ( + 1 )
-ok E ( a + )
-ok E ( a + b * )
-ok E ( `div` 2 )
 ok E ( `match` ) ( re , s )
 ok E ( `x` => 1 )                                            // the second token is a BACKTICK and the third is '=>': lambda
-ok E ( .x.y )
 ok E ( -1 )                                                  // minus one
-ok E ( - 1 )                                                 // right section
-ok E ( - -x )
-ok E ( a - )
 no E ( a b )
 no E ( + + )
 no E ( a + : T )
-
-# ---- negation ----
 ok E -x
 ok E -f ( x )
 ok E -p.x
 ok E a + -b
 ok E a - -b
 ok E -( -x )
-ok E -x `mod` 3
 ok E -match ( x ) { _ -> 1 }
 no E a -b                                                    // PREFIX_MINUS right after an operand has been read
 no E - x                                                     // loose '-' at the start of an operand
 no E --x
+ok E ( a != b ) && c
+ok E ( != )
+no E a /= b
+no E a :: b
+no E ( + 1 )
+no E ( a + )
+no E ( , a )
+no E f $ x
+no E a `f` b
+ok E `match` ( a )
+ok E -x * 2
+no E -x ^ 2
+ok E ( -x ) ^ 2
+no E .x
 
-# ---- type application, lists, other primaries ----
-ok E read@Int ( "3" )
-ok E f@( Maybe<Int> ) ( x )
+# ---- lists ----
 no E f@Maybe<Int> ( x )                                      // only a single atype follows '@'
-no E f<Int> ( x )                                            // TIGHT_LT in an expression
 ok E [ ]
 ok E [ a ]
 ok E [ a , ]
@@ -139,362 +142,240 @@ ok E [ a , b , c , ]
 ok E [ a .. ]
 ok E [ a , b .. c ]
 no E [ a , b , c .. ]
-ok E [ ( x , y ) | let x <- xs , let y = f ( x ) , p ( y ) | let z <- zs ]
-ok E {-# SCC "s" #-} f ( x )
-no E 'f + 'C + ''T
-no E $( mk ( ''T ) ) + $x
-no E [| f ( x ) + 1 |]
-no E [t| Maybe<Int> |]
-ok E [hs| raw |] ( x ) + [hs| raw |]
+ok E [ x , ... xs ]
+no E [ ... [ 1 , 2 ] ]
+no E [ ... xs , x ]
+ok E [ e | let x <- xs , let y = x , p ( y ) ]
+no E [ e | x <- xs ]
+no E [ e | let x <- xs | let y <- ys ]
 
-# ---- blocks and statements ----
+# ---- Template Haskell and quasi-quotes ----
+ok E 'f
+ok E ''T
+ok E [| f ( x ) + $( y ) |]
+ok E [t| Maybe<Int> |]
+ok E [sql| select * /* from " |] ( x )
+no E [d| let x = 1 |]
+no E [| f x |]
+no E [|| x ||]
+no E $x
+no E ' f
+ok D $( mk ( ''T ) )
+ok D [decls| a b |] ; let x = 1
+no D mk ( ''T )
+ok T $( t ) -> [ty| x |]
+ok P [pat| x |]
+no P $( p )
+
+# ---- blocks ----
+no E $( mk ( ''T ) ) + $x
 ok E { let v <- g ( t ) ; h ( t , v + 1 ) }
-ok E { x : Int ; x }
-ok E { x , `y` : Int ; x }
-ok E { ( + ) : T ; x }
 ok E { ( + ) ( a , b ) }
 ok E { fn g ( y ) = y ; g }
-ok E { fn { ( y ) -> y } }
-ok E { rec { let a <- b } ; c }
 no E { let ?x = 1 ; y }
 ok E { ; ; a ; ; b ; }
-ok E { {-# PRAGMA x #-} ; x }                                // declaration-level pragma
-ok E { {-# SCC "s" #-} x }                                  // expression prefix pragma
-ok E { [hs| raw |] ; x }                                     // [D2]: read as a declaration
-ok E { [hs| raw |] }
-ok E { [hs| raw |] ( y ) ; x }
-ok E { f ( x ) ; { g ( y ) } }                               // syntactically two statements; the "'{' at the start of a line" error is a firstOnLine check, not part of the grammar
-no E { x = 1 }
+ok E { f ( x ) ; { g ( y ) } }
 no E { let x }
+ok E { let a = 1 ; fn f ( x ) = x ; infixl 6 <+> ; f ( a ) }
+ok E { a ; let x : Int = 1 ; x }
+ok E { let ( a , b ) : T <- p ; a }
+no E { a ; let x = 1 }                                       // a block ends with an expression
+no E { let x = 1 ; let x = 2 ; x }
+ok E { let x = 1 ; a ; let x = 2 ; x }                       // two groups
+no E { x : Int ; x }
+no E { data T { A } ; x }
+no E { x => a ; b }
 
 # ---- types ----
 ok T Map<k , Maybe<v>>
 no T Map k v
-ok T m<a>@k
-ok T Show<a> => a -> String
-ok T ( Show<a> , Eq<a> ) => a -> a
-ok T ( a -> b ) => c
-ok T ( a -> b ) -> [ a ] -> [ b ]
-ok T a -> b => c                                             // the EBNF allows a constraint to the right of an arrow (see RESULTS G10)
-no T a => b c
-ok T forall a b . a -> b
-ok T forall a -> T<a>
-ok T forall { a } ( b : Type ) . Proxy<a> -> b
-ok T forall . T
 ok T ( a : Type -> Type )
 ok T T<a : Type , f : Type -> Type>
-no T T<a ,>                                                  // a targ list allows no trailing comma (generics do, see RESULTS G9)
+no T T<a ,>
 ok T a ~ b
-ok T ( ~ )<a , b>
-ok T ( -> )<a>
-ok T ( , )<a , b>
 ok T ( )
 ok T ( a , b )
 ok T '[ a , b ]
 ok T '( a , b )
-ok T a ':+ b ':: c
-ok T 'Just<a>
-ok T a %1 -> b                                               // without LinearTypes `%` is an ordinary type operator (extension switches are not part of this stage)
-no T ( ?x : Int ) => Int
-ok T a `Either` b
-ok T ( `a` )                                                 // [D4]: the only reading left is "a type variable in parentheses"
+ok T ( `a` )
 ok T `rec` -> `rec`
-ok T [ a ] -> [hs| raw |] -> 3 -> "s" -> _
-
-# ---- declarations: fn, generics lists, where constraints, signatures ----
-ok D fn f<a , b : Type> ( x : a , y : b ) : b where Show<a> , Eq<b> { x }
-ok D fn f ( x : A ) : T where C<a> = e where { y : T ; let y = 1 }
-ok D fn f ( x : A ) : T = e where { y : T }
-no D fn f ( x : A ) : T where { y : T }                      // a where after the return type is a constraint clause, not a where block
-no D fn f ( x ) where C<a> = e                               // a constraint clause can only follow the return type
-ok D fn f ( x ) | c = a | let p <- e , d = b where { }
-ok D fn f ( x ) { a } where { let a = 1 }
-ok D fn ( <+> ) ( a , b ) = a
-ok D fn `match`<a> ( x : a ) : a = x
-ok D fn f ( x : A ) : forall { a } . T { x }
-ok D x , y : Int ; ( <+> ) , f : T ; `fn` : T
-ok D let ( a , b ) : T = e ; infixl 6 <+> , `f` ; {-# PRAGMA x #-} ; [hs| raw |]
-ok D let x : a -> b = y => z where { }
-no D fn f ( x ) = a where { } where { }
+ok T ( a , b ) -> c                                          // two parameters
+ok T ( ( a , b ) ) -> c                                      // one tuple
+ok T a -> ( b -> c )
+no T a -> b -> c
+no T ( ) -> a
+ok T ( ( ) ) -> a
+ok T forall<a , f : Type -> Type> f<a> -> a
+no T forall a . a
+no T Show<a> => a                                            // a `let` has no constraints
+ok T ( forall<s> ST<s , a> ) -> a
+ok T '[ ]
+ok T '[ a , ... as ]
+no T '[ ... a , b ]
+no T 'True
+no T *
+ok T Proxy<True , 3 , "s">
+no T Maybe <Int>
+ok T a :+: b
+no T ''T
 
 # ---- patterns ----
 ok P C ( a , b )
-ok P C@Int@( Maybe<a> ) ( x )
 no P C@Int                                                   // a constructor pattern with a type application must have an argument list
-ok P C { x = p , y , .. }
 ok P x@C ( a )
 ok P x@y@_
 ok P !x
-ok P ~( a , b )
-ok P @a
-ok P a :: rest
 ok P x :| xs
-ok P a `Cons` b
 ok P -1
 ok P [ a , b , ]
 ok P ( )
 ok P ( a , b )
 ok P ( a : T )
-ok P ( f ( 1 ) -> Just ( y ) )
-ok P ( f -> y )                                              // source level: there is a `->` at depth 0, so the lexer always sets the VIEW mark (the token-level cases have the "unmarked" counterexample)
 no P C a
+ok P [ ]
+ok P [ x , ... xs ]
+ok P [ _ , ... _ ]
+no P [ ... xs , x ]
+ok P C { x = p , y }
+ok P C { }
+no P C { .. }
+no P C { x : p }
+no P n + 1
+no P ~x
+no P @a
+no P a :: b
+no P ( f -> y )
 
-# ---- GADT-style declarations, kind signatures ----
-ok D data T where { }
-ok D data T<a> where { A : T<Int> ; B , C : a -> T<a> }
-ok D data T where { ( :+: ) : Int -> Int -> T ; A : forall a . Show<a> => a -> T }
-ok D data T where { A : !Int -> ~Int -> {-# UNPACK #-} !Int -> T }
-ok D data T<a> where { A : { x : Int , y , z : !a , } -> T<a> } deriving ( Show ) deriving stock ( Eq )
-ok D data T : Type -> Type where { A : T<Int> }
-ok D data T<a> : Type
-ok D data T<a : Type> : Type -> Type
-ok D newtype N where { MkN : Int -> N }
-ok D newtype N<a> : Type where { MkN : { unN : a } -> N<a> }
-no D data T where A : T                                      // the constructors go in braces
-no D data T where { A }                                      // a constructor signature has a type
-no D data T where { a : T }                                  // constructor names are upper-case
-no D data T where { A : T => T => T }                        // one context
-no D data T where { A : { x : Int } }                        // a record constructor has a result type
-no D data T : Type = A                                       // a kind signature goes with GADT syntax or no body
-no D data T : Type { x : Int }
-no D newtype N where { A : N ; B : N }                       // exactly one constructor
-no D newtype N where { A , B : Int -> N }
-no D newtype N                                               // a newtype has a constructor
-ok D type T : Type -> Type
-ok D type ( ++ ) : [ a ] -> [ a ] -> [ a ]
-ok D type T : forall k . k -> Type
-no D type T<a> : Type                                        // a standalone kind signature names a type, without parameters
-no D type T
+# ---- functions and values ----
+ok D fn f ( ) = 1
+ok D fn f ( x , ) = x
+ok D fn f ( ( a , b ) , Just ( c ) , _ , !d ) = a
+ok D fn f ( x : A ) : T where C<a> = e
+no D fn f ( x ) where C<a> = e
+ok D fn f ( x : A ) = e
+ok D fn f ( x : A , y ) = e
+no D fn f ( x , y : A ) : T = e
+no D fn f ( x ) | c = a
+no D fn f ( x ) = a where { }
+no D fn f ( x ) = { a }
+no D fn f ( 0 ) = 1 ; fn f ( x ) = x                         // one definition
+no D fn f ( x ) ( y ) = x
+ok D let x : Int = 1 ; let ( a , b ) = p
+no D let x : Show<a> => a = 1
+no D let f ( x ) = x
+no D x : Int
+no D x = 1
+ok D infixl 6 <+> , `f`
+ok D fn ( <+> ) ( a , b ) = a
+ok D fn `match`<a> ( x : a ) : a = x
 
-# ---- type and data families, instances, role annotations ----
-ok D type family F<a>
-ok D type family F<a , b> : Type -> Type
-ok D type family F<a> = r | r -> a
-ok D type family F<a , b> = ( r : Type ) | r -> a b
-ok D type family F<a> where { F<Int> = Bool ; F<a> = a }
-ok D type family F<a> : Type where { }
-ok D type family a + b where { forall n . 'Z + n = n ; 'S<m> + n = 'S<m + n> }
-ok D type family F<a> = r | r -> a where { F<Int> = Bool }
-no D type family F<a> where F<Int> = Bool                    // the equations go in braces
-no D type family F<a> where { let x = 1 }
-no D type family F<a> where { F<Int> }
-no D type family F<Int>                                      // the head of a family declares type variables
+# ---- data types ----
+ok D data T
+ok D data T { A }
+ok D data T { A , B ( Int , !Int ) , C { x : Int , y : !Int , } , }
+ok D data T<a , f : Type -> Type> { a :| f<a> , ( :+ ) ( a , a ) }
+ok D data P ( Int , Int )
+ok D data P { x : Int }
+ok D data T deriving Show , M.Eq deriving newtype Num deriving anyclass A , B deriving ( C ) via D<Int> { A }
+ok D data T<a> { A ( Int ) : T<Int> , B { x : a } : T<a> , C : T<a> where ( Show<a> ) }
+ok D data T { MkT<a> ( a ) where ( Show<a> , Eq<a> ) }
+no D data T { }
+no D data T = A | B
+no D data T { A | B }
+no D data T { A ( x : Int ) }
+no D data T { a ( Int ) }
+no D data T { x , y : Int }
+no D data T { A } deriving Show
+no D data T deriving ( Show ) { A }
+no D data Show<a> => T<a> { A }
+no D data T : Type { A }
+ok D newtype T ( Int )
+ok D newtype T { un : Int }
+ok D newtype T { MkT ( Int ) }
+no D newtype T { A ( Int ) , B ( Int ) }
+no D newtype T ( Int , Int )
+no D newtype T
+
+# ---- type synonyms, families, data instances ----
+ok D type T<a> = [ a ]
+ok D type ( ~> )<f , g> = forall<a> f<a> -> g<a>
+ok D type a ~> b = a
+no D type family F<a>                                        // only an associated type is open
+ok D type family F<a> : Type { F<Int> = Bool ; F<a> = a }
+no D type family F<a> : Type where { F<Int> = Bool }
+no D type family F<a> : Type { let x = 1 }
+ok D data instance V<Int> { VInt ( Int ) , VNone }
+ok D newtype instance V<Int> { VInt ( Int ) }
+no D data instance V<Int> = VInt ( Int )
+no D data family V<a>
+no D type role T nominal
 no D type family F<a> = r                                    // an injectivity annotation needs the dependency
 ok D type instance F<Int> = Bool
-ok D type instance forall a . F<[ a ]> = a
-ok D type instance a + 'Z = a
 no D type instance F<Int>
 no D type instance F<Int> : Type
-ok D data family V<a>
-ok D data family V<a> : Type
-ok D data instance V<Int> = VInt ( Int ) | VNone deriving ( Show )
-ok D data instance V<Bool> where { VBool : Bool -> V<Bool> }
-ok D data instance V<Bool> : Type where { VBool : Bool -> V<Bool> }
 ok D data instance V<()>
-ok D newtype instance V<Char> = VChar { unChar : Char } deriving newtype ( Eq )
-ok D newtype instance V<Char> where { VChar : Char -> V<Char> }
 no D data instance V<Int> { x : Int }                        // no record shorthand for instances
-no D newtype instance V<Int>
-no D data family V<a> = A
-ok D type role T nominal representational phantom _
-ok D type role ( :+: ) nominal
-ok D type role T
-no D type role T nominl
-no D type role t nominal
 
-# ---- classes: functional dependencies, associated types, default signatures ----
-ok D class C<a , b> | a -> b
-ok D class C<a , b , c> | a b -> c , c -> a { f : a -> b }
-ok D class C<a> | -> a
-ok D class Show<a> => C<a , b> | a -> b { }
-no D class C<a , b> | a b
-no D class C<a , b> | { }
-ok D class C<a> { type F<a> ; type G<a> : Type ; type family H<a> ; data D<a> ; data family E<a> : Type }
-ok D class C<a> { type F<a> = r | r -> a ; type G<a> = ( r : Type ) | r -> a }
-ok D class C<a> { type F<a> ; type F<a> = [ a ] ; type instance F<a> = [ a ] }
-ok D class C<a> { f : a ; default f : Show<a> => a ; let f = undefined }
-ok D class C<a> { default f , g : a ; default ( <+> ) : a }
-no D class C<a> { default ( Int ) }                          // `default` in a class body is a default signature
-no D class C<a> { default let f = 1 }
+# ---- classes and instances ----
+ok D class C<a , b>
+ok D class C<a : Type> where Show<a> , Eq<a> { fn f ( x : a ) : Int ; let d : a ; type F<a> : Type }
+ok D class C<a> { infixl 6 <+> ; fn ( <+> ) ( x : a , y : a ) : a = x ; let d : Int = 1 }
+ok D class C<f> { fn m<a> ( x : f<a> ) : Int where Show<a> }
+no D class C<a> { fn m<a> ( x : a ) : Int }
+no D class C<a> { }
+no D class C<a> { fn f ( x ) }
+no D class C<a> { f : Int }
+no D class C<a> { data D<a> }
+no D class C<a> { type family F<a> }
+no D class C<a , b> | a -> b
+no D class Show<a> => C<a>
+no D class C<a> where { fn f ( x : a ) : Int }
+ok D instance C<[ a ]> where Show<a> { fn f ( x ) = 1 ; let d = [ ] ; type F<[ a ]> = a }
+ok D instance C<Int>
+no D instance C<Int> { }
+no D instance Show<a> => C<[ a ]>
+no D instance forall<a> C<[ a ]>
+no D instance C<Int> { type instance F<Int> = Bool }
+ok D instance deriving Show<T<a>> where Show<a>
+ok D instance deriving Monoid<T> via Sum<Int>
+no D instance deriving via Sum<Int> Monoid<T>
+no D instance deriving stock Show<T>
 no D class C<a> { newtype D<a> }
-ok D instance C<Int> { type F<Int> = Bool ; type instance G<Int> = Bool }
-ok D instance C<Int> { data D<Int> = A | B ; newtype E<Int> = E ( Int ) ; data instance H<Int> where { K : H<Int> } }
-ok D instance C<Int> { f : Int ; let f = 1 }
-ok D instance forall a . Show<a> => C<[ a ]> { }
 no D instance C<Int> { type F<Int> }
 no D instance C<Int> { data D<Int> { x : Int } }
-
-# ---- standalone deriving ----
 ok D instance deriving Show<T>
-ok D instance deriving Eq<a> => Eq<T<a>>
-ok D instance deriving stock Show<T>
 ok D instance deriving newtype Num<T>
 ok D instance deriving anyclass ToJSON<T>
-ok D instance deriving via Sum<Int> Monoid<T>
-ok D instance deriving via ( Sum<Int> ) Monoid<T>
-ok D instance deriving stock {-# OVERLAPPING #-} Show<T>
-ok D instance deriving anyclass forall a . Show<a> => C<T<a>>
-ok D instance deriving stock<T>                              // a class named like a strategy
 no D instance deriving Show<T> { }                           // no body
 no D instance deriving
 no D deriving instance Show<T>                               // the Haskell order
 
-# ---- pattern synonyms ----
-ok D pattern P = 1
-ok D pattern P ( x , y ) = ( x , y )
-ok D pattern P ( x , ) <- Just ( x )
-ok D pattern P ( ) = ( )
-ok D pattern P { a , b } = ( a , b )
-ok D pattern P { a , b , } <- ( a , b ) where { fn P ( x , y ) = ( x , y ) }
-ok D pattern ( :> ) ( x , y ) = ( x , y )
-ok D pattern P ( x ) <- ( f -> Just ( x ) ) where { fn P ( x ) = g ( x ) ; fn P ( 0 ) = 0 }
-ok D pattern P ( x ) <- x where { fn P ( x ) | x > 0 = x | otherwise = 0 }
-ok D pattern P : Int -> T
-ok D pattern P , Q : forall a . Show<a> => a -> T
-ok D pattern P : forall a . Show<a> => forall b . Eq<b> => b -> T<a>
-ok D pattern P : () => Show<b> => b -> T
-ok D pattern ( :> ) : a -> b -> ( a , b )
-no D pattern P x y = ( x , y )                               // parameters go in parentheses
-no D pattern p ( x ) = x                                     // the name is upper-case
-no D pattern P ( x )
-no D pattern P ( x ) = x where { fn P ( x ) = x }            // `where` only after `<-`
-no D pattern P ( x ) <- x where { let y = 1 }                // only the builder
-no D pattern P ( x ) <- x where { fn P ( x : Int ) : Int = x } // no inline annotations on the builder
-no D pattern P ( Just ( x ) ) = x                            // the parameters are variables
-no D fn P ( x ) = x                                          // a builder only inside `pattern … where`
-ok D module M ( pattern P , T ( .. , P ) , T ( A , .. ) , T ( A , P , ) )
-ok D import M ( pattern P , T ( .. , P ) )
-
-# ---- foreign and default declarations ----
-ok D foreign import ccall "math.h sin" c_sin : Double -> Double
-ok D foreign import ccall unsafe "math.h sin" c_sin : Double -> Double
-ok D foreign import capi safe "stdio.h puts" c_puts : CString -> IO<CInt>
-ok D foreign import ccall "wrapper" mkCb : ( Int -> IO<()> ) -> IO<FunPtr<Int -> IO<()>>>
-ok D foreign import ccall sin : Double -> Double
-ok D foreign import ccall "&" `fn` : Ptr<Int>
-ok D foreign import ccall "f" ( +++ ) : Int -> Int -> Int
-ok D foreign export ccall hsAdd : Int -> Int -> Int
-ok D foreign export ccall "hs_add" hsAdd : Int -> Int -> Int
-no D foreign ccall "sin" c_sin : Double -> Double
-no D foreign import ccall "sin" : Double
-no D foreign import ccall "sin" c_sin
-no D foreign import ccall "sin" C_sin : Double
-ok D default ( )
-ok D default ( Integer , Double )
-ok D default ( Int , )
-no D default Int
-no D default ( Int ; Double )
-
-# ---- extensions that change the lexing: off they are operators and brackets, on they are tokens ----
-ok+TemplateHaskellQuotes E 'f + 'C + ''T + '( + ) + '`type` + 'M.f
-no+TemplateHaskellQuotes E ' f
-ok+TemplateHaskell E $( mk ( ''T ) ) + $x
-ok+TemplateHaskell E $$( e ) + $$x + $M.x
-ok+TemplateHaskell E f ( $x ) ( $( y ) )
-no+TemplateHaskell E f $x                          // a splice cannot follow an operand
-ok+TemplateHaskell E f $ x
-ok+TemplateHaskell E f$x                           // tight: the operator
-ok E f$x
-no+TemplateHaskell E $"s"
-no+TemplateHaskellQuotes E $x                      // quotations only, no splices
-ok+TemplateHaskellQuotes E [| $x + $( f ( y ) ) |]  // inside a quotation a splice is allowed
-no+TemplateHaskellQuotes D $( mk )
-ok+TemplateHaskell E [| f ( x ) + 1 |]
-ok+TemplateHaskellQuotes E [| f ( x ) + 1 |]
-ok+TemplateHaskell E [e| x => x |]
-ok+TemplateHaskell E [|| f ( x ) ||]
-ok+TemplateHaskell E [t| Maybe<Int> |]
-ok+TemplateHaskell E [p| ( x , Just ( y ) ) |]
-ok+TemplateHaskell E [d| fn f ( x ) = x ; let y = 1 ; data T = A | B |]
-ok+TemplateHaskell E [d| |]
-no+TemplateHaskell E [| f x |]                     // the content is curly notation
-no+TemplateHaskell E [d| f x = x |]
-no+TemplateHaskell E [| x ]
-no+TemplateHaskell E [t| 1 + |]
-ok+TemplateHaskell D $( mk ) ; $x ; fn f ( ) = 1 ; $$( e )
-no+TemplateHaskell D mk ( ''T )                    // a declaration splice needs its `$`
-no D $( mk )
-ok+TemplateHaskell T $( t ) -> $t
-ok+TemplateHaskell P $( p )
-ok+TemplateHaskell P ( $x , [ $( y ) ] )
-ok+QuasiQuotes E [sql| select 1 |] ( x ) + [M.q|a|] + [q||]
-ok+QuasiQuotes E [e| not ( curly |]                // without TemplateHaskell `e` is a quoter
-ok+QuasiQuotes+TemplateHaskell E [q| ( |] + [| x |]
-no+QuasiQuotes E [sql| select 1
-no+TemplateHaskell E [sql| select 1 |]
-ok+QuasiQuotes E [ x | let x <- xs ]               // with blanks: a list comprehension
-ok+QuasiQuotes T [ty| x |] -> Maybe<[ty|y|]>
-ok+QuasiQuotes P [pat| x |]
-ok+QuasiQuotes P Just ( [pat| x |] )
-ok+QuasiQuotes D [decls| a b |] ; let x = 1 ; [more||]
-ok+MagicHash E f# ( x# , 1# , 2## , 'c'# , "s"# , 1.5## , 0x1F# , M.g# )
-ok+MagicHash E x# +# y## *## 2.0##
-no+MagicHash E x#-1
-ok+MagicHash E x# - 1
-no+MagicHash E p#.f
-ok+MagicHash E ( p# ).f
-ok E x #-1
-ok+MagicHash P I# ( x# )
-ok+MagicHash P 1#
-ok+MagicHash T Int# -> T#<a> -> M.Word#
-ok+MagicHash D data T = MkT# ( Int# ) ; fn f# ( x# ) = x#
-ok+UnboxedTuples E (# a , b #)
-ok+UnboxedTuples E (# #)
-ok+UnboxedTuples E f ( (# a , g ( b ) #) )
-ok+UnboxedTuples P (# a , _ #)
-ok+UnboxedTuples T (# Int , Maybe<a> #) -> (# #)
-ok+UnboxedSums E (# | x #)
-ok+UnboxedSums E (# x | | #)
-ok+UnboxedSums T (# Int | Bool | (# #) #)
-ok+UnboxedSums P (# | y #)
-no+UnboxedTuples E (# a , b )
-no+UnboxedTuples E ( a , b #)
-no+UnboxedTuples E (# a b #)
-ok+OverloadedLabels E f ( #x , #y' ) + #Z
-ok+OverloadedLabels E [ #a , #b ]
-no+OverloadedLabels E a#x
-no+OverloadedLabels E a #x
-ok+OverloadedLabels E a # x
-ok E a#x
-ok E a # x
-no E f ( #x )
-ok+OverloadedLabels+MagicHash E x# + #lbl
-ok+ImplicitParams E ?x + f ( ?y )
-no+ImplicitParams E a?x
-no+ImplicitParams E a ?x
-ok+ImplicitParams E a ? x
-ok E a?x
-no E f ( ?x )
-ok+ImplicitParams E { let ?x = 1 ; y }
-ok+ImplicitParams E { let a = 1 ; let ?x = a ; let b = 2 ; ?x + b }
-no+ImplicitParams E { let ?x <- e ; y }
-no+ImplicitParams E { let ?x : Int = 1 ; y }
-no+ImplicitParams D let ?x = 1                     // only in a block
-ok+ImplicitParams T ( ?x : Int ) => Int
-ok+ImplicitParams T ( ?x : Int , Show<a> , ?y : a ) => Int
-no+ImplicitParams T ( ?x ) => Int
-no+ImplicitParams T ?x : Int => Int
-ok+ImplicitParams D fn f ( ) : Int where ( ?x : Int ) = ?x
-ok+LinearTypes T a %1 -> b
-ok+LinearTypes T a %m -> b %'Many -> c
-ok+LinearTypes T ( a %1 -> b ) -> [ a ] %1 -> [ b ]
-ok+LinearTypes T a % b
-ok+LinearTypes T a %( m ) -> b
-no+LinearTypes T a %1 b
-no+LinearTypes T a %1 => b
-ok+LinearTypes D data T where { C : a %1 -> T ; D : a -> b %m -> T }
-ok+LinearTypes D fn f ( g : a %1 -> b , x : a ) : b = g ( x )
-no+LinearTypes E 1 %2
-ok+LinearTypes E 1 % 2
-ok+LinearTypes E 1%2
-ok E 1 %2
-no+Arrows E proc
-no+Arrows E a -< b
-ok E proc + static + by + using + ( a -< b )
-no+StaticPointers E static
-no+TransformListComp E using ( by )
-ok+TransformListComp E group
-ok+MultilineStrings E """a "quoted" b""" ++ """"""
-no+MultilineStrings E """a
-ok E "" ++ "a"
-
+# ---- modules, exports, attributes ----
+ok D module M ; let x = 1
+ok D export module M.N
+no D module M ( f ) ; let f = 1
+no D module M where ; let x = 1
+ok D import M ; import M.N as N ; import M { a , B ( .. ) , C ( x , Y ) , type ( + ) } ; import M hiding { a }
+no D import qualified M
+no D import M qualified as N
+no D import M ( a )
+no D import M as N hiding { a }
+ok D import M as N { a }
+ok D export import M { a }
+no D export import M as N
+ok D export fn f ( ) = 1 ; export let x = 1 ; export data T ; export class C<a> ; export type S = Int
+ok D export opaque data T { A }
+no D opaque data T { A }
+no D export instance C<Int>
+ok D export { a , T ( .. ) } ; let a = 1
+ok D @inline @deprecated ( "x" ) export fn f ( x ) = x
+no D export @inline fn f ( x ) = x
+no D @inline data T
+no D @nope fn f ( x ) = x
+ok D @role ( nominal , _ ) data T<a , b>
+no D @role ( nominl ) data T<a>
+ok D @minimal ( f | g , h ) class C<a>
+ok D @specialize ( ( Int ) -> Int ) fn f ( x ) = x
+no D pattern P = 1
+no D foreign import ccall "sin" s : Double
+no D default ( Int )

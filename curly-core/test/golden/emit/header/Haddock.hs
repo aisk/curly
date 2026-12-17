@@ -1,69 +1,61 @@
 {-# LINE 1 "Haddock.curly" #-}
-{-# LANGUAGE GADTSyntax, LexicalNegation #-}{-# OPTIONS_GHC -haddock -Winvalid-haddock #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{-# OPTIONS_GHC -haddock -Winvalid-haddock -Wno-unused-top-binds #-}
 
 
 -- | Module header documentation.
 -- Second line.
-module Main (
-  -- | The entry point.
-  main,
-  T(..), R(..), C(..),
-  -- | Functions.
-  f, g, N(..), G(..), h, S
-) where {
+module Main ({-* Types -}Main.T(..), Main.R(..), {-* Classes -}Main.C(..), {-* Functions -}Main.f, Main.h, Main.main) where {
+
+
 
 -- | A data type.
-data T
+       data T =
   -- | first constructor
-  = A {-| the number -} Int  {-| the flag -} Bool
+  A Int  Bool |
   -- | second
-  | B
-  | D;-- ^ third, documented after it
+  B;
+
 
 -- | Record.
-data R = R {
+       data R = R {
   -- | field one
   one::Int,
-  two::Bool  -- ^ field two
+  -- | field two
+  two::Bool
 };
 
+
+
 -- | A class.
-class C a where {
+       class C a where {
   -- | a method
-  meth ::a -> Int;
+meth :: a -> Int;
   -- | another
-  other ::a -> a;
-     other x  = x
+other :: a -> a; other x = x
 };
 
 -- | An instance.
 instance C Int where { meth x= x };
 
--- | Function with argument docs.
-f ::Int -- ^ the argument
-  -> Bool -- ^ the flag
-  -> Int;-- ^ the result
-   f x  _  = x;
 
--- | Inline.
-g :: Int -> Int; g  x            = x;
+
+-- | Function with argument docs.
+f :: -- | the argument
+Int -> -- | the flag
+Bool -> Int; f x
+
+  _
+       = x;
 
 -- | A newtype.
-newtype N = N Int; -- ^ con
-
--- | GADT.
-data G where {
-  -- | con doc
-  MkG ::Int -> G
-};
+newtype N = N Int;
 
 -- | type synonym
 type S = Int;
 
-{-| Block doc
-    for h. -}
-h ::S;
-    h = 1; main :: IO ();
+-- | for h
+h :: S;
+           h    = 1;{-# NOINLINE h #-}; main :: IO ();
 
-   main           = print(f(g(meth (1 ::Int)))  True  + h)
+   main           = print(f(meth (1 ::Int))  True  + h)
 }

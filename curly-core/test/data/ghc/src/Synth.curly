@@ -1,6 +1,6 @@
-module Synth (g, h, k)
+export module Synth
 
-fn g(xs: [Int]): [Int] = map(add3(_, 1, True), xs)
+fn g(xs: [Int]): [Int] = map(x => add3(x, 1, True), xs)
 
 fn add3(a: Int, b: Int, c: Int): Int = a + b + c
 

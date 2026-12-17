@@ -1,6 +1,0 @@
-fn f(x) {
-  let a = g(x)
-  fn g(y) = y + b    // same group, may refer to each other
-  let b = 1
-  a * 2
-}

@@ -1,0 +1,2 @@
+src/TupleParam.curly:3:40-3:55 error | • Couldn't match expected type ‘Int’
+    hint/tuple-parameter: `(a, b) => …` is a function of 2 parameters. A function of one tuple is written `((a, b)) => …`.

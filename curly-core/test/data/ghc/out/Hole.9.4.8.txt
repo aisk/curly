@@ -12,23 +12,23 @@ src/Hole.curly:3:33: error:
         h2 :: Int -> Int (bound at src/Hole.curly:5:4)
         negate :: forall a. Num a => a -> a
           with negate @Int
-          (imported from ‘Prelude’ at src/Hole.curly:1:8-11
+          (imported from ‘Prelude’ at src/Hole.curly:1:15-18
            (and originally defined in ‘GHC.Num’))
         fromIntegral :: forall a b. (Integral a, Num b) => a -> b
           with fromIntegral @Int @Int
-          (imported from ‘Prelude’ at src/Hole.curly:1:8-11
+          (imported from ‘Prelude’ at src/Hole.curly:1:15-18
            (and originally defined in ‘GHC.Real’))
         id :: forall a. a -> a
           with id @Int
-          (imported from ‘Prelude’ at src/Hole.curly:1:8-11
+          (imported from ‘Prelude’ at src/Hole.curly:1:15-18
            (and originally defined in ‘GHC.Base’))
         fromEnum :: forall a. Enum a => a -> Int
           with fromEnum @Int
-          (imported from ‘Prelude’ at src/Hole.curly:1:8-11
+          (imported from ‘Prelude’ at src/Hole.curly:1:15-18
            (and originally defined in ‘GHC.Enum’))
         pred :: forall a. Enum a => a -> a
           with pred @Int
-          (imported from ‘Prelude’ at src/Hole.curly:1:8-11
+          (imported from ‘Prelude’ at src/Hole.curly:1:15-18
            (and originally defined in ‘GHC.Enum’))
         (Some hole fits suppressed; use -fmax-valid-hole-fits=N or -fno-max-valid-hole-fits)
   |
@@ -57,11 +57,11 @@ src/Hole.curly:5:22: error:
         x :: Int (bound at src/Hole.curly:5:7)
         maxBound :: forall a. Bounded a => a
           with maxBound @Int
-          (imported from ‘Prelude’ at src/Hole.curly:1:8-11
+          (imported from ‘Prelude’ at src/Hole.curly:1:15-18
            (and originally defined in ‘GHC.Enum’))
         minBound :: forall a. Bounded a => a
           with minBound @Int
-          (imported from ‘Prelude’ at src/Hole.curly:1:8-11
+          (imported from ‘Prelude’ at src/Hole.curly:1:15-18
            (and originally defined in ‘GHC.Enum’))
   |
 5 | fn h2(x: Int): Int = _ + x

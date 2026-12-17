@@ -1,5 +1,5 @@
-module Synth2 (f, m)
+export module Synth2
 
 fn f(x: Int, y: Strin): Int = x
 
-fn m(xs: [Int]): [Bool] = map(not(_), xs)
+fn m(xs: [Int]): [Bool] = map(x => not(x), xs)

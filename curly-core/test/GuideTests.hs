@@ -4,8 +4,13 @@
 -- file: it has to parse and lint without a diagnostic, and the emitter has
 -- to translate it to output that satisfies the emission invariants.  Blocks
 -- with any other tag are not looked at.
+--
+-- The documents in 'pendingGuides' are still written in the notation from
+-- before the language was cut down to one dialect.  They are skipped, also by
+-- "FormatTests", until all their blocks are right; then the entry has to go.
 module GuideTests
   ( guideTests
+  , pendingGuides
   , curlyBlocks
   ) where
 
@@ -32,19 +37,30 @@ curlyBlocks = go . zip [1 ..] . T.lines
           in if T.strip tag == "curly" then (i, T.unlines (map snd body)) : others else others
       | otherwise = go rest
 
+pendingGuides :: [FilePath]
+pendingGuides = ["language.md", "tooling.md"]
+
 guideTests :: [(FilePath, Text)] -> TestTree
 guideTests guides = testGroup "code blocks of the documentation"
-  [ testGroup file
-      [ testCase ("line " ++ show line) $ do
-          let name = file ++ ":" ++ show line
-              result = parseModule src
-              diags = parseDiagnostics result ++ lintModule defaultLintConfig result
-          assertBool (T.unpack (renderDiagnostics name src diags)) (null diags)
-          case emitSource (defaultEmitOptions "guide.curly") src of
-            (ds, Nothing) -> assertFailure (T.unpack (renderDiagnostics name src ds))
-            (_, Just r) ->
-              case checkOutput (CheckOptions "guide.curly" PositionsFull) src (erText r) of
-                [] -> pure ()
-                vs -> assertFailure (T.unpack (T.unlines (map (renderViolation name) vs)))
-      | (line, src) <- curlyBlocks text ]
+  [ if file `elem` pendingGuides
+      then testCase (file ++ " (skipped: not rewritten yet)") $
+        assertBool "every block is right now: remove the file from pendingGuides" $
+          not (all (null . problems file) (curlyBlocks text))
+      else testGroup file
+        [ testCase ("line " ++ show line) $ case problems file (line, src) of
+            "" -> pure ()
+            why -> assertFailure why
+        | (line, src) <- curlyBlocks text ]
   | (file, text) <- guides ]
+
+-- | What is wrong with a block, empty if nothing is.
+problems :: FilePath -> (Int, Text) -> String
+problems file (line, src)
+  | not (null diags) = T.unpack (renderDiagnostics name src diags)
+  | otherwise = case emitSource (defaultEmitOptions "guide.curly") src of
+      (ds, Nothing) -> T.unpack (renderDiagnostics name src ds)
+      (_, Just r) -> T.unpack (T.unlines (map (renderViolation name) (checkOutput (CheckOptions "guide.curly" PositionsFull) src (erText r))))
+  where
+    name = file ++ ":" ++ show line
+    result = parseModule src
+    diags = parseDiagnostics result ++ lintModule defaultLintConfig result

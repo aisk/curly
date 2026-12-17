@@ -1,6 +1,6 @@
-module Kind (showIt, idt)
+export module Kind
 
-import Data.Kind (Type)
+import Data.Kind { Type }
 
 fn showIt<a: Show>(x: a): String = show(x)
 

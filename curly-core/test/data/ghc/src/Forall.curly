@@ -1,4 +1,4 @@
-module Forall (pair, ok)
+export module Forall
 
 fn pair<a>(x: a, y: b): (a, b) = (x, y)
 

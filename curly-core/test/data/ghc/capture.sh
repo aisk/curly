@@ -16,12 +16,12 @@ mkdir "$here/out"
 for v in 9.4.8 9.6.6 9.12.4; do
   for f in gen/*.hs; do
     m=$(basename "$f" .hs)
-    ghc-$v -fno-code -Wall -XGHC2021 -igen "$f" > "$here/out/$m.$v.txt" 2>&1 || true
+    ghc-$v -fno-code -Wall -igen "$f" > "$here/out/$m.$v.txt" 2>&1 || true
   done
-  ghc-$v -fno-code -Wall -XGHC2021 -ferror-spans -igen gen/Tabs.hs gen/Warn.hs > "$here/out/spans.$v.txt" 2>&1 || true
-  ghc-$v -fno-code -Wall -Werror -XGHC2021 -igen gen/Warn.hs > "$here/out/werror.$v.txt" 2>&1 || true
+  ghc-$v -fno-code -Wall -ferror-spans -igen gen/Tabs.hs gen/Warn.hs > "$here/out/spans.$v.txt" 2>&1 || true
+  ghc-$v -fno-code -Wall -Werror -igen gen/Warn.hs > "$here/out/werror.$v.txt" 2>&1 || true
 done
-ghc-9.12.4 -fno-code -Wall -XGHC2021 -fdiagnostics-as-json -igen gen/Tabs.hs gen/Warn.hs gen/Ext.hs > "$here/out/json.9.12.4.txt" 2>&1 || true
+ghc-9.12.4 -fno-code -Wall -fdiagnostics-as-json -igen gen/Tabs.hs gen/Warn.hs gen/Ext.hs > "$here/out/json.9.12.4.txt" 2>&1 || true
 cd multi
 (cd pkg-a && curly build -q)
 (cd pkg-b && curly build -q)

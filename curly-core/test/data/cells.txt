@@ -8,181 +8,127 @@ f(a)(b)
 f()
 f(())
 f((a, b))
-(a, b)
-map(f)
-foldr(_, 0, xs)
 Just(x)
-Nothing
+M.f(x).name
+read<Int>(s)
+maxBound<Word>
+f<Maybe<a>, [b]>(x)
+forM_(xs) { x => print(x); log(x) }
+atomically { let v <- readTVar(t); writeTVar(t, v + 1) }
 @@ lambdas
 x => x + 1
 (x, y) => x + y
 ((a, b)) => a
 (x: Int) => x
-() => e
+_ => 0
+x => y => x
+x => { let y = x; y + 1 }
+match { Just(x) -> x; Nothing -> 0 }
 @@ braces
 { let y = f(x); y + 1 }
 Person { name = "a", age = 1 }
+Person { name, age }
 { ...p, age = 2 }
 { ...f(x), age = 2, name = "b" }
 { ...p.addr, city = "x" }
-when(n > 0) { step(); loop(n - 1) }
-forM_(xs, x => { print(x) })
-atomically { let v <- readTVar(t); writeTVar(t, v + 1) }
-@@ comments
-// text
-/* text */
-/// text
-//^ text
-/** text */
-@@ bindings
-name : Type
-let pat = expr
-fn name(p1, p2) = expr
-@@ functions
-map(x => x + 1, xs)
-zipWith((a, b) => a * b, xs, ys)
-filter((> 3), xs)
-foldr((+), 0, xs)
-compose(f, g)(x)
-f $ g(x)
-f . g
-xs & map(f)
-x `elem` xs
-flip(div)(2)
-div(_, 2)
-fn (<+>)(a, b) = add(a, b)
-infixl 6 <+>
-match { Just(x) -> x; Nothing -> 0 }
-fn { (0, _) -> 0; (n, m) -> n + m }
-read@Int(s)
-show@(Maybe<Int>)(x)
 @@ expressions
 if (c) a else b
-if { | c1 -> a | c2 -> b }
+if (let Just(x) = m, x > 0) x else 0
+match (x, y) { (0, _) -> 1; (n, Just(m)) | n > m -> n | let k = n -> k; _ -> { f(x) } }
 (e : T)
 [1, 2, 3]
-[]
-x :: xs
+[x, ...xs]
 [1 .. 10]
 [1, 3 .. 9]
 [1 ..]
 [x * 2 | let x <- xs, even(x), let y = x + 1]
 (a, b, c)
 ()
-(, 1)
+(+)
+foldr((+), 0, xs)
 -x
 a * -b
--f(x)
-{ let y = f(x); y + 1 }
+a != b && not(c)
+xs & map(f)
+f . g
+p.addr.city
 _
-_name
-?x
-f <$> a <*> b
-pure(x)
+`match`(x)
 @@ patterns
 x
-_
 42
 -1
 "s"
-'c'
 Just(x)
-Nothing
 Node(l, v, r)
 (a, b)
 [a, b]
-x :: xs
+[x, ...xs]
+[_, _, ..._]
 a :| as
-a `Cons` b
 Person { name = n, age }
-Person { .. }
-Person { name, .. }
 whole@Just(x)
-xs@(_ :: _)
 !x
-~(a, b)
-(length -> 0)
-(M.lookup(k) -> Just(v))
 (x : Int)
-Just@Int(x)
-@a
-$(p)
-[re|...|]
-@@ monads
-mdo { let x <- f(y); let y <- g(x); pure(x) }
-{ rec { let a <- f(b); let b <- g(a) }; pure(a) }
-L.do { let x <- a; b(x) }
-forM_(xs, x => { print(x); log(x) })
-when(n > 0) { step(); loop(n - 1) }
-@@ records
-Person { name = "a", age = 1, x = 0, y = 0 }
-Person("a", 1, 0, 0)
-p.name
-p.addr.city
-name(p)
-(.name)
-map((.name), ps)
-{ ...p, age = 2 }
-{ ...f(x), age = 2 }
-Person { name, age, .. }
-{ ...p, name }
 @@ types
-a -> b -> c
+a -> b
+(a, b) -> c
+((a, b)) -> c
+a -> (b -> c)
+(a -> b) -> c
 Map<k, [v]>
-Either<e>
 m<a>
 f<g<a>>
-(->)<r>
+(->)<r, a>
 []
-(,)<a>
-()
-forall a b. a -> b -> a
-forall (f : Type -> Type) a. f<a> -> f<a>
-(forall s. ST<s, a>) -> a
-(Show<a>, Eq<a>) => a -> String
-(forall x. Show<x> => Show<f<x>>) => T
-a ~ b
-Coercible<a, b>
-(?x : Int) => T
-(a : Type)
-type T : Type -> Type
-'Just<'True>
-'[Int, Bool]
-'(a, b)
-x ':: xs
-"sym"
-42
+forall<a, f: Type -> Type> f<a> -> f<a>
+(forall<s> ST<s, a>) -> a
+Proxy<True>
+Proxy<'[Int, Bool]>
+Proxy<'[a, ...as]>
+Proxy<'(a, b)>
+Proxy<"sym">
 n + 1
-n <= m
 f :+: g
-a `Either` b
-Proxy@k<a>
-_
-_a
-a %1 -> b
-a %m -> b
-forall a -> T
-type role T nominal representational
-@@ strictness
-fn sum'(!acc, x :: xs) = ...
+@@ declarations
+let (a, b) = p
 let !n = length(xs)
-~(a, b)
-data P = P(!Int, ~T)
-{ x: !Int }
-{-# UNPACK #-} !Int
-seq(a, b)
-f $! x
-force(x)
-{-# LANGUAGE Strict, StrictData #-}
+let x: Int = 1
+let x <- get()
+fn name(p1, p2) = expr
+fn f<a, b>(x: a, g: a -> b): b where Show<a>, Eq<b> = g(x)
+fn f(x: Int): Int { x }
+fn (<+>)(a, b) = add(a, b)
+infixl 6 <+>
+import Data.Map as M
+import Data.Map { Map, insert }
+import Prelude hiding { lookup }
+export import Data.Map { Map(..) }
+export { a, T(..) }
+export fn f(x: Int): Int = x
+export opaque data T { A }
+data T deriving Show, Eq { A, B(Int, !Int), C { x: Int }, a :| b }
+data P(Int, Int)
+data P { x: Int }
+P { x: !Int }
+newtype Age(Int) deriving newtype Num
+newtype S(Int) deriving (Semigroup, Monoid) via Sum<Int>
+data E<a> { IntE(Int): E<Int>, If(E<Bool>, E<a>): E<a> }
+data S { MkS<a>(a) where (Show<a>) }
+@role(nominal) data T<a>
+type T<a> = [a]
+type family F<a> { F<Int> = Bool }
+type instance F<Int> = Bool
+class C<a> where Show<a> { fn m(x: a): Int = 1; let d: a; type F<a>: Type }
+instance C<[a]> where C<a> { fn m(x) = 1; let d = []; type F<[a]> = a }
+instance C<Int>
+instance deriving Show<T<a>> where Show<a>
+@inline @specialize((Int) -> Int) fn f(x: a): a where Num<a> = x
+@deprecated("no") export let x = 1
 @@ template-haskell
 $(mkLenses(''Person))
-$x
-$$(typed)
-[| f(x) + 1 |]
-[e| ... |]
-[|| e ||]
-[d| fn id'(x) = x |]
+[| f(x) + $(y) |]
 [t| Maybe<Int> |]
-[p| Just(x) |]
+[re|...|]
 'map
 ''Maybe

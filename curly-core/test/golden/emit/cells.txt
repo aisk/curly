@@ -2,875 +2,721 @@
 let v = f(a, b)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f a  b
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = f a  b
 }
 ==== calls: f(a)(b)
 let v = f(a)(b)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f a  b
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = f a  b
 }
 ==== calls: f()
 let v = f()
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = f
 }
 ==== calls: f(())
 let v = f(())
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f ()
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = f ()
 }
 ==== calls: f((a, b))
 let v = f((a, b))
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f (a, b)
-}
-==== calls: (a, b)
-let v = (a, b)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (a, b)
-}
-==== calls: map(f)
-let v = map(f)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = map f
-}
-==== calls: foldr(_, 0, xs)
-let v = foldr(_, 0, xs)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (\__arg1 ->{-# COLUMN 9 #-}foldr __arg1{-# COLUMN 18 #-}0  xs)
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = f (a, b)
 }
 ==== calls: Just(x)
 let v = Just(x)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Just x
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = Just x
 }
-==== calls: Nothing
-let v = Nothing
+==== calls: M.f(x).name
+let v = M.f(x).name
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Nothing
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v =(M.f x).name
+}
+==== calls: read<Int>(s)
+let v = read<Int>(s)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = read @Int s
+}
+==== calls: maxBound<Word>
+let v = maxBound<Word>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = maxBound @Word
+}
+==== calls: f<Maybe<a>, [b]>(x)
+let v = f<Maybe<a>, [b]>(x)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = f @({-# COLUMN 11 #-}Maybe a) @[b]  x
+}
+==== calls: forM_(xs) { x => print(x); log(x) }
+let v = forM_(xs) { x => print(x); log(x) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = forM_ xs  (\x -> do {{-# COLUMN 26 #-}print x;  log x  })
+}
+==== calls: atomically { let v <- readTVar(t); writeTVar(t, v + 1) }
+let v = atomically { let v <- readTVar(t); writeTVar(t, v + 1) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = atomically (do { v <- readTVar t;  writeTVar t (v + 1) })
 }
 ==== lambdas: x => x + 1
 let v = x => x + 1
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = \{-# COLUMN 9 #-}x -> x + 1
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \{-# COLUMN 9 #-}x -> x + 1
 }
 ==== lambdas: (x, y) => x + y
 let v = (x, y) => x + y
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = \x  y  -> x + y
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \x  y ->  x + y
 }
 ==== lambdas: ((a, b)) => a
 let v = ((a, b)) => a
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = \(a, b)  -> a
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \(a, b) ->  a
 }
 ==== lambdas: (x: Int) => x
 let v = (x: Int) => x
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = \({-# COLUMN 10 #-}x::Int) -> x
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \({-# COLUMN 10 #-}x::Int) -> x
 }
-==== lambdas: () => e
-let v = () => e
+==== lambdas: _ => 0
+let v = _ => 0
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v =       e
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \{-# COLUMN 9 #-}_ -> 0
+}
+==== lambdas: x => y => x
+let v = x => y => x
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \{-# COLUMN 9 #-}x -> \{-# COLUMN 14 #-}y -> x
+}
+==== lambdas: x => { let y = x; y + 1 }
+let v = x => { let y = x; y + 1 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \{-# COLUMN 9 #-}x -> (let {y = x } in{-# COLUMN 27 #-}y + 1 )
+}
+==== lambdas: match { Just(x) -> x; Nothing -> 0 }
+let v = match { Just(x) -> x; Nothing -> 0 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \case { Just x  -> x; Nothing -> 0 }
 }
 ==== braces: { let y = f(x); y + 1 }
 let v = { let y = f(x); y + 1 }
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = ( let{y = f x } in{-# COLUMN 25 #-}y + 1 )
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = (let {y = f x } in{-# COLUMN 25 #-}y + 1 )
 }
 ==== braces: Person { name = "a", age = 1 }
 let v = Person { name = "a", age = 1 }
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Person { name = "a", age = 1 }
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = Person { name = "a", age = 1 }
+}
+==== braces: Person { name, age }
+let v = Person { name, age }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = Person { name, age }
 }
 ==== braces: { ...p, age = 2 }
 let v = { ...p, age = 2 }
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v =      p{ age = 2 }
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v =      p {age = 2 }
 }
 ==== braces: { ...f(x), age = 2, name = "b" }
 let v = { ...f(x), age = 2, name = "b" }
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (    f x){ age = 2, name = "b" }
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v =     (f x) {age = 2, name = "b" }
 }
 ==== braces: { ...p.addr, city = "x" }
 let v = { ...p.addr, city = "x" }
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v =      p.addr{ city = "x" }
-}
-==== braces: when(n > 0) { step(); loop(n - 1) }
-let v = when(n > 0) { step(); loop(n - 1) }
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = when(n > 0) (do {{-# COLUMN 23 #-}step  ; loop(n - 1) })
-}
-==== braces: forM_(xs, x => { print(x) })
-let v = forM_(xs, x => { print(x) })
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = forM_ xs(\x -> do {{-# COLUMN 26 #-}print x  })
-}
-==== braces: atomically { let v <- readTVar(t); writeTVar(t, v + 1) }
-let v = atomically { let v <- readTVar(t); writeTVar(t, v + 1) }
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = atomically (do { v <- readTVar t ; writeTVar t (v + 1) })
-}
-==== comments: // text
-// text
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}
-{{-# COLUMN 1 #-}}
-==== comments: /* text */
-/* text */
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}
-{{-# COLUMN 1 #-}}
-==== comments: /// text
-/// text
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}-- | text
-}
-==== comments: //^ text
-//^ text
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}-- ^ text
-}
-==== comments: /** text */
-/** text */
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}{-| text -}
-}
-==== bindings: name : Type
-name : Type
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}name ::Type
-}
-==== bindings: let pat = expr
-let pat = expr
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}pat = expr
-}
-==== bindings: fn name(p1, p2) = expr
-fn name(p1, p2) = expr
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 4 #-}name p1  p2  = expr
-}
-==== functions: map(x => x + 1, xs)
-let v = map(x => x + 1, xs)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = map (\{-# COLUMN 13 #-}x -> x + 1) xs
-}
-==== functions: zipWith((a, b) => a * b, xs, ys)
-let v = zipWith((a, b) => a * b, xs, ys)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = zipWith(\a  b  -> a * b) xs  ys
-}
-==== functions: filter((> 3), xs)
-let v = filter((> 3), xs)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = filter (> 3)  xs
-}
-==== functions: foldr((+), 0, xs)
-let v = foldr((+), 0, xs)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = foldr (+)  0  xs
-}
-==== functions: compose(f, g)(x)
-let v = compose(f, g)(x)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = compose f  g  x
-}
-==== functions: f $ g(x)
-let v = f $ g(x)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f $ g x
-}
-==== functions: f . g
-let v = f . g
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f . g
-}
-==== functions: xs & map(f)
-let v = xs & map(f)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = xs & map f
-}
-==== functions: x `elem` xs
-let v = x `elem` xs
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = x `elem` xs
-}
-==== functions: flip(div)(2)
-let v = flip(div)(2)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = flip div  2
-}
-==== functions: div(_, 2)
-let v = div(_, 2)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (\__arg1 ->{-# COLUMN 9 #-}div __arg1{-# COLUMN 16 #-}2)
-}
-==== functions: fn (<+>)(a, b) = add(a, b)
-fn (<+>)(a, b) = add(a, b)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 4 #-}(<+>) a  b  = add a  b
-}
-==== functions: infixl 6 <+>
-infixl 6 <+>
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}infixl 6 <+>
-}
-==== functions: match { Just(x) -> x; Nothing -> 0 }
-let v = match { Just(x) -> x; Nothing -> 0 }
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LambdaCase, LexicalNegation #-}{{-# COLUMN 5 #-}v = \case { Just x  -> x; Nothing -> 0 }
-}
-==== functions: fn { (0, _) -> 0; (n, m) -> n + m }
-let v = fn { (0, _) -> 0; (n, m) -> n + m }
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LambdaCase, LexicalNegation #-}{{-# COLUMN 5 #-}v = \cases {{-# COLUMN 15 #-}0  _  -> 0;  n  m  -> n + m }
-}
-==== functions: read@Int(s)
-let v = read@Int(s)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeApplications #-}{{-# COLUMN 5 #-}v = read{-# COLUMN 13 #-}@Int s
-}
-==== functions: show@(Maybe<Int>)(x)
-let v = show@(Maybe<Int>)(x)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeApplications #-}{{-# COLUMN 5 #-}v = show{-# COLUMN 13 #-}@(Maybe Int ) x
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v =      p.addr {city = "x" }
 }
 ==== expressions: if (c) a else b
 let v = if (c) a else b
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = if (c) then{-# COLUMN 16 #-}a else b
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = if (c) then{-# COLUMN 16 #-}a else b
 }
-==== expressions: if { | c1 -> a | c2 -> b }
-let v = if { | c1 -> a | c2 -> b }
+==== expressions: if (let Just(x) = m, x > 0) x else 0
+let v = if (let Just(x) = m, x > 0) x else 0
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, MultiWayIf #-}{{-# COLUMN 5 #-}v = if { | c1 -> a | c2 -> b }
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = case () of { _ |{-# COLUMN 17 #-}Just x <- m, x > 0 ->{-# COLUMN 37 #-}x; _ ->0 }
+}
+==== expressions: match (x, y) { (0, _) -> 1; (n, Just(m)) | n > m -> n | let k = n -> k; _ -> { f(x) } }
+let v = match (x, y) { (0, _) -> 1; (n, Just(m)) | n > m -> n | let k = n -> k; _ -> { f(x) } }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = case  (x, y) of {{-# COLUMN 24 #-}(0, _) -> 1; (n, Just m ) | n > m -> n |let {k = n } ->{-# COLUMN 78 #-}k; _ -> do {{-# COLUMN 88 #-}f x  } }
 }
 ==== expressions: (e : T)
 let v = (e : T)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (e ::T)
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = (e ::T)
 }
 ==== expressions: [1, 2, 3]
 let v = [1, 2, 3]
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [1, 2, 3]
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = [1, 2, 3]
 }
-==== expressions: []
-let v = []
+==== expressions: [x, ...xs]
+let v = [x, ...xs]
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = []
-}
-==== expressions: x :: xs
-let v = x :: xs
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = x :  xs
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = (x :   xs)
 }
 ==== expressions: [1 .. 10]
 let v = [1 .. 10]
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [1 .. 10]
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = [1 .. 10]
 }
 ==== expressions: [1, 3 .. 9]
 let v = [1, 3 .. 9]
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [1, 3 .. 9]
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = [1, 3 .. 9]
 }
 ==== expressions: [1 ..]
 let v = [1 ..]
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [1 ..]
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = [1 ..]
 }
 ==== expressions: [x * 2 | let x <- xs, even(x), let y = x + 1]
 let v = [x * 2 | let x <- xs, even(x), let y = x + 1]
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = [x * 2 |     x <- xs, even x , let{y = x + 1 }{-# COLUMN 53 #-}]
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = [x * 2 |     x <- xs, even x, let {y = x + 1 }{-# COLUMN 53 #-}]
 }
 ==== expressions: (a, b, c)
 let v = (a, b, c)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (a, b, c)
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = (a, b, c)
 }
 ==== expressions: ()
 let v = ()
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = ()
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = ()
 }
-==== expressions: (, 1)
-let v = (, 1)
+==== expressions: (+)
+let v = (+)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TupleSections #-}{{-# COLUMN 5 #-}v = (, 1)
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = (+)
+}
+==== expressions: foldr((+), 0, xs)
+let v = foldr((+), 0, xs)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = foldr (+)  0  xs
 }
 ==== expressions: -x
 let v = -x
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = -x
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = -x
 }
 ==== expressions: a * -b
 let v = a * -b
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = a * -b
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = a * -b
 }
-==== expressions: -f(x)
-let v = -f(x)
+==== expressions: a != b && not(c)
+let v = a != b && not(c)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = -({-# COLUMN 10 #-}f x)
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = a /= b && not c
+}
+==== expressions: xs & map(f)
+let v = xs & map(f)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = xs & map f
+}
+==== expressions: f . g
+let v = f . g
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = f . g
+}
+==== expressions: p.addr.city
+let v = p.addr.city
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = p.addr.city
 }
 ==== expressions: _
 let v = _
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = _
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = _
 }
-==== expressions: _name
-let v = _name
+==== expressions: `match`(x)
+let v = `match`(x)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = _name
-}
-==== expressions: ?x
-(not emitted: implicit parameters: not supported)
-==== expressions: f <$> a <*> b
-let v = f <$> a <*> b
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f <$> a <*> b
-}
-==== expressions: pure(x)
-let v = pure(x)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = pure x
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = match   x
 }
 ==== patterns: x
 let x = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}x = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}x = v
 }
 ==== patterns: 42
 let 42 = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}42 = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}42 = v
 }
 ==== patterns: -1
 let -1 = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{ ({-# COLUMN 5 #-}-1)= v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{ ({-# COLUMN 5 #-}-1)= v
 }
 ==== patterns: "s"
 let "s" = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}"s" = v
-}
-==== patterns: 'c'
-let 'c' = v
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}'c' = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}"s" = v
 }
 ==== patterns: Node(l, v, r)
 let Node(l, v, r) = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}Node l  v  r  = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}Node l  v  r  = v
+}
+==== patterns: (a, b)
+let (a, b) = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}(a, b) = v
 }
 ==== patterns: [a, b]
 let [a, b] = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}[a, b] = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}[a, b] = v
+}
+==== patterns: [_, _, ..._]
+let [_, _, ..._] = v
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{ ({-# COLUMN 6 #-}_ :_ :   _) = v
 }
 ==== patterns: a :| as
 let a :| as = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}a :| as = v
-}
-==== patterns: a `Cons` b
-let a `Cons` b = v
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}a `Cons` b = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}a :| as = v
 }
 ==== patterns: Person { name = n, age }
 let Person { name = n, age } = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, NamedFieldPuns #-}{{-# COLUMN 5 #-}Person { name = n, age } = v
-}
-==== patterns: Person { .. }
-let Person { .. } = v
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, RecordWildCards #-}{{-# COLUMN 5 #-}Person { .. } = v
-}
-==== patterns: Person { name, .. }
-let Person { name, .. } = v
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, NamedFieldPuns, RecordWildCards #-}{{-# COLUMN 5 #-}Person { name, .. } = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}Person { name = n, age } = v
 }
 ==== patterns: whole@Just(x)
 let whole@Just(x) = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}whole@({-# COLUMN 11 #-}Just x) = v
-}
-==== patterns: xs@(_ :: _)
-let xs@(_ :: _) = v
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}xs@(_ :  _) = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}whole@({-# COLUMN 11 #-}Just x) = v
 }
 ==== patterns: !x
 let !x = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE BangPatterns, LexicalNegation #-}{{-# COLUMN 5 #-}!x = v
-}
-==== patterns: ~(a, b)
-let ~(a, b) = v
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}~(a, b) = v
-}
-==== patterns: (length -> 0)
-let (length -> 0) = v
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, ViewPatterns #-}{{-# COLUMN 5 #-}(length -> 0) = v
-}
-==== patterns: (M.lookup(k) -> Just(v))
-let (M.lookup(k) -> Just(v)) = v
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, ViewPatterns #-}{{-# COLUMN 5 #-}(M.lookup k  -> Just v ) = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}!x = v
 }
 ==== patterns: (x : Int)
 let (x : Int) = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}(x ::Int) = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}(x ::Int) = v
 }
-==== patterns: Just@Int(x)
-let Just@Int(x) = v
+==== types: a -> b
+let v: a -> b = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeApplications #-}{{-# COLUMN 5 #-}Just{-# COLUMN 9 #-}@Int x  = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall a b.{-# COLUMN 8 #-}a -> b;{-# COLUMN 5 #-}v         = v
 }
-==== patterns: @a
-let @a = v
+==== types: (a, b) -> c
+let v: (a, b) -> c = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}@a = v
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall a b c.{-# COLUMN 9 #-}a ->{-# COLUMN 12 #-}b  -> c;{-# COLUMN 5 #-}v              = v
 }
-==== patterns: $(p)
-(not emitted: Template Haskell: not supported)
-==== patterns: [re|...|]
-(not emitted: quasi-quotes: not supported)
-==== monads: mdo { let x <- f(y); let y <- g(x); pure(x) }
-let v = mdo { let x <- f(y); let y <- g(x); pure(x) }
+==== types: ((a, b)) -> c
+let v: ((a, b)) -> c = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, RecursiveDo #-}{{-# COLUMN 5 #-}v = mdo {     x <- f y ;     y <- g x ; pure x  }
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall a b c.{-# COLUMN 8 #-}((a, b)) -> c;{-# COLUMN 5 #-}v                = v
 }
-==== monads: { rec { let a <- f(b); let b <- g(a) }; pure(a) }
-let v = { rec { let a <- f(b); let b <- g(a) }; pure(a) }
+==== types: a -> (b -> c)
+let v: a -> (b -> c) = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, RecursiveDo #-}{{-# COLUMN 5 #-}v = do {{-# COLUMN 11 #-}rec {     a <- f b ;     b <- g a  }; pure a  }
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall a b c.{-# COLUMN 8 #-}a -> (b -> c);{-# COLUMN 5 #-}v                = v
 }
-==== monads: L.do { let x <- a; b(x) }
-let v = L.do { let x <- a; b(x) }
+==== types: (a -> b) -> c
+let v: (a -> b) -> c = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, QualifiedDo #-}{{-# COLUMN 5 #-}v = L.do {     x <- a; b x  }
-}
-==== monads: forM_(xs, x => { print(x); log(x) })
-let v = forM_(xs, x => { print(x); log(x) })
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = forM_ xs(\x -> do {{-# COLUMN 26 #-}print x ; log x  })
-}
-==== records: Person { name = "a", age = 1, x = 0, y = 0 }
-let v = Person { name = "a", age = 1, x = 0, y = 0 }
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Person { name = "a", age = 1, x = 0, y = 0 }
-}
-==== records: Person("a", 1, 0, 0)
-let v = Person("a", 1, 0, 0)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = Person "a"  1  0  0
-}
-==== records: p.name
-let v = p.name
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v = p.name
-}
-==== records: p.addr.city
-let v = p.addr.city
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v = p.addr.city
-}
-==== records: name(p)
-let v = name(p)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = name p
-}
-==== records: (.name)
-let v = (.name)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v = (.name)
-}
-==== records: map((.name), ps)
-let v = map((.name), ps)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, OverloadedRecordDot #-}{{-# COLUMN 5 #-}v = map (.name)  ps
-}
-==== records: { ...f(x), age = 2 }
-let v = { ...f(x), age = 2 }
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = (    f x){ age = 2 }
-}
-==== records: Person { name, age, .. }
-let v = Person { name, age, .. }
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, NamedFieldPuns, RecordWildCards #-}{{-# COLUMN 5 #-}v = Person { name, age, .. }
-}
-==== records: { ...p, name }
-let v = { ...p, name }
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, NamedFieldPuns #-}{{-# COLUMN 5 #-}v =      p{ name }
-}
-==== types: a -> b -> c
-v : a -> b -> c
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::a -> b -> c
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall a b c.{-# COLUMN 8 #-}(a -> b) -> c;{-# COLUMN 5 #-}v                = v
 }
 ==== types: Map<k, [v]>
-v : Map<k, [v]>
+let v: Map<k, [v]> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::Map k  [v]
-}
-==== types: Either<e>
-v : Either<e>
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::Either e
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall k v.{-# COLUMN 8 #-}Map k  [v];{-# COLUMN 5 #-}v              = v
 }
 ==== types: m<a>
-v : m<a>
+let v: m<a> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::m a
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall m a.{-# COLUMN 8 #-}m a;{-# COLUMN 5 #-}v       = v
 }
 ==== types: f<g<a>>
-v : f<g<a>>
+let v: f<g<a>> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::f(g a)
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall f g a.{-# COLUMN 8 #-}f(g a);{-# COLUMN 5 #-}v          = v
 }
-==== types: (->)<r>
-v : (->)<r>
+==== types: (->)<r, a>
+let v: (->)<r, a> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::(->) r
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall r a.{-# COLUMN 8 #-}(->) r  a;{-# COLUMN 5 #-}v             = v
 }
-==== types: (,)<a>
-v : (,)<a>
+==== types: []
+let v: [] = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::(,) a
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v ::{-# COLUMN 8 #-}[];{-# COLUMN 5 #-}v     = v
 }
-==== types: forall a b. a -> b -> a
-v : forall a b. a -> b -> a
+==== types: forall<a, f: Type -> Type> f<a> -> f<a>
+let v: forall<a, f: Type -> Type> f<a> -> f<a> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::forall a b. a -> b -> a
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall{-# COLUMN 15 #-}a (f::Type -> Type).{-# COLUMN 35 #-}f a  -> f a;{-# COLUMN 5 #-}v                                          = v
 }
-==== types: forall (f : Type -> Type) a. f<a> -> f<a>
-v : forall (f : Type -> Type) a. f<a> -> f<a>
+==== types: (forall<s> ST<s, a>) -> a
+let v: (forall<s> ST<s, a>) -> a = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE ExplicitForAll, KindSignatures, LexicalNegation #-}{{-# COLUMN 1 #-}v ::forall (f ::Type -> Type) a. f a  -> f a
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall a.{-# COLUMN 8 #-}(forall s. ST s  a ) -> a;{-# COLUMN 5 #-}v                            = v
 }
-==== types: (forall s. ST<s, a>) -> a
-v : (forall s. ST<s, a>) -> a
+==== types: Proxy<True>
+let v: Proxy<True> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::(forall s. ST s  a ) -> a
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v ::{-# COLUMN 8 #-}Proxy True;{-# COLUMN 5 #-}v              = v
 }
-==== types: (Show<a>, Eq<a>) => a -> String
-v : (Show<a>, Eq<a>) => a -> String
+==== types: Proxy<'[Int, Bool]>
+let v: Proxy<'[Int, Bool]> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::(Show a , Eq a ) => a -> String
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v ::{-# COLUMN 8 #-}Proxy '[Int, Bool];{-# COLUMN 5 #-}v                      = v
 }
-==== types: (forall x. Show<x> => Show<f<x>>) => T
-v : (forall x. Show<x> => Show<f<x>>) => T
+==== types: Proxy<'[a, ...as]>
+let v: Proxy<'[a, ...as]> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::(forall x. Show x  => Show(f x) ) => T
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall a as.{-# COLUMN 8 #-}Proxy  (a ':  as);{-# COLUMN 5 #-}v                     = v
 }
-==== types: a ~ b
-v : a ~ b
+==== types: Proxy<'(a, b)>
+let v: Proxy<'(a, b)> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::a ~ b
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall a b.{-# COLUMN 8 #-}Proxy '(a, b);{-# COLUMN 5 #-}v                 = v
 }
-==== types: Coercible<a, b>
-v : Coercible<a, b>
+==== types: Proxy<"sym">
+let v: Proxy<"sym"> = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::Coercible a  b
-}
-==== types: (?x : Int) => T
-(not emitted: implicit parameters: not supported)
-==== types: (a : Type)
-v : (a : Type)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE KindSignatures, LexicalNegation #-}{{-# COLUMN 1 #-}v ::(a ::Type)
-}
-==== types: type T : Type -> Type
-type T : Type -> Type
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}type T ::Type -> Type
-}
-==== types: 'Just<'True>
-v : 'Just<'True>
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::'Just 'True
-}
-==== types: '[Int, Bool]
-v : '[Int, Bool]
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::'[Int, Bool]
-}
-==== types: '(a, b)
-v : '(a, b)
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::'(a, b)
-}
-==== types: x ':: xs
-v : x ':: xs
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::x ':  xs
-}
-==== types: "sym"
-v : "sym"
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::"sym"
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v ::{-# COLUMN 8 #-}Proxy "sym";{-# COLUMN 5 #-}v               = v
 }
 ==== types: n + 1
-v : n + 1
+let v: n + 1 = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::n + 1
-}
-==== types: n <= m
-v : n <= m
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::n <= m
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall n.{-# COLUMN 8 #-}n + 1;{-# COLUMN 5 #-}v        = v
 }
 ==== types: f :+: g
-v : f :+: g
+let v: f :+: g = v
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::f :+: g
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v :: forall f g.{-# COLUMN 8 #-}f :+: g;{-# COLUMN 5 #-}v          = v
 }
-==== types: a `Either` b
-v : a `Either` b
+==== declarations: let (a, b) = p
+let (a, b) = p
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::a `Either` b
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}(a, b) = p
 }
-==== types: Proxy@k<a>
-v : Proxy@k<a>
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeApplications #-}{{-# COLUMN 1 #-}v ::Proxy{-# COLUMN 10 #-}@k a
-}
-==== types: _a
-v : _a
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}v ::_a
-}
-==== types: a %1 -> b
-v : a %1 -> b
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::a %1 -> b
-}
-==== types: a %m -> b
-v : a %m -> b
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation, TypeOperators #-}{{-# COLUMN 1 #-}v ::a %m -> b
-}
-==== types: forall a -> T
-v : forall a -> T
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE ExplicitForAll, LexicalNegation #-}{{-# COLUMN 1 #-}v ::forall a -> T
-}
-==== types: type role T nominal representational
-type role T nominal representational
----- haskell
-{-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}type role T nominal representational
-}
-==== strictness: fn sum'(!acc, x :: xs) = ...
-(not emitted: the right-hand side is an elision)
-==== strictness: let !n = length(xs)
+==== declarations: let !n = length(xs)
 let !n = length(xs)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE BangPatterns, LexicalNegation #-}{{-# COLUMN 5 #-}!n = length xs
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}!n = length xs
 }
-==== strictness: data P = P(!Int, ~T)
-data P = P(!Int, ~T)
+==== declarations: let x: Int = 1
+let x: Int = 1
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 1 #-}data P = P !Int  ~T
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}x ::{-# COLUMN 8 #-}Int;{-# COLUMN 5 #-}x      = 1
 }
-==== strictness: { x: !Int }
-(not emitted: a fragment: the field list of a constructor)
-==== strictness: {-# UNPACK #-} !Int
-(not emitted: a fragment: one constructor field)
-==== strictness: seq(a, b)
-let v = seq(a, b)
+==== declarations: let x <- get()
+fn main() {
+  let x <- get()
+  pure(())
+}
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = seq a  b
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}main = do {
+      x <- get;
+  pure ()
 }
-==== strictness: f $! x
-let v = f $! x
+}
+==== declarations: fn name(p1, p2) = expr
+fn name(p1, p2) = expr
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = f $! x
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}name p1  p2  = expr
 }
-==== strictness: force(x)
-let v = force(x)
+==== declarations: fn f<a, b>(x: a, g: a -> b): b where Show<a>, Eq<b> = g(x)
+fn f<a, b>(x: a, g: a -> b): b where Show<a>, Eq<b> = g(x)
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{{-# COLUMN 5 #-}v = force x
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}f :: forall{-# COLUMN 6 #-}a  b. (                         Show a,  Eq b) =>{-# COLUMN 15 #-}a -> (a -> b) ->{-# COLUMN 30 #-}b;{-# COLUMN 4 #-}f       x     g                                  = g x
 }
-==== strictness: {-# LANGUAGE Strict, StrictData #-}
-{-# LANGUAGE Strict, StrictData #-}
+==== declarations: fn f(x: Int): Int { x }
+fn f(x: Int): Int { x }
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{-# COLUMN 1 #-}{-# LANGUAGE Strict, StrictData #-}
-{{-# COLUMN 1 #-}}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}f :: Int ->Int;{-# COLUMN 4 #-}f x = do {       x }
+}
+==== declarations: fn (<+>)(a, b) = add(a, b)
+fn (<+>)(a, b) = add(a, b)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}(<+>) a  b  = add a  b
+}
+==== declarations: infixl 6 <+>
+infixl 6 <+>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}infixl 6 <+>
+}
+==== declarations: import Data.Map as M
+import Data.Map as M
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}import qualified{-# COLUMN 8 #-}Data.Map as M
+}
+==== declarations: import Data.Map { Map, insert }
+import Data.Map { Map, insert }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}import Data.Map ( Map, insert)
+}
+==== declarations: import Prelude hiding { lookup }
+import Prelude hiding { lookup }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}import Prelude hiding ( lookup)
+}
+==== declarations: export import Data.Map { Map(..) }
+export import Data.Map { Map(..) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}module Main (Data.Map.Map(..)) where {{-# COLUMN 8 #-}import Data.Map ( Map(..))
+}
+==== declarations: export { a, T(..) }
+export { a, T(..) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}module Main (a, T(..)) where {
+}
+==== declarations: export fn f(x: Int): Int = x
+export fn f(x: Int): Int = x
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}module Main (Main.f) where {{-# COLUMN 11 #-}f :: Int ->Int;{-# COLUMN 11 #-}f x            = x
+}
+==== declarations: export opaque data T { A }
+export opaque data T { A }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}module Main (Main.T) where {{-# COLUMN 15 #-}data T = A
+}
+==== declarations: data T deriving Show, Eq { A, B(Int, !Int), C { x: Int }, a :| b }
+data T deriving Show, Eq { A, B(Int, !Int), C { x: Int }, a :| b }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}data T =                   A |B Int  !Int | C { x::Int } |a :| b deriving stock ({-# COLUMN 17 #-}Show, Eq)
+}
+==== declarations: data P(Int, Int)
+data P(Int, Int)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}data P ={-# COLUMN 6 #-}P Int  Int
+}
+==== declarations: data P { x: Int }
+data P { x: Int }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}data P ={-# COLUMN 6 #-}P { x::Int }
+}
+==== declarations: P { x: !Int }
+(not emitted: a fragment: one constructor)
+==== declarations: newtype Age(Int) deriving newtype Num
+newtype Age(Int) deriving newtype Num
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}newtype Age ={-# COLUMN 9 #-}Age Int deriving newtype (Num)
+}
+==== declarations: newtype S(Int) deriving (Semigroup, Monoid) via Sum<Int>
+newtype S(Int) deriving (Semigroup, Monoid) via Sum<Int>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}newtype S ={-# COLUMN 9 #-}S Int deriving ( Semigroup, Monoid) via(Sum Int)
+}
+==== declarations: data E<a> { IntE(Int): E<Int>, If(E<Bool>, E<a>): E<a> }
+data E<a> { IntE(Int): E<Int>, If(E<Bool>, E<a>): E<a> }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}data E a where {{-# COLUMN 13 #-}IntE ::{-# COLUMN 18 #-}Int ->E Int;  If ::{-# COLUMN 35 #-}E Bool ->E a -> E a  }
+}
+==== declarations: data S { MkS<a>(a) where (Show<a>) }
+data S { MkS<a>(a) where (Show<a>) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}data S = forall{-# COLUMN 14 #-}a.           Show a =>{-# COLUMN 10 #-}MkS    a
+}
+==== declarations: @role(nominal) data T<a>
+@role(nominal) data T<a>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 16 #-}data T a; type role T nominal
+}
+==== declarations: type T<a> = [a]
+type T<a> = [a]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}type T a  = [a]
+}
+==== declarations: type family F<a> { F<Int> = Bool }
+type family F<a> { F<Int> = Bool }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}type family F a where {{-# COLUMN 20 #-}F Int  = Bool }
+}
+==== declarations: type instance F<Int> = Bool
+type instance F<Int> = Bool
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}type instance F Int  = Bool
+}
+==== declarations: class C<a> where Show<a> { fn m(x: a): Int = 1; let d: a; type F<a>: Type }
+class C<a> where Show<a> { fn m(x: a): Int = 1; let d: a; type F<a>: Type }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}class            Show a =>{-# COLUMN 7 #-}C a where {             m :: a ->Int;{-# COLUMN 31 #-}m x          = 1;     d ::{-# COLUMN 56 #-}a; type F a ::Type }
+}
+==== declarations: instance C<[a]> where C<a> { fn m(x) = 1; let d = []; type F<[a]> = a }
+instance C<[a]> where C<a> { fn m(x) = 1; let d = []; type F<[a]> = a }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}instance              C a =>{-# COLUMN 10 #-}C [a] where {          m x  = 1;     d = []; type F [a]  = a }
+}
+==== declarations: instance C<Int>
+instance C<Int>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}instance C Int
+}
+==== declarations: instance deriving Show<T<a>> where Show<a>
+instance deriving Show<T<a>> where Show<a>
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}deriving stock instance            Show a =>{-# COLUMN 19 #-}Show(T a)
+}
+==== declarations: @inline @specialize((Int) -> Int) fn f(x: a): a where Num<a> = x
+@inline @specialize((Int) -> Int) fn f(x: a): a where Num<a> = x
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 38 #-}f :: forall a.   Num a =>{-# COLUMN 43 #-}a ->a;{-# COLUMN 38 #-}f x                     = x;{-# INLINE f #-};{-# SPECIALIZE f ::{-# COLUMN 21 #-}(Int) -> Int #-}
+}
+==== declarations: @deprecated("no") export let x = 1
+@deprecated("no") export let x = 1
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}module Main (Main.x) where {{-# COLUMN 30 #-}x = 1;{-# DEPRECATED x ["no"] #-}
+}
 ==== template-haskell: $(mkLenses(''Person))
-(not emitted: Template Haskell: not supported)
-==== template-haskell: $x
-(not emitted: Template Haskell: not supported)
-==== template-haskell: $$(typed)
-(not emitted: Template Haskell: not supported)
-==== template-haskell: [| f(x) + 1 |]
-(not emitted: Template Haskell: not supported)
-==== template-haskell: [e| ... |]
-(not emitted: Template Haskell: not supported)
-==== template-haskell: [|| e ||]
-(not emitted: Template Haskell: not supported)
-==== template-haskell: [d| fn id'(x) = x |]
-(not emitted: Template Haskell: not supported)
+$(mkLenses(''Person))
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings, TemplateHaskell #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}$(mkLenses ''Person )
+}
+==== template-haskell: [| f(x) + $(y) |]
+let v = [| f(x) + $(y) |]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings, TemplateHaskell #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = [| f x  + $(y) |]
+}
 ==== template-haskell: [t| Maybe<Int> |]
-(not emitted: Template Haskell: not supported)
-==== template-haskell: [p| Just(x) |]
-(not emitted: Template Haskell: not supported)
+let v = [t| Maybe<Int> |]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings, TemplateHaskell #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = [t| Maybe Int  |]
+}
+==== template-haskell: [re|...|]
+[re|...|]
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings, QuasiQuotes #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 1 #-}[re|...|]
+}
 ==== template-haskell: 'map
-(not emitted: Template Haskell: not supported)
+let v = 'map
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings, TemplateHaskell #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = 'map
+}
 ==== template-haskell: ''Maybe
-(not emitted: Template Haskell: not supported)
+let v = ''Maybe
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings, TemplateHaskell #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = ''Maybe
+}

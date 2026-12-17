@@ -85,7 +85,7 @@ instance Arbitrary Spacing where
   arbitrary = do
     n <- chooseInt (1, 4)
     operands <- vectorOf (n + 1) (elements ["a", "(b)", "f(c)", "x'", "[d]", "\"s\""])
-    ops <- vectorOf n ((,,) <$> arbitrary <*> elements ["-", "!", "~", "@", "$", "%", "."] <*> arbitrary)
+    ops <- vectorOf n ((,,) <$> arbitrary <*> elements ["-", "!", "@", "."] <*> arbitrary)
     pure (Spacing operands ops)
   shrink (Spacing (o : os) (_ : ps)) = [Spacing (o : drop 1 os) ps]
   shrink _ = []
@@ -159,9 +159,7 @@ insertAll edits src = go 0 edits
 -- ---------------------------------------------------------------------------
 -- N1–N3, written down again independently of the lexer
 
--- 'Rules' is the opening of a RULES pragma, whose rules are separated like
--- statements; 'Content' that of any other pragma with curly content.
-data Bracket = Round | Square | Curly | Angle | Rules | Content deriving (Eq, Show)
+data Bracket = Round | Square | Curly | Angle deriving (Eq, Show)
 
 -- N2: can the token end a statement?  @condParen@: it is the parenthesis
 -- that closes `if (` or `match (`; @inFixity@: it is on the line of a fixity
@@ -175,14 +173,9 @@ endsStatement condParen inFixity afterDot t = case tokKind t of
   TkCloseBrace -> True
   TkCloseAngle -> True
   TkPragma -> True
-  TkPragmaClose -> True
-  TkRawHs -> True
   TkQuasiQuote -> True
-  TkLabel -> True
-  TkImplicitParam -> True
   TkThClose -> True
-  TkCloseUnboxed -> True
-  TkBacktick -> afterDot || inFixity
+  TkBacktick -> True
   k | isSymbolKind k -> inFixity
   _ -> False
 
@@ -190,13 +183,12 @@ endsStatement condParen inFixity afterDot t = case tokKind t of
 -- @prefix@: it is a prefix occurrence (a blank before it, none after).
 continues :: Bool -> Token -> Bool
 continues prefix t = case tokKind t of
-  k | isSymbolKind k -> not (prefix && tokText t `elem` ["-", "!", "~", "@", "$", "$$", "?", "#"])
+  k | isSymbolKind k -> not (prefix && tokText t `elem` ["-", "!", "@"])
   TkComma -> True
-  TkBacktick -> True
   TkSemi -> True
   TkSpread -> True
   TkKeyword -> tokText t `elem` ["else", "where", "deriving"]
-  k -> k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose, TkThClose, TkCloseUnboxed]
+  k -> k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose]
 
 -- What the oracle needs to know about the place in front of every token.
 data Place = Place
@@ -222,14 +214,9 @@ places = go [] False False Nothing
             TkOpenParen -> ((Round, cond) : stack, False)
             TkOpenBracket -> ((Square, False) : stack, False)
             TkOpenBrace -> ((Curly, False) : stack, False)
-            TkOpenUnboxed -> ((Round, False) : stack, False)
-            -- the declarations of a quotation are separated like those of a block
-            TkThOpen -> ((if tokText t == "[d|" then Curly else Square, False) : stack, False)
+            TkThOpen -> ((Square, False) : stack, False)
             TkTightLt -> ((Angle, False) : stack, False)
-            TkPragmaOpen -> ((if pragmaName t == "RULES" then Rules else Content, False) : stack, False)
-            -- the end of a pragma closes whatever is still open inside it
-            TkPragmaClose -> (drop 1 (dropWhile ((`notElem` [Rules, Content]) . fst) stack), False)
-            k | k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose, TkCloseUnboxed] ->
+            k | k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose] ->
                   (drop 1 stack, maybe False snd (safeHead stack))
             _ -> (stack, False)
           afterDot = maybe False (\p -> tokText p == "." && tokOcc p == OccTight) prev
@@ -240,7 +227,7 @@ places = go [] False False Nothing
 -- | Would a line break in front of this token produce a semicolon?
 semicolonBefore :: Place -> Token -> Bool
 semicolonBefore pl t =
-  plInner pl `elem` [Nothing, Just Curly, Just Rules] && plPrevEnds pl
+  plInner pl `elem` [Nothing, Just Curly] && plPrevEnds pl
   && not (continues (not (tokWsAfter t) && tokKind t /= TkEOF) t)
 
 -- Random token sequences: brackets are balanced, everything else is noise.
@@ -258,7 +245,7 @@ instance Arbitrary Soup where
       soup k | k <= 0 = pure []
       soup k = do
         piece <- frequency
-          [ (8, (: []) <$> elements ["a", "B", "1", "\"s\"", "_", "+", "=", ",", "->", "|", "`op`", "let", "else", "where", "-x", "- y", ";"])
+          [ (8, (: []) <$> elements ["a", "B", "1", "\"s\"", "_", "+", "=", ",", "->", "|", "`op`", "let", "else", "where", "-x", "- y", "!x", "@x", ";"])
           , (2, bracket "(" ")" (k `div` 2))
           , (2, bracket "[" "]" (k `div` 2))
           , (2, bracket "{" "}" (k `div` 2))
@@ -307,7 +294,7 @@ prop_lineBreak programs =
            expectSemi = semicolonBefore pl t
            -- an opening bracket or a dot at the start of a line is read differently
            -- by the parser although no semicolon is inserted
-           neutral = tokKind t `notElem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkOpenUnboxed, TkThOpen] && tokText t /= "."
+           neutral = tokKind t `notElem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkThOpen] && tokText t /= "."
            here = name ++ ":" ++ show (posLine (spanStart (tokSpan t))) ++ ":" ++ show (posCol (spanStart (tokSpan t)))
        in label (if expectSemi then "semicolon predicted" else "no semicolon predicted") $
           counterexample here $

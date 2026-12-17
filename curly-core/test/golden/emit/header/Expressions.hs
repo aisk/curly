@@ -1,11 +1,10 @@
 {-# LINE 1 "Expressions.curly" #-}
-{-# LANGUAGE LambdaCase, LexicalNegation, MultiWayIf, TupleSections, TypeApplications #-}-- | Expressions: calls, placeholders, lambdas, blocks, operators.
-module Main (main) where {
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}-- | Expressions: calls, lambdas, blocks, matches, records.
+module Main (Main.main) where {
 
-import Data.Function ((&));
-import Data.List (sortBy);
+import Data.Function ( (&));
+import Data.List ( sortOn);
 import qualified Data.Map.Strict as M;
-import Data.Ord (comparing);
 
 infixl 6 <+>;
 
@@ -17,115 +16,97 @@ infixl 6 <+>;
 -- | Curried application and partial application.
 calls :: [Int]; calls = [
   add3 1  2  3 ,
-  add3 1  2  3 ,
+
   add3 1  2  3 ,
   map(add3 1  2)  [3]  !! 0,
   (add3) 1  2  3
-];
-
--- | Placeholders: one lambda parameter per `_`, left to right.
-placeholders :: [Int]; placeholders =
-  map (\__arg1 -> add3 __arg1 10 100) [1, 2]
-    ++ zipWith (\__arg2 __arg3 -> add3 __arg2 0 __arg3) [1, 2] [3, 4]
-    ++ [(\__arg4 -> foldr __arg4 0 [1, 2, 3]) (+)]; lambdas :: [Int];
+]; lambdas :: [Int];
 
    lambdas          = [
-  (\x-> x + 1) 1 ,
-  (\x  y  -> x * y) 2  3 ,
-  (\(a, b)  -> a - b) (5, 3) ,
+  (\x ->x + 1) 1 ,
+  (\x  y ->  x * y) 2  3 ,
+  (\(a, b) ->  a - b) (5, 3) ,
   (\(x :: Int) -> x) 7,
-  (      9),
   (\(cases) -> cases + 1) 1,
-  foldl(\acc  x  -> acc + x) 0  [1, 2, 3]
+  foldl(\acc  x ->  acc + x) 0  [1, 2, 3]
 ];
 
 -- | A pure block is `let ... in`.
-pureBlock :: Int -> Int; pureBlock x = (
-  let{a = g x;
+pureBlock :: Int -> Int; pureBlock x =
+(let {a = g x;
      g y  = y + b;
       b = 1 } in
   a * 2
-); negation :: Int -> [Int];
+); match :: Int -> Int;
 
-   negation x              = [-x, 1 - -x, -(abs x),negate x  - 1, (minus 1 ) x , (x -) 1 , -(x + 1)]
-  where {    minus n  = (\m-> m - n) }; sections :: [Int];
-
-   sections          = [(+ 1) 1 , (2 *) 3 , (`div` 2) 9 , (10 `div`) 3 , (-1 +) 1 , (<+> 1) 1 ]; conses :: [Int] -> [Int];
-
-   conses xs                = 0 :  1 :  xs; match :: Int -> Int;
-
-   match   fn              = (fn  ) + 1; escaped :: Int;
-   escaped        = (match  ) 1  + (match  ) 2; ifs :: Int -> String;
+   match   fn              = fn   + 1; escaped :: Int;
+   escaped        = match   1  + match   2; ifs :: Int -> String;
 
    ifs n               =
-  if (n < 0) then "neg" else if (n == 0) then "zero" else "pos"; multi :: Int -> String;
+  if (n < 0) then "neg" else if (n == 0) then "zero" else "pos"; patternIf :: Maybe Int -> Int;
 
-   multi n               = if {
-  | n < 0 -> "neg"
-  | n == 0 -> "zero"
-  | let{m = n * 2 }, m > 10 -> "big"
-  | otherwise -> "small"
-}; matches :: Maybe Int -> Int;
+   patternIf m                   = case () of { _ |
+          Just n <- m, n > 1 -> n; _ -> case () of { _ | Just n <- m -> n - 100; _ -> 0 } }; matches :: Maybe Int -> Int;
 
    matches m                   = case  (m) of {
-  Just n  | n > 0 -> n
-          | otherwise -> 0;
-  Nothing -> def
-    where {     def = -1 }
-}; lambdaCase :: Maybe Int -> Int;
+  Just n |
+      n > 10, even n ->  n |
+          Just v <- M.lookup n  table ->  v |
+      otherwise -> 0;
+  Nothing ->
+  (let {def = 1 } in
+    -def
+  )
+}; table :: M.Map Int Int;
+    table                  = M.fromList [(1, 10), (2, 20)]; several :: Int -> Maybe Int -> Int;
 
-   lambdaCase                      = \case {
+   several x       y                   = case  (x, y) of {
+  (0, _) -> 0;
+  (_, Nothing) -> 0;
+  (n, whole@(Just m))-> n + m + length whole
+}; lists :: [Int] -> Int;
+
+   lists xs              = case  (xs) of {
+  [] -> 0;
+  [x] -> x;
+  (x :y :   rest) -> x * y + lists rest
+}; function :: Maybe Int -> Int;
+
+   function                      = \case {
   Just x  -> x;
   Nothing -> 0
-}; lambdaCases :: Int -> Int -> Int;
-
-   lambdaCases                      = \cases {
-   0  _  -> 0;
-   n  m  -> n + m
 }; comprehension :: [Int] -> [Int];
 
-   comprehension xs                = [y |     x <- xs, even x , let{y = x * x }]; ranges :: [Int];
+   comprehension xs                = [y |     x <- xs, even x, let {y = x * x }];
 
-   ranges          = [1 .. 3] ++ [1, 3 .. 7] ++ take 2  [5 ..]; tuples :: [(Int, Int)];
+data P = P           { x::Int, y::Int, inner::Maybe P  } deriving stock (Show); records :: [P];
 
-   tuples                 = [(1, 2), (, 2) 3 , (4,) 5 ]; typed :: Int;
+   records =
+(let {x = 1;
+      p = P { x, y = 2, inner = Nothing } } in
+  [p,      p {x = p.y + 1 },      p {y = 5, inner = Just p } ]
+); sumP :: P -> Int;
+   sumP p          = case  (p) of { P { x, y = 2 } -> x; P { x = a, y = b } -> a + b }; typed :: Int;
 
-   typed        = (3 ::Int) + read @Int "4" + fromIntegral(maxBound @Word- maxBound); pipeline :: [Int] -> [Int];
+   typed        = (3 ::Int) + read @Int "4"  + fromIntegral(maxBound @Word - maxBound); pipeline :: [Int] -> [Int];
 
    pipeline xs                =
-  xs & filter even  & map (* 2)  & sortBy(comparing negate); composed :: Int -> Int;
+  xs & filter even  & map (\x -> x * 2) & sortOn negate; composed :: Int -> Int;
 
-   composed               = (+ 1) . (* 2) . negate; guards :: Int -> Int;
+   composed               = (\x ->x + 1) . (\x ->x * 2) . negate; main :: IO ();
 
-   guards n
-  | n > 100 = 100
-  | let{half = n `div` 2 }, half > 10 = half
-  |     Just v  <- M.lookup n  table  = v
-  | otherwise = n
-  where {
-        table = M.fromList [(1, 10), (2, 20)]
-  }; main :: IO ();
-
-   main       = do{
-  print calls;
-  print placeholders;
-  print lambdas;
-  print(pureBlock 3);
-  print(negation 5);
-  print sections;
-  print(conses [2]);
-  print escaped;
-  mapM_ (\n -> putStrLn (ifs n ++ " " ++ multi n))[-1, 0, 3, 8];
-  print(map matches  [Just 3 , Just(-3), Nothing]);
-  print(map lambdaCase    [Just 1 , Nothing]);
-  print(lambdaCases   0  5  + lambdaCases   2  5);
+   main = do {
+  print (calls  , lambdas  , pureBlock 3 , escaped  );
+  print(map ifs  [-1, 0, 3]);
+  print(map patternIf  [Just 5 , Just 1 , Nothing]);
+  print(map matches  [Just 12 , Just 1 , Just(-3), Nothing]);
+  print (several 0 (Just 1) , several 2 (Just 3) , several 2  Nothing );
+  print (((0 ::Int) :   [1, 2]), lists [2, 3, 4] );
+  print(map function    [Just 1 , Nothing]);
   print(comprehension [1, 2, 3, 4]);
-  print ranges;
-  print tuples;
-  print typed;
-  print(pipeline [3, 1, 4, 1, 5, 9, 2, 6]);
+  print (records  , map sumP  records   );
+  print (typed  , pipeline [3, 1, 4, 1, 5, 9, 2, 6] );
   print(composed   5);
-  print(map guards  [200, 30, 2, 5]);
   print(1 <+> 2 <+> 3)
 }
 }

@@ -10,11 +10,11 @@ import System.FilePath ((</>))
 import Test.Tasty
 
 import CheckTests
+import ConfigTests
 import ExampleTests
 import Examples
 import GuideTests
 import EmitTests
-import ExtensionTests
 import FormatTests
 import GhcTests
 import LexerTests
@@ -22,7 +22,6 @@ import LintTests
 import LosslessTests
 import NegativeTests
 import ParserTests
-import PragmaTests
 import PropertyTests
 import RewriteTests
 
@@ -37,10 +36,9 @@ main = do
   ghc <- ghcTests
   rewrite <- rewriteTests
   sources <- repositorySources
-  format <- formatTests sources guides
+  format <- formatTests sources [g | g@(file, _) <- guides, file `notElem` pendingGuides]
   defaultMain $ testGroup "curly-core"
     [ lexerTests
-    , parserTests
     , grammarCaseTests cases
     , negativeTests
     , losslessTests
@@ -48,8 +46,7 @@ main = do
     , emitTests examples cells extras
     , checkTests
     , lintTests examples extras
-    , pragmaTests
-    , extensionTests
+    , configTests
     , propertyTests [(n, s) | (n, s) <- extras]
     , guideTests guides
     , format

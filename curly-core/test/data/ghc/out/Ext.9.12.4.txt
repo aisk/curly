@@ -1,19 +1,19 @@
 [1 of 1] Compiling Ext              ( gen/Ext.hs, nothing )
-src/Ext.curly:4:31: error: [GHC-74097]
-    Illegal type signature: ‘Int’
-      Type signatures are only allowed in patterns with ScopedTypeVariables
+src/Ext.curly:3:14: error: [GHC-91510]
+    • Illegal polymorphic type: forall a. a -> a
+    • In the type signature: count :: [forall a. a -> a] -> Int
     Suggested fix:
-      Perhaps you intended to use the ‘ScopedTypeVariables’ extension
+      Perhaps you intended to use the ‘ImpredicativeTypes’ extension
   |
-4 | fn f(xs: [Int]): [Int] = map((x: Int) => x + 1, xs)
-  |                               ^^^^^^
+3 | fn count(fs: [forall<a> a -> a]): Int = length(fs)
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^
 
-src/Ext.curly:7:5: error: [GHC-74097]
-    Illegal type signature: ‘Int’
-      Type signatures are only allowed in patterns with ScopedTypeVariables
+src/Ext.curly:5:10: error: [GHC-91510]
+    • Illegal polymorphic type: forall a. a -> a
+    • In the type signature: ids :: [forall a. a -> a]
     Suggested fix:
-      Perhaps you intended to use the ‘ScopedTypeVariables’ extension
+      Perhaps you intended to use the ‘ImpredicativeTypes’ extension
   |
-7 |   ((a: Int), b) -> a + b
-  |     ^^^^^^
+5 | let ids: [forall<a> a -> a] = []
+  |          ^^^^^^^^^^^^^^^^^^
 

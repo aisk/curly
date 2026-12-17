@@ -1,0 +1,1048 @@
+KModule
+  KModuleHeader
+    TkKeyword "module"
+    KName
+      TkConId "Declarations"
+  TkSemi auto
+  KDData
+    KModifiers
+      TkVarId "export"
+    TkKeyword "data"
+    KTCon
+      TkConId "Colour"
+    KDeriving
+      TkKeyword "deriving"
+      KTCon
+        TkConId "Show"
+      TkComma ","
+      KTCon
+        TkConId "Eq"
+    KConstrList
+      TkOpenBrace "{"
+      KConstr
+        KName
+          TkConId "Red"
+      TkComma ","
+      KConstr
+        KName
+          TkConId "Green"
+      TkComma ","
+      KConstr
+        KName
+          TkConId "Blue"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTApp
+      KTCon
+        TkConId "Pair"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkComma ","
+        KTVar
+          TkVarId "b"
+        TkCloseAngle ">"
+    KConFields
+      TkOpenParen "("
+      KTVar
+        TkVarId "a"
+      TkComma ","
+      KTVar
+        TkVarId "b"
+      TkCloseParen ")"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "Person"
+    KDeriving
+      TkKeyword "deriving"
+      KTCon
+        TkConId "Show"
+    KFieldDeclList
+      TkOpenBrace "{"
+      KFieldDecl
+        KName
+          TkVarId "name"
+        TkReservedOp ":"
+        KTCon
+          TkConId "String"
+      TkComma ","
+      KFieldDecl
+        KName
+          TkVarId "age"
+        TkReservedOp ":"
+        KField
+          TkVarSym "!" prefix
+          KTCon
+            TkConId "Int"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "Shape"
+    KDeriving
+      TkKeyword "deriving"
+      KTCon
+        TkConId "Show"
+      TkComma ","
+      KTCon
+        TkConId "Eq"
+    KConstrList
+      TkOpenBrace "{"
+      KConstr
+        KName
+          TkConId "Circle"
+        KConFields
+          TkOpenParen "("
+          KTCon
+            TkConId "Double"
+          TkCloseParen ")"
+      TkComma ","
+      KConstr
+        KName
+          TkConId "Rect"
+        KFieldDeclList
+          TkOpenBrace "{"
+          KFieldDecl
+            KName
+              TkVarId "width"
+            TkReservedOp ":"
+            KTCon
+              TkConId "Double"
+          TkComma ","
+          KFieldDecl
+            KName
+              TkVarId "height"
+            TkReservedOp ":"
+            KField
+              KModifiers
+                KAttribute
+                  TkReservedOp "@" prefix
+                  KName
+                    TkVarId "unpack"
+              TkVarSym "!" prefix
+              KTCon
+                TkConId "Double"
+          TkCloseBrace "}"
+      TkComma ","
+      KConstr
+        KParenOp
+          TkOpenParen "("
+          TkConSym ":+"
+          TkCloseParen ")"
+        KConFields
+          TkOpenParen "("
+          KTCon
+            TkConId "Int"
+          TkComma ","
+          KTCon
+            TkConId "Int"
+          TkCloseParen ")"
+      TkComma ","
+      KConstr
+        KTCon
+          TkConId "Int"
+        TkConSym ":|"
+        KTList
+          TkOpenBracket "["
+          KTCon
+            TkConId "Int"
+          TkCloseBracket "]"
+      TkComma ","
+      TkCloseBrace "}"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTApp
+      KTCon
+        TkConId "Expr"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    KConstrList
+      TkOpenBrace "{"
+      KConstr
+        KName
+          TkConId "IntE"
+        KConFields
+          TkOpenParen "("
+          KTCon
+            TkConId "Int"
+          TkCloseParen ")"
+        KTypeAnn
+          TkReservedOp ":"
+          KTApp
+            KTCon
+              TkConId "Expr"
+            KTypeArgs
+              TkTightLt "<"
+              KTCon
+                TkConId "Int"
+              TkCloseAngle ">"
+      TkComma ","
+      KConstr
+        KName
+          TkConId "If"
+        KConFields
+          TkOpenParen "("
+          KTApp
+            KTCon
+              TkConId "Expr"
+            KTypeArgs
+              TkTightLt "<"
+              KTCon
+                TkConId "Bool"
+              TkCloseAngle ">"
+          TkComma ","
+          KTApp
+            KTCon
+              TkConId "Expr"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
+          TkComma ","
+          KTApp
+            KTCon
+              TkConId "Expr"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
+          TkCloseParen ")"
+        KTypeAnn
+          TkReservedOp ":"
+          KTApp
+            KTCon
+              TkConId "Expr"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
+      TkComma ","
+      TkCloseBrace "}"
+  TkSemi auto
+  KDData
+    TkKeyword "data"
+    KTCon
+      TkConId "Some"
+    KConstrList
+      TkOpenBrace "{"
+      KConstr
+        KName
+          TkConId "MkSome"
+        KGenerics
+          TkTightLt "<"
+          KTvBind
+            KName
+              TkVarId "a"
+          TkCloseAngle ">"
+        KConFields
+          TkOpenParen "("
+          KTVar
+            TkVarId "a"
+          TkCloseParen ")"
+        KWhereConstraints
+          TkKeyword "where"
+          TkOpenParen "("
+          KTApp
+            KTCon
+              TkConId "Show"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
+          TkComma ","
+          KTApp
+            KTCon
+              TkConId "Eq"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
+          TkCloseParen ")"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDData
+    KModifiers
+      TkVarId "export"
+      TkVarId "opaque"
+    TkKeyword "data"
+    KTCon
+      TkConId "Void"
+  TkSemi auto
+  KDNewtype
+    TkKeyword "newtype"
+    KTCon
+      TkConId "Age"
+    KConFields
+      TkOpenParen "("
+      KTCon
+        TkConId "Int"
+      TkCloseParen ")"
+    KDeriving
+      TkKeyword "deriving"
+      TkKeyword "newtype"
+      KTCon
+        TkConId "Num"
+    KDeriving
+      TkKeyword "deriving"
+      TkVarId "anyclass"
+      KTCon
+        TkConId "ToJSON"
+  TkSemi auto
+  KDNewtype
+    TkKeyword "newtype"
+    KTCon
+      TkConId "Score"
+    KConFields
+      TkOpenParen "("
+      KTCon
+        TkConId "Int"
+      TkCloseParen ")"
+    KDeriving
+      TkKeyword "deriving"
+      TkOpenParen "("
+      KTCon
+        TkConId "Semigroup"
+      TkComma ","
+      KTCon
+        TkConId "Monoid"
+      TkCloseParen ")"
+      TkVarId "via"
+      KTApp
+        KTCon
+          TkConId "Sum"
+        KTypeArgs
+          TkTightLt "<"
+          KTCon
+            TkConId "Int"
+          TkCloseAngle ">"
+  TkSemi auto
+  KDData
+    KModifiers
+      KAttribute
+        TkReservedOp "@" prefix
+        KName
+          TkVarId "role"
+        TkOpenParen "("
+        TkVarId "nominal"
+        TkComma ","
+        TkUnderscore "_"
+        TkCloseParen ")"
+      TkSemi auto
+    TkKeyword "data"
+    KTApp
+      KTCon
+        TkConId "Tagged"
+      KTypeArgs
+        TkTightLt "<"
+        KTypeArg
+          KTVar
+            TkVarId "t"
+          TkReservedOp ":"
+          KTCon
+            TkConId "Type"
+        TkComma ","
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    KConFields
+      TkOpenParen "("
+      KTVar
+        TkVarId "a"
+      TkCloseParen ")"
+  TkSemi auto
+  KDDataInstance
+    TkKeyword "data"
+    TkKeyword "instance"
+    KTApp
+      KTCon
+        TkConId "Vec"
+      KTypeArgs
+        TkTightLt "<"
+        KTCon
+          TkConId "Int"
+        TkCloseAngle ">"
+    KConstrList
+      TkOpenBrace "{"
+      KConstr
+        KName
+          TkConId "VecInt"
+        KConFields
+          TkOpenParen "("
+          KTCon
+            TkConId "Int"
+          TkCloseParen ")"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDTypeAlias
+    KModifiers
+      TkVarId "export"
+    TkKeyword "type"
+    KTCon
+      TkConId "Name"
+    TkReservedOp "="
+    KTCon
+      TkConId "String"
+  TkSemi auto
+  KDTypeAlias
+    TkKeyword "type"
+    KTApp
+      KTOpRef
+        TkOpenParen "("
+        TkVarSym "~>"
+        TkCloseParen ")"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "f"
+        TkComma ","
+        KTVar
+          TkVarId "g"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KTForall
+      TkKeyword "forall"
+      KGenerics
+        TkTightLt "<"
+        KTvBind
+          KName
+            TkVarId "a"
+        TkCloseAngle ">"
+      KTFun
+        KTApp
+          KTVar
+            TkVarId "f"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkCloseAngle ">"
+        TkReservedOp "->"
+        KTApp
+          KTVar
+            TkVarId "g"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkCloseAngle ">"
+  TkSemi auto
+  KDTypeFamily
+    TkKeyword "type"
+    TkVarId "family"
+    KTApp
+      KTCon
+        TkConId "Elem"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "c"
+        TkCloseAngle ">"
+    KTypeAnn
+      TkReservedOp ":"
+      KTCon
+        TkConId "Type"
+    KDeclBody
+      TkOpenBrace "{"
+      KDTypeInstance
+        KTApp
+          KTCon
+            TkConId "Elem"
+          KTypeArgs
+            TkTightLt "<"
+            KTList
+              TkOpenBracket "["
+              KTVar
+                TkVarId "a"
+              TkCloseBracket "]"
+            TkCloseAngle ">"
+        TkReservedOp "="
+        KTVar
+          TkVarId "a"
+      TkSemi ";"
+      KDTypeInstance
+        KTApp
+          KTCon
+            TkConId "Elem"
+          KTypeArgs
+            TkTightLt "<"
+            KTCon
+              TkConId "Text"
+            TkCloseAngle ">"
+        TkReservedOp "="
+        KTCon
+          TkConId "Char"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDTypeInstance
+    TkKeyword "type"
+    TkKeyword "instance"
+    KTApp
+      KTCon
+        TkConId "Elem2"
+      KTypeArgs
+        TkTightLt "<"
+        KTCon
+          TkConId "Int"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KTCon
+      TkConId "Bool"
+  TkSemi auto
+  KDClass
+    TkKeyword "class"
+    KTApp
+      KTCon
+        TkConId "Marker"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+  TkSemi auto
+  KDClass
+    TkKeyword "class"
+    KTApp
+      KTCon
+        TkConId "Container"
+      KTypeArgs
+        TkTightLt "<"
+        KTypeArg
+          KTVar
+            TkVarId "f"
+          TkReservedOp ":"
+          KTFun
+            KTCon
+              TkConId "Type"
+            TkReservedOp "->"
+            KTCon
+              TkConId "Type"
+        TkCloseAngle ">"
+    KWhereConstraints
+      TkKeyword "where"
+      KTApp
+        KTCon
+          TkConId "Functor"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "f"
+          TkCloseAngle ">"
+      TkComma ","
+      KTApp
+        KTCon
+          TkConId "Show"
+        KTypeArgs
+          TkTightLt "<"
+          KTCon
+            TkConId "Int"
+          TkCloseAngle ">"
+    KDeclBody
+      TkOpenBrace "{"
+      KDTypeFamily
+        TkKeyword "type"
+        KTApp
+          KTCon
+            TkConId "Key"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "f"
+            TkCloseAngle ">"
+      TkSemi auto
+      KDFn
+        TkKeyword "fn"
+        KName
+          TkVarId "get"
+        KGenerics
+          TkTightLt "<"
+          KTvBind
+            KName
+              TkVarId "a"
+          TkCloseAngle ">"
+        KParamList
+          TkOpenParen "("
+          KParam
+            KPVar
+              TkVarId "x"
+            KTypeAnn
+              TkReservedOp ":"
+              KTApp
+                KTVar
+                  TkVarId "f"
+                KTypeArgs
+                  TkTightLt "<"
+                  KTVar
+                    TkVarId "a"
+                  TkCloseAngle ">"
+          TkComma ","
+          KParam
+            KPVar
+              TkVarId "k"
+            KTypeAnn
+              TkReservedOp ":"
+              KTApp
+                KTCon
+                  TkConId "Key"
+                KTypeArgs
+                  TkTightLt "<"
+                  KTVar
+                    TkVarId "f"
+                  TkCloseAngle ">"
+          TkCloseParen ")"
+        KTypeAnn
+          TkReservedOp ":"
+          KTApp
+            KTCon
+              TkConId "Maybe"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
+      TkSemi auto
+      KDLet
+        TkKeyword "let"
+        KPVar
+          TkVarId "none"
+        KTypeAnn
+          TkReservedOp ":"
+          KTApp
+            KTVar
+              TkVarId "f"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
+      TkSemi auto
+      KDFn
+        KModifiers
+          KAttribute
+            TkReservedOp "@" prefix
+            KName
+              TkVarId "inline"
+          TkSemi auto
+        TkKeyword "fn"
+        KName
+          TkVarId "size"
+        KParamList
+          TkOpenParen "("
+          KParam
+            KPVar
+              TkVarId "x"
+            KTypeAnn
+              TkReservedOp ":"
+              KTApp
+                KTVar
+                  TkVarId "f"
+                KTypeArgs
+                  TkTightLt "<"
+                  KTVar
+                    TkVarId "a"
+                  TkCloseAngle ">"
+          TkCloseParen ")"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Int"
+        KEqRhs
+          TkReservedOp "="
+          KECall
+            KEVar
+              TkVarId "length"
+            KArgList
+              TkOpenParen "("
+              KECall
+                KEVar
+                  TkVarId "toList"
+                KArgList
+                  TkOpenParen "("
+                  KEVar
+                    TkVarId "x"
+                  TkCloseParen ")"
+              TkCloseParen ")"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDInstance
+    TkKeyword "instance"
+    KTApp
+      KTCon
+        TkConId "Container"
+      KTypeArgs
+        TkTightLt "<"
+        KTList
+          TkOpenBracket "["
+          TkCloseBracket "]"
+        TkCloseAngle ">"
+    KDeclBody
+      TkOpenBrace "{"
+      KDTypeInstance
+        TkKeyword "type"
+        KTApp
+          KTCon
+            TkConId "Key"
+          KTypeArgs
+            TkTightLt "<"
+            KTList
+              TkOpenBracket "["
+              TkCloseBracket "]"
+            TkCloseAngle ">"
+        TkReservedOp "="
+        KTCon
+          TkConId "Int"
+      TkSemi auto
+      KDFn
+        TkKeyword "fn"
+        KName
+          TkVarId "get"
+        KParamList
+          TkOpenParen "("
+          KParam
+            KPVar
+              TkVarId "x"
+          TkComma ","
+          KParam
+            KPVar
+              TkVarId "k"
+          TkCloseParen ")"
+        KEqRhs
+          TkReservedOp "="
+          KECall
+            KEVar
+              TkVarId "lookup"
+            KArgList
+              TkOpenParen "("
+              KEVar
+                TkVarId "k"
+              TkComma ","
+              KECall
+                KEVar
+                  TkVarId "zip"
+                KArgList
+                  TkOpenParen "("
+                  KERange
+                    TkOpenBracket "["
+                    KELit
+                      TkInteger "0"
+                    TkReservedOp ".."
+                    TkCloseBracket "]"
+                  TkComma ","
+                  KEVar
+                    TkVarId "x"
+                  TkCloseParen ")"
+              TkCloseParen ")"
+      TkSemi auto
+      KDLet
+        TkKeyword "let"
+        KPVar
+          TkVarId "none"
+        KEqRhs
+          TkReservedOp "="
+          KEList
+            TkOpenBracket "["
+            TkCloseBracket "]"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDInstance
+    KModifiers
+      KAttribute
+        TkReservedOp "@" prefix
+        KName
+          TkVarId "overlapping"
+      TkSemi auto
+    TkKeyword "instance"
+    KTApp
+      KTCon
+        TkConId "Pretty"
+      KTypeArgs
+        TkTightLt "<"
+        KTList
+          TkOpenBracket "["
+          KTVar
+            TkVarId "a"
+          TkCloseBracket "]"
+        TkCloseAngle ">"
+    KWhereConstraints
+      TkKeyword "where"
+      KTApp
+        KTCon
+          TkConId "Pretty"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "a"
+          TkCloseAngle ">"
+    KDeclBody
+      TkOpenBrace "{"
+      KDFn
+        TkKeyword "fn"
+        KName
+          TkVarId "pretty"
+        KParamList
+          TkOpenParen "("
+          KParam
+            KPVar
+              TkVarId "xs"
+          TkCloseParen ")"
+        KEqRhs
+          TkReservedOp "="
+          KECall
+            KEVar
+              TkVarId "concatMap"
+            KArgList
+              TkOpenParen "("
+              KEVar
+                TkVarId "pretty"
+              TkComma ","
+              KEVar
+                TkVarId "xs"
+              TkCloseParen ")"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDDeriving
+    TkKeyword "instance"
+    TkKeyword "deriving"
+    KTApp
+      KTCon
+        TkConId "Show"
+      KTypeArgs
+        TkTightLt "<"
+        KTApp
+          KTCon
+            TkConId "Pair"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkComma ","
+            KTVar
+              TkVarId "b"
+            TkCloseAngle ">"
+        TkCloseAngle ">"
+    KWhereConstraints
+      TkKeyword "where"
+      KTApp
+        KTCon
+          TkConId "Show"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "a"
+          TkCloseAngle ">"
+      TkComma ","
+      KTApp
+        KTCon
+          TkConId "Show"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "b"
+          TkCloseAngle ">"
+  TkSemi auto
+  KDDeriving
+    TkKeyword "instance"
+    TkKeyword "deriving"
+    TkKeyword "newtype"
+    KTApp
+      KTCon
+        TkConId "Num"
+      KTypeArgs
+        TkTightLt "<"
+        KTCon
+          TkConId "Age"
+        TkCloseAngle ">"
+  TkSemi auto
+  KDFixity
+    TkKeyword "infixl"
+    TkInteger "6"
+    TkVarSym "<+>"
+  TkSemi auto
+  KDFn
+    KModifiers
+      KAttribute
+        TkReservedOp "@" prefix
+        KName
+          TkVarId "inline"
+    TkKeyword "fn"
+    KParenOp
+      TkOpenParen "("
+      TkVarSym "<+>"
+      TkCloseParen ")"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "a"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Int"
+      TkComma ","
+      KParam
+        KPVar
+          TkVarId "b"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Int"
+      TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTCon
+        TkConId "Int"
+    KEqRhs
+      TkReservedOp "="
+      KEOpSeq
+        KEVar
+          TkVarId "a"
+        TkVarSym "+"
+        KEVar
+          TkVarId "b"
+  TkSemi auto
+  KDLet
+    KModifiers
+      TkVarId "export"
+    TkKeyword "let"
+    KPVar
+      TkVarId "limit"
+    KTypeAnn
+      TkReservedOp ":"
+      KTCon
+        TkConId "Int"
+    KEqRhs
+      TkReservedOp "="
+      KELit
+        TkInteger "10"
+  TkSemi auto
+  KDLet
+    TkKeyword "let"
+    KPTuple
+      TkOpenParen "("
+      KPVar
+        TkVarId "lo"
+      TkComma ","
+      KPVar
+        TkVarId "hi"
+      TkCloseParen ")"
+    KEqRhs
+      TkReservedOp "="
+      KETuple
+        TkOpenParen "("
+        KELit
+          TkInteger "1"
+        TkComma ","
+        KELit
+          TkInteger "2"
+        TkCloseParen ")"
+  TkSemi auto
+  KDFn
+    KModifiers
+      KAttribute
+        TkReservedOp "@" prefix
+        KName
+          TkVarId "specialize"
+        TkOpenParen "("
+        KTFun
+          KTParen
+            TkOpenParen "("
+            KTCon
+              TkConId "Int"
+            TkCloseParen ")"
+          TkReservedOp "->"
+          KTCon
+            TkConId "Int"
+        TkCloseParen ")"
+      TkSemi auto
+      KAttribute
+        TkReservedOp "@" prefix
+        KName
+          TkVarId "deprecated"
+        TkOpenParen "("
+        TkString "\"use limit\""
+        TkCloseParen ")"
+      TkSemi auto
+    TkKeyword "fn"
+    KName
+      TkVarId "old"
+    KGenerics
+      TkTightLt "<"
+      KTvBind
+        KName
+          TkVarId "a"
+      TkCloseAngle ">"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "x"
+        KTypeAnn
+          TkReservedOp ":"
+          KTVar
+            TkVarId "a"
+      TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTVar
+        TkVarId "a"
+    KWhereConstraints
+      TkKeyword "where"
+      KTApp
+        KTCon
+          TkConId "Num"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "a"
+          TkCloseAngle ">"
+    KEBlock
+      TkOpenBrace "{"
+      KDLet
+        TkKeyword "let"
+        KPVar
+          TkVarId "y"
+        KEqRhs
+          TkReservedOp "="
+          KEVar
+            TkVarId "x"
+      TkSemi ";"
+      KEOpSeq
+        KEVar
+          TkVarId "y"
+        TkVarSym "+"
+        KELit
+          TkInteger "1"
+      TkCloseBrace "}"
+  TkSemi auto
+  KExportList
+    KModifiers
+      TkVarId "export"
+    KEntityList
+      TkOpenBrace "{"
+      KEntity
+        KName
+          TkVarId "lo"
+      TkComma ","
+      KEntity
+        KName
+          TkConId "Age"
+        KSubList
+          TkOpenParen "("
+          TkReservedOp ".."
+          TkCloseParen ")"
+      TkCloseBrace "}"
+  TkEOF

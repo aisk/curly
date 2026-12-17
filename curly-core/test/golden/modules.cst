@@ -3,139 +3,605 @@ KModule
     TkKeyword "module"
     KName
       TkQConId "Data.Queue"
+  TkSemi auto
+  KImport
+    KModifiers
+      TkVarId "export"
+    TkKeyword "import"
+    KName
+      TkQConId "Data.Foldable"
     KEntityList
-      TkOpenParen "("
+      TkOpenBrace "{"
       KEntity
         KName
-          TkConId "Queue"
-      TkComma ","
+          TkVarId "toList"
+      TkCloseBrace "}"
+  TkSemi auto
+  KImport
+    KModifiers
+      TkVarId "export"
+    TkKeyword "import"
+    KName
+      TkQConId "Data.List.NonEmpty"
+    KEntityList
+      TkOpenBrace "{"
       KEntity
         KName
-          TkVarId "empty"
-      TkComma ","
-      KEntity
-        KName
-          TkVarId "push"
-      TkComma ","
-      KEntity
-        KName
-          TkConId "Shape"
+          TkConId "NonEmpty"
         KSubList
           TkOpenParen "("
           TkReservedOp ".."
           TkCloseParen ")"
       TkComma ","
       KEntity
-        KName
-          TkConId "Color"
-        KSubList
-          TkOpenParen "("
-          KName
-            TkConId "Red"
-          TkComma ","
-          KName
-            TkConId "Green"
-          TkCloseParen ")"
-      TkComma ","
-      KEntityModule
-        TkKeyword "module"
-        KName
-          TkQConId "Data.Foldable"
-      TkComma ","
-      KEntity
-        TkKeyword "pattern"
-        KName
-          TkConId "Empty"
-      TkComma ","
-      KEntity
-        TkKeyword "type"
         KParenOp
           TkOpenParen "("
-          TkVarSym "+++"
+          TkVarSym "<|"
           TkCloseParen ")"
+      TkCloseBrace "}"
+  TkSemi auto
+  KImport
+    TkKeyword "import"
+    KName
+      TkQConId "Data.Map"
+    TkVarId "as"
+    KName
+      TkConId "Map"
+  TkSemi auto
+  KDData
+    KModifiers
+      TkVarId "export"
+      TkVarId "opaque"
+    TkKeyword "data"
+    KTApp
+      KTCon
+        TkConId "Queue"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    KFieldDeclList
+      TkOpenBrace "{"
+      KFieldDecl
+        KName
+          TkVarId "front"
+        TkReservedOp ":"
+        KTList
+          TkOpenBracket "["
+          KTVar
+            TkVarId "a"
+          TkCloseBracket "]"
+      TkComma ","
+      KFieldDecl
+        KName
+          TkVarId "back"
+        TkReservedOp ":"
+        KTList
+          TkOpenBracket "["
+          KTVar
+            TkVarId "a"
+          TkCloseBracket "]"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDLet
+    KModifiers
+      TkVarId "export"
+    TkKeyword "let"
+    KPVar
+      TkVarId "empty"
+    KTypeAnn
+      TkReservedOp ":"
+      KTApp
+        KTCon
+          TkConId "Queue"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "a"
+          TkCloseAngle ">"
+    KEqRhs
+      TkReservedOp "="
+      KERecordCon
+        KECon
+          TkConId "Queue"
+        TkOpenBrace "{"
+        KFieldBind
+          KName
+            TkVarId "front"
+          TkReservedOp "="
+          KEList
+            TkOpenBracket "["
+            TkCloseBracket "]"
+        TkComma ","
+        KFieldBind
+          KName
+            TkVarId "back"
+          TkReservedOp "="
+          KEList
+            TkOpenBracket "["
+            TkCloseBracket "]"
+        TkCloseBrace "}"
+  TkSemi auto
+  KDFn
+    TkKeyword "fn"
+    KName
+      TkVarId "rebalance"
+    KGenerics
+      TkTightLt "<"
+      KTvBind
+        KName
+          TkVarId "a"
+      TkCloseAngle ">"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "q"
+        KTypeAnn
+          TkReservedOp ":"
+          KTApp
+            KTCon
+              TkConId "Queue"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
+      TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTApp
+        KTCon
+          TkConId "Queue"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "a"
+          TkCloseAngle ">"
+    KEqRhs
+      TkReservedOp "="
+      KEMatch
+        TkKeyword "match"
+        TkOpenParen "("
+        KEField
+          KEVar
+            TkVarId "q"
+          TkVarSym "." tight
+          KName
+            TkVarId "front"
+        TkCloseParen ")"
+        TkOpenBrace "{"
+        KAlt
+          KPList
+            TkOpenBracket "["
+            TkCloseBracket "]"
+          KArrowRhs
+            TkReservedOp "->"
+            KERecordCon
+              KECon
+                TkConId "Queue"
+              TkOpenBrace "{"
+              KFieldBind
+                KName
+                  TkVarId "front"
+                TkReservedOp "="
+                KECall
+                  KEVar
+                    TkVarId "reverse"
+                  KArgList
+                    TkOpenParen "("
+                    KEField
+                      KEVar
+                        TkVarId "q"
+                      TkVarSym "." tight
+                      KName
+                        TkVarId "back"
+                    TkCloseParen ")"
+              TkComma ","
+              KFieldBind
+                KName
+                  TkVarId "back"
+                TkReservedOp "="
+                KEList
+                  TkOpenBracket "["
+                  TkCloseBracket "]"
+              TkCloseBrace "}"
+        TkSemi auto
+        KAlt
+          KPWild
+            TkUnderscore "_"
+          KArrowRhs
+            TkReservedOp "->"
+            KEVar
+              TkVarId "q"
+        TkCloseBrace "}"
+  TkSemi auto
+  KDFn
+    KModifiers
+      KAttribute
+        TkReservedOp "@" prefix
+        KName
+          TkVarId "noinline"
+      TkSemi auto
+      TkVarId "export"
+    TkKeyword "fn"
+    KName
+      TkVarId "lookup"
+    KParamList
+      TkOpenParen "("
+      KParam
+        KPVar
+          TkVarId "n"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Int"
+      TkComma ","
+      KParam
+        KPVar
+          TkVarId "q"
+        KTypeAnn
+          TkReservedOp ":"
+          KTApp
+            KTCon
+              TkConId "Queue"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
       TkComma ","
       TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTApp
+        KTCon
+          TkConId "Maybe"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "a"
+          TkCloseAngle ">"
+    KEBlock
+      TkOpenBrace "{"
+      KDLet
+        TkKeyword "let"
+        KPVar
+          TkVarId "q'"
+        KEqRhs
+          TkReservedOp "="
+          KECall
+            KEVar
+              TkVarId "rebalance"
+            KArgList
+              TkOpenParen "("
+              KEVar
+                TkVarId "q"
+              TkCloseParen ")"
+      TkSemi auto
+      KECall
+        KEVar
+          TkQVarId "Map.lookup"
+        KArgList
+          TkOpenParen "("
+          KEVar
+            TkVarId "n"
+          TkComma ","
+          KECall
+            KEVar
+              TkQVarId "Map.fromList"
+            KArgList
+              TkOpenParen "("
+              KECall
+                KEVar
+                  TkVarId "zip"
+                KArgList
+                  TkOpenParen "("
+                  KERange
+                    TkOpenBracket "["
+                    KELit
+                      TkInteger "0"
+                    TkReservedOp ".."
+                    TkCloseBracket "]"
+                  TkComma ","
+                  KEField
+                    KEVar
+                      TkVarId "q'"
+                    TkVarSym "." tight
+                    KName
+                      TkVarId "front"
+                  TkCloseParen ")"
+              TkCloseParen ")"
+          TkCloseParen ")"
+      TkCloseBrace "}"
   TkSemi auto
-  KImport
-    TkKeyword "import"
+  KDFn
+    KModifiers
+      TkVarId "export"
+    TkKeyword "fn"
     KName
-      TkQConId "Data.List"
-    KEntityList
+      TkVarId "filter"
+    KParamList
       TkOpenParen "("
-      KEntity
-        KName
-          TkVarId "sortBy"
+      KParam
+        KPVar
+          TkVarId "p"
+        KTypeAnn
+          TkReservedOp ":"
+          KTFun
+            KTVar
+              TkVarId "a"
+            TkReservedOp "->"
+            KTCon
+              TkConId "Bool"
       TkComma ","
-      KEntity
-        KName
-          TkVarId "nub"
+      KParam
+        KPVar
+          TkVarId "q"
+        KTypeAnn
+          TkReservedOp ":"
+          KTApp
+            KTCon
+              TkConId "Queue"
+            KTypeArgs
+              TkTightLt "<"
+              KTVar
+                TkVarId "a"
+              TkCloseAngle ">"
       TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTApp
+        KTCon
+          TkConId "Queue"
+        KTypeArgs
+          TkTightLt "<"
+          KTVar
+            TkVarId "a"
+          TkCloseAngle ">"
+    KEqRhs
+      TkReservedOp "="
+      KERecordUpdate
+        TkOpenBrace "{"
+        TkSpread "..."
+        KEVar
+          TkVarId "q"
+        TkComma ","
+        KFieldBind
+          KName
+            TkVarId "front"
+          TkReservedOp "="
+          KEListComp
+            TkOpenBracket "["
+            KEVar
+              TkVarId "x"
+            KQuals
+              TkReservedOp "|"
+              KQBind
+                TkKeyword "let"
+                KPVar
+                  TkVarId "x"
+                TkReservedOp "<-"
+                KEField
+                  KEVar
+                    TkVarId "q"
+                  TkVarSym "." tight
+                  KName
+                    TkVarId "front"
+              TkComma ","
+              KECall
+                KEVar
+                  TkVarId "p"
+                KArgList
+                  TkOpenParen "("
+                  KEVar
+                    TkVarId "x"
+                  TkCloseParen ")"
+            TkCloseBracket "]"
+        TkComma ","
+        KFieldBind
+          KName
+            TkVarId "back"
+          TkReservedOp "="
+          KEListComp
+            TkOpenBracket "["
+            KEVar
+              TkVarId "x"
+            KQuals
+              TkReservedOp "|"
+              KQBind
+                TkKeyword "let"
+                KPVar
+                  TkVarId "x"
+                TkReservedOp "<-"
+                KEField
+                  KEVar
+                    TkVarId "q"
+                  TkVarSym "." tight
+                  KName
+                    TkVarId "back"
+              TkComma ","
+              KECall
+                KEVar
+                  TkVarId "p"
+                KArgList
+                  TkOpenParen "("
+                  KEVar
+                    TkVarId "x"
+                  TkCloseParen ")"
+            TkCloseBracket "]"
+        TkComma ","
+        TkCloseBrace "}"
   TkSemi auto
-  KImport
-    TkKeyword "import"
-    KName
-      TkQConId "Data.Map.Strict"
-    TkVarId "as"
-    KName
-      TkConId "M"
-  TkSemi auto
-  KImport
-    TkKeyword "import"
-    TkVarId "qualified"
-    KName
-      TkQConId "Data.Text"
-    TkVarId "as"
-    KName
-      TkConId "T"
-    KEntityList
+  KDLet
+    KModifiers
+      TkVarId "export"
+    TkKeyword "let"
+    KPTuple
       TkOpenParen "("
-      KEntity
-        KName
-          TkVarId "pack"
+      KPVar
+        TkVarId "one"
+      TkComma ","
+      KPVar
+        TkVarId "two"
       TkCloseParen ")"
+    KEqRhs
+      TkReservedOp "="
+      KETuple
+        TkOpenParen "("
+        KETyped
+          TkOpenParen "("
+          KELit
+            TkInteger "1"
+          TkReservedOp ":"
+          KTCon
+            TkConId "Int"
+          TkCloseParen ")"
+        TkComma ","
+        KELit
+          TkChar "'x'"
+        TkCloseParen ")"
   TkSemi auto
-  KImport
-    TkKeyword "import"
-    KName
-      TkQConId "Data.Maybe"
-    TkVarId "hiding"
-    KEntityList
+  KDTypeAlias
+    KModifiers
+      TkVarId "export"
+    TkKeyword "type"
+    KTApp
+      KTOpRef
+        TkOpenParen "("
+        TkVarSym "~>"
+        TkCloseParen ")"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "f"
+        TkComma ","
+        KTVar
+          TkVarId "g"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KTForall
+      TkKeyword "forall"
+      KGenerics
+        TkTightLt "<"
+        KTvBind
+          KName
+            TkVarId "a"
+        TkCloseAngle ">"
+      KTFun
+        KTApp
+          KTVar
+            TkVarId "f"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkCloseAngle ">"
+        TkReservedOp "->"
+        KTApp
+          KTVar
+            TkVarId "g"
+          KTypeArgs
+            TkTightLt "<"
+            KTVar
+              TkVarId "a"
+            TkCloseAngle ">"
+  TkSemi auto
+  KDTypeAlias
+    KModifiers
+      TkVarId "export"
+    TkKeyword "type"
+    KTApp
+      KTCon
+        TkConId "Pair"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    TkReservedOp "="
+    KTTuple
       TkOpenParen "("
-      KEntity
-        KName
-          TkVarId "fromJust"
+      KTVar
+        TkVarId "a"
+      TkComma ","
+      KTVar
+        TkVarId "a"
       TkCloseParen ")"
   TkSemi auto
-  KImport
-    TkKeyword "import"
-    TkString "\"containers\""
-    KName
-      TkQConId "Data.Set"
-    KEntityList
+  KDClass
+    KModifiers
+      TkVarId "export"
+    TkKeyword "class"
+    KTApp
+      KTCon
+        TkConId "Def"
+      KTypeArgs
+        TkTightLt "<"
+        KTVar
+          TkVarId "a"
+        TkCloseAngle ">"
+    KDeclBody
+      TkOpenBrace "{"
+      KDLet
+        TkKeyword "let"
+        KPVar
+          TkVarId "def"
+        KTypeAnn
+          TkReservedOp ":"
+          KTVar
+            TkVarId "a"
+      TkCloseBrace "}"
+  TkSemi auto
+  KDData
+    KModifiers
+      TkVarId "export"
+    TkKeyword "data"
+    KTCon
+      TkConId "Void"
+  TkSemi auto
+  KDFn
+    KModifiers
+      TkVarId "export"
+    TkKeyword "fn"
+    KParenOp
       TkOpenParen "("
-      KEntity
-        KName
-          TkConId "Set"
+      TkVarSym "!=."
       TkCloseParen ")"
-  TkSemi auto
-  KImport
-    TkKeyword "import"
-    TkPragma "{-# SOURCE #-}"
-    KName
-      TkQConId "Foo.Types"
-    KEntityList
+    KParamList
       TkOpenParen "("
-      KEntity
-        KName
-          TkConId "T"
+      KParam
+        KPVar
+          TkVarId "a"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Int"
+      TkComma ","
+      KParam
+        KPVar
+          TkVarId "b"
+        KTypeAnn
+          TkReservedOp ":"
+          KTCon
+            TkConId "Int"
       TkCloseParen ")"
+    KTypeAnn
+      TkReservedOp ":"
+      KTCon
+        TkConId "Bool"
+    KEqRhs
+      TkReservedOp "="
+      KEOpSeq
+        KEVar
+          TkVarId "a"
+        TkVarSym "!="
+        KEVar
+          TkVarId "b"
   TkSemi auto
-  KImport
-    TkKeyword "import"
-    TkVarId "safe"
-    KName
-      TkConId "Foo"
-    TkVarId "as"
-    KName
-      TkConId "F"
+  KDFixity
+    TkKeyword "infix"
+    TkInteger "4"
+    TkVarSym "!=."
   TkEOF

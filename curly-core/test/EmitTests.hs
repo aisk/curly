@@ -8,7 +8,7 @@
 --   makes it a complete file ("ExampleTests"), all in one golden file.
 -- * Larger programs (@test/golden/emit/extra/*.curly@) for what the examples
 --   do not show: tabs, characters outside the BMP, function heads over
---   several lines, raw blocks, and so on.
+--   several lines, splices, and so on.
 --
 -- Every output also goes through the invariant checker ("Curly.Check") and
 -- must come out without a violation.
@@ -102,8 +102,6 @@ emitTests examples cellList extras = testGroup "emitter"
       | (rule, file', src) <-
           [ ("emit/escaped-keyword", "a.curly", "fn `type`(x) = x\n")
           , ("emit/line-path", "a\"b.curly", "let x = 1\n")
-          , ("raw/dedent", "a.curly", "[hs|\n  f :: Int\n  f = 1\n g :: Int\n  g = 2\n|]\n")
-          , ("raw/code-after-block", "a.curly", "[hs| f x = case x of\n       _ -> 1 |]; let y = 2\n")
           ] ]
   , testCase "a file with a syntax error is not emitted" $
       case emitSource (defaultEmitOptions "a.curly") "let x = (1 +\n" of

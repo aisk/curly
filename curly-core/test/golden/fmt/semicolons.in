@@ -1,9 +1,9 @@
-import M (a, b,)
+import M {a, b,}
 fn f(x) {
   let a = 1;
   let b = 2; let c = 3;
   when(a > b) { print(a); };
-  {-# SCC "here" #-} g(a, b,);
+  g(a, b,);
   h([a, b, c,
   ],);
   x +
@@ -14,7 +14,7 @@ let l = [
   1,
   2,
 ]
-data P = P { x: Int, y: Int, } deriving (Show, Eq,)
+data P deriving Show, Eq { x: Int, y: Int, }
 fn k() { one(); two() }
 fn m() {
   one();

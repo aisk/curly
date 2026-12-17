@@ -1,47 +1,38 @@
 {-# LINE 1 "TemplateHaskell.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{-# COLUMN 1 #-}{-# LANGUAGE TemplateHaskell #-}
-{-| Template Haskell: splices, quotation brackets and name quotes. -}
-module Main (main) where {
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings, TemplateHaskell, QuasiQuotes #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{-# COLUMN 1 #-}-- | Template Haskell and quasi-quotes: splices, quotations, names.
+module Main (Main.main) where {
 
-import Gen (describe, mkConst, power);
+import Gen ( describe, mkConst, power);
+import Quoters ( constant, named, text);
 
-data Colour = Red | Green deriving Show;
+data Colour =               Red |Green deriving stock ({-# COLUMN 22 #-}Show);
 
--- | A declaration splice.
+-- | A declaration splice, and a declaration quasi-quote.
 $(mkConst "seven"  7 );
 
--- | The declarations of a quotation are curly declarations.
-$([d| {
-     double :: Int ->Int;{-# COLUMN 6 #-}double n            = n * 2;
-      limit::Int;{-# COLUMN 7 #-}limit      = 10 }
-|]);
+[constant|answer 42|];
 
    cube :: Int ->Int;{-# COLUMN 4 #-}cube x            = $(power 3 ) x;
 
--- | Name quotes: a function, a constructor, a type, an operator.
-    names::[String];{-# COLUMN 5 #-}names           = [
-  $(describe 'cube ),
-  $(describe 'Red ),
-  $(describe ''Colour ),
-  $(describe '(+) )
-];
+-- | Name quotes: a function, a constructor, a type.
+    names ::{-# COLUMN 12 #-}[String];{-# COLUMN 5 #-}names           = [$(describe 'cube ), $(describe 'Red ), $(describe ''Colour )];
 
--- | A type from a quotation, and a typed splice of a typed quotation.
-    small::{-# COLUMN 12 #-}$([t| Maybe Int  |]);{-# COLUMN 5 #-}small                       = Just $$([|| 40 + 2 ||]);
+-- | A type from a quotation.
+    small ::{-# COLUMN 12 #-}$([t| Maybe Int  |]);{-# COLUMN 5 #-}small                       = Just(40 + 2);
 
-   isZero :: Int ->Bool;{-# COLUMN 4 #-}isZero n             = case  (n) of {
-  $([p| 0 |]) -> True;
-  _ -> False
-};
+-- | The text of a quasi-quote is not curly: it is copied as it stands.
+    banner ::{-# COLUMN 13 #-}String;{-# COLUMN 5 #-}banner         = [text|== a banner // not a comment,
+   over { two lines ==|];
 
-   main :: IO ();{-# COLUMN 4 #-}main           = do {
-  print seven;
-  print(double limit);
+   size :: String ->[named|Int|];{-# COLUMN 4 #-}size s                        = length s  + answer;
+
+   main :: IO ();{-# COLUMN 4 #-}main = do {
+  print (seven, Green);
   print(cube 3);
   print names;
   print small;
-  print(map isZero  [0, 1]);
   print $([| map (\{-# COLUMN 18 #-}x -> x + 1) [1, 2, (3 ::Int)]  |]);
-  print $([e| (Green, if (cube 2  > 7) then{-# COLUMN 40 #-}"big" else "small") |])
+  putStrLn banner;
+  print(size [text|a | b |])
 }
 }

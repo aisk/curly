@@ -1,6 +1,5 @@
-module Arrow (apply, app2)
+export module Arrow
 
-apply : (Int => Int) -> Int -> Int
-fn apply(f, x) = f(x)
+fn apply(f: Int => Int, x: Int): Int = f(x)
 
 fn app2(f: Int => Int, x: Int): Int = f(x)

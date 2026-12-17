@@ -38,51 +38,17 @@ data Mode
 -- (example, mode, expected rule identifiers in source order)
 examples :: [(String, Mode, [Text])]
 examples =
-  [ ("blocks", Decls, [])
-  , ("local-definitions", Decls, [])
-  , ("line-breaks", Tokens, [])
+  [ ("line-breaks", Tokens, [])
+  , ("declarations", Decls, [])
+  , ("expressions", Decls, [])
   , ("modules", Decls, [])
-  , ("bindings-1", Decls, [])
-    -- the last line is `fn main(): IO<()> { ... }`, an elision, not code
-  , ("bindings-2", Decls, ["syntax/body-spread"])
-  , ("functions-1", Decls, [])
-  , ("functions-2", Decls, [])
-  , ("patterns", Decls, [])
-  , ("monads", Decls, [])
-  , ("data", Decls, [])
-  , ("records", Decls, [])
-  , ("newtypes", Decls, [])
-  , ("gadts", Decls, [])
-  , ("classes", Decls, [])
-  , ("deriving", Decls, [])
-  , ("type-families", Decls, [])
-  , ("pattern-synonyms", Decls, [])
-  , ("other-declarations", Decls, [])
-  , ("raw-blocks", Decls, [])
   , ("program", Decls, [])
   ]
 
 -- Cells that are not parseable on their own, with the reason.
 cellExceptions :: [(Text, String)]
 cellExceptions =
-  [ ("?x", "implicit parameters: not supported")
-  , ("(?x : Int) => T", "implicit parameters: not supported")
-  , ("$(p)", "Template Haskell: not supported")
-  , ("[re|...|]", "quasi-quotes: not supported")
-  , ("$(mkLenses(''Person))", "Template Haskell: not supported")
-  , ("$x", "Template Haskell: not supported")
-  , ("$$(typed)", "Template Haskell: not supported")
-  , ("[| f(x) + 1 |]", "Template Haskell: not supported")
-  , ("[e| ... |]", "Template Haskell: not supported")
-  , ("[|| e ||]", "Template Haskell: not supported")
-  , ("[d| fn id'(x) = x |]", "Template Haskell: not supported")
-  , ("[t| Maybe<Int> |]", "Template Haskell: not supported")
-  , ("[p| Just(x) |]", "Template Haskell: not supported")
-  , ("'map", "Template Haskell: not supported")
-  , ("''Maybe", "Template Haskell: not supported")
-  , ("fn sum'(!acc, x :: xs) = ...", "the right-hand side is an elision")
-  , ("{ x: !Int }", "a fragment: the field list of a constructor")
-  , ("{-# UNPACK #-} !Int", "a fragment: one constructor field")
+  [ ("P { x: !Int }", "a fragment: one constructor")
   ]
 
 cellParses :: Text -> Bool
@@ -95,7 +61,7 @@ cellWrappings code =
   [ code <> "\n"
   , "let v = " <> code <> "\n"
   , "fn main() {\n  " <> code <> "\n  pure(())\n}\n"
-  , "v : " <> code <> "\n"
+  , "let v: " <> code <> " = v\n"
   , "let " <> code <> " = v\n"
   ]
 

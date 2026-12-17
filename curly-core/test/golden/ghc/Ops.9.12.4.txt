@@ -1,7 +1,7 @@
-src/Ops.curly:3:32-3:34 error GHC-88464 | Variable not in scope: (!=) :: Int -> Int -> Bool
-    hint/operator-name: inequality is `/=`.
+src/Ops.curly:3:32-3:35 error GHC-88464 | Variable not in scope: (!==) :: Int -> Int -> Bool
+    hint/operator-name: inequality is `!=`.
 src/Ops.curly:5:31-5:32 error GHC-88464 | Variable not in scope: (%) :: Int -> Int -> Int
-    hint/operator-name: the remainder is a function: ``a `mod` b`` or ``a `rem` b`` (they differ for negative numbers); `mod(a, b)` works too.
+    hint/operator-name: the remainder is a function: `mod(a, b)` or `rem(a, b)` (they differ for negative numbers).
 src/Ops.curly:7:32-7:35 error GHC-88464 | Variable not in scope: (===) :: Int -> Int -> Bool
     hint/operator-name: equality is `==`.
 src/Ops.curly:9:23-9:26 error GHC-88464 | Variable not in scope: (+++) :: Int -> t0 -> Int

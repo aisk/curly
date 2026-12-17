@@ -1,67 +1,59 @@
-{-# OPTIONS_GHC -haddock -Winvalid-haddock #-}
+{-# OPTIONS_GHC -haddock -Winvalid-haddock -Wno-unused-top-binds #-}
 // Documentation comments in every place Haddock reads them; GHC checks
 // the places (-Winvalid-haddock).
 /// Module header documentation.
 /// Second line.
-module Main (
-  /// The entry point.
-  main,
-  T(..), R(..), C(..),
-  /// Functions.
-  f, g, N(..), G(..), h, S,
-)
+module Main
+
+/// * Types
 
 /// A data type.
-data T
+export data T {
   /// first constructor
-  = A(/** the number */ Int, /** the flag */ Bool)
+  A(Int, Bool),
   /// second
-  | B
-  | D //^ third, documented after it
-
-/// Record.
-data R = R {
-  /// field one
-  one: Int,
-  two: Bool, //^ field two
+  B,
 }
 
+/// Record.
+export data R {
+  /// field one
+  one: Int,
+  /// field two
+  two: Bool,
+}
+
+/// * Classes
+
 /// A class.
-class C<a> {
+export class C<a> {
   /// a method
-  meth : a -> Int
+  fn meth(x: a): Int
   /// another
-  other : a -> a
-  fn other(x) = x
+  fn other(x: a): a = x
 }
 
 /// An instance.
 instance C<Int> { fn meth(x) = x }
 
-/// Function with argument docs.
-f : Int //^ the argument
-  -> Bool //^ the flag
-  -> Int //^ the result
-fn f(x, _) = x
+/// * Functions
 
-/// Inline.
-fn g(/** dropped */ x: Int): Int = x
+/// Function with argument docs.
+export fn f(
+  /// the argument
+  x: Int,
+  /// the flag
+  _: Bool,
+): Int = x
 
 /// A newtype.
-newtype N = N(Int) //^ con
-
-/// GADT.
-data G where {
-  /// con doc
-  MkG : Int -> G
-}
+newtype N(Int)
 
 /// type synonym
 type S = Int
 
-/** Block doc
-    for h. */
-h : S
-let h = 1
+/// for h
+@noinline
+export let h: S = 1
 
-fn main(): IO<()> = print(f(g(meth((1 : Int))), True) + h)
+fn main(): IO<()> = print(f(meth((1 : Int)), True) + h)

@@ -35,7 +35,7 @@ src/Types.curly:11:50: error: [GHC-25897]
         Actual: Maybe (Maybe a)
       ‘f’ is a rigid type variable bound by
         the type signature for:
-          wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+          wrap :: forall (f :: Type -> Type) a. a -> f (Maybe a)
         at src/Types.curly:11:4-45
     • In the expression: Just x
       In an equation for ‘wrap’: wrap x = Just x
@@ -49,7 +49,7 @@ src/Types.curly:11:55: error: [GHC-25897]
     • Couldn't match expected type ‘Maybe a’ with actual type ‘a’
       ‘a’ is a rigid type variable bound by
         the type signature for:
-          wrap :: forall (f :: * -> *) a. a -> f (Maybe a)
+          wrap :: forall (f :: Type -> Type) a. a -> f (Maybe a)
         at src/Types.curly:11:4-45
     • In the first argument of ‘Just’, namely ‘x’
       In the expression: Just x
@@ -73,11 +73,11 @@ src/Types.curly:13:78: error: [GHC-88464]
       Valid hole fits include
         maxBound :: forall a. Bounded a => a
           with maxBound @Int
-          (imported from ‘Prelude’ at src/Types.curly:1:8-12
+          (imported from ‘Prelude’ at src/Types.curly:1:15-19
            (and originally defined in ‘GHC.Internal.Enum’))
         minBound :: forall a. Bounded a => a
           with minBound @Int
-          (imported from ‘Prelude’ at src/Types.curly:1:8-12
+          (imported from ‘Prelude’ at src/Types.curly:1:15-19
            (and originally defined in ‘GHC.Internal.Enum’))
    |
 13 | fn pick(m: Map<Int, (Bool, [String])>, d: Either<String, Maybe<Int>>): Int = _

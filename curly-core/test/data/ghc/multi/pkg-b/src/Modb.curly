@@ -1,3 +1,3 @@
-module Modb (g)
+export module Modb
 
 fn g(x: Int, unused: Int): Bool = x

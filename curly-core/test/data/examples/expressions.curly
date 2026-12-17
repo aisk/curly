@@ -1,0 +1,53 @@
+let calls = [f(), f(a), f(a, b), M.f(a), (g)(x), x.f(y).z, read<Int>(s), maxBound<Word>]
+let operators = -x + a * b - (-c) == d && not(e) || `match`(f)
+let lambdas = (x => x + 1, (x, y) => x, ((a, b)) => a, (x: Int) => x, _ => 0, { (k, v) => k })
+let data' = (
+  [1, 2, ...xs],
+  [1 .. 3],
+  [1, 3 .. 7],
+  [5 ..],
+  (),
+  (a, b),
+  "s\n",
+  'c',
+  0xFF,
+  1_000,
+  1.5e3
+)
+let comprehension = [(a, b) | let a <- xs, let b = a * a, odd(a)]
+let records = (P { x = 1, y }, { ...p, x = 1 }, { ...p.q, x = 1, y = 2 }, M.P { x = 1 })
+let typed = (f(x) : Map<k, Maybe<v>>)
+let hole = f(_, _named)
+let branches = if (a) b else if (let Just(x) = m, x > 0) x else c
+let alternatives = match (a, b) {
+  (Just(x), _) | x > 0, let y = x -> y | let Just(z) = g(x) -> z
+  (Nothing, [x, ...rest]) -> {
+    let n = length(rest)
+    n + x
+  }
+  (_, P { x, y = 1 }) -> x
+  (_, all@Q(!x, -1)) -> x
+  _ -> 0
+}
+let function = match { 0 -> "zero"; _ -> "many" }
+
+fn block(xs: [Int]): IO<Int> {
+  let first <- readLn()
+  let a = b + 1
+  let b = 2
+  fn go(n) = n + 1
+  forM_(xs) { x => print(x); print(first) }
+  forever { step() }
+  when(a > b) {
+    print(a)
+  }
+  let (c, d): (Int, Int) = (1, 2)
+  pure(c + d)
+}
+fn higher(
+  f: (a, b) -> c,
+  g: ((a, b)) -> c,
+  h: A -> (B -> C),
+  t: forall<s, t: K> ST<s, t>,
+  l: Proxy<'[A, ...as]>
+): () = ()

@@ -1,4 +1,4 @@
-module Hole (incs, h2)
+export module Hole
 
 fn incs(xs: [Int]): [Int] = map(_ + 1, xs)
 

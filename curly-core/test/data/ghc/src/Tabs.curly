@@ -1,4 +1,4 @@
-module Tabs (f, g)
+export module Tabs
 
 fn f(x: Int): Int {
 	let s = "😀😀"; x + s

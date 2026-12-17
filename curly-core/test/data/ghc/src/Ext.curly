@@ -1,8 +1,5 @@
-{-# LANGUAGE Haskell2010 #-}
-module Ext (f, g)
+export module Ext
 
-fn f(xs: [Int]): [Int] = map((x: Int) => x + 1, xs)
+fn count(fs: [forall<a> a -> a]): Int = length(fs)
 
-fn g(p: (Int, Int)): Int = match (p) {
-  ((a: Int), b) -> a + b
-}
+let ids: [forall<a> a -> a] = []

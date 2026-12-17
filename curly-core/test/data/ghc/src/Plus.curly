@@ -1,4 +1,4 @@
-module Plus (greet, cat, num)
+export module Plus
 
 fn greet(name: String): String = "hello " + name
 

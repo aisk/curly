@@ -1,8 +1,8 @@
-module Types (apply, pairUp, wrap, pick, total)
+export module Types
 
-import Data.Kind (Type)
-import Data.Map (Map)
-import qualified Data.Map as M
+import Data.Kind { Type }
+import Data.Map { Map }
+import Data.Map as M
 
 fn apply<a, b>(f: Maybe<a -> b>, m: Map<String, [a]>): [b] = if (M.null(m)) f else []
 

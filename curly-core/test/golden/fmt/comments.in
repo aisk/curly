@@ -1,9 +1,9 @@
-/** A module comment. */
-module   C(f,g)   // exports
+/// A module comment.
+module   C   // a module
 
 
   // leading, wrongly indented
-import Data.List(sort)   /* why */
+import Data.List{sort}   /* why */
       /* a block
          comment over lines */
 fn f(x:Int /* the argument */,y:Int):Int {   // opens
@@ -21,9 +21,13 @@ fn g(xs) = match(xs){
   // an alternative
   []->0 // empty
   // another
-  (x::_)->x
+  [x,..._]->x
       // trailing
 }
-data T = A   //^ the first
-  | B       //^ the second
+/// * A section
+data T { A,   // the first
+     /// the second
+  B       // last
+   // end of the list
+   }
 // the end
