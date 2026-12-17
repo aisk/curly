@@ -10,9 +10,6 @@
       "include": "#pragmas"
     },
     {
-      "include": "#raw"
-    },
-    {
       "include": "#quasiquotes"
     },
     {
@@ -23,6 +20,12 @@
     },
     {
       "include": "#numbers"
+    },
+    {
+      "include": "#modifiers"
+    },
+    {
+      "include": "#attributes"
     },
     {
       "include": "#imports"
@@ -48,25 +51,11 @@
       "patterns": [
         {
           "name": "comment.line.documentation.curly",
-          "match": "(?<![!#$%&*+./<=>?@\\\\^|~:-])//\\^.*$"
-        },
-        {
-          "name": "comment.line.documentation.curly",
           "match": "(?<![!#$%&*+./<=>?@\\\\^|~:-])///(?!/).*$"
         },
         {
           "name": "comment.line.double-slash.curly",
           "match": "(?<![!#$%&*+./<=>?@\\\\^|~:-])//.*$"
-        },
-        {
-          "name": "comment.block.documentation.curly",
-          "begin": "(?<![!#$%&*+./<=>?@\\\\^|~:-])/\\*\\*(?!/)",
-          "end": "\\*/",
-          "patterns": [
-            {
-              "include": "#nested-comment"
-            }
-          ]
         },
         {
           "include": "#block-comment"
@@ -97,27 +86,6 @@
       "begin": "\\{-#",
       "end": "#-\\}"
     },
-    "raw": {
-      "name": "meta.embedded.block.haskell",
-      "begin": "\\[hs(?::([A-Za-z0-9_']+))?\\|",
-      "end": "\\|\\1\\]",
-      "beginCaptures": {
-        "0": {
-          "name": "punctuation.section.embedded.begin.curly"
-        }
-      },
-      "endCaptures": {
-        "0": {
-          "name": "punctuation.section.embedded.end.curly"
-        }
-      },
-      "contentName": "source.haskell",
-      "patterns": [
-        {
-          "include": "source.haskell"
-        }
-      ]
-    },
     "quasiquotes": {
       "name": "string.quoted.other.quasiquote.curly",
       "begin": "\\[(?:[A-Z][A-Za-z0-9_']*\\.)*[a-z_][A-Za-z0-9_']*\\|",
@@ -135,16 +103,6 @@
     },
     "strings": {
       "patterns": [
-        {
-          "name": "string.quoted.triple.curly",
-          "begin": "\"\"\"",
-          "end": "\"\"\"",
-          "patterns": [
-            {
-              "include": "#escapes"
-            }
-          ]
-        },
         {
           "name": "string.quoted.double.curly",
           "begin": "\"",
@@ -177,6 +135,55 @@
         }
       ]
     },
+    "modifiers": {
+      "patterns": [
+        {
+          "name": "storage.modifier.curly",
+          "match": "(?<![A-Za-z0-9_'.])export(?=\\s*(?:\\{|\\s(?:fn|let|data|opaque|newtype|type|class|import|module)(?![A-Za-z0-9_'])))"
+        },
+        {
+          "name": "storage.modifier.curly",
+          "match": "(?<![A-Za-z0-9_'.])opaque(?=\\s+(?:data|newtype)(?![A-Za-z0-9_']))"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_'.])(type)\\s+(family)(?![A-Za-z0-9_'])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.curly"
+            },
+            "2": {
+              "name": "keyword.other.curly"
+            }
+          }
+        },
+        {
+          "match": "(?<![A-Za-z0-9_'.])(deriving)\\s+(stock|anyclass|newtype)(?=\\s+[A-Z(])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.curly"
+            },
+            "2": {
+              "name": "keyword.other.curly"
+            }
+          }
+        },
+        {
+          "name": "keyword.other.curly",
+          "match": "(?<=\\)\\s)via(?=\\s+[A-Z(])"
+        }
+      ]
+    },
+    "attributes": {
+      "match": "(?:^|(?<=[\\s(,{]))(@)([a-z_]+)(?![A-Za-z0-9_'])",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.attribute.curly"
+        },
+        "2": {
+          "name": "storage.modifier.attribute.curly"
+        }
+      }
+    },
     "imports": {
       "begin": "(?<![A-Za-z0-9_'.])(?:import)(?![A-Za-z0-9_'])",
       "end": "$",
@@ -188,7 +195,7 @@
       "patterns": [
         {
           "name": "keyword.control.import.curly",
-          "match": "(?<![A-Za-z0-9_'.])(?:qualified|as|hiding|safe)(?![A-Za-z0-9_'])"
+          "match": "(?<![A-Za-z0-9_'.])(?:as|hiding)(?![A-Za-z0-9_'])"
         },
         {
           "include": "#comments"
@@ -222,7 +229,7 @@
       "patterns": [
         {
           "name": "keyword.control.curly",
-          "match": "(?<![A-Za-z0-9_'.])(?:if|else|then|match|case|of|do|mdo|rec|in|where)(?![A-Za-z0-9_'])"
+          "match": "(?<![A-Za-z0-9_'.])(?:if|else|then|match|case|of|do|in|where)(?![A-Za-z0-9_'])"
         },
         {
           "name": "keyword.other.curly",
@@ -247,7 +254,7 @@
       ]
     },
     "backticks": {
-      "name": "keyword.operator.infix.curly",
+      "name": "variable.other.quoted.curly",
       "match": "`[^`\\s]+`"
     },
     "operators": {

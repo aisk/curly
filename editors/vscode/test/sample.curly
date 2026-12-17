@@ -1,18 +1,25 @@
-{-# LANGUAGE MultilineStrings, QuasiQuotes #-}
+{-# OPTIONS_GHC -Wno-missing-signatures #-}
 /// A module to try the grammar on.
-module Sample.Grammar (Shape(..), area)
+module Sample.Grammar
 
-import qualified Data.Map.Strict as M   // a map
-import Data.List hiding (insert)
+import Data.Map.Strict as M   // a map
+import Data.List hiding { insert }
+export import Data.Char { isDigit }
 
 /* a block /* with one inside */ still the comment */
-/** Documentation
-    of the type. */
-data Shape = Circle(Double) | Rect { width: Double, height: Double }
-  deriving (Show)
+export data Shape deriving Show deriving anyclass Pretty {
+  Circle(Double),
+  Rect { width: Double, height: Double },
+}
 
-fn area(s: Shape): Double = match (s) {
-  Circle(r) -> 3.14 * r * r   //^ after
+export opaque data Queue<a> { front: [a], back: [a] }
+newtype Age(Int) deriving (Semigroup, Monoid) via Sum<Int>
+type family Elem<c> { Elem<[a]> = a }
+
+@inline
+@deprecated("use volume")
+export fn area(s: Shape): Double = match (s) {
+  Circle(r) -> 3.14 * r * r
   Rect { width, height } -> width * height
 }
 
@@ -20,19 +27,8 @@ let numbers = [0x1F, 0o17, 0b1_01, 1_000, 2.5e-3, 6e2, 0x1.8p3]
 let text = "a \"quoted\" // not a comment\n" ++ show('x') ++ ['\n', '\'', '\x41']
 let x' = if (ok) letter else M.empty
 let ratio = a // b
-let op = a <//> b `div` c
-let long = """
-  several "lines" /* no comment */
-  """
+let op = a <//> b != `match`
 let q = [sql|select * from t|]
-fn class'(n) = n
-
-[hs|
-proc x -> do
-  y <- f -< x
-|]
-
-[hs:end|
-weird |] inside
-|end]
+let via = stock + exported
+fn class'(all@[x, ...xs]) = all
 let after = 1

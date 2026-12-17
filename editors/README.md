@@ -149,10 +149,9 @@ files of the folder, the generated ones included; that one and the one
 behind `curly-lsp` know nothing of each other.
 
 The grammar knows comments (with documentation comments and nested block
-comments), pragmas, string, character and number literals, keywords, the
-name after `fn`, capitalised names, module qualifiers, operators, quasi-quotes
-and raw blocks, whose content is handed to a Haskell grammar if one is
-installed. It does not tell types from constructors, and identifiers are
+comments), pragmas, attributes, string, character and number literals,
+keywords, the name after `fn`, capitalised names, module qualifiers,
+operators and quasi-quotes. It does not tell types from constructors, and identifiers are
 taken to be ASCII.
 
 ## Other editors
