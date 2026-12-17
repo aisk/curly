@@ -269,8 +269,10 @@ pModuleHeader plain = node KModuleHeader $ do
   bump
   pModId
   t <- cur
-  when (isK TkOpenParen t) $ syntaxError "syntax/export-list"
-    "a module header has no export list: write `export` in front of each declaration that is public (`export fn f…`), or `export { a, b }` for other names"
+  when (isK TkOpenParen t) $ do
+    softError "syntax/export-list" (tokSpan t)
+      "a module header has no export list: write `export` in front of each declaration that is public (`export fn f…`), or `export { a, b }` for other names"
+    skipGroupAsError
   w <- cur
   when (isKw "where" w) $ do
     softError "syntax/module-where" (tokSpan w)

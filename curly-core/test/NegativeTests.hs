@@ -128,7 +128,7 @@ cases =
   , only "syntax/declaration-head" 1 8 "data T<Int> { A }\n"
   , only "syntax/import-after-declaration" 2 1 "let x = 1\nimport Data.Map\n"
   , only "syntax/misplaced-module-header" 2 1 "let x = 1\nmodule M\n"
-  , among "syntax/export-list" 1 10 "module M (f)\nlet f = 1\n"
+  , only "syntax/export-list" 1 10 "module M (f)\nlet f = 1\n"
   , only "syntax/module-where" 1 10 "module M where\nlet x = 1\n"
   , only "syntax/export-twice" 2 1 "export module M\nexport let x = 1\n"
   , only "syntax/import-qualified" 1 8 "import qualified Data.Map as M\n"
