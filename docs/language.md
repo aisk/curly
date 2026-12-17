@@ -470,7 +470,8 @@ its type.
 The Haskell in this section is simplified. The translator writes the same
 thing with small helper functions, which it puts at the end of the file:
 `curly'for` is a right fold, `curly'while` a local recursion, `curly'join`
-gives the rest of a block a name, and `curly'set(x, y)` is `y`.
+gives the rest of a block a name, `curly'set(x, y)` is `y`, and
+`curly'var(x, f)` is `f`, with a parameter of the type of `x`.
 
 ### `if` and `return`
 
@@ -494,6 +495,14 @@ fn report(path: String, verbose: Bool): IO<Int> {
   if (null(text)) { return pure(0) }
   pure(length(lines(text)))
 }
+
+fn describe(m: Maybe<Int>): String = match (m) {
+  Nothing -> "nothing"
+  Just(n) -> {
+    if (n < 0) { return "negative" }
+    show(n)
+  }
+}
 ```
 
 ```haskell
@@ -509,6 +518,11 @@ report path verbose = do
   text <- readFile path
   if null text then pure 0 else
     pure (length (lines text))
+
+describe :: Maybe Int -> String
+describe m = case m of
+  Nothing -> "nothing"
+  Just n -> if n < 0 then "negative" else show n
 ```
 
 - `return e` gives the result of the function as it is. In a function of type
@@ -525,6 +539,19 @@ report path verbose = do
   there; use `if`.
 - `return`, `break` and `continue` are statements of a block, or a branch of
   an `if` or `match` that is a statement or the right side of a `let`.
+- A `match`, or an `if` with its `else`, that is the whole body of a function
+  is a statement as well, as `describe` shows: `fn f(x) = match (x) { … }` is
+  the same function as `fn f(x) { match (x) { … } }`, and its branches can
+  leave with `return`. This holds for a `fn`; the body of a lambda that is to
+  use `return` is a block, `x => { match (x) { … } }`.
+- A branch of an `if` or a `match` that is a statement can be empty, `{ }`:
+  nothing happens there, and the block goes on behind the statement. This
+  works in a function that is not an action too, as `apply` shows
+  [below](#var-and-while). Where the value of the branch is used, `{ }` is an
+  error (`syntax/block-must-end-with-expression`): in the last statement of a
+  block that has a value, on the right side of a `let`, and in every `if` or
+  `match` inside an expression. There the action that does nothing is
+  `pure(())`. The body of a loop cannot be empty.
 
 ### `let ... else`
 
@@ -652,6 +679,18 @@ fn summary(xs: [Int]): String {
   }
   "${show(total)} ${show(largest)}"
 }
+
+data Op { Add(Int), Skip, Reset }
+
+fn apply(op: Op, n: Int): Int {
+  var x = n
+  match (op) {
+    Add(k) -> { x = x + k }
+    Skip -> { }
+    Reset -> { x = 0 }
+  }
+  x
+}
 ```
 
 ```haskell
@@ -670,6 +709,14 @@ summary xs =
       next (if x > largest then x else largest) (total + x))
     (\largest total -> show total <> " " <> show largest)
     xs 0 0
+
+data Op = Add Int | Skip | Reset
+
+apply :: Op -> Int -> Int
+apply op n = case op of
+  Add k -> n + k
+  Skip -> n
+  Reset -> 0
 ```
 
 No memory is changed. An assignment is a new binding of the name for the rest
@@ -681,13 +728,18 @@ From this follow the rules:
   point; they cannot assign to it (`syntax/outer-variable`). Use `for` and
   `if` in the place of `forM_` and `when`, or an `IORef` if a callback really
   has to change something.
-- Assignments are statements, not expressions, and there is no `+=`.
+- Assignments are statements, not expressions, and there is no `+=`
+  (`syntax/compound-assignment`): write `x = x + e`.
 - A variable keeps its type and is evaluated at every assignment.
 - The name cannot be defined again while the variable is in scope
   (`syntax/variable-shadowed`).
-- `var` takes a name, optionally with a type: `var seen: [Int] = []`. With
-  the type, a wrong assignment is reported where it stands; without, GHC
-  may report it at another use of the variable.
+- `var` takes a name, optionally with a type: `var seen: [Int] = []`.
+- The first value gives the variable its type, for all of the code that
+  follows and for a loop that changes it. An assignment or a use with
+  another type is reported where it stands. Where the first value leaves the
+  type open (`var total = 0`, `var seen = []`), the first use that settles it
+  counts, and GHC reports the uses that do not agree with that one; write the
+  type to say which one is meant.
 - The value of `var x = e` is computed before the variable exists, so an
   `x` in it is the one from outside: `var n = n + 1` in a function with a
   parameter `n` starts from the parameter.
@@ -828,6 +880,16 @@ arithmetic, `==`, `<=`, `&&`, `||`, `++`, `<>`, `.` for composition, `<$>`,
 
 - "Not equal" is `!=`; `/=` is an error that says so. "Not" is the function
   `not(x)`.
+- There is no `c ? a : b` (`syntax/ternary`): write `if (c) a else b`. There
+  are no compound assignments (`syntax/compound-assignment`): `x += e` is
+  written `x = x + e`. The operators `?`, `+=`, `-=`, `*=`, `&&=`, `||=`,
+  `??=` and `++=` are errors between two operands, and a file cannot define
+  one of them (`syntax/reserved-operator`). A library that has an operator of
+  such a name is still in reach: the name in parentheses is the function,
+  `(+=)(counter, 1)`, which is also how an import list names it, and with the
+  name of its module the operator stands between its operands,
+  `counter L.+= 1`. An instance can define a member of its class that has
+  such a name.
 - An operator as a value is in parentheses: `foldr((+), 0, xs)`. There are no
   sections (`syntax/section`): write `x => x + 1`.
 - A function is not used as an infix operator: `div(a, b)`, `elem(x, xs)`.
@@ -980,14 +1042,24 @@ ages = map (\p -> p.age) [ann]
 - `{ ...p, field = value }` is a copy of `p` with other values in some
   fields; a path such as `city.zip` reaches into a field. `name` alone is
   short for `name = name`.
-- `p.name` reads a field. Different types can have fields of the same name.
-  An update of such a field needs the type of the record to be known (give
-  the function a signature), and even then GHC warns under `-Wall` that a
-  future version will not accept it (`-Wambiguous-fields`). No annotation
-  takes the warning away. Give the fields that are updated names of their
-  own, define the two types in different modules, or build the record anew:
-  `City { name = c.name, zip = zip }`.
-  There are no methods: `xs.map(f)` is the field `map` of `xs`.
+- `p.name` reads a field. Different types can have fields of the same name,
+  as `City` and `Person` above. There are no methods: `xs.map(f)` is the
+  field `map` of `xs`.
+- An update of a field whose name two record types share, such as
+  `{ ...p, name = "bob" }` here, is a problem if both fields are in scope
+  under that name, and for two types of one module they always are. Without
+  a signature that gives the type of the record GHC rejects the update as
+  ambiguous. With one it accepts the update and warns under `-Wall` that a
+  future version will not (`-Wambiguous-fields`); no annotation takes the
+  warning away, and `hint/ambiguous-field` explains it. Reading a field,
+  building a record and matching one are not affected. The ways around it:
+  - give the fields that are updated names of their own, `cityName` and
+    `personName`;
+  - define the two types in different modules, and where both are needed
+    import one of the modules with `as` only, so that one field alone has
+    the plain name (after `import Places as P`, `{ ...c, P.name = "Bern" }`
+    updates the other one);
+  - build the record anew: `City { name = "Bern", zip = c.zip }`.
 - A function body that is an update needs the `=`: `fn f(p) = { ...p, a = 1 }`.
 - There are no anonymous records (`syntax/object-literal`).
 

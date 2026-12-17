@@ -1,8 +1,67 @@
 {-# LINE 1 "declarations.curly" #-}
-{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{-# COLUMN 1 #-}module Declarations ({-* Data types -}Declarations.Colour(..), Declarations.Void, {-* Types -}Declarations.Name, {-* Classes -}{-* Values -}Declarations.limit, lo, Age(..)) where {
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{-# COLUMN 1 #-}module Declarations ({-* Data types -}Declarations.Colour(..), Declarations.Void, {-* Types -}Declarations.Name, {-* Classes -}{-* Values -}Declarations.limit, 
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+         lo, Age(..)) where {
+{-# LINE 5 "declarations.curly" #-}
        data Colour =                   Red |Green |Blue deriving stock ({-# COLUMN 29 #-}Show, Eq);
 data Pair a  b ={-# COLUMN 6 #-}Pair       a  b;
 data Person ={-# COLUMN 6 #-}Person               { name::String, age::{-# COLUMN 48 #-}!Int } deriving stock ({-# COLUMN 22 #-}Show);

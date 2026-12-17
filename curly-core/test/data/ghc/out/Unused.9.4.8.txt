@@ -15,15 +15,15 @@ src/Unused.curly:5:15: warning: [-Wtype-defaults]
           !spare
             -> curly'for
                  items
-                 (\ item curly'next1 !total
-                    -> let ... in case curly'set total (total + 1) of !total -> ...)
+                 (\ item curly'next1
+                    -> curly'var total (\ !total -> let ... in ...))
                  (\ !total -> total) total
       In a case alternative:
           !total
             -> case 1 of
                  !spare
                    -> curly'for
-                        items (\ item curly'next1 !total -> let ... in ...)
+                        items (\ item curly'next1 -> curly'var total (\ !total -> ...))
                         (\ !total -> total) total
   |
 5 |   var spare = 1
@@ -56,8 +56,11 @@ src/Unused.curly:26:3: warning: [-Wtype-defaults]
       In the expression:
         curly'for
           [1 .. n]
-          (\ k curly'next1 !acc
-             -> case curly'set acc (acc * 2) of !acc -> curly'next1 acc)
+          (\ k curly'next1
+             -> curly'var
+                  acc
+                  (\ !acc
+                     -> case curly'set acc (acc * 2) of !acc -> curly'next1 acc))
           (\ !acc -> show acc) acc
    |
 26 |   show(acc)

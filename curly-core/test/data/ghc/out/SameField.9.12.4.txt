@@ -1,0 +1,9 @@
+[1 of 1] Compiling SameField        ( gen/SameField.hs, nothing )
+src/SameField.curly:6:58: warning: [GHC-02256] [-Wambiguous-fields]
+    Ambiguous record update with parent type constructor ‘Person’.
+    This type-directed disambiguation mechanism will not be supported by -XDuplicateRecordFields in future releases of GHC.
+    Consider disambiguating using module qualification instead.
+  |
+6 | export fn rename(p: Person, n: String): Person = { ...p, name = n }
+  |                                                          ^^^^^^^^
+

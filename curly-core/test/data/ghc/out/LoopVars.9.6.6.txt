@@ -1,0 +1,141 @@
+[1 of 1] Compiling LoopVars         ( gen/LoopVars.hs, nothing )
+
+src/LoopVars.curly:6:9: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘curly'set’, namely ‘(show i)’
+      In the expression: curly'set i (show i)
+      In the expression: case curly'set i (show i) of !i -> curly'next1 i
+  |
+6 |     i = show(i)
+  |         ^^^^^^
+
+src/LoopVars.curly:13:10: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: i
+      In the expression:
+        if (i) then case curly'set i (i - 1) of !i -> curly'next1 i else i
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !i
+            -> if (i) then
+                   case curly'set i (i - 1) of !i -> curly'next1 i
+               else
+                   i)’
+   |
+13 |   while (i) {
+   |          ^
+
+src/LoopVars.curly:22:13: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the second argument of ‘(+)’, namely ‘n’
+      In the second argument of ‘curly'set’, namely ‘(i + n)’
+      In the expression: curly'set i (i + n)
+   |
+22 |     i = i + n
+   |             ^
+
+src/LoopVars.curly:24:3: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: i
+      In the expression:
+        if (n > 0) then
+            case curly'set i (i + n) of !i -> curly'next1 i
+        else
+            i
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !i
+            -> if (n > 0) then
+                   case curly'set i (i + n) of !i -> curly'next1 i
+               else
+                   i)’
+   |
+24 |   i
+   |   ^
+
+src/LoopVars.curly:32:15: error: [GHC-83865]
+    • Couldn't match expected type ‘[Char]’ with actual type ‘Int’
+    • In the second argument of ‘(++)’, namely ‘i’
+      In the expression: "left: " ++ i
+      In the expression:
+        if (i > 0) then
+            case curly'set i (i - 1) of !i -> curly'next1 i
+        else
+            "left: " ++ i
+   |
+32 |   "left: " ++ i
+   |               ^
+
+src/LoopVars.curly:42:14: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘curly'set’, namely ‘"many"’
+      In the expression: curly'set rows "many"
+      In the expression:
+        case curly'set rows "many" of !rows -> curly'next3 rows total
+   |
+42 |       rows = "many"
+   |              ^^^^^^
+
+src/LoopVars.curly:55:3: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: rows
+      In the third argument of ‘curly'for’, namely ‘(\ !rows -> rows)’
+      In the expression:
+        curly'for
+          xs
+          (\ row curly'next1
+             -> curly'var
+                  rows
+                  (\ !rows
+                     -> curly'for
+                          row
+                          (\ _ curly'next3
+                             -> curly'var
+                                  rows (\ !rows -> case curly'set rows "many" of !rows -> ...))
+                          (\ !rows -> curly'next1 rows) rows))
+          (\ !rows -> rows) rows
+   |
+55 |   rows
+   |   ^^^^
+
+src/LoopVars.curly:62:13: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘curly'set’, namely ‘(show x)’
+      In the expression: curly'set total (show x)
+      In the expression:
+        case curly'set total (show x) of !total -> curly'next1 total
+   |
+62 |     total = show(x)
+   |             ^^^^^^
+
+src/LoopVars.curly:70:14: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Char’
+    • In the second argument of ‘(==)’, namely ‘'x'’
+      In the expression: i == 'x'
+      In the expression:
+        if (i == 'x') then
+            curly'k1 i
+        else
+            case curly'set i (i - 1) of !i -> curly'next2 i
+   |
+70 |     if (i == 'x') { break }
+   |              ^^^
+
+src/LoopVars.curly:79:7: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the first argument of ‘not’, namely ‘s’
+      In the expression: not s
+      In the second argument of ‘curly'var’, namely ‘(\ !s -> not s)’
+   |
+79 |   not(s)
+   |       ^

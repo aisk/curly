@@ -1,88 +1,29 @@
 [1 of 1] Compiling LoopWhile        ( gen/LoopWhile.hs, nothing )
-src/LoopWhile.curly:8:3: error: [GHC-83865]
-    • Couldn't match expected type ‘Int’ with actual type ‘Bool’
+src/LoopWhile.curly:5:10: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
     • In the expression: i
       In the expression:
         if (i) then case curly'set i (i - 1) of !i -> curly'next1 i else i
-      In the first argument of ‘curly'while’, namely
-        ‘(\ curly'next1 !i
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !i
             -> if (i) then
                    case curly'set i (i - 1) of !i -> curly'next1 i
                else
                    i)’
   |
-8 |   i
-  |   ^
+5 |   while (i) {
+  |          ^
 
-src/LoopWhile.curly:8:6: error: [GHC-83865]
-    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
-    • In the second argument of ‘curly'while’, namely ‘i’
-      In the expression:
-        curly'while
-          (\ curly'next1 !i
-             -> if (i) then
-                    case curly'set i (i - 1) of !i -> curly'next1 i
-                else
-                    i)
-          i
-      In a case alternative:
-          !i
-            -> curly'while
-                 (\ curly'next1 !i
-                    -> if (i) then
-                           case curly'set i (i - 1) of !i -> curly'next1 i
-                       else
-                           i)
-                 i
-  |
-8 |   i
-  |      ^
-
-src/LoopWhile.curly:16:3: error: [GHC-83865]
+src/LoopWhile.curly:14:9: error: [GHC-83865]
     • Couldn't match type ‘[Char]’ with ‘Int’
       Expected: Int
         Actual: String
-    • In the expression: i
-      In the expression:
-        if (i > 0) then
-            case curly'set i (show i) of !i -> curly'next1 i
-        else
-            i
-      In the first argument of ‘curly'while’, namely
-        ‘(\ curly'next1 !i
-            -> if (i > 0) then
-                   case curly'set i (show i) of !i -> curly'next1 i
-               else
-                   i)’
+    • In the second argument of ‘curly'set’, namely ‘(show i)’
+      In the expression: curly'set i (show i)
+      In the expression: case curly'set i (show i) of !i -> curly'next1 i
    |
-16 |   i
-   |   ^
-
-src/LoopWhile.curly:16:6: error: [GHC-83865]
-    • Couldn't match type ‘Int’ with ‘[Char]’
-      Expected: String
-        Actual: Int
-    • In the second argument of ‘curly'while’, namely ‘i’
-      In the expression:
-        curly'while
-          (\ curly'next1 !i
-             -> if (i > 0) then
-                    case curly'set i (show i) of !i -> curly'next1 i
-                else
-                    i)
-          i
-      In a case alternative:
-          !i
-            -> curly'while
-                 (\ curly'next1 !i
-                    -> if (i > 0) then
-                           case curly'set i (show i) of !i -> curly'next1 i
-                       else
-                           i)
-                 i
-   |
-16 |   i
-   |      ^
+14 |     i = show(i)
+   |         ^^^^^^
 
 src/LoopWhile.curly:22:26: error: [GHC-83865]
     • Couldn't match type ‘[Char]’ with ‘Int’
@@ -94,8 +35,8 @@ src/LoopWhile.curly:22:26: error: [GHC-83865]
             "big"
         else
             case curly'set i (i + 1) of !i -> curly'next1 i
-      In the first argument of ‘curly'while’, namely
-        ‘(\ curly'next1 !i
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !i
             -> if (i > 10) then
                    "big"
                else
@@ -133,8 +74,8 @@ src/LoopWhile.curly:43:3: error: [GHC-83865]
               !acc -> case curly'set i (i - 1) of !i -> curly'next1 acc i
         else
             length acc
-      In the first argument of ‘curly'while’, namely
-        ‘(\ curly'next1 !acc !i
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !i
             -> if (i > 0) then
                    case curly'set acc (acc ++ show i) of
                      !acc -> case curly'set i (i - 1) of !i -> ...
@@ -144,10 +85,10 @@ src/LoopWhile.curly:43:3: error: [GHC-83865]
 43 |   length(acc)
    |   ^^^^^^^^^^
 
-src/LoopWhile.curly:49:33: error: [GHC-83865]
+src/LoopWhile.curly:49:14: error: [GHC-83865]
     • Couldn't match expected type ‘Int’ with actual type ‘Char’
-    • In the first argument of ‘curly'k1’, namely ‘i’
-      In the expression: curly'k1 i
+    • In the second argument of ‘(==)’, namely ‘'x'’
+      In the expression: i == 'x'
       In the expression:
         if (i == 'x') then
             curly'k1 i
@@ -155,90 +96,18 @@ src/LoopWhile.curly:49:33: error: [GHC-83865]
             case curly'set i (i - 1) of !i -> curly'next2 i
    |
 49 |     if (i == 'x') { break }
-   |                                 ^
+   |              ^^^
 
-src/LoopWhile.curly:50:40: error: [GHC-83865]
-    • Couldn't match expected type ‘Int’ with actual type ‘Char’
-    • In the first argument of ‘curly'k1’, namely ‘i’
-      In the expression: curly'k1 i
-      In the expression:
-        if (i > 0) then
-            if (i == 'x') then
-                curly'k1 i
-            else
-                case curly'set i (i - 1) of !i -> curly'next2 i
-        else
-            curly'k1 i
-   |
-50 |     i = i - 1
-   |                                        ^
-
-src/LoopWhile.curly:50:43: error: [GHC-83865]
-    • Couldn't match expected type ‘Char’ with actual type ‘Int’
-    • In the second argument of ‘curly'while’, namely ‘i’
-      In the expression:
-        curly'while
-          (\ curly'next2 !i
-             -> if (i > 0) then
-                    if (i == 'x') then
-                        curly'k1 i
-                    else
-                        case curly'set i (i - 1) of !i -> curly'next2 i
-                else
-                    curly'k1 i)
-          i
-      In the second argument of ‘curly'join’, namely
-        ‘(\ curly'k1
-            -> curly'while
-                 (\ curly'next2 !i
-                    -> if (i > 0) then
-                           if (i == 'x') then
-                               curly'k1 i
-                           else
-                               case curly'set i (i - 1) of !i -> ...
-                       else
-                           curly'k1 i)
-                 i)’
-   |
-50 |     i = i - 1
-   |                                           ^
-
-src/LoopWhile.curly:62:7: error: [GHC-83865]
+src/LoopWhile.curly:59:9: error: [GHC-83865]
     • Couldn't match type ‘Int’ with ‘[Char]’
       Expected: String
         Actual: Int
-    • In the expression: s
-      In the expression: (i, s)
+    • In the second argument of ‘curly'set’, namely ‘i’
+      In the expression: curly'set s i
       In the expression:
-        if (i > 0) then
-            case curly'set s i of
-              !s -> case curly'set i (i - 1) of !i -> curly'next1 i s
-        else
-            (i, s)
+        case curly'set s i of
+          !s -> case curly'set i (i - 1) of !i -> curly'next1 i s
    |
-62 |   (i, s)
-   |       ^
-
-src/LoopWhile.curly:62:13: error: [GHC-83865]
-    • Couldn't match type ‘[Char]’ with ‘Int’
-      Expected: Int
-        Actual: String
-    • In the third argument of ‘curly'while’, namely ‘s’
-      In the expression:
-        curly'while
-          (\ curly'next1 !i !s
-             -> if (i > 0) then
-                    case curly'set s i of !s -> case curly'set i (i - 1) of !i -> ...
-                else
-                    (i, s))
-          i s
-      In a case alternative:
-          !s
-            -> curly'while
-                 (\ curly'next1 !i !s
-                    -> if (i > 0) then case curly'set s i of !s -> ... else (i, s))
-                 i s
-   |
-62 |   (i, s)
-   |             ^
+59 |     s = i
+   |         ^
 

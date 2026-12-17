@@ -1,0 +1,6 @@
+module SameField2
+
+export data City deriving Show { name: String, zip: Int }
+export data Person deriving Show { name: String, age: Int }
+
+export fn rename(p, n) = { ...p, name = n }

@@ -1,0 +1,12 @@
+module SameField
+
+export data City deriving Show { name: String, zip: Int }
+export data Person deriving Show { name: String, age: Int }
+
+export fn rename(p: Person, n: String): Person = { ...p, name = n }
+
+export fn older(p: Person): Person = { ...p, age = p.age + 1 }
+
+export fn rebuilt(p: Person, n: String): Person = Person { name = n, age = p.age }
+
+export fn label(p: Person, c: City): String = p.name ++ " of " ++ c.name

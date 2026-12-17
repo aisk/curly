@@ -1,0 +1,80 @@
+module LoopVars
+
+export fn wrongAssign(n: Int): Int {
+  var i = n
+  while (i > 0) {
+    i = show(i)
+  }
+  i
+}
+
+export fn wrongCondition(n: Int): Int {
+  var i = n
+  while (i) {
+    i = i - 1
+  }
+  i
+}
+
+export fn wrongInitial(n: Int): Int {
+  var i = "x"
+  while (n > 0) {
+    i = i + n
+  }
+  i
+}
+
+export fn wrongAfter(n: Int): String {
+  var i = n
+  while (i > 0) {
+    i = i - 1
+  }
+  "left: " ++ i
+}
+
+export fn nested(xs: [[Int]]): Int {
+  var total = length(xs)
+  var rows = length(xs)
+  for (let row <- xs) {
+    rows = rows + 1
+    for (let x <- row) {
+      total = total + x
+      rows = "many"
+    }
+  }
+  total + rows
+}
+
+export fn openType(xs: [[Int]]): Int {
+  var rows = 0
+  for (let row <- xs) {
+    for (let _ <- row) {
+      rows = "many"
+    }
+  }
+  rows
+}
+
+export fn forAssign(xs: [Int]): Int {
+  var total = length(xs)
+  for (let x <- xs) {
+    if (x < 0) { continue }
+    total = show(x)
+  }
+  total
+}
+
+export fn afterBreak(n: Int): Int {
+  var i = n
+  while (i > 0) {
+    if (i == 'x') { break }
+    i = i - 1
+  }
+  i
+}
+
+export fn afterBranch(n: Int): Bool {
+  var s = n
+  if (n > 3) { s = s + 1 }
+  not(s)
+}

@@ -21,16 +21,16 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
 
    total bank = (case
             0 of { !sum -> curly'for
-                 (Map.elems bank) (\acc curly'next1 !sum ->
+                 (Map.elems bank) (\acc curly'next1 -> curly'var sum (\ !sum ->
     if (acc.balance < 0) then curly'next1 sum else case curly'set sum
-         (sum + acc.balance) of { !sum -> curly'next1 sum }) (\ !sum ->
+         (sum + acc.balance) of { !sum -> curly'next1 sum })) (\ !sum ->
 
   sum) sum }
 ); collatz :: Int -> Int;
 
    collatz start = (case
           start of { !n -> case
-              0 of { !count -> curly'while (\curly'next1 !count !n -> if
+              0 of { !count -> curly'while (\curly'next1 -> curly'var count (\ !count -> curly'var n (\ !n -> if
         (n /= 1) then case curly'set count
            (count + 1) of { !count ->
     if (even n ) then case curly'set n
@@ -39,7 +39,7 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
 
        (3 * n + 1) of { !n -> curly'next1 count n } } else
 
-  count) count n } }
+  count))) count n } }
 ); find2 :: [Int] -> [Int] -> Int -> Maybe (Int, Int);
 
    find2 xs         ys         want = (curly'for
@@ -51,19 +51,19 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
 
    sumPoints ps = (case
                0 of { !(t :: Int) -> curly'for
-                          ps (\curly'x1 curly'next1 !t -> case curly'x1 of { Point x y | Curly.null [] -> case curly'set t (t + x * y) of { !t -> curly'next1 t }; _ -> curly'next1 t }) (\ !t ->
+                          ps (\curly'x1 curly'next1 -> curly'var t (\ !t -> case curly'x1 of { Point x y | Curly.null [] -> case curly'set t (t + x * y) of { !t -> curly'next1 t }; _ -> curly'next1 t })) (\ !t ->
   t) t }
 ); justs :: [Maybe Int] -> Int;
 
    justs ms = (case
           0 of { !t -> case
-             0 of { !seen -> curly'join (\ !seen !t ->
+             0 of { !seen -> curly'join (curly'var seen (\ !seen -> curly'var t (\ !t ->
 
 
 
 
 
-  t * 1000 + seen) (\curly'k1 -> curly'for ms (\curly'x2 curly'next2 !seen !t -> case curly'x2 of { Just x | Curly.null [] -> case curly'set seen (seen + 1) of { !seen -> if (x > 100) then curly'k1 seen t else case curly'set t (t + x) of { !t -> curly'next2 seen t } }; _ -> curly'next2 seen t }) (\ !seen !t -> curly'k1 seen t) seen t) } }
+  t * 1000 + seen))) (\curly'k1 -> curly'for ms (\curly'x2 curly'next2 -> curly'var seen (\ !seen -> curly'var t (\ !t -> case curly'x2 of { Just x | Curly.null [] -> case curly'set seen (seen + 1) of { !seen -> if (x > 100) then curly'k1 seen t else case curly'set t (t + x) of { !t -> curly'next2 seen t } }; _ -> curly'next2 seen t }))) (\ !seen !t -> curly'k1 seen t) seen t) } }
 ); parse :: String -> Either String Int;
 
    parse s = (curly'join (\
@@ -98,30 +98,30 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
 ); guess :: Int;
 
    guess = (case
-          0 of { !i -> curly'while (\curly'next1 !i -> case curly'set i
+          0 of { !i -> curly'while (\curly'next1 -> curly'var i (\ !i -> case curly'set i
 
        (i + 1) of { !i ->
-    if (i * i > 200) then     i else curly'next1 i }) i }
+    if (i * i > 200) then     i else curly'next1 i })) i }
 
 ); both :: Bool -> Bool -> Int;
 
    both c        d = (case
-          1 of { !x -> curly'join (\ !x -> case
+          1 of { !x -> curly'join (curly'var x (\ !x -> case
 
-          x of { !y -> curly'join (\ !y ->
+          x of { !y -> curly'join (curly'var y (\ !y ->
 
-  x * 100 + y) (\curly'k1 -> case () of { _ | Just z <- lookup x [(2, 5)], z > 1 -> case curly'set y z of { !y -> curly'k1 y }; _ -> curly'k1 y }) }) (\curly'k1 -> if (c) then case curly'set x 2 of { !x -> curly'k1 x } else if (d) then case curly'set x (x + 10) of { !x -> curly'k1 x } else curly'k1 x) }
+  x * 100 + y)) (\curly'k1 -> case () of { _ | Just z <- lookup x [(2, 5)], z > 1 -> case curly'set y z of { !y -> curly'k1 y }; _ -> curly'k1 y }) })) (\curly'k1 -> if (c) then case curly'set x 2 of { !x -> curly'k1 x } else if (d) then case curly'set x (x + 10) of { !x -> curly'k1 x } else curly'k1 x) }
 ); popAll :: [Int] -> [Int];
 
    popAll q0 = (case
           q0 of { !q -> case
-            [] of { !out -> curly'while (\curly'next1 !out !q -> case () of { _ |
+            [] of { !out -> curly'while (\curly'next1 -> curly'var out (\ !out -> curly'var q (\ !q -> case () of { _ |
              (x :   rest) <-q -> case curly'set q
         rest of { !q ->
     if (x == 0) then curly'next1 out q else case curly'set out
           (x :   out) of { !out -> curly'next1 out q } }; _ ->
 
-  out }) out q } }
+  out }))) out q } }
 ); main :: IO ();
 
    main = (do {
@@ -156,13 +156,13 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
     pure x; curly'next1 } }) (Curly.pure ());
 
   if (a > 100) then do { putStrLn "never" } else Curly.pure (); case
-          0 of { !i -> curly'while (\curly'next1 !i -> if
+          0 of { !i -> curly'while (\curly'next1 -> curly'var i (\ !i -> if
         (i < 3) then do {
     putStr(show i); case curly'set i
        (i + 1) of { !i -> curly'next1 i } } else do {
 
   putStrLn "";
   if (i == 3) then     putStrLn "done" else
-  putStrLn "not reached" }) i } }
-); curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}
+  putStrLn "not reached" })) i } }
+); curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}; curly'var :: a -> (a -> r) -> a -> r; curly'var _ curly'f = curly'f; {-# INLINE curly'var #-}
 }

@@ -170,7 +170,6 @@ unexpected what = do
   t <- cur
   t1 <- peek 1
   l <- getLast
-  ternary <- questionBefore
   let glued = [r | tokKind t `elem` [TkVarSym, TkConSym], r <- ["=>", "->", "<-", "="], r `T.isPrefixOf` tokText t]
   case () of
     _ | isKw "else" t -> syntaxError "syntax/else-without-if"
@@ -181,8 +180,6 @@ unexpected what = do
           "a lambda uses `=>`: `x => e`; `->` is only for `match` alternatives and function types"
       | isKw "where" t, l == LExpr -> syntaxError "syntax/where-block"
           "`where` does not start local definitions: put them into the body, `{ let x = …; e }`; `where` is only followed by constraints, in front of the body"
-      | l == LExpr, isSym ":" t, ternary -> syntaxError "syntax/ternary"
-          "there is no `c ? a : b`: a choice between two values is `if (c) a else b`"
       | l == LExpr, isSym ":" t -> syntaxError "syntax/annotation-needs-parens"
           "a type annotation on an expression needs parentheses: `(e : T)`"
       | isK TkComma t, what == "`;` or a line break" -> syntaxError "syntax/unexpected-token"
@@ -193,12 +190,6 @@ unexpected what = do
           ("`" <> tokText t <> "` is read as a single operator; is a space missing after `" <> r <> "`?")
       | otherwise -> syntaxError "syntax/unexpected-token"
           ("unexpected " <> describe t <> "; expected " <> what)
-
--- Is there a `?` operator earlier in the statement the cursor is in?
-questionBefore :: P Bool
-questionBefore = do
-  before <- takeWhile (not . isK TkSemi) <$> tokensBefore 64
-  pure (any (\t -> isK TkVarSym t && tokText t == "?") before)
 
 expectSym :: Text -> P Bool
 expectSym s = do
@@ -623,13 +614,17 @@ pCommonDecl place m mods = do
       InBlock -> "a local " <> w
       _ -> "a member of a class or an instance"
 
--- The name of a function: @vname | '(' op ')'@
-pBinderName :: P ()
-pBinderName = do
+-- The name of a function: @vname | '(' op ')'@.  An instance gives the
+-- members of its class their names, whatever they are.
+pBinderName :: Where -> P ()
+pBinderName place = do
   t <- cur
+  t1 <- peek 1
   case () of
     _ | isVName t -> bumpAs KName
-      | isK TkOpenParen t -> pParenOp
+      | isK TkOpenParen t -> do
+          when (place /= InInstance) (reservedOperator t1)
+          pParenOp
       | isCon t -> do
           softError "syntax/fn-constructor-name" (tokSpan t) "the name of a function starts with a lower-case letter"
           bumpAs KName
@@ -647,6 +642,7 @@ pFixity m = do
       t <- cur
       if isSymbolKind (tokKind t) && not (isSym "=" t) || isK TkBacktick t
         then do
+          reservedOperator t
           bump
           t' <- cur
           when (isK TkComma t') (bump >> ops)
@@ -709,7 +705,7 @@ pFn place m = do
     then syntaxError "syntax/fn-cases"
       "`fn { … }` is not available: write a lambda with a `match`, `(x, y) => match (x, y) { … }`"
     else do
-      pBinderName
+      pBinderName place
       g <- cur
       when (isK TkTightLt g) pGenerics
       p <- cur
@@ -1363,10 +1359,11 @@ pBlock ctx = node KEBlock $ do
   n1 <- diagnosticCount
   closer <- prevToken
   let sp = maybe (tokSpan open) tokSpan closer
-  when (n1 == n0 && lastTag `notElem` [StExpr, StAssign] && tokMatch open >= 0) $
+  -- a block without statements is for the checks of "Curly.Control": it
+  -- can be a branch that does nothing
+  when (n1 == n0 && count > 0 && lastTag `notElem` [StExpr, StAssign] && tokMatch open >= 0) $
     softError "syntax/block-must-end-with-expression" sp
-      (if count == 0 then "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (an action that does nothing is `pure(())`)"
-       else "the last statement of a block must be an expression, which is the block's value")
+      "the last statement of a block must be an expression, which is the block's value"
   where
     -- the parameters of a trailing block: everything up to the `}` is the
     -- body of the function
@@ -1521,9 +1518,39 @@ checkPipe = do
         ("`" <> tokText t <> "` next to `|>` needs parentheses: `|>` binds weaker than every operator, so this would be `(a " <> tokText t <> " b) |> f`")
     _ -> pure ()
 
+-- `?` and the compound assignments of other languages.  As infix operators
+-- they are errors; a library that has an operator of such a name is reached
+-- with the name in parentheses, `(+=)(a, b)`, or with the name of its
+-- module, `a L.+= b`.
+compoundAssignments :: [Text]
+compoundAssignments = ["+=", "-=", "*=", "&&=", "||=", "??=", "++="]
+
+compoundAssignment :: Token -> Text
+compoundAssignment t =
+  "there are no compound assignments: a variable declared with `var x = …` gets a new value with "
+    <> (if op == "??" then "an assignment that is written out, `x = fromMaybe(e, x)`" else "`x = x " <> op <> " e`")
+    <> "; an operator of a library that has this name is applied as a function, `(" <> tokText t <> ")(a, b)`"
+  where op = T.dropEnd 1 (tokText t)
+
+ternary :: Text
+ternary = "there is no `c ? a : b`: a choice between two values is `if (c) a else b`; an operator of a library that has this name is applied as a function, `(?)(a, b)`"
+
+-- The definition of an operator that cannot be used between its operands.
+reservedOperator :: Token -> P ()
+reservedOperator t
+  | isK TkVarSym t, tokText t == "?" || tokText t `elem` compoundAssignments =
+      softError "syntax/reserved-operator" (tokSpan t)
+        ("an operator cannot be named `" <> tokText t <> "`: "
+          <> (if tokText t == "?" then "`c ? a : b` is not available" else "compound assignments are not available")
+          <> ", and `a " <> tokText t <> " b` is an error wherever it is written; choose another name")
+  | otherwise = pure ()
+
 -- Operators that are not available, or not in this position.
 checkOperator :: Token -> P ()
 checkOperator t
+  | isK TkVarSym t, tokText t == "?" = syntaxErrorAt "syntax/ternary" (tokSpan t) ternary
+  | isK TkVarSym t, tokText t `elem` compoundAssignments =
+      syntaxErrorAt "syntax/compound-assignment" (tokSpan t) (compoundAssignment t)
   | isK TkVarSym t, tokText t `elem` ["$", "$!"] = softError "syntax/dollar" (tokSpan t)
       ("`" <> tokText t <> "` is not used: write the call with parentheses, `f(g(x))`, or with a block, `f(x) { … }`"
        <> (if tokText t == "$!" then "; to evaluate an argument first, bind it with `let !y = …`" else ""))

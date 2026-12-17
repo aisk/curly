@@ -15,15 +15,17 @@ src/Classes.curly:5:17: error: [GHC-25897]
       In the expression:
         curly'for
           xs
-          (\ _ curly'next1 !n
-             -> case curly'set n (n + 1) of !n -> curly'next1 n)
+          (\ _ curly'next1
+             -> curly'var
+                  n (\ !n -> case curly'set n (n + 1) of !n -> curly'next1 n))
           (\ !n -> n) n
       In a case alternative:
           !n
             -> curly'for
                  xs
-                 (\ _ curly'next1 !n
-                    -> case curly'set n (n + 1) of !n -> curly'next1 n)
+                 (\ _ curly'next1
+                    -> curly'var
+                         n (\ !n -> case curly'set n (n + 1) of !n -> curly'next1 n))
                  (\ !n -> n) n
     • Relevant bindings include
         xs :: t a (bound at src/Classes.curly:3:25)
@@ -45,23 +47,25 @@ src/Classes.curly:12:12: error: [GHC-39999]
     • In the expression:
         curly'for
           mempty
-          (\ _ curly'next1 !n
-             -> case curly'set n (n + 1) of !n -> curly'next1 n)
+          (\ _ curly'next1
+             -> curly'var
+                  n (\ !n -> case curly'set n (n + 1) of !n -> curly'next1 n))
           (\ !n -> n) n
       In a case alternative:
           !n
             -> curly'for
                  mempty
-                 (\ _ curly'next1 !n
-                    -> case curly'set n (n + 1) of !n -> curly'next1 n)
+                 (\ _ curly'next1
+                    -> curly'var
+                         n (\ !n -> case curly'set n (n + 1) of !n -> curly'next1 n))
                  (\ !n -> n) n
       In the expression:
         case 0 of
           !n
             -> curly'for
                  mempty
-                 (\ _ curly'next1 !n
-                    -> case curly'set n (n + 1) of !n -> curly'next1 n)
+                 (\ _ curly'next1
+                    -> curly'var n (\ !n -> case curly'set n (n + 1) of !n -> ...))
                  (\ !n -> n) n
    |
 12 |   var n = 0
@@ -83,15 +87,17 @@ src/Classes.curly:13:17: error: [GHC-39999]
       In the expression:
         curly'for
           mempty
-          (\ _ curly'next1 !n
-             -> case curly'set n (n + 1) of !n -> curly'next1 n)
+          (\ _ curly'next1
+             -> curly'var
+                  n (\ !n -> case curly'set n (n + 1) of !n -> curly'next1 n))
           (\ !n -> n) n
       In a case alternative:
           !n
             -> curly'for
                  mempty
-                 (\ _ curly'next1 !n
-                    -> case curly'set n (n + 1) of !n -> curly'next1 n)
+                 (\ _ curly'next1
+                    -> curly'var
+                         n (\ !n -> case curly'set n (n + 1) of !n -> curly'next1 n))
                  (\ !n -> n) n
    |
 13 |   for (let _ <- mempty) {
@@ -139,8 +145,10 @@ src/Classes.curly:30:15: error: [GHC-39999]
           !total
             -> curly'for
                  xs
-                 (\ x curly'next1 !total
-                    -> case curly'set total (total + x) of !total -> curly'next1 total)
+                 (\ x curly'next1
+                    -> curly'var
+                         total
+                         (\ !total -> case curly'set total (total + x) of !total -> ...))
                  (\ !total -> total) total
       In an equation for ‘sumAny’:
           sumAny xs
@@ -148,8 +156,10 @@ src/Classes.curly:30:15: error: [GHC-39999]
                  !total
                    -> curly'for
                         xs
-                        (\ x curly'next1 !total
-                           -> case curly'set total (total + x) of !total -> curly'next1 total)
+                        (\ x curly'next1
+                           -> curly'var
+                                total
+                                (\ !total -> case curly'set total (total + x) of !total -> ...))
                         (\ !total -> total) total)
    |
 30 |   var total = 0
@@ -164,8 +174,8 @@ src/Classes.curly:39:12: error: [GHC-39999]
     • In the expression: y > x
       In the expression:
         if (y > x) then case curly'set y x of !y -> curly'next1 y else y
-      In the first argument of ‘curly'while’, namely
-        ‘(\ curly'next1 !y
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !y
             -> if (y > x) then
                    case curly'set y x of !y -> curly'next1 y
                else

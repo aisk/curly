@@ -36,8 +36,11 @@ src/TextDefault.curly:16:3: error:
       In the expression:
         curly'for
           names
-          (\ name curly'next1 !all
-             -> case curly'set all (all ++ name) of !all -> curly'next1 all)
+          (\ name curly'next1
+             -> curly'var
+                  all
+                  (\ !all
+                     -> case curly'set all (all ++ name) of !all -> curly'next1 all))
           (\ !all -> all) all
    |
 16 |   all
@@ -63,8 +66,9 @@ src/TextDefault.curly:38:3: error:
       In the expression:
         curly'for
           xs
-          (\ x curly'next1 !s
-             -> case curly'set s ("" <> s <> x) of !s -> curly'next1 s)
+          (\ x curly'next1
+             -> curly'var
+                  s (\ !s -> case curly'set s ("" <> s <> x) of !s -> curly'next1 s))
           (\ !s -> s) s
    |
 38 |   s

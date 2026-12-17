@@ -1,0 +1,8 @@
+[1 of 1] Compiling SameField        ( gen/SameField.hs, nothing )
+
+src/SameField.curly:6:58: warning: [-Wambiguous-fields]
+    The record update p {name = n} with type Person is ambiguous.
+    This will not be supported by -XDuplicateRecordFields in future releases of GHC.
+  |
+6 | export fn rename(p: Person, n: String): Person = { ...p, name = n }
+  |                                                          ^^^^^^^^

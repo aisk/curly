@@ -325,7 +325,9 @@ capturedHints sources diagnostics versions =
       , ("BlockValue", [(5, "block-value"), (10, "block-value"), (16, "block-value")])
       , ("IfStmt", [(9, "pure-block"), (9, "if-without-else"), (19, "if-without-else"), (33, "block-value"), (42, "pure-block")])
       , ("LoopFor", [(6, "for-collection"), (34, "for-collection"), (42, "return-value"), (83, "block-value")])
-      , ("LoopWhile", [(8, "loop-variable"), (16, "loop-variable"), (49, "loop-variable"), (50, "loop-variable"), (50, "loop-variable"), (62, "loop-variable")])
+      , ("LoopWhile", [])
+      , ("SameField", [(6, "ambiguous-field")])
+      , ("SameField2", [(6, "ambiguous-field")])
       , ("Strings", [(3, "interpolation"), (5, "interpolation"), (9, "interpolation")])
       , ("TextDefault", [(7, "interpolation")])
       , ("TupleArg", [(9, "tuple-argument"), (11, "tuple-argument"), (13, "tuple-argument")])
@@ -365,7 +367,7 @@ hintCases =
         [ "let-bind", "empty-call", "field-access", "operator-name", "string-plus", "constraint-arrow", "kind-annotation"
         , "binder-list", "trailing-block", "hole", "extension", "not-stock-derivable", "failed-pattern", "tuple-parameter"
         , "interpolation", "return-value", "single-quotes", "generated-signature", "for-collection", "tuple-argument"
-        , "if-without-else", "loop-variable", "block-value", "pure-block" ])
+        , "if-without-else", "ambiguous-field", "block-value", "pure-block" ])
   , testCase "for-collection" $ do
       let src = "fn f(n: Int, t: Text): Int {\n  for (let x <- n) {\n    if (x > 3) { return x }\n  }\n  for (let c <- t, let y <- n) {\n    if (y > c) { return y }\n  }\n  0\n}\n"
       fired src (diag 2 17 (Just 83865) (mismatchMsg "t2 Int" "Int")) @?= ["for-collection"]
@@ -403,16 +405,23 @@ hintCases =
       fired src (diag 4 16 (Just 83865) (mismatchMsg "IO ()" "Int")) @?= []
       fired src (diag 2 16 (Just 83865) (mismatchMsg "Bool" "Int")) @?= []
       fired src (diag 2 7 (Just 83865) (mismatchMsg "m0 ()" "Int")) @?= []
-  , testCase "loop-variable" $ do
-      let src = "fn f(n: Int): Int {\n  var i = n\n  while (i) {\n    i = i - 1\n  }\n  i\n}\n"
-          msg helper = mismatchMsg "Bool" "Int" <> "\n• In the second argument of ‘" <> helper <> "’, namely ‘i’"
-      fired src (diag 6 6 (Just 83865) (msg "curly'while")) @?= ["loop-variable"]
-      fired src (diag 6 6 (Just 83865) (mismatchMsg "Int" "Char" <> "\n• In the first argument of ‘curly'k1’, namely ‘i’")) @?= ["loop-variable"]
-      assertBool "the text" ("`var i: T = …`" `T.isInfixOf` hintText' src (diag 6 6 Nothing (msg "curly'while")))
-      -- at a token of the source; a function of the user; a name that is no variable
-      fired src (diag 6 3 (Just 83865) (msg "curly'while")) @?= []
-      fired src (diag 6 6 (Just 83865) (msg "while")) @?= []
-      fired src (diag 6 6 (Just 83865) (mismatchMsg "Bool" "Int" <> "\n• In the second argument of ‘curly'while’, namely ‘n’")) @?= []
+  , testCase "ambiguous-field" $ do
+      let src = "data A { name: String }\ndata B { name: String, size: Int }\nfn f(a: A): A = { ...a, name = \"x\" }\nfn g(b) = { ...b, name = \"x\" }\nlet h = B { name = \"x\", size = 1 }\n"
+          warning line col text = (diag line col (Just 2256) text) { ghcSeverity = GhcWarning, ghcFlags = ["ambiguous-fields"] }
+          old = "The record update a {name = \"x\"} with type A is ambiguous.\nThis will not be supported by -XDuplicateRecordFields in future releases of GHC."
+          new = "Ambiguous record update with parent type constructor ‘A’.\nThis type-directed disambiguation mechanism will not be supported by -XDuplicateRecordFields in future releases of GHC."
+      fired src (warning 3 25 old) @?= ["ambiguous-field"]
+      fired src (warning 3 25 new) @?= ["ambiguous-field"]
+      assertBool "the field" ("a field `name`" `T.isInfixOf` hintText' src (warning 3 25 old))
+      assertBool "the warning" ("warns that a future version will not" `T.isInfixOf` hintText' src (warning 3 25 new))
+      fired src (diag 4 16 (Just 99339) "• Record update is ambiguous, and requires a type signature\n• In the expression: b {name = \"x\"}") @?= ["ambiguous-field"]
+      fired src (diag 4 16 (Just 99339) "• Ambiguous record update with field ‘name’\n  This field appears in both datatypes ‘A’ and ‘B’") @?= ["ambiguous-field"]
+      assertBool "the signature" ("A signature that gives the type" `T.isInfixOf` hintText' src (diag 4 16 Nothing "• Record update is ambiguous, and requires a type signature"))
+      assertBool "the field of the record" ("a field `name`" `T.isInfixOf` hintText' src (diag 4 16 Nothing "• Record update is ambiguous, and requires a type signature"))
+      -- the warning about a selector; another warning in an update; a construction, which is no update
+      fired src (warning 3 25 "The field ‘name’ belonging to type A is ambiguous.") @?= []
+      fired src ((diag 3 25 (Just 40910) "Defined but not used: ‘name’") { ghcSeverity = GhcWarning, ghcFlags = ["unused-top-binds"] }) @?= []
+      fired src (warning 5 13 old) @?= []
   , testCase "block-value" $ do
       let src = "fn f(n: Int): IO<Int> {\n  putStrLn(\"x\")\n  n\n}\nfn g(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    print(x)\n    x\n  }\n  pure(())\n}\nfn h(n: Int): IO<Int> = n\n"
       fired src (diag 3 3 (Just 83865) (mismatchMsg "IO Int" "Int")) @?= ["block-value"]

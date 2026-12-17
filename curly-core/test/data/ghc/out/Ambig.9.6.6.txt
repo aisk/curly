@@ -20,11 +20,10 @@ src/Ambig.curly:22:14: error: [GHC-39999]
           !best
             -> curly'for
                  words
-                 (\ w curly'next1 !best
-                    -> if (read w > best) then
-                           case curly'set best (read w) of !best -> ...
-                       else
-                           curly'next1 best)
+                 (\ w curly'next1
+                    -> curly'var
+                         best
+                         (\ !best -> if (read w > best) then ... else curly'next1 best))
                  (\ _ -> "done") best
       In an equation for ‘readLoop’:
           readLoop words
@@ -32,11 +31,10 @@ src/Ambig.curly:22:14: error: [GHC-39999]
                  !best
                    -> curly'for
                         words
-                        (\ w curly'next1 !best
-                           -> if (read w > best) then
-                                  case curly'set best (read w) of !best -> ...
-                              else
-                                  curly'next1 best)
+                        (\ w curly'next1
+                           -> curly'var
+                                best
+                                (\ !best -> if (read w > best) then ... else curly'next1 best))
                         (\ _ -> "done") best)
    |
 22 |   var best = read("0")
@@ -46,7 +44,7 @@ src/Ambig.curly:24:17: error: [GHC-39999]
     • Ambiguous type variable ‘a0’ arising from a use of ‘>’
       prevents the constraint ‘(Ord a0)’ from being solved.
       Relevant bindings include
-        best :: a0 (bound at src/Ambig.curly:23:27)
+        best :: a0 (bound at src/Ambig.curly:23:48)
         curly'next1 :: a0 -> String (bound at src/Ambig.curly:23:14)
       Probable fix: use a type annotation to specify what ‘a0’ should be.
       Potentially matching instances:
@@ -65,8 +63,8 @@ src/Ambig.curly:24:17: error: [GHC-39999]
             case curly'set best (read w) of !best -> curly'next1 best
         else
             curly'next1 best
-      In the second argument of ‘curly'for’, namely
-        ‘(\ w curly'next1 !best
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !best
             -> if (read w > best) then
                    case curly'set best (read w) of !best -> curly'next1 best
                else

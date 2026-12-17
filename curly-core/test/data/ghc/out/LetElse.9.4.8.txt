@@ -58,12 +58,13 @@ src/LetElse.curly:30:3: error:
       In the expression:
         curly'for
           ms
-          (\ m curly'next1 !total
-             -> case m of
-                  Just v
-                    -> case curly'set total (total + show v) of
-                         !total -> curly'next1 total
-                  _ -> curly'next1 total)
+          (\ m curly'next1
+             -> curly'var
+                  total
+                  (\ !total
+                     -> case m of
+                          Just v -> case curly'set total (total + show v) of !total -> ...
+                          _ -> curly'next1 total))
           (\ !total -> total) total
    |
 30 |   total

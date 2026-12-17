@@ -29,13 +29,13 @@ src/LoopFor.curly:57:22: error: [GHC-83865]
     • Couldn't match expected type ‘[a1]’ with actual type ‘Int’
     • In the second argument of ‘(++)’, namely ‘x’
     • Relevant bindings include
-        total : [a1] (bound at src/LoopFor.curly:56:27)
+        total : [a1] (bound at src/LoopFor.curly:56:49)
 
 src/LoopFor.curly:59:3: error: [GHC-83865]
     • Couldn't match expected type ‘Int’ with actual type ‘[a1]’
     • In the expression: total
     • Relevant bindings include
-        total : [a1] (bound at src/LoopFor.curly:57:39)
+        total : [a1] (bound at src/LoopFor.curly:57:40)
 
 src/LoopFor.curly:67:3: error: [GHC-83865]
     • Couldn't match type ‘[Char]’ with ‘Int’

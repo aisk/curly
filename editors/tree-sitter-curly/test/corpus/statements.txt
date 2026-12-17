@@ -516,3 +516,52 @@ fn collatz(start: Int): Int {
               (identifier)
               (identifier)))))
       (identifier))))
+
+================================================================================
+A branch that does nothing
+================================================================================
+
+fn f(c, m) {
+  if (c) { } else { g(c) }
+  match (m) {
+    Nothing -> { }
+    Just(x) -> g(x)
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier))
+      (parameter
+        (identifier)))
+    (block
+      (if_expression
+        (condition
+          (identifier))
+        (block)
+        (block
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (match_expression
+        (match_subjects
+          (identifier))
+        (match_body
+          (match_arm
+            (constructor)
+            (block))
+          (match_arm
+            (constructor_pattern
+              (constructor)
+              (pattern_arguments
+                (identifier)))
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))))))))

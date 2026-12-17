@@ -1,0 +1,10 @@
+src/LoopVars.curly:6:9-6:15 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LoopVars.curly:13:10-13:11 error | • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+src/LoopVars.curly:22:13-22:14 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/LoopVars.curly:24:3-24:4 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LoopVars.curly:32:15-32:16 error | • Couldn't match expected type ‘[Char]’ with actual type ‘Int’
+src/LoopVars.curly:42:14-42:20 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LoopVars.curly:55:3-55:7 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LoopVars.curly:62:13-62:19 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LoopVars.curly:70:14-70:17 error | • Couldn't match expected type ‘Int’ with actual type ‘Char’
+src/LoopVars.curly:79:7-79:8 error | • Couldn't match expected type ‘Bool’ with actual type ‘Int’

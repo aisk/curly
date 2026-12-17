@@ -130,7 +130,7 @@ rules =
   , ("hint/for-collection", forCollection)
   , ("hint/tuple-argument", tupleArgument)
   , ("hint/if-without-else", ifWithoutElse)
-  , ("hint/loop-variable", loopVariable)
+  , ("hint/ambiguous-field", ambiguousField)
   , ("hint/block-value", blockValue)
   , ("hint/pure-block", pureBlock)
   ]
@@ -235,10 +235,9 @@ operatorNames =
   , ("?.", "there is no optional chaining; apply a function inside a `Maybe` with `fmap(f, m)` or `f <$> m`.")
   , ("|>", "the pipe that passes a value to a function is `&` from Data.Function.")
   , ("<|", "a function is applied with parentheses: `f(x)`.")
-  ] ++ [(op, assignment) | op <- ["+=", "-=", "*=", "&&=", "||=", "??=", "++="]]
+  ]
   where
     notEqual = "inequality is `!=`."
-    assignment = "there are no compound assignments: a variable declared with `var x = …` gets a new value with `x = x + 1`, written out."
 
 -- An inserted expression of a string that has another type than the string.
 interpolation :: Site -> Maybe Text
@@ -558,23 +557,29 @@ ifWithoutElse s
       _ -> False
     numberForAction = says "arising from the literal" s && says "No instance for" s
 
--- A variable that has one type inside a loop and another around it: GHC
--- reports it where the translation passes the variable on.
-loopVariable :: Site -> Maybe Text
-loopVariable s = do
-  if isNothing (siteToken s) && isJust (mismatch s) then Just () else Nothing
-  name <- listToMaybe
-    [ v
-    | line <- take 1 (filter (T.isInfixOf "argument of ‘curly'") (T.lines (message s)))
-    , v <- take 1 (reverse (quoted line))
-    , not (T.null v), T.all (\c -> isAlphaNum c || c == '_' || c == '\'') v ]
-  if any (\n -> nodeKind n == KSVar && fmap text (listToMaybe (childNodes n)) == Just name) (concatMap universe' (take 1 (drop 1 (reverse (sitePath s)))))
-    then Just () else Nothing
+-- An update of a field whose name two record types in scope share: a
+-- warning if the type of the record is known, an error if it is not.
+ambiguousField :: Site -> Maybe Text
+ambiguousField s = do
+  if warned || rejected then Just () else Nothing
+  update <- enclosing KERecordUpdate s
+  -- the warning is at the field, the error at the record
+  let fields = [text name | f <- childNodes update, nodeKind f == KFieldBind, name <- take 1 (childNodes f), nodeKind name == KName]
+      field = case [f | Just t <- [siteToken s], f <- fields, f == tokText t] ++ [f | f <- fields, ("‘" <> f <> "’") `T.isInfixOf` message s] of
+        (f : _) -> Just f
+        [] | [f] <- fields -> Just f
+        _ -> Nothing
   pure (T.concat
-    [ "this is about the variable `", name, "`, which the loop uses with one type and the code around the loop with another: the two types of the message. "
-    , "GHC found the types in the loop first. Give the variable its type where it is declared, `var ", name
-    , ": T = …`, and the use that does not fit is reported where it stands." ])
-  where universe' n = n : concatMap universe' (childNodes n)
+    [ "more than one record type in scope has ", maybe "a field of this name" (\f -> "a field `" <> f <> "`") field
+    , ", and an update does not say which one it means. "
+    , if warned
+        then "GHC finds the record by its type here and warns that a future version will not. "
+        else "A signature that gives the type of the record lets GHC find it, with a warning that a future version will not. "
+    , "Give the fields names of their own; or define the types in different modules and import one of the modules with `as` only, "
+    , "so that one field alone has the plain name; or build the record anew with its constructor." ])
+  where
+    warned = "ambiguous-fields" `elem` ghcFlags (siteDiag s) && any (`says` s) ["record update", "Record update"]
+    rejected = ghcSeverity (siteDiag s) == GhcError && any (`says` s) ["Record update is ambiguous", "Ambiguous record update"]
 
 -- The last statement of a block that is an action, which is a plain value.
 blockValue :: Site -> Maybe Text

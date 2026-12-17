@@ -1,0 +1,10 @@
+[1 of 1] Compiling SameField2       ( gen/SameField2.hs, nothing )
+src/SameField2.curly:6:31: error: [GHC-99339]
+    • Ambiguous record update with field ‘name’
+      This field appears in both datatypes ‘City’ and ‘Person’
+    • In the expression: p {name = n}
+      In an equation for ‘rename’: rename p n = p {name = n}
+  |
+6 | export fn rename(p, n) = { ...p, name = n }
+  |                               ^^^^^^^^^^^^^
+

@@ -1,0 +1,23 @@
+[7,5,0,10]
+[0,5,10,10]
+702
+4
+add 1
+done Add 1
+--
+skipped
+--
+reset
+done Reset
+--
+done Double
+--
+[42,40,90,40,0,82]
+24
+["zero","negative","+","++","+++"]
+found bob
+no dee
+nothing to look at
+(1,-1,-1)
+[0,3,4,9]
+Reset Add 1… skip Double

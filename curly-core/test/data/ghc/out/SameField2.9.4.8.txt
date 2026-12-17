@@ -1,0 +1,9 @@
+[1 of 1] Compiling SameField2       ( gen/SameField2.hs, nothing )
+
+src/SameField2.curly:6:31: error:
+    • Record update is ambiguous, and requires a type signature
+    • In the expression: p {name = n}
+      In an equation for ‘rename’: rename p n = p {name = n}
+  |
+6 | export fn rename(p, n) = { ...p, name = n }
+  |                               ^^^^^^^^^^^^^

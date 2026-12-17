@@ -96,6 +96,18 @@ negativeCases =
       "toL(fromL<Stack>([4, 5]))" "toL(fromL<Bool>([4, 5]))" 10
   , Negative "n35" "method misspelt in a minimal attribute" "Classes"
       "@minimal(empty, insert, toL)" "@minimal(empty, insrt, toL)" 16
+  , Negative "n36" "value of another type assigned to a variable in a loop" "Variables"
+      "    i = i - 1\n" "    i = show(i)\n" 8
+  , Negative "n37" "variable of another type in a condition inside its loop" "Variables"
+      "if (i <= 0) { break }" "if (i) { break }" 4
+  , Negative "n38" "variable used with another type after its loop" "Variables"
+      "putStrLn(\"lift off\")" "putStrLn(i)" 9
+  , Negative "n39" "value of another type assigned in the inner of two loops" "Variables"
+      "found = [(i, j), ...found]" "found = (i, j)" 8
+  , Negative "n40" "name that is not defined in an export list" "Branches"
+      "  apply, clamp,\n" "  apply, clmp,\n" 9
+  , Negative "n41" "type that is not defined in an export list" "Branches"
+      "  Op(..),\n" "  Opp(..),\n" 2
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

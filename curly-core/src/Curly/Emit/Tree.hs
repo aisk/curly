@@ -110,7 +110,9 @@ helperCode used = concat [code | (name, code) <- table, S.member name used]
       , ("while", [ "curly'while :: (r -> r) -> r"
                   , "curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go", "{-# INLINE curly'while #-}" ])
       , ("set", [ "curly'set :: a -> a -> a"
-                , "curly'set _ curly'x = curly'x", "{-# INLINE curly'set #-}" ]) ]
+                , "curly'set _ curly'x = curly'x", "{-# INLINE curly'set #-}" ])
+      , ("var", [ "curly'var :: a -> (a -> r) -> a -> r"
+                , "curly'var _ curly'f = curly'f", "{-# INLINE curly'var #-}" ]) ]
 
 -- Separate items by semicolons.
 semicolons :: [E ()] -> E ()
@@ -149,17 +151,30 @@ moduleHeadWith root noHelpers
     name h = mapM_ tok [t | t <- childTokens h, tokText t /= "export"] >> mapM_ emitName (childNodes h)
     ownName = maybe "Main" nameText (header >>= firstKind [KName])
     kids = childNodes root
-    exported = concatMap exportEntries kids
-    entries = trail ("(" <> T.intercalate ", " (joinTitles (concatMap titled kids ++ map Right mainEntry)) <> ")")
+    exported = map snd (concatMap exportEntries kids)
+    -- An entry of an `export { … }` list stands for its place in the source,
+    -- so that GHC reports a name it does not know there.  The others are
+    -- written where the output stands.  All of it counts as synthesized, as
+    -- a signature does: the list comes before the lines it is taken from.
+    entries = inSignature (write "(" (joinTitles (concatMap titled kids ++ map (\e -> Right (Nothing, e)) mainEntry)))
+    write acc es = case es of
+      [] -> trail (acc <> ")")
+      ((Nothing, e) : more) -> write (acc <> e <> comma more) more
+      ((Just (pos, title), e) : more) -> do
+        unless (T.null (acc <> title)) (trail (acc <> title))
+        anchoredAt pos e
+        write (comma more) more
+    comma more = if null more then "" else ", "
     everything = maybe False exportsAll header
     titled k = map Left (maybe [] titles (firstToken k)) ++ map Right (exportEntries k)
     titles t = mapMaybe sectionTitle (tokLeading t)
     -- a title is written in front of the entry after it
     joinTitles xs = case xs of
       [] -> []
-      (Right e : more) -> e : joinTitles more
+      (Right (pos, e) : more) -> (fmap (\at -> (at, "")) pos, e) : joinTitles more
       (Left t : more) -> case joinTitles more of
-        (e : es) -> ("{-" <> t <> " -}" <> e) : es
+        ((Nothing, e) : es) -> (Nothing, "{-" <> t <> " -}" <> e) : es
+        ((Just (pos, title), e) : es) -> (Just (pos, "{-" <> t <> " -}" <> title), e) : es
         [] -> []
     -- GHC wants `main` exported from `Main`
     mainEntry
@@ -170,17 +185,18 @@ moduleHeadWith root noHelpers
     importsMain i = or [nameText e == "main" | l <- kindsOf [KEntityList] i, ent <- childNodes l, e <- take 1 (childNodes ent)]
 
     exportEntries k
-      | nodeKind k == KExportList = map (entity "") (concatMap childNodes (kindsOf [KEntityList] k))
+      | nodeKind k == KExportList = [(tokenPos <$> firstToken e, entity "" e) | e <- concatMap childNodes (kindsOf [KEntityList] k)]
       | (_, marked, opaque) <- modifiers k, marked || (everything && nodeKind k /= KImport) = case nodeKind k of
-          KImport -> importEntries k
-          KDLet -> [value (tokenText t) | p <- take 1 [p | p <- childNodes k, isPatKind (nodeKind p)], t <- patBinders p]
-          KDFn -> [value (tokenText t) | Just t <- [declName k]]
-          KDClass -> [typeEntry k <> (if null (concatMap childNodes (kindsOf [KDeclBody] k)) then "" else "(..)")]
-          KDData -> [typeEntry k <> (if opaque || not (hasConstructors k) then "" else "(..)")]
-          KDNewtype -> [typeEntry k <> (if opaque then "" else "(..)")]
-          k' | k' `elem` [KDTypeAlias, KDTypeFamily] -> [typeEntry k]
+          KImport -> generated (importEntries k)
+          KDLet -> generated [value (tokenText t) | p <- take 1 [p | p <- childNodes k, isPatKind (nodeKind p)], t <- patBinders p]
+          KDFn -> generated [value (tokenText t) | Just t <- [declName k]]
+          KDClass -> generated [typeEntry k <> (if null (concatMap childNodes (kindsOf [KDeclBody] k)) then "" else "(..)")]
+          KDData -> generated [typeEntry k <> (if opaque || not (hasConstructors k) then "" else "(..)")]
+          KDNewtype -> generated [typeEntry k <> (if opaque then "" else "(..)")]
+          k' | k' `elem` [KDTypeAlias, KDTypeFamily] -> generated [typeEntry k]
           _ -> []
       | otherwise = []
+    generated = map ((,) Nothing)
     hasConstructors k = not (null (kindsOf [KConstrList, KFieldDeclList, KConFields] k))
     tokenText t = if tokKind t == TkBacktick then backtickBody t else respell t
     isOperator s = maybe False (not . wordChar . snd) (T.unsnoc s)
@@ -420,6 +436,18 @@ rhs c = case nodeKind c of
   KEqRhs -> copyChildren expr c
   _ -> trail "=" >> expr c
 
+-- The body of a function.  A `match` or an `if` that is all of it is a
+-- statement, as it is in a block: its branches can leave with `return`.
+--
+-- > fn f(x) = match (x) { A -> { if (c) { return 1 }; 2 }; B -> return 3 }
+-- > f x = case (x) of { A -> if c then 1 else 2; B -> 3 }
+fnBody :: Node -> E ()
+fnBody c = case bodyStatement c of
+  Just e | not (isPlain e) -> local (\env -> env { envBreak = Nothing, envContinue = Nothing }) $ do
+    mapM_ tok (childTokens c)
+    chain Result [e]
+  _ -> rhs c
+
 -- A function.  With types, the signature is written in front of it:
 --
 -- > fn name<a>(p1: T1, p2: T2): R where C = e
@@ -444,7 +472,7 @@ fnDecl place n = do
       vs <- newTyVars types
       mapM_ emitName name
       mapM_ (\p -> param (firstKind [KTypeAnn] p) p) paramNodes
-      withTyVars vs (mapM_ rhs body)
+      withTyVars vs (mapM_ fnBody body)
     Just r -> do
       free <- newTyVars types
       let own = maybe [] binderNames generics
@@ -473,7 +501,7 @@ fnDecl place n = do
             fromParams = place == ClassBody && not (null scoped)
         withoutDocs (mapM_ (\p -> param (if fromParams then firstKind [KTypeAnn] p else Nothing) p) paramNodes)
         withTyVars (if place == ClassBody then (if fromParams then freeTyVars (mapMaybe (\p -> firstKind [KTypeAnn] p >>= annType) paramNodes) else []) else scoped)
-          (mapM_ rhs body)
+          (mapM_ fnBody body)
       when (null body) $ mapM_ dropNode paramNodes
   where
     filterFree vs = do
@@ -609,7 +637,7 @@ block n = local (\env -> env { envBreak = Nothing, envContinue = Nothing }) $ do
   let stmts = blockStatements n
       close = take 1 (reverse (childTokens n))
       closing s = mapM_ (\t -> anchoredAt (tokenPos t) s) close
-  if not (all isPlain stmts)
+  if null stmts || not (all isPlain stmts)
     then lead "(" >> chain Result stmts >> closing ")"
     else if isPureBlock n
     then do
@@ -809,19 +837,28 @@ joined vars rest value body = do
   trail "curly'join"
   parens $ case value of
     Nothing -> function vars rest
-    Just param_ -> param_ (parameters vars >> trail "->" >> rest)
+    Just param_ -> param_ rest
   parens $ do
     trail ("\\" <> k <> " ->")
     local (\env -> env { envDepth = depth + 1 }) $
       body (Jump (trail k >> arguments) (S.fromList vars)) (\x -> trail k >> parens x >> arguments)
 
-parameters :: [Text] -> E ()
-parameters = mapM_ (\v -> bang >> trail v)
-
+-- A function of variables: of those a loop passes from one round to the
+-- next, or of those the rest of a block takes over from the paths that lead
+-- to it.  GHC would find the types of plain parameters in the body and
+-- report a variable that is used with another type than it has where the
+-- function is applied, which is no place of the source.  `curly'var` gives
+-- every parameter the type its variable has outside before the body is
+-- looked at, so that a use that does not fit is reported where it stands:
+--
+-- > \ !a !b -> e          curly'var a (\ !a -> curly'var b (\ !b -> e))
 function :: [Text] -> E () -> E ()
-function vars e
-  | null vars = e
-  | otherwise = trail "\\" >> parameters vars >> trail "->" >> e
+function vars e = case vars of
+  [] -> e
+  (v : more) -> do
+    needHelper "var"
+    trail "curly'var" >> trail v
+    parens (trail "\\" >> bang >> trail v >> trail "->" >> function more e)
 
 -- The variables that what comes after a statement may read.
 liveIn :: End -> [Node] -> E (S.Set Text)
@@ -869,8 +906,8 @@ valueOf end s rest = do
               else parens (annotated ann p)
             more (pure ())
       failing = bind && not (all irrefutable pat)
-      continueWith | failing = needHelper "pure" >> lambda_ (\p -> parameters vars >> trail "-> do {" >> void p >> trail ";" >> chain end rest >> trail "}")
-                   | otherwise = lambda_ (const (parameters vars >> trail "->" >> chain end rest))
+      continueWith | failing = needHelper "pure" >> lambda_ (\p -> trail "->" >> function vars (trail "do {" >> void p >> trail ";" >> chain end rest >> trail "}"))
+                   | otherwise = lambda_ (const (trail "->" >> function vars (chain end rest)))
       vars = variablesOf s live
   joined vars (pure ()) (Just (const continueWith)) $ \j k -> forM_ (rightSide s) $ \e ->
     special (Value j (if bind then \x -> trail ("do { " <> value <> " <-") >> x >> trail ";" >> k (trail value) >> trail "}" else k)) e []
@@ -926,10 +963,11 @@ loop end0 s rest = withRest end0 s rest (not leaves) $ \end -> do
       next <- nextName continues
       trail "curly'while"
       parens $ do
-        trail ("\\" <> next) >> parameters vars >> trail "->"
+        trail ("\\" <> next) >> trail "->"
         let again = round_ exit (Jump (trail next >> arguments) (S.fromList vars))
-        if isForever s then dropNode c >> again
-          else condition c [] again [] (jumpCode exit)
+        function vars $
+          if isForever s then dropNode c >> again
+            else condition c [] again [] (jumpCode exit)
       arguments
 
     -- one generator after the other; @skip@ goes on with the next element
@@ -951,10 +989,10 @@ loop end0 s rest = withRest end0 s rest (not leaves) $ \end -> do
           if simple
             then forM_ pat $ \p -> if ann == Nothing then lambdaParams [p] else parens (annotated ann p)
             else trail element
-          trail next >> parameters vars >> trail "->"
+          trail next >> trail "->"
           let again = trail next >> arguments
               inside = local (\env -> env { envDepth = depth + 1 }) (for more False again exit)
-          if simple then inside else do
+          function vars $ if simple then inside else do
             trail ("case " <> element <> " of {")
             matching (mapM_ (annotated ann) pat) inside again
         if first then skip >> arguments else skip

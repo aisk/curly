@@ -1,0 +1,2 @@
+src/SameField2.curly:6:31-6:44 error GHC-99339 | • Ambiguous record update with field ‘name’
+    hint/ambiguous-field: more than one record type in scope has a field `name`, and an update does not say which one it means. A signature that gives the type of the record lets GHC find it, with a warning that a future version will not. Give the fields names of their own; or define the types in different modules and import one of the modules with `as` only, so that one field alone has the plain name; or build the record anew with its constructor.

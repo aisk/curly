@@ -379,3 +379,55 @@ ok D @specialize ( ( Int ) -> Int ) fn f ( x ) = x
 no D pattern P = 1
 no D foreign import ccall "sin" s : Double
 no D default ( Int )
+
+# ---- branches that do nothing ----
+ok D fn f ( c , n ) { var x = n ; if ( c ) { x = 1 } else { } ; x }
+ok D fn f ( c ) { if ( c ) { } ; g ( c ) }
+ok D fn f ( m ) { match ( m ) { A -> { } ; B -> g ( m ) } ; g ( m ) }
+ok D fn f ( xs ) { for ( let x <- xs ) { if ( x ) { } else { g ( x ) } } ; g ( xs ) }
+no D fn f ( c ) { if ( c ) { } else { g ( c ) } }             // the last statement: its value is that of the block
+no D fn f ( c ) { let v = if ( c ) { } else 1 ; v }
+no E if ( c ) { } else 1
+no E match ( c ) { A -> { } ; B -> 1 }
+no E x => { }
+no E f ( x ) { }
+no D fn f ( ) { }
+no D fn f ( xs ) { for ( let x <- xs ) { } ; xs }             // the body of a loop
+no D fn f ( n ) { var i = n ; while ( i > 0 ) { } ; i }
+
+# ---- `return` in a body that is a `match` or an `if` ----
+ok D fn f ( x ) = match ( x ) { A -> { return 1 } ; B -> return 2 ; C -> 3 }
+ok D fn f ( x ) = match ( x ) { A -> match ( x ) { B -> return 1 ; _ -> 2 } ; _ -> 3 }
+ok D fn f ( c ) = if ( c ) { return 1 } else 2
+ok D fn f ( c , xs ) = if ( c ) 0 else { for ( let x <- xs ) { if ( x ) { return 1 } } ; 2 }
+no D fn f ( x ) = g ( match ( x ) { A -> { return 1 } ; B -> 2 } )
+no D fn f ( x ) = 1 + match ( x ) { A -> return 1 ; B -> 2 }
+no D fn f ( c ) = if ( c ) g ( c )                             // an `if` without `else` is a statement of a block
+no D fn f ( xs ) = match ( xs ) { A -> break ; B -> 2 }
+no E x => match ( x ) { A -> return 1 ; B -> 2 }
+no D let v = match ( x ) { A -> { return 1 } ; B -> 2 }
+
+# ---- `?` and compound assignments ----
+no E c ? a : b
+no E m ? 0
+no E x += 1
+no E x -= 1
+no E x *= 2
+no E a &&= b
+no E a ||= b
+no E a ??= b
+no E a ++= b
+no D fn f ( n ) { var x = n ; x += 1 ; x }
+ok E ( += ) ( x , 1 )
+ok E ( ? ) ( m , 0 )
+ok E foldr ( ( += ) , z , xs )
+ok E x L.+= 1
+ok E m L.? 0
+ok E m ?? 0
+no D fn ( += ) ( a , b ) = a
+no D fn ( ? ) ( a , b ) = a
+no D infixl 6 +=
+no D class C<a> { fn ( *= ) ( x : a , y : a ) : a }
+ok D instance C<T> { fn ( += ) ( a , b ) = a }
+ok D import L { ( += ) , ( ? ) }
+ok D export { ( += ) }

@@ -91,7 +91,7 @@ src/LoopFor.curly:57:22: error: [GHC-83865]
       In the second argument of ‘curly'set’, namely ‘(total ++ x)’
       In the expression: curly'set total (total ++ x)
     • Relevant bindings include
-        total :: [a1] (bound at src/LoopFor.curly:56:27)
+        total :: [a1] (bound at src/LoopFor.curly:56:49)
         curly'next1 :: [a1] -> Int (bound at src/LoopFor.curly:56:14)
    |
 57 |     total = total ++ x
@@ -104,12 +104,15 @@ src/LoopFor.curly:59:3: error: [GHC-83865]
       In the expression:
         curly'for
           xs
-          (\ x curly'next1 !total
-             -> case curly'set total (total ++ x) of
-                  !total -> curly'next1 total)
+          (\ x curly'next1
+             -> curly'var
+                  total
+                  (\ !total
+                     -> case curly'set total (total ++ x) of
+                          !total -> curly'next1 total))
           (\ !total -> total) total
     • Relevant bindings include
-        total :: [a1] (bound at src/LoopFor.curly:57:39)
+        total :: [a1] (bound at src/LoopFor.curly:57:40)
    |
 59 |   total
    |   ^^^^^
@@ -124,8 +127,12 @@ src/LoopFor.curly:67:3: error: [GHC-83865]
       In the expression:
         curly'for
           xs
-          (\ x curly'next1 !total
-             -> case curly'set total (total + x) of !total -> curly'next1 total)
+          (\ x curly'next1
+             -> curly'var
+                  total
+                  (\ !total
+                     -> case curly'set total (total + x) of
+                          !total -> curly'next1 total))
           (\ !total -> show total) total
    |
 67 |   show(total)
@@ -188,15 +195,21 @@ src/LoopFor.curly:97:12: error: [GHC-83865]
                   with actual type ‘(t0 a0, Int)’
     • In the pattern: (k, v)
       In the second argument of ‘curly'for’, namely
-        ‘(\ (k, v) curly'next1 !total
-            -> case curly'set total (total + v + length k) of
-                 !total -> curly'next1 total)’
+        ‘(\ (k, v) curly'next1
+            -> curly'var
+                 total
+                 (\ !total
+                    -> case curly'set total (total + v + length k) of
+                         !total -> curly'next1 total))’
       In the expression:
         curly'for
           m
-          (\ (k, v) curly'next1 !total
-             -> case curly'set total (total + v + length k) of
-                  !total -> curly'next1 total)
+          (\ (k, v) curly'next1
+             -> curly'var
+                  total
+                  (\ !total
+                     -> case curly'set total (total + v + length k) of
+                          !total -> curly'next1 total))
           (\ !total -> total) total
    |
 97 |   for (let (k, v) <- m) {

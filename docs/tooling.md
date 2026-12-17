@@ -625,8 +625,8 @@ looks like this (the two long pragmas are shortened):
   line numbers; the mapped ones still do.
 - Loops, assignments and some uses of `return` become calls of small
   functions that stand at the end of the file, each with its signature and an
-  `INLINE` pragma: `curly'for`, `curly'while`, `curly'join` and `curly'set`. Only
-  those a file uses are there. Where the translation needs something from a
+  `INLINE` pragma: `curly'for`, `curly'while`, `curly'join`, `curly'set` and
+  `curly'var`. Only those a file uses are there. Where the translation needs something from a
   library it imports it under the alias `Curly`. Names that begin with
   `curly'` and that alias are curly's own.
 
@@ -806,7 +806,7 @@ comments and editor integrations should rely on. They fall into families:
 | Family | Reported by | Examples |
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/cpp-directive`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax` |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`) |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
@@ -886,7 +886,7 @@ The hints, by their identifiers:
 | `hint/for-collection` | a value that is no collection behind the `<-` of a `for`: a number wants a range `[1 .. n]`, a `Text` wants `unpack(t)` |
 | `hint/tuple-argument` | a call with several arguments of a function that takes one tuple, `f(1, 2)` for `f((1, 2))`, or the other way round |
 | `hint/if-without-else` | a value as the block of an `if` without `else`, which is a statement and has no value |
-| `hint/loop-variable` | a mismatch at a `var` that a loop changes, reported where the loop ends: the variable has one type through all of the loop |
+| `hint/ambiguous-field` | an update of a field whose name two record types in scope share: GHC warns (`-Wambiguous-fields`), or rejects it where no signature gives the type |
 | `hint/block-value` | a plain value as the last statement of a block that is an action: `pure(e)` |
 | `hint/pure-block` | an expression statement that is not the last one in a block that is not an action |
 | `hint/generated-signature` | a message that quotes a signature assembled from the inline annotations of a `fn` or `let`, when no other hint applies |
@@ -1001,12 +1001,14 @@ position of the diagnostic; a message whose file cannot be read is only
 rewritten in the ways that need no source.
 
 Some messages are reported at a place of the translation and not of a token:
-GHC checks the body of a loop before it knows the type of a `var` the loop
-changes, and a mismatch between the two is put behind the last token of the
-line where the loop or the block ends. The position is left as it is, and
-`hint/loop-variable` or `hint/if-without-else` says what is meant. An error
-in an `export { ... }` list is reported on line 1, where the module header
-is.
+the `else` that an `if` without one gets is put behind the last token of the
+line where its block ends. The position is left as it is, and
+`hint/if-without-else` says what is meant.
+
+A `var` has the type of its first value in all of the code that follows, a
+loop included, so a use or an assignment with another type is reported at
+its own tokens. An entry of an `export { ... }` list that GHC does not accept
+is reported at the entry.
 
 ### Switching the rewriting off
 

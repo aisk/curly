@@ -26,6 +26,8 @@ module Curly.Control
   , Effects (..)
   , effects
   , isPlain
+  , hasEmptyBranch
+  , bodyStatement
   , ends
   , isForever
   , universe
@@ -113,7 +115,25 @@ effects ss =
 -- | A statement the rest of the block simply follows: nothing in it leaves,
 -- and it introduces no variable and no early exit.
 isPlain :: Node -> Bool
-isPlain s = nodeKind s `notElem` [KSVar, KSLetElse] && effects [s] == mempty
+isPlain s = nodeKind s `notElem` [KSVar, KSLetElse] && effects [s] == mempty && not (hasEmptyBranch s)
+
+-- | Has an @if@ or a @match@ a branch that does nothing, @{ }@?  The rest
+-- of the block follows such a branch directly, so the statement is not an
+-- expression with a value in every branch.
+hasEmptyBranch :: Node -> Bool
+hasEmptyBranch s = case nodeKind s of
+  KEIf -> any branch (drop 1 (childNodes s))
+  KEMatch -> any branch (concatMap altBranches [a | a <- childNodes s, nodeKind a == KAlt])
+  _ -> False
+  where branch b = nodeKind b == KEBlock && null (blockStatements b) || any hasEmptyBranch (branchStatements b)
+
+-- | The body of @fn f(x) = match (x) { … }@ and of
+-- @fn f(x) = if (c) … else …@: the @match@ or the @if@, which is then the
+-- one statement of the function, as in @fn f(x) { match (x) { … } }@.
+bodyStatement :: Node -> Maybe Node
+bodyStatement r = case childNodes r of
+  [e] | nodeKind r == KEqRhs, nodeKind e == KEMatch || nodeKind e == KEIf && length (childNodes e) == 3 -> Just e
+  _ -> Nothing
 
 -- | At how many places does control reach the end of the statements?  Zero:
 -- every path leaves.
@@ -162,13 +182,13 @@ noLoop = "there is no loop around it; `break` and `continue` are statements of t
 -- A node that is not a statement.
 expression :: Ctx -> Node -> [Diagnostic]
 expression cx n = case nodeKind n of
-  KDFn -> concatMap functionBody (childNodes n)
-  KELambda -> concatMap functionBody (childNodes n)
+  KDFn -> concatMap (functionBody True) (childNodes n)
+  KELambda -> concatMap (functionBody False) (childNodes n)
   KETrailing -> case childNodes n of
-    [f, b] -> expression cx f ++ statements (trailingCtx f) Result (blockStatements b)
+    [f, b] -> expression cx f ++ block (trailingCtx f) Result b
     cs -> concatMap (expression cx) cs
-  KEBlock -> statements (inner cx { cxReturn = Just "this block is part of an expression, and `return` leaves a function: only the block of a function, a lambda or a call can use it (a function `fn f(x) = match (x) { … }` can be written `fn f(x) { match (x) { … } }`)" })
-                        Result (blockStatements n)
+  KEBlock -> block (inner cx { cxReturn = Just "this block is part of an expression, and `return` leaves a function: only the block of a function, a lambda or a call can use it, and the branches of a `match` or an `if` that is the whole body of a function, `fn f(x) = match (x) { … }`" })
+                   Result n
   KEReturn -> at n "syntax/misplaced-return" inExpression ++ below
   KEIf | length (childNodes n) == 2 ->
     at n "syntax/if-without-else" "an `if` inside an expression needs an `else`; without one it can only be a statement of a block" ++ below
@@ -179,8 +199,9 @@ expression cx n = case nodeKind n of
   where
     below = concatMap (expression cx) (childNodes n)
     loopError = at n "syntax/misplaced-loop" "a loop is a statement of a block and has no value that could be used here"
-    functionBody c
-      | nodeKind c == KEBlock = statements (inner cx { cxReturn = Nothing }) Result (blockStatements c)
+    functionBody named c
+      | nodeKind c == KEBlock = block (inner cx { cxReturn = Nothing }) Result c
+      | named, Just e <- bodyStatement c = statements (inner cx { cxReturn = Nothing }) Result [e]
       | otherwise = expression (inner cx { cxReturn = Just inExpression }) c
     trailingCtx f = case callName f of
       Just w | w `elem` ["when", "unless"] ->
@@ -200,6 +221,25 @@ inner cx = cx
 
 at :: Node -> Text -> Text -> [Diagnostic]
 at n rule msg = [mkError rule sp msg | Just sp <- [nodeSpan n]]
+
+-- The statements of a block.  A block without statements does nothing: it
+-- can be a branch of an `if` or a `match` whose value is not used, and
+-- nothing else.
+block :: Ctx -> Need -> Node -> [Diagnostic]
+block cx need b = case blockStatements b of
+  [] | need /= Nothing_ ->
+    [ mkError "syntax/block-must-end-with-expression" (tokSpan t)
+        "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (an action that does nothing is `pure(())`)"
+    | t <- take 1 (reverse (childTokens b)) ]
+  ss -> statements cx need ss
+
+-- The body of a loop.
+loopBody :: Ctx -> Node -> [Diagnostic]
+loopBody cx b = case blockStatements b of
+  [] -> [ mkError "syntax/block-must-end-with-expression" (tokSpan t)
+            "the body of a loop cannot be empty: a loop that does nothing in its turns can be left out"
+        | t <- take 1 (reverse (childTokens b)) ]
+  ss -> statements cx Nothing_ ss
 
 statements :: Ctx -> Need -> [Node] -> [Diagnostic]
 statements cx0 need ss0 = earlier ss0 ++ go cx0 ss0
@@ -286,10 +326,10 @@ statement cx need s = case nodeKind s of
       , t <- freeUses e, tokText t `elem` names ]
     expression' = concatMap (expression cx)
     conditions r = take (length (childNodes r) - 1) (childNodes r)
-    branch b | nodeKind b == KEBlock = statements cx need (blockStatements b)
+    branch b | nodeKind b == KEBlock = block cx need b
              | otherwise = statement cx need b
     loop = expression' (take 1 (childNodes s))
-      ++ concat [statements cx { cxLoop = Nothing } Nothing_ (blockStatements b) | b <- drop 1 (childNodes s)]
+      ++ concat [loopBody cx { cxLoop = Nothing } b | b <- drop 1 (childNodes s)]
     generatorFirst = case concatMap childNodes (take 1 (childNodes s)) of
       (q : _) | nodeKind q /= KQBind -> at q "syntax/for-generator" "a `for` starts with what it goes through: `for (let x <- xs) { … }`"
       _ -> []

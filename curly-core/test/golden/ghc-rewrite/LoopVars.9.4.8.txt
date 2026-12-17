@@ -1,0 +1,52 @@
+src/LoopVars.curly:6:9: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+
+src/LoopVars.curly:13:10: error:
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: i
+
+src/LoopVars.curly:22:13: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the second argument of ‘(+)’, namely ‘n’
+
+src/LoopVars.curly:24:3: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: i
+
+src/LoopVars.curly:32:15: error:
+    • Couldn't match expected type ‘[Char]’ with actual type ‘Int’
+    • In the second argument of ‘(++)’, namely ‘i’
+      In the expression: "left: " ++ i
+
+src/LoopVars.curly:42:14: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+
+src/LoopVars.curly:55:3: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: rows
+
+src/LoopVars.curly:62:13: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+
+src/LoopVars.curly:70:14: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Char’
+    • In the second argument of ‘(==)’, namely ‘'x'’
+      In the expression: i == 'x'
+
+src/LoopVars.curly:79:7: error:
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the first argument of ‘not’, namely ‘s’
+      In the expression: not s
+

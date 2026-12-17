@@ -52,7 +52,7 @@ main = do
         , let m = T.takeWhile (/= ' ') (T.drop 17 after), m `notElem` ["Data.Foldable", "Control.Applicative"] ]
       , [ "2: " ++ typeErrors | typed /= ExitSuccess ]
       , [ "3: a helper function is left in the optimised code: " ++ T.unpack h
-        | h <- ["curly'for", "curly'join", "curly'while", "curly'set"], l <- T.lines (T.pack core)
+        | h <- ["curly'for", "curly'join", "curly'while", "curly'set", "curly'var"], l <- T.lines (T.pack core)
           -- a definition of its own is there, because the name may be used from elsewhere in the module
         , (h <> " ") `T.isInfixOf` l || T.isSuffixOf h l, " " `T.isPrefixOf` l ]
       , [ "4: " ++ buildErrors | built /= ExitSuccess ]

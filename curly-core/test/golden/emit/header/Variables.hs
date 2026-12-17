@@ -19,7 +19,7 @@ data Op = Add Int | Mul Int | Stop; capture :: Int -> Bool -> Int;
 
    run ops = (case
             1 of { !acc -> case
-              0 of { !steps -> curly'join (\ !acc !steps ->
+              0 of { !steps -> curly'join (curly'var acc (\ !acc -> curly'var steps (\ !steps ->
 
 
 
@@ -31,16 +31,16 @@ data Op = Add Int | Mul Int | Stop; capture :: Int -> Bool -> Int;
 
 
 
-  (acc, steps)) (\curly'k1 -> curly'for ops (\op curly'next2 !acc !steps -> case curly'set steps (steps + 1) of { !steps -> curly'join (\next !acc !steps -> case curly'set acc next of { !acc -> curly'next2 acc steps }) (\curly'k4 -> case (op) of { Add n -> curly'k4 (acc + n) acc steps; Mul 0 -> case curly'set acc 0 of { !acc -> curly'k1 acc steps }; Mul n | n > 100 -> curly'next2 acc steps | otherwise -> case curly'set steps (steps + 10) of { !steps -> curly'k4 (acc * n) acc steps }; Stop -> (acc, -steps) }) }) (\ !acc !steps -> curly'k1 acc steps) acc steps) } }
+  (acc, steps)))) (\curly'k1 -> curly'for ops (\op curly'next2 -> curly'var acc (\ !acc -> curly'var steps (\ !steps -> case curly'set steps (steps + 1) of { !steps -> curly'join (\next -> curly'var acc (\ !acc -> curly'var steps (\ !steps -> case curly'set acc next of { !acc -> curly'next2 acc steps }))) (\curly'k4 -> case (op) of { Add n -> curly'k4 (acc + n) acc steps; Mul 0 -> case curly'set acc 0 of { !acc -> curly'k1 acc steps }; Mul n | n > 100 -> curly'next2 acc steps | otherwise -> case curly'set steps (steps + 10) of { !steps -> curly'k4 (acc * n) acc steps }; Stop -> (acc, -steps) }) }))) (\ !acc !steps -> curly'k1 acc steps) acc steps) } }
 ); grid :: Int -> [(Int, Int)];
 
    grid n = (case
               [] of { !found -> curly'for
-                [1..n] (\i curly'next1 !found -> curly'for
-                  [1..n] (\j curly'next3 !found ->
+                [1..n] (\i curly'next1 -> curly'var found (\ !found -> curly'for
+                  [1..n] (\j curly'next3 -> curly'var found (\ !found ->
       if (j > i) then curly'next1 found else
       if (i * j == 6) then case curly'set found ((i, j) : found) of { !found -> curly'next3 found } else
-      if (i + j > 9) then     found else curly'next3 found) (\ !found -> curly'next1 found) found) (\ !found ->
+      if (i + j > 9) then     found else curly'next3 found)) (\ !found -> curly'next1 found) found)) (\ !found ->
 
 
   found) found }
@@ -59,7 +59,7 @@ class Scorer a where { score :: a -> Int };
 instance Scorer [b] where {
      score xs = (case
             0 of { !n -> curly'for
-                  xs (\_ curly'next1 !n -> case curly'set n (n + 1) of { !n -> curly'next1 n }) (\ !n ->
+                  xs (\_ curly'next1 -> curly'var n (\ !n -> case curly'set n (n + 1) of { !n -> curly'next1 n })) (\ !n ->
     n) n }
   )
 }; letElse :: Maybe (Int, Int) -> String;
@@ -68,9 +68,9 @@ instance Scorer [b] where {
                      m of { Just (a, b) -> case
 
 
-          show a of { !s -> curly'join (\ !s ->
+          show a of { !s -> curly'join (curly'var s (\ !s ->
 
-  s) (\curly'k1 -> if (a > b) then case curly'set s ("gt " ++ s) of { !s -> curly'k1 s } else if (a < b) then case curly'set s ("lt " ++ s) of { !s -> curly'k1 s } else curly'k1 s) }; _ -> "none" }
+  s)) (\curly'k1 -> if (a > b) then case curly'set s ("gt " ++ s) of { !s -> curly'k1 s } else if (a < b) then case curly'set s ("lt " ++ s) of { !s -> curly'k1 s } else curly'k1 s) }; _ -> "none" }
 ); down :: Int -> IO ();
 
    down n = (case
@@ -80,7 +80,7 @@ instance Scorer [b] where {
 
 
 
- (putStrLn "lift off") (\curly'k1 -> curly'while (\curly'next2 !i -> if (i <= 0) then curly'k1 else do { putStr (show i ++ " "); case curly'set i (i - 1) of { !i -> curly'next2 i } }) i) }
+ (putStrLn "lift off") (\curly'k1 -> curly'while (\curly'next2 -> curly'var i (\ !i -> if (i <= 0) then curly'k1 else do { putStr (show i ++ " "); case curly'set i (i - 1) of { !i -> curly'next2 i } })) i) }
 ); main :: IO ();
 
    main = (do {
@@ -102,10 +102,10 @@ instance Scorer [b] where {
   ));
   when(r > 3) (do { putStrLn "big" }); case
               0 of { !total -> curly'for
-                [1, 2, 3] (\x curly'next1 !total -> let { k = x * x } in if odd k then do {
+                [1, 2, 3] (\x curly'next1 -> curly'var total (\ !total -> let { k = x * x } in if odd k then do {
     print k; case curly'set total
-           (total + k) of { !total -> curly'next1 total } } else curly'next1 total) (\ !total ->
+           (total + k) of { !total -> curly'next1 total } } else curly'next1 total)) (\ !total ->
 
   print total) total } }
-); curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}
+); curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}; curly'var :: a -> (a -> r) -> a -> r; curly'var _ curly'f = curly'f; {-# INLINE curly'var #-}
 }

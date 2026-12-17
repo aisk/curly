@@ -1,18 +1,7 @@
-src/LoopWhile.curly:8:3-8:4 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Bool’
-src/LoopWhile.curly:8:6-8:7 error GHC-83865 | • Couldn't match expected type ‘Bool’ with actual type ‘Int’
-    hint/loop-variable: this is about the variable `i`, which the loop uses with one type and the code around the loop with another: the two types of the message. GHC found the types in the loop first. Give the variable its type where it is declared, `var i: T = …`, and the use that does not fit is reported where it stands.
-src/LoopWhile.curly:16:3-16:4 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
-src/LoopWhile.curly:16:6-16:7 error GHC-83865 | • Couldn't match type ‘Int’ with ‘[Char]’
-    hint/loop-variable: this is about the variable `i`, which the loop uses with one type and the code around the loop with another: the two types of the message. GHC found the types in the loop first. Give the variable its type where it is declared, `var i: T = …`, and the use that does not fit is reported where it stands.
+src/LoopWhile.curly:5:10-5:11 error GHC-83865 | • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+src/LoopWhile.curly:14:9-14:15 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
 src/LoopWhile.curly:22:26-22:31 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
 src/LoopWhile.curly:30:5-30:11 error GHC-83865 | • Couldn't match type ‘[]’ with ‘IO’
 src/LoopWhile.curly:43:3-43:13 error GHC-83865 | • Couldn't match type ‘Int’ with ‘[Char]’
-src/LoopWhile.curly:49:33-49:34 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Char’
-    hint/loop-variable: this is about the variable `i`, which the loop uses with one type and the code around the loop with another: the two types of the message. GHC found the types in the loop first. Give the variable its type where it is declared, `var i: T = …`, and the use that does not fit is reported where it stands.
-src/LoopWhile.curly:50:40-50:41 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Char’
-    hint/loop-variable: this is about the variable `i`, which the loop uses with one type and the code around the loop with another: the two types of the message. GHC found the types in the loop first. Give the variable its type where it is declared, `var i: T = …`, and the use that does not fit is reported where it stands.
-src/LoopWhile.curly:50:43-50:44 error GHC-83865 | • Couldn't match expected type ‘Char’ with actual type ‘Int’
-    hint/loop-variable: this is about the variable `i`, which the loop uses with one type and the code around the loop with another: the two types of the message. GHC found the types in the loop first. Give the variable its type where it is declared, `var i: T = …`, and the use that does not fit is reported where it stands.
-src/LoopWhile.curly:62:7-62:8 error GHC-83865 | • Couldn't match type ‘Int’ with ‘[Char]’
-src/LoopWhile.curly:62:13-62:14 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
-    hint/loop-variable: this is about the variable `s`, which the loop uses with one type and the code around the loop with another: the two types of the message. GHC found the types in the loop first. Give the variable its type where it is declared, `var s: T = …`, and the use that does not fit is reported where it stands.
+src/LoopWhile.curly:49:14-49:17 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Char’
+src/LoopWhile.curly:59:9-59:10 error GHC-83865 | • Couldn't match type ‘Int’ with ‘[Char]’

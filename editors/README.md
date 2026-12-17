@@ -287,8 +287,8 @@ What the tree does not get right, or only roughly:
   `for` are keywords where a statement or an expression can start: a
   function called `for` can be called, but a lambda `for => ...` or a
   statement `var => ...` is an error.
-- The grammar accepts more than the language: an empty block, a `where`
-  clause or a missing body on any function, `export` in a block, a spread
+- The grammar accepts more than the language: an empty block where a value
+  is needed, a `where` clause or a missing body on any function, `export` in a block, a spread
   anywhere in a list. A string without its closing quote ends with its line
   and gives no error node. The diagnostics come from `curly-lsp`, not from
   the tree.

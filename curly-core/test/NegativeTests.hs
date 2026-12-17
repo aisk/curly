@@ -274,7 +274,36 @@ cases =
   , only "syntax/spread-not-last" 1 12 "fn f([...xs, x]) = x\n"
   , among "lex/unmatched-bracket" 1 26 "let x = { let y = 1; y } }\n"
   , only "syntax/result-arrow" 1 14 "fn f(x: Int) -> Int = x\n"
-  , only "syntax/ternary" 1 20 "let x = c == 1 ? 2 : 3\n"
+  , only "syntax/ternary" 1 16 "let x = c == 1 ? 2 : 3\n"
+  , only "syntax/ternary" 1 11 "let x = m ? 0\n"
+  , only "syntax/ternary" 1 11 "let x = c ?a :b\n"
+  , only "syntax/compound-assignment" 3 5 "fn f(n) {\n  var x = n\n  x += 1\n  x\n}\n"
+  , only "syntax/compound-assignment" 3 5 "fn f(n) {\n  var x = n\n  x -= 1; x\n}\n"
+  , only "syntax/compound-assignment" 1 11 "let y = x *= 2\n"
+  , only "syntax/compound-assignment" 1 11 "let y = a &&= b\n"
+  , only "syntax/compound-assignment" 1 11 "let y = a ||= b\n"
+  , only "syntax/compound-assignment" 1 11 "let y = a ??= b\n"
+  , only "syntax/compound-assignment" 1 11 "let y = a ++= b\n"
+  , only "syntax/reserved-operator" 1 5 "fn (+=)(a, b) = a + b\n"
+  , only "syntax/reserved-operator" 1 5 "fn (?)(a, b) = a\n"
+  , only "syntax/reserved-operator" 1 10 "infixl 6 -=\n"
+  , only "syntax/reserved-operator" 1 15 "infixr 1 <+>, ?\n"
+  , only "syntax/reserved-operator" 1 18 "class C<a> { fn (*=)(x: a, y: a): a }\n"
+  , only "syntax/block-must-end-with-expression" 1 31 "fn f(c: Bool): Int = if (c) { } else 1\n"
+  , only "syntax/block-must-end-with-expression" 2 20 "fn f(c) {\n  let v = if (c) { } else 1\n  v\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 12 "fn f(c: Bool): IO<()> {\n  if (c) { } else { g(c) }\n}\n"
+  , only "syntax/block-must-end-with-expression" 1 47 "fn f(c: Bool): IO<()> = match (c) { True -> { }; False -> g(c) }\n"
+  , only "syntax/block-must-end-with-expression" 1 18 "fn f(): IO<()> { }\n"
+  , only "syntax/block-must-end-with-expression" 1 16 "let f = x => { }\n"
+  , only "syntax/block-must-end-with-expression" 1 22 "let v = when(True) { }\n"
+  , only "syntax/block-must-end-with-expression" 2 23 "fn f(xs) {\n  for (let x <- xs) { }\n  xs\n}\n"
+  , only "syntax/block-must-end-with-expression" 3 19 "fn f(n) {\n  var i = n\n  while (i > 0) { }\n  i\n}\n"
+  , only "syntax/else-must-leave" 2 24 "fn f(m) {\n  let Just(x) = m else { }\n  x\n}\n"
+  , only "syntax/misplaced-return" 1 32 "fn f(x) = 1 + match (x) { A -> return 1; B -> 2 }\n"
+  , only "syntax/misplaced-return" 1 33 "let f = x => match (x) { A -> { return 1 }; B -> 2 }\n"
+  , only "syntax/misplaced-return" 1 28 "let v = match (x) { A -> { return 1 }; B -> 2 }\n"
+  , only "syntax/if-without-else" 1 11 "fn f(c) = if (c) g(c)\n"
+  , only "syntax/break-outside-loop" 1 31 "fn f(xs) = match (xs) { [] -> break; _ -> 3 }\n"
   , only "syntax/type-variable-case" 1 6 "fn f<T>(x: T): T = x\n"
   , among "syntax/where-block" 2 3 "fn f(x) = g(x)\n  where g(y) = y\n"
   , only "syntax/juxtaposition" 1 11 "let v = xs[0]\n"
@@ -293,6 +322,12 @@ wording =
   , ("fn f(x: Int): Int {\n  const y = x\n  y\n}\n", "syntax/missing-let", "there is no `const`: a definition is written `let y = …`")
   , ("fn f(xs: [Int]): Int {\n  var t = 0\n  mapM_(x => { t = t + x }, xs)\n  t\n}\n", "syntax/outer-variable", "use `for` and `if`")
   , ("let x = c ? 2 : 3\n", "syntax/ternary", "`if (c) a else b`")
+  , ("let x = m ? 0\n", "syntax/ternary", "`(?)(a, b)`")
+  , ("fn f(n) {\n  var x = n\n  x += 1\n  x\n}\n", "syntax/compound-assignment", "`x = x + e`")
+  , ("fn f(n) {\n  var x = n\n  x *= 2\n  x\n}\n", "syntax/compound-assignment", "`x = x * e`")
+  , ("fn f(n) {\n  var x = n\n  x ??= 2\n  x\n}\n", "syntax/compound-assignment", "`x = fromMaybe(e, x)`")
+  , ("let y = l += 1\n", "syntax/compound-assignment", "`(+=)(a, b)`")
+  , ("fn (+=)(a, b) = a + b\n", "syntax/reserved-operator", "cannot be named `+=`")
   , ("fn f<T>(x: T): T = x\n", "syntax/type-variable-case", "lower case")
   , ("fn f(x) = g(x)\n  where g(y) = y\n", "syntax/where-block", "into the body")
   , ("fn f(x) = x where x > 0\n", "syntax/where-block", "into the body")
@@ -304,9 +339,10 @@ wording =
   , ("fn f(x) {\n  for (let y <- x) { g(() => { continue }) }\n  y\n}\n", "syntax/break-outside-loop", "another function")
   , ("fn f(x) {\n  while (True) { g(x) }\n  g(x)\n}\n", "syntax/unreachable", "no `break`")
   , ("fn f(x) {\n  return x\n  g(x)\n}\n", "syntax/unreachable", "every path")
-  , ("fn f(x) = match (x) {\n  A -> { return 1 }\n  B -> 2\n}\n", "syntax/misplaced-return", "`fn f(x) { match (x) { … } }`")
+  , ("fn f(x) = g(match (x) {\n  A -> { return 1 }\n  B -> 2\n})\n", "syntax/misplaced-return", "the whole body of a function")
   , ("data E<a> { P<b>(b): E<a> }\n", "syntax/constructor-result", "need no declaration")
-  , ("fn f(x) {\n  if (x) { }\n  x\n}\n", "syntax/block-must-end-with-expression", "cannot be empty")
+  , ("fn f(x) {\n  if (x) { } else { g(x) }\n}\n", "syntax/block-must-end-with-expression", "cannot be empty")
+  , ("fn f(xs) {\n  for (let x <- xs) { }\n  xs\n}\n", "syntax/block-must-end-with-expression", "body of a loop")
   ]
 
 -- Inputs that look like the cases above and are accepted.
@@ -324,6 +360,14 @@ accepted =
   , ("a re-export and a qualified import of the same module", "module M\nexport import A { y }\nimport A as B { x }\n")
   , ("names that contain a reserved prefix", "let curly = 1\nlet __arg1 = Curl.f\n")
   , ("a parenthesised function result", "let x: A -> (B -> C) = 1\nlet y: (()) -> A = 1\n")
+  , ("a branch that does nothing, where no value is asked for",
+     "fn f(c, n) {\n  var x = n\n  if (c) { x = 1 } else { }\n  if (c) { }\n  match (n) { 0 -> { }; _ -> { x = 2 } }\n  x\n}\n")
+  , ("a branch that does nothing in an action",
+     "fn f(c) {\n  if (c) { } else { g(c) }\n  match (c) { True -> g(c); False -> { } }\n  for (let x <- h(c)) { if (x) { } else { g(x) } }\n  g(c)\n}\n")
+  , ("`return` in the branches of a body that is a `match` or an `if`",
+     "fn f(x) = match (x) {\n  A -> { return 1 }\n  B -> return 2\n  C -> match (x) { A -> return 3; _ -> 4 }\n  _ -> 5\n}\nfn g(c) = if (c) { return 1 } else { for (let x <- c) { if (x) { return 2 } }; 3 }\n")
+  , ("the operators `?` and `+=` of a library, by name",
+     "import L { (+=), (?) }\nimport M as M\nlet a = (+=)(x, 1)\nlet b = (?)(m, 0)\nlet c = foldr((+=), z, xs)\nlet d = x M.+= 1\nlet e = m M.? 0\nlet f = m ?? 0\nexport { (+=) }\ninstance C<T> { fn (+=)(a, b) = a }\n")
   ]
 
 -- Rules of the lexer and the parser, read from the source: a message without

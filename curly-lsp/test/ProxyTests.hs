@@ -219,7 +219,8 @@ sourceMaps =
             @?= (place, ((posLine s - 1, posCol s), (posLine e - 1, posCol e)))
   , testCase "the text has no position pragmas and is otherwise the one that is built" $ do
       let plain = haskellOf "/work/gen/M.hs" shifted
-      assertBool (T.unpack plain) ("module M (area, describe) where" `T.isInfixOf` plain)
+      -- the entries of the export list stand at their places in the source
+      assertBool (T.unpack plain) ("module M ( area, describe) where" `T.isInfixOf` T.unwords (T.words plain))
       assertBool (T.unpack plain) (not (any (`T.isInfixOf` plain) ["{-# LINE", "{-# COLUMN"]))
       assertBool "its header" ("{-# LANGUAGE GHC2021" `T.isPrefixOf` plain)
   , testCase "without the pragmas the tokens are the same, those of every program of the repository" $ do

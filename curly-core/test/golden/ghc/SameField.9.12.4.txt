@@ -1,0 +1,2 @@
+src/SameField.curly:6:58-6:66 warning GHC-02256 -Wambiguous-fields | Ambiguous record update with parent type constructor ‘Person’.
+    hint/ambiguous-field: more than one record type in scope has a field `name`, and an update does not say which one it means. GHC finds the record by its type here and warns that a future version will not. Give the fields names of their own; or define the types in different modules and import one of the modules with `as` only, so that one field alone has the plain name; or build the record anew with its constructor.
