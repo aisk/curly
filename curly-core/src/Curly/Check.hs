@@ -43,6 +43,7 @@ import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
+import Curly.Control (isForever, jumpName)
 import Curly.Cst
 import Curly.Emit.Layout (Positions (..))
 import Curly.HsLex
@@ -87,7 +88,7 @@ endOf t = let p = spanEnd (tokSpan t) in (posLine p, posCol p)
 
 facts :: ParseResult -> Facts
 facts parsed = Facts
-  { fTokens = [t | n <- nodes, nodeKind n `notElem` keywordKinds, t <- childTokens n, checked t]
+  { fTokens = [t | n <- nodes, nodeKind n `notElem` keywordKinds, jumpName n == Nothing, t <- childTokens n, checked t]
   , fQuasi = [(startOf t, endOf t) | t <- toks, tokKind t == TkQuasiQuote]
   , fDocs = S.fromList
       [ (posLine p, posCol p)
@@ -99,10 +100,10 @@ facts parsed = Facts
     toks = elems (parseTokenArray parsed)
     checked t = isIdentKind (tokKind t) || isLiteralKind (tokKind t) || tokKind t == TkBacktick
     -- the identifiers directly below these are contextual keywords
-    keywordKinds = [KModuleHeader, KModifiers, KAttribute, KImport, KDeriving, KDDeriving, KDTypeFamily]
+    keywordKinds = [KModuleHeader, KModifiers, KAttribute, KImport, KDeriving, KDDeriving, KDTypeFamily, KEFor, KSVar]
     nodes = allNodes (parseTree parsed)
     -- attributes become pragmas, whose arguments are not looked for
-    allNodes n = n : concatMap allNodes [c | c <- childNodes n, nodeKind c /= KAttribute, not (unnamed n c)]
+    allNodes n = n : concatMap allNodes [c | c <- childNodes n, nodeKind c /= KAttribute, not (unnamed n c), not (isForever n && nodeKind c == KECond)]
     -- a method without a body is a signature, and that does not name the parameters
     unnamed n c = nodeKind c == KParamList && nodeKind n == KDFn
       && not (any ((`elem` [KEqRhs, KEBlock]) . nodeKind) (childNodes n))

@@ -33,6 +33,11 @@ module Curly.Cst
   , isTypeKind
   , isDeclKind
   , isDeclStmtKind
+    -- * Names
+  , modifiers
+  , declName
+  , patBinders
+  , isVarPat
     -- * Stable text form
   , DumpOptions (..)
   , defaultDumpOptions
@@ -106,6 +111,9 @@ data NodeKind
   | KDeriving          -- ^ @deriving [strategy] classes@ or @deriving ( classes ) via type@
   -- statements and qualifiers
   | KSBind             -- ^ @let pat [: type] <- expr@
+  | KSVar              -- ^ @var pat [: type] = expr@
+  | KSAssign           -- ^ @name = expr@
+  | KSLetElse          -- ^ @let pat [: type] = expr else block@
   | KQBind             -- ^ generator @let pat [: type] <- expr@
   | KQLet              -- ^ qualifier @let pat [: type] = expr@
   | KQuals             -- ^ the @| quals@ of a list comprehension
@@ -115,8 +123,11 @@ data NodeKind
   | KEOpSeq            -- ^ flat infix sequence
   | KENeg              -- ^ @-operand@
   | KELambda           -- ^ @x => e@ or @(params) => e@
-  | KEIf               -- ^ @if (quals) a else b@
-  | KECond             -- ^ @( quals )@ of an @if@
+  | KEIf               -- ^ @if (quals) a [else b]@; without @else@ only as a statement
+  | KECond             -- ^ @( quals )@ of an @if@, a @for@ or a @while@
+  | KEFor              -- ^ @for (quals) block@
+  | KEWhile            -- ^ @while (quals) block@
+  | KEReturn           -- ^ @return expr@
   | KECall             -- ^ @f(args)@
   | KArgList
   | KETrailing         -- ^ @f(args) { block }@: call with a trailing block argument
@@ -226,6 +237,51 @@ childNodes n = [c | CNode c <- nodeChildren n]
 
 childTokens :: Node -> [Token]
 childTokens n = [t | CTok t <- nodeChildren n]
+
+-- ---------------------------------------------------------------------------
+-- Names
+
+-- | The modifiers in front of a declaration: the names of its attributes,
+-- whether it is exported and whether it is opaque.
+modifiers :: Node -> ([Text], Bool, Bool)
+modifiers d = case [k | k <- childNodes d, nodeKind k == KModifiers] of
+  (k : _) ->
+    let words' = map tokText (childTokens k)
+    in ( [tokText t | a <- childNodes k, nodeKind a == KAttribute, n <- take 1 (childNodes a), t <- childTokens n]
+       , "export" `elem` words', "opaque" `elem` words' )
+  [] -> ([], False, False)
+
+-- | The name token a function or a type declaration defines.
+declName :: Node -> Maybe Token
+declName d = case nodeKind d of
+  KDFn -> listToMaybe [k | k <- childNodes d, nodeKind k `elem` [KName, KParenOp]] >>= nameToken
+  _ -> listToMaybe [k | k <- childNodes d, isTypeKind (nodeKind k)] >>= typeName
+  where
+    nameToken k = listToMaybe [t | t <- childTokens k, tokKind t `notElem` [TkOpenParen, TkCloseParen]]
+    typeName k = case nodeKind k of
+      KTInfix -> listToMaybe (childTokens k)
+      KTApp -> listToMaybe (childNodes k) >>= typeName
+      _ -> nameToken k
+
+-- | The variables a pattern node binds (the tokens of their binding
+-- occurrences), in source order.
+patBinders :: Node -> [Token]
+patBinders p = case nodeKind p of
+  KPVar -> [t | t <- childTokens p, tokKind t `elem` [TkVarId, TkBacktick]]
+  KPSig -> concatMap patBinders (take 1 (childNodes p))
+  KPConApp -> concatMap patBinders (concat [childNodes l | l <- childNodes p, nodeKind l == KPatList])
+  KPRecord -> concatMap field [f | f <- childNodes p, nodeKind f == KFieldPat]
+  KError -> []
+  _ -> concatMap patBinders (filter (isPat . nodeKind) (childNodes p))
+  where
+    isPat k = isPatKind k && k /= KError
+    field f = case filter (isPat . nodeKind) (childNodes f) of
+      [] -> [t | nm <- childNodes f, nodeKind nm == KName, t <- childTokens nm, tokKind t == TkVarId]
+      ps -> concatMap patBinders ps
+
+-- | Is the pattern just a variable?
+isVarPat :: Node -> Bool
+isVarPat p = nodeKind p == KPVar
 
 -- ---------------------------------------------------------------------------
 -- Stable text form (used by golden tests and @curly check --dump-cst@)

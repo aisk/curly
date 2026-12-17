@@ -408,7 +408,7 @@ identifier st =
   let (kind, n) = scanIdent (lsInput st)
       text = T.take n (lsInput st)
       qualified = kind `elem` [TkQVarId, TkQConId, TkQVarSym, TkQConSym]
-      st1 | not qualified, "curly'" `T.isPrefixOf` text =
+      st1 | not qualified, any (`T.isPrefixOf` text) ["curly'", "_curly'"] =
               addDiag (mkError "lex/reserved-identifier" (spanOfLen st n)
                 "names that start with `curly'` are reserved for the translation; choose another name") st
           | qualified, "Curly." `T.isPrefixOf` text =

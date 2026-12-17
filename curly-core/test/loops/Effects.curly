@@ -1,0 +1,57 @@
+module Effects
+
+// No signatures: the inferred types show that loops and variables need no
+// monad and add no constraint.  `Expected.hs` has the types.
+
+export fn pureLoop(xs) {
+  var s = 0
+  for (let x <- xs) {
+    if (x < 0) { break }
+    s = s + x
+  }
+  s
+}
+
+export fn search(p, xs) {
+  for (let x <- xs) {
+    if (p(x)) { return Just(x) }
+  }
+  Nothing
+}
+
+export fn halve(n0) {
+  var n = n0
+  var k = 0
+  while (even(n)) {
+    n = div(n, 2)
+    k = k + 1
+  }
+  (n, k)
+}
+
+export data Shape<a> {
+  Circle(Double): Shape<Double>,
+  Count([Int]): Shape<Int>,
+}
+
+// the equation `a ~ Int` of the match holds in the loop and after it
+export fn measure<a>(s: Shape<a>): a {
+  match (s) {
+    Circle(r) -> { if (r < 0) { return 0 }; r }
+    Count(xs) -> {
+      var n = 0
+      for (let x <- xs) { n = n + x }
+      n
+    }
+  }
+}
+
+export fn inAnyMonad(act, xs) {
+  var n = 0
+  for (let x <- xs) {
+    let ok <- act(x)
+    if (not(ok)) { continue }
+    n = n + 1
+  }
+  pure(n)
+}

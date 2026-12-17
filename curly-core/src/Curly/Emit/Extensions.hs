@@ -45,6 +45,11 @@ dialect =
   ]
 
 -- | The options of the automatic @OPTIONS_GHC@ pragma: a pattern in a @let@
--- that can fail is reported whatever the warning level of the package.
-fileOptions :: Text
-fileOptions = "-Wincomplete-uni-patterns"
+-- that can fail is reported whatever the warning level of the package.  In a
+-- file with variables the warning about shadowed names is off, because an
+-- assignment is a new binding of the same name.
+fileOptions :: Node -> Text
+fileOptions root
+  | hasVariable root = "-Wincomplete-uni-patterns -Wno-name-shadowing"
+  | otherwise = "-Wincomplete-uni-patterns"
+  where hasVariable n = nodeKind n == KSVar || any hasVariable (childNodes n)

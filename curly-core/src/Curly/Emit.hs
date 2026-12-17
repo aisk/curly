@@ -92,9 +92,15 @@ emitModule opts parsed
       | eoPreprocessor opts = Just (withoutPreprocessorOptions t)
       | otherwise = Nothing
     exportsAll = or [ any ((== "export") . tokText) (childTokens h) | h <- childNodes root, nodeKind h == KModuleHeader ]
-    env = EmitEnv { envTokens = parseTokenArray parsed, envExpr = emitExpr, envTyVars = S.empty, envSections = exportsAll }
-    (pieces, diags) = runE env (emitModuleTree (eoOverloadedStrings opts) filePragma root)
-    header = "{-# LANGUAGE " <> T.intercalate ", " (fileExtensions (eoOverloadedStrings opts) root) <> " #-}{-# OPTIONS_GHC " <> fileOptions <> " #-}"
+    env = EmitEnv { envTokens = parseTokenArray parsed, envExpr = emitExpr, envTyVars = S.empty, envSections = exportsAll
+                  , envBreak = Nothing, envContinue = Nothing, envDepth = 1, envHelpers = S.empty }
+    run e = runE e (emitModuleTree (eoOverloadedStrings opts) filePragma root)
+    (pieces, diags) = case run env of
+      (ps, ds, helpers)
+        | S.null helpers -> (ps, ds)
+        -- the head of the module depends on the helper functions below it
+        | otherwise -> let (ps', ds', _) = run env { envHelpers = helpers, envSections = False } in (ps', ds')
+    header = "{-# LANGUAGE " <> T.intercalate ", " (fileExtensions (eoOverloadedStrings opts) root) <> " #-}{-# OPTIONS_GHC " <> fileOptions root <> " #-}"
     (text, stats) = layoutPieces (LayoutOptions (eoLinePath opts) (eoPositions opts) header) pieces
 
 -- The text of a file header pragma without the options that select the

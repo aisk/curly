@@ -28,6 +28,7 @@ library
         Curly.Token
         Curly.Lexer
         Curly.Cst
+        Curly.Control
         Curly.Parser
         Curly.Parser.Monad
         Curly.HsLex
@@ -93,3 +94,17 @@ test-suite fast
         tasty-golden      >=2.3 && <2.4,
         tasty-quickcheck  >=0.10 && <0.12
     ghc-options:      -threaded -rtsopts "-with-rtsopts=-N2"
+
+-- The conditions for loops and variables; needs a GHC, takes a minute.
+test-suite loops
+    import:           shared
+    type:             exitcode-stdio-1.0
+    hs-source-dirs:   test/loops
+    main-is:          Main.hs
+    build-depends:
+        base,
+        text,
+        curly-core,
+        directory,
+        filepath,
+        process

@@ -161,7 +161,7 @@ backtickBody t = T.dropEnd 1 (T.drop 1 (tokText t))
 hardKeywords :: [Text]
 hardKeywords = T.words
   "case class data default deriving do else fn forall foreign if import in infix infixl infixr \
-  \instance let match module newtype of pattern then type where"
+  \instance let match module newtype of pattern return then type where while"
 
 -- | Contextual keywords; lexed as ordinary identifiers.
 contextKeywords :: [Text]

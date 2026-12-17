@@ -700,7 +700,7 @@ layout opts normalise pr
           ]
         rhsTokens =
           [ ("=", KEqRhs), ("->", KArrowRhs), ("->", KGuardAlt), ("=>", KELambda)
-          , ("<-", KSBind), ("<-", KQBind), ("=", KQLet), ("=", KDTypeAlias), ("=", KDTypeInstance) ]
+          , ("<-", KSBind), ("=", KSVar), ("=", KSAssign), ("<-", KQBind), ("=", KQLet), ("=", KDTypeAlias), ("=", KDTypeInstance) ]
         -- the kind of the expression behind the token: the outermost node that starts there
         rhsKind k = case takeWhile ((== k + 1) . anFirst) (cxAnc (ctx ! (k + 1))) of
           [] -> KEVar

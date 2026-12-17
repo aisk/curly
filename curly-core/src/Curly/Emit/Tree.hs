@@ -21,17 +21,18 @@ module Curly.Emit.Tree
   , emitExpr
   ) where
 
-import Control.Monad (forM_, unless, when)
+import Control.Monad (forM_, unless, void, when)
 import Data.Maybe (listToMaybe, mapMaybe)
 import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
+import Curly.Control
 import Curly.Cst
+import Curly.Diagnostic (mkError)
 import Curly.Emit.Monad
 import Curly.Emit.Piece
 import Curly.Emit.Type
-import Curly.Parser (declName, isVarPat, modifiers, patBinders)
 import Curly.Token
 
 -- ---------------------------------------------------------------------------
@@ -73,10 +74,13 @@ emitModuleTree overloadedStrings filePragma root = do
   mapM_ dropTok [t | t <- childTokens root, tokKind t /= TkEOF]
   let items = [k | k <- childNodes root, nodeKind k `notElem` [KFilePragma, KModuleHeader, KExportList]]
       (imports, decls) = span ((== KImport) . nodeKind) items
-      support = [importText "Data.Text" | overloadedStrings]
+  helpers <- asks envHelpers
+  let support = [importText "Data.Text" | overloadedStrings]
+        ++ [importText "Data.Foldable" | any (`S.member` helpers) ["for", "null"]]
+        ++ [importText "Control.Applicative" | S.member "pure" helpers]
       defaults = ["default (Integer, Double, Curly.Text)" | overloadedStrings]
   mapM_ dropNode (kindsOf [KExportList] root)
-  semicolons (map trail support ++ map import_ imports ++ map trail defaults ++ map (decl TopLevel) decls)
+  semicolons (map trail support ++ map import_ imports ++ map trail defaults ++ map (decl TopLevel) decls ++ map trail (helperCode helpers))
   forM_ [t | t <- childTokens root, tokKind t == TkEOF] $ \t -> do
     dropTok t
     anchoredAt (tokenPos t) "}"
@@ -87,6 +91,22 @@ emitModuleTree overloadedStrings filePragma root = do
                 | T.null text -> dropTok t
                 | otherwise -> tokAs text t
       Nothing -> tok t
+
+-- The helper functions of the statements, written into the files that use
+-- them.  They only arrange what is there already; their shape decides in
+-- which order GHC infers the types.
+helperCode :: S.Set Text -> [Text]
+helperCode used = concat [code | (name, code) <- table, S.member name used]
+  where
+    table =
+      [ ("for", [ "curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r"
+                , "curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's", "{-# INLINE curly'for #-}" ])
+      , ("join", [ "curly'join :: k -> (k -> r) -> r"
+                 , "curly'join curly'k curly'f = curly'f curly'k", "{-# INLINE curly'join #-}" ])
+      , ("while", [ "curly'while :: (r -> r) -> r"
+                  , "curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go", "{-# INLINE curly'while #-}" ])
+      , ("set", [ "curly'set :: a -> a -> a"
+                , "curly'set _ curly'x = curly'x", "{-# INLINE curly'set #-}" ]) ]
 
 -- Separate items by semicolons.
 semicolons :: [E ()] -> E ()
@@ -102,12 +122,21 @@ semicolons = sepByTrail ";"
 -- The names carry the name of their module, because a name that is defined
 -- here and also comes from the Prelude would be ambiguous.
 moduleHead :: Node -> E ()
-moduleHead root
-  | Just h <- header, exportsAll h = do
+moduleHead root = asks (S.null . envHelpers) >>= moduleHeadWith root
+
+-- A module that exports everything lists its declarations if helper
+-- functions, which must stay private, are added to it.
+moduleHeadWith :: Node -> Bool -> E ()
+moduleHeadWith root noHelpers
+  | Just h <- header, exportsAll h, noHelpers = do
       mapM_ dropTok [t | t <- childTokens h, tokText t == "export"]
       name h
       trail "where"
-  | Just h <- header = name h >> entries >> trail "where"
+  | Just h <- header = do
+      mapM_ dropTok [t | t <- childTokens h, tokText t == "export"]
+      forM_ (if exportsAll h then take 1 (kindsOf [KDSplice] root) else []) $ \c -> mapM_ (\sp -> report (mkError "emit/export-of-splice" sp
+        "a module that exports everything cannot have both a top-level splice and a loop or an early exit: mark what it exports with `export`")) (nodeSpan c)
+      name h >> entries >> trail "where"
   | null exported = pure ()
   | otherwise = trail "module Main" >> entries >> trail "where"
   where
@@ -118,6 +147,7 @@ moduleHead root
     kids = childNodes root
     exported = concatMap exportEntries kids
     entries = trail ("(" <> T.intercalate ", " (joinTitles (concatMap titled kids ++ map Right mainEntry)) <> ")")
+    everything = maybe False exportsAll header
     titled k = map Left (maybe [] titles (firstToken k)) ++ map Right (exportEntries k)
     titles t = mapMaybe sectionTitle (tokLeading t)
     -- a title is written in front of the entry after it
@@ -137,14 +167,15 @@ moduleHead root
 
     exportEntries k
       | nodeKind k == KExportList = map (entity "") (concatMap childNodes (kindsOf [KEntityList] k))
-      | (_, True, opaque) <- modifiers k = case nodeKind k of
+      | (_, marked, opaque) <- modifiers k, marked || (everything && nodeKind k /= KImport) = case nodeKind k of
           KImport -> importEntries k
           KDLet -> [value (tokenText t) | p <- take 1 [p | p <- childNodes k, isPatKind (nodeKind p)], t <- patBinders p]
           KDFn -> [value (tokenText t) | Just t <- [declName k]]
           KDClass -> [typeEntry k <> (if null (concatMap childNodes (kindsOf [KDeclBody] k)) then "" else "(..)")]
           KDData -> [typeEntry k <> (if opaque || not (hasConstructors k) then "" else "(..)")]
           KDNewtype -> [typeEntry k <> (if opaque then "" else "(..)")]
-          _ -> [typeEntry k]
+          k' | k' `elem` [KDTypeAlias, KDTypeFamily] -> [typeEntry k]
+          _ -> []
       | otherwise = []
     hasConstructors k = not (null (kindsOf [KConstrList, KFieldDeclList, KConFields] k))
     tokenText t = if tokKind t == TkBacktick then backtickBody t else respell t
@@ -548,10 +579,7 @@ deriving_ n = do
 isPureBlock :: Node -> Bool
 isPureBlock n =
   let stmts = blockStatements n
-  in nodeKind n == KEBlock && length stmts >= 2 && all isDeclStmt (init stmts) && not (isDeclStmt (last stmts))
-
-blockStatements :: Node -> [Node]
-blockStatements n = [c | c <- childNodes n, nodeKind c /= KBlockParams]
+  in all isPlain stmts && nodeKind n == KEBlock && length stmts >= 2 && all isDeclStmt (init stmts) && not (isDeclStmt (last stmts))
 
 isDeclStmt :: Node -> Bool
 isDeclStmt = isDeclStmtKind . nodeKind
@@ -561,14 +589,19 @@ isDeclStmt = isDeclStmtKind . nodeKind
 -- > { let x <- a; f(x) }       do { x <- a; f x }
 -- > { let x = 1; f(x) }        (let { x = 1 } in f x)
 -- > { (x, y) => f(x); g(y) }   \x y -> do { f x; g y }
+--
+-- A block with statements that leave, or with variables, is translated by
+-- 'chain'.
 block :: Node -> E ()
-block n = do
+block n = local (\env -> env { envBreak = Nothing, envContinue = Nothing }) $ do
   dropTokens n
   mapM_ blockParams (kindsOf [KBlockParams] n)
   let stmts = blockStatements n
       close = take 1 (reverse (childTokens n))
       closing s = mapM_ (\t -> anchoredAt (tokenPos t) s) close
-  if isPureBlock n
+  if not (all isPlain stmts)
+    then lead "(" >> chain Result stmts >> closing ")"
+    else if isPureBlock n
     then do
       lead "("
       letGroup (init stmts)
@@ -579,12 +612,14 @@ block n = do
       trail "do {"
       semicolons (groups stmts)
       closing "}"
-  where
-    groups ss = case ss of
-      [] -> []
-      (s : rest)
-        | isDeclStmt s -> let (g, more) = span isDeclStmt ss in letGroup g : groups more
-        | otherwise -> statement s : groups rest
+
+-- The statements of a @do@ block; adjacent definitions form one group.
+groups :: [Node] -> [E ()]
+groups ss = case ss of
+  [] -> []
+  (s : rest)
+    | isDeclStmt s -> let (g, more) = span isDeclStmt ss in letGroup g : groups more
+    | otherwise -> statement s : groups rest
 
 blockParams :: Node -> E ()
 blockParams b = case childNodes b of
@@ -614,6 +649,312 @@ bindLike n = do
     CNode m | nodeKind m == KTypeAnn -> pure ()
             | isPatKind (nodeKind m) -> annotated ann m
             | otherwise -> expr m
+
+-- ---------------------------------------------------------------------------
+-- Statements that leave, loops and variables
+
+-- The statements after a statement that may leave become a value: control
+-- that gets to the end of the statement continues with it, control that
+-- leaves does not.  Nothing here knows about a monad, so it works in a
+-- function without one.
+--
+-- > if (c) { return e }          if c then e else <rest>
+-- > rest
+--
+-- > for (let x <- xs) {          curly'join <rest> (\k ->
+-- >   if (p) { break }             curly'for xs (\x next ->
+-- >   body                           if p then k else do { body; next }) k)
+-- > }
+-- > rest
+--
+-- The rest is written once; where several paths continue with it, it gets a
+-- name (`curly'join`).  A variable is a binding that a later one with the
+-- same name replaces, and an argument where paths meet:
+--
+-- > var s = 0                    case 0 of { !s ->
+-- > s = s + 1                      case curly'set s (s + 1) of { !s -> <rest> } }
+
+-- | What follows a sequence of statements.
+data End
+  = Result
+    -- ^ nothing: the last statement is the value
+  | Then Bool Bool Jump
+    -- ^ go on there.  Is the code short enough to be written several times?
+    -- Is the value of the last statement dropped without a warning?
+  | Value Jump (E () -> E ())
+    -- ^ go on there with the value of the last statement
+
+endLive :: End -> S.Set Text
+endLive e = case e of
+  Result -> S.empty
+  Then _ _ j -> jumpLive j
+  Value j _ -> jumpLive j
+
+-- The end of the statements is reached.
+atEnd :: End -> E ()
+atEnd e = chain e []
+
+chain :: End -> [Node] -> E ()
+chain end ss = case break (not . isPlain) ss of
+  (plain, s : rest) -> after plain (special end s rest)
+  (plain, []) -> case end of
+    Result | null plain -> pureUnit
+           | otherwise -> after (init plain) (statement (last plain))
+    Then _ quiet j
+      | quiet, not (null plain), l <- last plain, isExprKind (nodeKind l) ->
+          braces (groups (init plain) ++ [trail "_ <-" >> expr l, jumpCode j])
+      | otherwise -> after plain (jumpCode j)
+    Value _ f | null plain -> pureUnit
+              | otherwise -> after (init plain) (f (expr (last plain)))
+  where
+    after plain e
+      | null plain = e
+      | all isDeclStmt plain = letGroup plain >> trail "in" >> e
+      | otherwise = braces (groups plain ++ [e])
+    braces items = trail "do {" >> semicolons items >> trail "}"
+
+-- A branch of a statement.
+branchTo :: End -> Node -> E ()
+branchTo e b
+  | nodeKind b == KEBlock = dropTokens b >> chain e (blockStatements b)
+  | otherwise = chain e [b]
+
+special :: End -> Node -> [Node] -> E ()
+special end s rest = case nodeKind s of
+  KEReturn -> dropTokens s >> mapM_ expr (childNodes s)
+  KEVar -> do
+    dropTokens s
+    target <- asks (if jumpName s == Just "break" then envBreak else envContinue)
+    mapM_ jumpCode target
+  KSVar -> do
+    dropTokens s
+    forM_ (take 1 (childNodes s)) $ \p ->
+      bindVar (mapM_ expr (rightSide s)) (maybe (pattern_ PatArg p) (\a -> annotated (Just a) p) (firstKind [KTypeAnn] s))
+  KSAssign -> do
+    dropTokens s
+    needHelper "set"
+    forM_ (take 1 (childNodes s)) $ \v ->
+      bindVar (trail "curly'set" >> trail (nodeText v) >> mapM_ argument (drop 1 (childNodes s))) (expr v)
+  KSLetElse -> do
+    let (pat, others) = splitAt 1 (childNodes s)
+    dropTokens s
+    trail "case"
+    forM_ (kindsOf [KEqRhs] s) $ \r -> dropTokens r >> mapM_ expr (childNodes r)
+    trail "of {"
+    mapM_ (annotated (firstKind [KTypeAnn] s)) pat
+    trail "->"
+    chain end rest
+    trail "; _ ->"
+    mapM_ (branchTo Result) [b | b <- others, nodeKind b == KEBlock]
+    trail "}"
+  KEIf -> withRest end s rest (ends [s] <= 1) $ \e -> case drop 1 (childNodes s) of
+    [a, b] -> ifWith s (branchTo e a) (branchTo e b)
+    [a] -> ifWith s (branchTo e a) (atEnd e)
+    _ -> pure ()
+  KEMatch -> withRest end s rest (ends [s] <= 1) (matchWith s . branchTo)
+  KEFor -> loop end s rest
+  KEWhile -> loop end s rest
+  _ -> valueOf end s rest
+  where
+    bindVar e p = do
+      trail "case" >> e >> trail "of {"
+      bang
+      void p
+      trail "->"
+      chain end rest
+      trail "}"
+
+bang :: E ()
+bang = emitPiece (leadPiece "!") { pcPrefix = True, pcGlueNext = True, pcAttach = Trail }
+
+nodeText :: Node -> Text
+nodeText = T.concat . map respell . nodeTokens
+
+-- Where control is after the statement @s@.  If only one place continues
+-- and no name of the statement gets in the way, the rest is written there.
+withRest :: End -> Node -> [Node] -> Bool -> (End -> E ()) -> E ()
+withRest end s rest single body
+  | null rest, short = body end
+  | otherwise = do
+      live <- liveIn end rest
+      if single && S.null (S.intersection (boundIn s) (namesIn rest))
+        then body (Then False False (Jump (chain end rest) live))
+        else joined (variablesOf s live) (chain end rest) Nothing (\j _ -> body (Then True False j))
+  where short = case end of { Then ok _ _ -> ok; _ -> True }
+
+-- > curly'join (\value vars -> rest) (\k -> body)
+joined :: [Text] -> E () -> Maybe (E () -> E ()) -> (Jump -> (E () -> E ()) -> E ()) -> E ()
+joined vars rest value body = do
+  needHelper "join"
+  depth <- asks envDepth
+  let k = "curly'k" <> T.pack (show depth)
+      arguments = mapM_ trail vars
+  trail "curly'join"
+  parens $ case value of
+    Nothing -> function vars rest
+    Just param_ -> param_ (parameters vars >> trail "->" >> rest)
+  parens $ do
+    trail ("\\" <> k <> " ->")
+    local (\env -> env { envDepth = depth + 1 }) $
+      body (Jump (trail k >> arguments) (S.fromList vars)) (\x -> trail k >> parens x >> arguments)
+
+parameters :: [Text] -> E ()
+parameters = mapM_ (\v -> bang >> trail v)
+
+function :: [Text] -> E () -> E ()
+function vars e
+  | null vars = e
+  | otherwise = trail "\\" >> parameters vars >> trail "->" >> e
+
+-- The variables that what comes after a statement may read.
+liveIn :: End -> [Node] -> E (S.Set Text)
+liveIn end rest = do
+  loops <- asks (\env -> foldMap jumpLive (envBreak env) <> foldMap jumpLive (envContinue env))
+  pure (S.unions [namesIn rest, endLive end, loops])
+
+variablesOf :: Node -> S.Set Text -> [Text]
+variablesOf s live = S.toList (S.intersection (efAssigns (effects [s])) live)
+
+namesIn :: [Node] -> S.Set Text
+namesIn ss = S.fromList [tokText t | s <- ss, t <- nodeTokens s, tokKind t `elem` [TkVarId, TkBacktick]]
+
+boundIn :: Node -> S.Set Text
+boundIn s = S.fromList (concatMap names (universe s))
+  where
+    names n = case nodeKind n of
+      KPVar -> map tokText (childTokens n)
+      KFieldPat -> [tokText t | f <- childNodes n, nodeKind f == KName, t <- childTokens f]
+      KDFn -> [tokText t | Just t <- [declName n]]
+      _ -> []
+
+-- > let v = match (e) { A(x) -> x; B -> return r }
+-- > curly'join (\v -> rest) (\k -> case e of { A x -> k x; B -> r })
+--
+-- In a `<-` the branches are actions: `do { v <- a; k v }`.
+valueOf :: End -> Node -> [Node] -> E ()
+valueOf end s rest = do
+  live <- liveIn end rest
+  depth <- asks envDepth
+  let ann = firstKind [KTypeAnn] s
+      value = "curly'v" <> T.pack (show depth)
+      pat = [p | p <- take 1 (filter (isPatKind . nodeKind) (childNodes s))]
+      bind = nodeKind s == KSBind
+      lambda_ more = do
+        dropTokens s
+        mapM_ dropTokens (kindsOf [KEqRhs] s)
+        mapM_ dropNode (kindsOf [KModifiers] s)
+        forM_ pat $ \p -> if bind && not (irrefutable p)
+          then trail ("\\" <> value) >> more (annotated ann p >> trail ("<- Curly.pure " <> value))
+          else do
+            trail "\\"
+            unless (bind || isVarPat p) (emitPiece (leadPiece "~") { pcPrefix = True, pcGlueNext = True, pcAttach = Trail })
+            if isVarPat p || irrefutable p && ann == Nothing && nodeKind p /= KPBang then maybe (pattern_ PatArg p) (const (annotated ann p)) ann
+              else parens (annotated ann p)
+            more (pure ())
+      failing = bind && not (all irrefutable pat)
+      continueWith | failing = needHelper "pure" >> lambda_ (\p -> parameters vars >> trail "-> do {" >> void p >> trail ";" >> chain end rest >> trail "}")
+                   | otherwise = lambda_ (const (parameters vars >> trail "->" >> chain end rest))
+      vars = variablesOf s live
+  joined vars (pure ()) (Just (const continueWith)) $ \j k -> forM_ (rightSide s) $ \e ->
+    special (Value j (if bind then \x -> trail ("do { " <> value <> " <-") >> x >> trail ";" >> k (trail value) >> trail "}" else k)) e []
+
+irrefutable :: Node -> Bool
+irrefutable p = case nodeKind p of
+  KPVar -> True
+  KPWild -> True
+  KPUnit -> True
+  k -> k `elem` [KPTuple, KPParen, KPBang] && all irrefutable (childNodes p)
+
+-- `for` and `while`.  The variables that the body assigns to are arguments
+-- of the next round, and of what follows the loop.
+loop :: End -> Node -> [Node] -> E ()
+loop end0 s rest = withRest end0 s rest (not leaves) $ \end -> do
+  let exit = case end of
+        Then _ _ j -> j
+        _ -> Jump pureUnit S.empty
+  dropTok' (take 1 (childTokens s))
+  forM_ (take 1 (childNodes s)) $ \c ->
+    if nodeKind s == KEFor
+      then dropTokens c >> for (childNodes c) True (parens (exitFunction exit)) exit
+      else while c exit
+  where
+    body = concat [blockStatements b | b <- drop 1 (childNodes s)]
+    dropBody = mapM_ dropTokens (drop 1 (childNodes s))
+    does = effects body
+    leaves = efBreaks does
+    vars = S.toList (efAssigns (effects [s]))
+    arguments = mapM_ trail vars
+    continues = ends body > 0 || efContinues does
+    dropTok' = mapM_ dropTok
+    -- what follows the loop, as a function of all variables of the loop
+    exitFunction exit
+      | null vars = jumpCode exit
+      | otherwise = do
+          trail "\\"
+          forM_ vars $ \v -> if S.member v (jumpLive exit) then bang >> trail v else trail "_"
+          trail "->"
+          jumpCode exit
+
+    round_ exit next = do
+      dropBody
+      local (\env -> env { envBreak = Just exit, envContinue = Just next, envDepth = envDepth env + 1 }) $
+        chain (Then True True next) body
+
+    nextName used = do
+      depth <- asks envDepth
+      pure (if used then "curly'next" <> T.pack (show depth) else "_")
+
+    while c exit = do
+      needHelper "while"
+      next <- nextName continues
+      trail "curly'while"
+      parens $ do
+        trail ("\\" <> next) >> parameters vars >> trail "->"
+        let again = round_ exit (Jump (trail next >> arguments) (S.fromList vars))
+        if isForever s then dropNode c >> again
+          else condition c [] again [] (jumpCode exit)
+      arguments
+
+    -- one generator after the other; @skip@ goes on with the next element
+    for quals first skip exit = case quals of
+      [] -> round_ exit (Jump skip (S.fromList vars))
+      (q : more) | nodeKind q == KQBind -> do
+        depth <- asks envDepth
+        let (pat, source) = splitAt 1 [c | c <- childNodes q, nodeKind c /= KTypeAnn]
+            ann = firstKind [KTypeAnn] q
+            simple = all irrefutable pat
+            element = "curly'x" <> T.pack (show depth)
+        next <- nextName (continues || not simple || any (not . isDefinition) more)
+        dropTokens q
+        needHelper "for"
+        trail "curly'for"
+        mapM_ argument (reverse source)
+        parens $ do
+          trail "\\"
+          if simple
+            then forM_ pat $ \p -> if ann == Nothing then lambdaParams [p] else parens (annotated ann p)
+            else trail element
+          trail next >> parameters vars >> trail "->"
+          let again = trail next >> arguments
+              inside = local (\env -> env { envDepth = depth + 1 }) (for more False again exit)
+          if simple then inside else do
+            trail ("case " <> element <> " of {")
+            matching (mapM_ (annotated ann) pat) inside again
+        if first then skip >> arguments else skip
+      (q : more)
+        | nodeKind q == KQLet, isDefinition q -> qualifier Comprehension q >> trail "in" >> for more False skip exit
+        | nodeKind q == KQLet -> do
+            let (pat, value) = splitAt 1 [c | c <- childNodes q, nodeKind c /= KTypeAnn]
+            dropTokens q
+            trail "case" >> mapM_ expr value >> trail "of {"
+            matching (mapM_ (annotated (firstKind [KTypeAnn] q)) pat) (for more False skip exit) skip
+        | otherwise -> trail "if" >> expr q >> trail "then" >> for more False skip exit >> trail "else" >> skip
+    isDefinition q = nodeKind q == KQLet && all isVarPat (filter (isPatKind . nodeKind) (childNodes q))
+    -- The guard is always true.  GHC does not know, so it does not warn
+    -- about the second alternative if the pattern matches every value.
+    matching p yes no = do
+      needHelper "null"
+      p >> trail "| Curly.null [] ->" >> yes >> trail "; _ ->" >> no >> trail "}"
 
 -- ---------------------------------------------------------------------------
 -- Qualifiers
@@ -703,7 +1044,9 @@ expr n = case nodeKind n of
   KEMatchLambda -> do
     dropTokens n
     forM_ (take 1 (childTokens n)) $ \t -> anchoredAt (tokenPos t) "\\case"
-    alternatives n
+    alternatives expr n
+  KEFor -> loop Result n []
+  KEWhile -> loop Result n []
   KEOpRef -> mapM_ nameTok (childTokens n)
   KEList | any (tokIs TkSpread) (childTokens n) -> consList (map operand (childNodes n)) n
   KEListComp -> do
@@ -759,25 +1102,36 @@ operator t
 -- > case () of { _ | Just x <- m, x > 0 -> a; _ -> b }
 if_ :: Node -> E ()
 if_ n = case childNodes n of
-  [c, a, b] -> case childNodes c of
-    [e] | nodeKind e `notElem` [KQLet, KQBind] -> do
-      mapM_ tok (take 1 (childTokens n))
-      copyChildren expr c
-      trail "then"
-      expr a
-      mapM_ tok (drop 1 (childTokens n))
-      expr b
-    qs -> do
-      dropTokens n
-      dropTokens c
-      trail "case () of { _ |"
-      qualifiers Condition qs
-      trail "->"
-      expr a
-      trail "; _ ->"
-      expr b
-      trail "}"
+  [_, a, b] -> ifWith n (expr a) (expr b)
+  [_, a] -> ifWith n (expr a) pureUnit
   _ -> copyChildren expr n
+
+ifWith :: Node -> E () -> E () -> E ()
+ifWith n a b = forM_ (take 1 (childNodes n)) $ \c -> condition c (take 1 (childTokens n)) a (drop 1 (childTokens n)) b
+
+-- A condition in parentheses, with the tokens for `if` and `else`.
+condition :: Node -> [Token] -> E () -> [Token] -> E () -> E ()
+condition c ifs a elses b = case childNodes c of
+  [e] | nodeKind e `notElem` [KQLet, KQBind] -> do
+    if null ifs then trail "if" else mapM_ tok ifs
+    copyChildren expr c
+    trail "then"
+    a
+    if null elses then trail "else" else mapM_ tok elses
+    b
+  qs -> do
+    mapM_ dropTok (ifs ++ elses)
+    dropTokens c
+    trail "case () of { _ |"
+    qualifiers Condition qs
+    trail "->"
+    a
+    trail "; _ ->"
+    b
+    trail "}"
+
+pureUnit :: E ()
+pureUnit = needHelper "pure" >> trail "Curly.pure ()"
 
 -- Lambdas: `x => e`, `(x, y) => e`, `() => e`.
 lambda :: Node -> E ()
@@ -857,32 +1211,35 @@ recordUpdate n = case childNodes n of
 
 -- `match (e) { alts }` is `case (e) of { alts }`.
 match :: Node -> E ()
-match n = do
+match n = matchWith n expr
+
+matchWith :: Node -> (Node -> E ()) -> E ()
+matchWith n branch = do
   let toks = childTokens n
       values = [c | c <- childNodes n, nodeKind c /= KAlt]
   dropTokens n
   forM_ (take 1 toks) $ \t -> anchoredAt (tokenPos t) "case"
   parens (sepByTrail "," (map expr values))
   trail "of"
-  alternatives n
+  alternatives branch n
 
 -- The alternatives of a match, in braces; the tokens have been dropped.
-alternatives :: Node -> E ()
-alternatives n = do
+alternatives :: (Node -> E ()) -> Node -> E ()
+alternatives branch n = do
   trail "{"
-  semicolons (map alternative (kindsOf [KAlt] n))
+  semicolons (map (alternative branch) (kindsOf [KAlt] n))
   mapM_ (\t -> anchoredAt (tokenPos t) "}") (take 1 (reverse (childTokens n)))
 
-alternative :: Node -> E ()
-alternative n = forM_ (childNodes n) $ \c -> case nodeKind c of
-  KArrowRhs -> copyChildren expr c
+alternative :: (Node -> E ()) -> Node -> E ()
+alternative branch n = forM_ (childNodes n) $ \c -> case nodeKind c of
+  KArrowRhs -> copyChildren branch c
   KGuardAlt -> do
     let parts = childNodes c
     dropTokens c
     trail "|"
     qualifiers Condition (init parts)
     trail "->"
-    expr (last parts)
+    branch (last parts)
   _ -> pattern_ PatAny c
 
 -- ---------------------------------------------------------------------------

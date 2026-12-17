@@ -23,11 +23,7 @@ module Curly.Parser
   ( ParseResult (..)
   , parseModule
   , parseTokens
-  , patBinders
   , backtickIsCon
-  , declName
-  , modifiers
-  , isVarPat
   ) where
 
 import Control.Monad (unless, void, when)
@@ -39,6 +35,7 @@ import Data.Maybe (isJust, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
+import Curly.Control (controlChecks)
 import Curly.Cst
 import Curly.Diagnostic
 import Curly.Lexer
@@ -66,7 +63,7 @@ parseTokens lx =
   in ParseResult
        { parseTree = root
        , parseTokenArray = toks
-       , parseDiagnostics = sortDiagnostics (lexDiagnostics lx ++ diags ++ duplicates root ++ exportChecks root)
+       , parseDiagnostics = sortDiagnostics (lexDiagnostics lx ++ diags ++ duplicates root ++ exportChecks root ++ controlChecks root)
        }
 
 -- ---------------------------------------------------------------------------
@@ -128,7 +125,7 @@ startsOperand t = case tokKind t of
   TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
   TkOpenBracket -> True; TkTick -> True; TkQuasiQuote -> True; TkSplice -> True
   TkThOpen -> True
-  TkKeyword -> tokText t `elem` ["if", "match", "fn"]
+  TkKeyword -> tokText t `elem` ["if", "match", "fn", "return", "while"]
   _ -> False
 
 -- Is the name between the backticks a constructor name?
@@ -312,6 +309,8 @@ pEntityName :: P Bool
 pEntityName = do
   t <- cur
   case tokKind t of
+    TkBacktick | escapedOperator t -> syntaxError "syntax/operator-name"
+      ("an operator in a list is written in parentheses: `(" <> backtickBody t <> ")`") >> pure False
     k | k `elem` [TkVarId, TkQVarId, TkConId, TkQConId, TkBacktick] -> bumpAs KName >> pure True
     TkOpenParen -> pParenOp >> pure True
     _ -> unexpected "a name" >> pure False
@@ -616,17 +615,34 @@ pLet place m = do
   checkAnnotation
   t' <- cur
   case () of
-    _ | isSym "<-" t', place == InBlock -> bump >> pExpr >> wrapFrom m KSBind >> pure True
+    _ | isSym "<-" t', place == InBlock -> do
+          bump
+          pExpr
+          e <- cur
+          when (isKw "else" e) $ syntaxError "syntax/bind-else"
+            "`else` follows only `let P = e`: write it in two lines, `let x <- act` and `let P = x else { … }`"
+          wrapFrom m KSBind
+          pure True
       | isSym "<-" t' -> do
           syntaxError "syntax/bind-outside-block" "`let p <- e` may only appear in a block `{ … }`; a definition here uses `=`"
           done
-      | isSym "=" t' -> node KEqRhs (bump >> pExpr) >> done
+      | isSym "=" t' -> do
+          node KEqRhs (bump >> pExpr)
+          e <- cur
+          if isKw "else" e && place == InBlock then letElse else done
       | isSym "|" t' -> syntaxError "syntax/definition-guard"
           "a definition has no guards: write `let x = if (c) a else b`" >> done
       | place == InClass -> done
       | otherwise -> unexpected (if place == InBlock then "`=` or `<-`" else "`=`") >> done
   where
     done = wrapFrom m KDLet >> pure False
+    letElse = do
+      bump
+      b <- cur
+      if opensHere TkOpenBrace b then pBlock BlockPlain
+      else unexpected "`{`: the `else` of a `let` is a block"
+      wrapFrom m KSLetElse
+      pure True
     -- the constraints of a value belong on a function without parameters
     checkAnnotation = do
       c <- lastNode
@@ -1278,7 +1294,7 @@ pStandaloneDeriving m = do
 data BlockCtx = BlockPlain | BlockTrailing | BlockBody
   deriving Eq
 
-data StmtTag = StExpr | StField | StOther
+data StmtTag = StExpr | StAssign | StField | StOther
   deriving Eq
 
 -- @block ::= '{' [params '=>'] {';'} {stmt semis} expr [semis] '}'@; the cursor is on the @{@.
@@ -1292,7 +1308,7 @@ pBlock ctx = node KEBlock $ do
   n1 <- diagnosticCount
   closer <- prevToken
   let sp = maybe (tokSpan open) tokSpan closer
-  when (n1 == n0 && lastTag /= StExpr && tokMatch open >= 0) $
+  when (n1 == n0 && lastTag `notElem` [StExpr, StAssign] && tokMatch open >= 0) $
     softError "syntax/block-must-end-with-expression" sp
       (if count == 0 then "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (to do nothing, write `pure(())`)"
        else "the last statement of a block must be an expression, which is the block's value")
@@ -1342,7 +1358,16 @@ pStmt ctx = do
   t1 <- peek 1
   t3 <- peek 3
   case () of
-    _ | isKw "let" t || isKw "fn" t && not (isK TkOpenBrace t1)
+    _ | isCtxKw "var" t, isVName t1, not (tokFirstOnLine t1) -> do
+          checkMods "a variable" [] False False mods
+          bump
+          pPat
+          pOptTypeAnn
+          ok <- expectSym "="
+          when ok pExpr
+          wrapFrom m KSVar
+          pure StOther
+      | isKw "let" t || isKw "fn" t && not (isK TkOpenBrace t1)
           || tokKind t == TkKeyword && tokText t `elem` ["infix", "infixl", "infixr"] ->
           pCommonDecl InBlock m mods >> pure StOther
       | tokKind t == TkKeyword, tokText t `elem` ["data", "newtype", "type", "class", "instance", "import", "module", "pattern", "foreign", "default"] -> do
@@ -1360,12 +1385,15 @@ pStmt ctx = do
           pure StField
       | isK TkOpenParen t, isSym ":" t3, isOpTok t1 -> signature >> pure StField
       | not (null (mAttrs mods)) || isJust (mExport mods) -> unexpected "a definition" >> pure StOther
-      | otherwise -> exprStmt
+      | otherwise -> exprStmt m
   where
     signature = syntaxError "syntax/signature"
       "there are no separate type signatures: write the types in the definition, `fn f(x: A): B = …` or `let x: A = …`"
-    exprStmt = do
+    exprStmt m = do
       pExpr
+      assigned <- pAssignment m
+      if assigned then pure StAssign else leftover >> pure StExpr
+    leftover = do
       t <- cur
       when (isSym "=" t) $ do
         ahead <- lookahead
@@ -1377,7 +1405,6 @@ pStmt ctx = do
                 "this `{` is a trailing block, not a record update; a record update is written `{ ...p, age = 2 }`"
             | otherwise -> syntaxError "syntax/missing-let"
                 "a definition in a block must start with `let`: `let x = …`; a record update is written `{ ...p, x = … }`"
-      pure StExpr
 
 -- ---------------------------------------------------------------------------
 -- Expressions
@@ -1473,6 +1500,22 @@ pOperand = do
             pExpr
           pure True
       | isKw "if" t -> pIf >> pure True
+      | isKw "return" t -> do
+          when (tokKind t1 `elem` [TkSemi, TkCloseBrace, TkEOF]) $ syntaxErrorAt "syntax/return-value" (tokSpan t)
+            "`return` needs the result of the function: `return e`; in an action that gives nothing, `return pure(())`"
+          node KEReturn (bump >> pExpr)
+          pure True
+      | isKw "while" t -> pLoop KEWhile InCondition >> pure True
+      | isCtxKw "for" t, isK TkOpenParen t1 -> do
+          t2 <- peek 2
+          t3 <- peek 3
+          case () of
+            _ | isKw "let" t2 -> pLoop KEFor InComprehension >> pure True
+              | isVName t2 || isK TkUnderscore t2, isSym "<-" t3 || isKw "in" t3 -> do
+                  syntaxErrorAt "syntax/missing-let" (tokSpan t2)
+                    ("a loop is written `for (let " <> tokText t2 <> " <- xs) { … }`")
+                  pure True
+              | otherwise -> pPostfix >> pure False
       | isPrefixSym "-" t -> node KENeg (bump >> pPostfix) >> pure False
       | isSym "-" t -> do
           if tokOcc t == OccTight
@@ -1482,7 +1525,43 @@ pOperand = do
           pure False
       | otherwise -> pPostfix >> pure False
 
--- @ifexpr ::= 'if' '(' quals ')' expr 'else' expr@
+-- @'for' '(' quals ')' block@ and @'while' '(' quals ')' block@
+pLoop :: NodeKind -> QualPlace -> P ()
+pLoop kind place = node kind $ do
+  kw <- cur
+  bump
+  t <- cur
+  if not (isK TkOpenParen t)
+    then syntaxError "syntax/condition-needs-parens" ("the condition of `" <> tokText kw <> "` needs parentheses: `" <> tokText kw <> " (c) { … }`")
+    else do
+      node KECond (group (leftoverIn ")") (pQuals place))
+      when (place == InCondition) checkCondition
+      b <- cur
+      if opensHere TkOpenBrace b then pBlock BlockPlain
+      else unexpected ("`{`: the body of a `" <> tokText kw <> "` is a block")
+
+-- A branch of an @if@ or of a @match@: an expression, or an assignment
+-- where the whole construct is a statement.
+pBranch :: P ()
+pBranch = do
+  m <- mark
+  pExpr
+  void (pAssignment m)
+
+-- @'=' expr@ after an expression that is just a name.
+pAssignment :: Mark -> P Bool
+pAssignment m = do
+  t <- cur
+  c <- lastNode
+  case c of
+    Just n | isSym "=" t, nodeKind n == KEVar, all (isK TkVarId) (childTokens n) -> do
+      bump
+      pExpr
+      wrapFrom m KSAssign
+      pure True
+    _ -> pure False
+
+-- @ifexpr ::= 'if' '(' quals ')' expr ['else' expr]@
 pIf :: P ()
 pIf = node KEIf $ do
   bump
@@ -1491,11 +1570,9 @@ pIf = node KEIf $ do
     TkOpenParen -> do
       node KECond (group (leftoverIn ")") (pQuals InCondition))
       checkCondition
-      pExpr
+      pBranch
       e <- cur
-      if isKw "else" e then bump >> pExpr
-      else syntaxError "syntax/if-without-else"
-             "`if` is an expression and must have an `else`; to run something only when the condition holds, write `when(c) { … }`"
+      when (isKw "else" e) (bump >> pBranch)
     TkOpenBrace -> syntaxError "syntax/multiway-if"
       "`if { | c -> a }` is not available: write `if (c) a else if (d) b else e`"
     _ -> syntaxError "syntax/condition-needs-parens" "the condition of `if` needs parentheses: `if (c) a else b`"
@@ -1513,10 +1590,6 @@ checkCondition = do
 
 bindsVariable :: Node -> Bool
 bindsVariable q = nodeKind q == KQLet && maybe False (isVarPat . fst) (qualParts q)
-
--- | Is the pattern a variable, possibly with a bang or in parentheses?
-isVarPat :: Node -> Bool
-isVarPat p = nodeKind p == KPVar
 
 -- The pattern of a qualifier and its right side.
 qualParts :: Node -> Maybe (Node, Node)
@@ -1754,7 +1827,7 @@ pAlt = node KAlt $ do
   t <- cur
   case () of
     _ | isSym "=>" t -> syntaxError "syntax/fat-arrow-in-alt" "a `match` alternative uses `->`: `pat -> e`; `=>` is only for lambdas"
-      | isSym "->" t -> node KArrowRhs (bump >> pExpr)
+      | isSym "->" t -> node KArrowRhs (bump >> pBranch)
       | isSym "|" t -> guardAlts
       | otherwise -> unexpected "`->` or a guard `|`"
 
@@ -1768,7 +1841,7 @@ guardAlts = do
       a <- cur
       if isSym "=" a
         then syntaxError "syntax/equals-in-alt" "the guards of alternatives are followed by `->`, not `=`"
-        else expectSym "->" >>= \ok -> when ok pExpr
+        else expectSym "->" >>= \ok -> when ok pBranch
     c <- lastNode
     t' <- cur
     case c of
@@ -2247,28 +2320,6 @@ pAType = do
 -- ---------------------------------------------------------------------------
 -- Checks on the finished tree
 
--- | The modifiers in front of a declaration: the names of its attributes,
--- whether it is exported and whether it is opaque.
-modifiers :: Node -> ([Text], Bool, Bool)
-modifiers d = case [k | k <- childNodes d, nodeKind k == KModifiers] of
-  (k : _) ->
-    let words' = map tokText (childTokens k)
-    in ( [tokText t | a <- childNodes k, nodeKind a == KAttribute, n <- take 1 (childNodes a), t <- childTokens n]
-       , "export" `elem` words', "opaque" `elem` words' )
-  [] -> ([], False, False)
-
--- | The name token a function or a type declaration defines.
-declName :: Node -> Maybe Token
-declName d = case nodeKind d of
-  KDFn -> listToMaybe [k | k <- childNodes d, nodeKind k `elem` [KName, KParenOp]] >>= nameToken
-  _ -> listToMaybe [k | k <- childNodes d, isTypeKind (nodeKind k)] >>= typeName
-  where
-    nameToken k = listToMaybe [t | t <- childTokens k, tokKind t `notElem` [TkOpenParen, TkCloseParen]]
-    typeName k = case nodeKind k of
-      KTInfix -> listToMaybe (childTokens k)
-      KTApp -> listToMaybe (childNodes k) >>= typeName
-      _ -> nameToken k
-
 -- | Report names defined twice in one group: adjacent declaration
 -- statements of a block, the body of a class or an instance, or the top
 -- level.
@@ -2333,18 +2384,3 @@ exportChecks root = wholeModule ++ concatMap reexport imports ++ concatMap ownAl
     ownAlias k = [ mkError "syntax/import-own-name" sp "an import cannot have the name of this module itself"
                  | hasAlias k, nameAt 1 k == ownName, Just sp <- [nodeSpan k] ]
 
--- | The variables a pattern node binds (the tokens of their binding
--- occurrences), in source order.
-patBinders :: Node -> [Token]
-patBinders p = case nodeKind p of
-  KPVar -> [t | t <- childTokens p, tokKind t `elem` [TkVarId, TkBacktick]]
-  KPSig -> concatMap patBinders (take 1 (childNodes p))
-  KPConApp -> concatMap patBinders (concat [childNodes l | l <- childNodes p, nodeKind l == KPatList])
-  KPRecord -> concatMap field [f | f <- childNodes p, nodeKind f == KFieldPat]
-  KError -> []
-  _ -> concatMap patBinders (filter (isPat . nodeKind) (childNodes p))
-  where
-    isPat k = isPatKind k && k /= KError
-    field f = case filter (isPat . nodeKind) (childNodes f) of
-      [] -> [t | nm <- childNodes f, nodeKind nm == KName, t <- childTokens nm, tokKind t == TkVarId]
-      ps -> concatMap patBinders ps

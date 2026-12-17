@@ -1,0 +1,57 @@
+module Loops
+
+import Data.Bits { (.&.) }
+
+// The functions of `Hand.hs`, with loops.
+export fn whileSum(n: Int): Int {
+  var i = 0
+  var s = 0
+  while (i < n) {
+    i = i + 1
+    if (i .&. 3 == 0) { continue }
+    s = s + i
+  }
+  s
+}
+
+export fn forRange(n: Int): Int {
+  var s = 0
+  for (let i <- [1..n]) {
+    if (i .&. 3 == 0) { continue }
+    s = s + i
+  }
+  s
+}
+
+export fn forList(xs: [Int], m: Int): Int {
+  var s = 0
+  var k = 0
+  for (let x <- xs) {
+    if (x < 0) { break }
+    k = k + 1
+    if (x .&. m == 0) { s = s + k } else { s = s + x }
+  }
+  s + k
+}
+
+export fn firstOver(xs: [Int], limit: Int): Int {
+  for (let x <- xs, x > limit) { return x }
+  -1
+}
+
+export fn whileIO(n: Int): IO<Int> {
+  var i = 0
+  var s = 0
+  while (i < n) {
+    i = i + 1
+    s = s + i
+    if (s < 0) { print(s) }
+  }
+  pure(s)
+}
+
+export fn nested(n: Int): Int {
+  var s = 0
+  for (let i <- [1..n], let j <- [1..i], i .&. j == 0) { s = s + j }
+  s
+}

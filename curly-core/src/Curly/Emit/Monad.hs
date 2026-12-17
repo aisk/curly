@@ -9,6 +9,7 @@
 module Curly.Emit.Monad
   ( E
   , EmitEnv (..)
+  , Jump (..)
   , runE
   , asks
   , local
@@ -32,6 +33,7 @@ module Curly.Emit.Monad
   , inSignature
   , withoutDocs
   , report
+  , needHelper
   , emitExprNode
   , tokenPos
   ) where
@@ -60,6 +62,20 @@ data EmitEnv = EmitEnv
   , envSections :: !Bool
     -- ^ section titles are written where they stand (the module has no
     -- export list they could go into)
+  , envBreak    :: Maybe Jump
+  , envContinue :: Maybe Jump
+    -- ^ in the body of a loop: what @break@ and @continue@ do
+  , envDepth    :: !Int
+    -- ^ numbers the synthesized names
+  , envHelpers  :: S.Set Text
+    -- ^ the helper functions the module needs, known from a first run
+  }
+
+-- | Where control goes next: the code that goes there, and the variables it
+-- reads.
+data Jump = Jump
+  { jumpCode :: E ()
+  , jumpLive :: S.Set Text
   }
 
 data St = St
@@ -70,6 +86,7 @@ data St = St
   , stSig     :: !Bool
   , stNoDocs  :: !Bool
   , stDiags   :: [Diagnostic]
+  , stHelpers :: !(S.Set Text)
   }
 
 newtype E a = E { unE :: EmitEnv -> St -> (a, St) }
@@ -92,10 +109,10 @@ modify f = E (\_ st -> ((), f st))
 
 -- | Run a walk.  Returns the pieces in output order and the diagnostics:
 -- those the walk reported, plus an internal error if the walk did not visit
--- every token.
-runE :: EmitEnv -> E () -> ([Piece], [Diagnostic])
+-- every token; and the helper functions it used.
+runE :: EmitEnv -> E () -> ([Piece], [Diagnostic], S.Set Text)
 runE env walk =
-  let ((), st) = unE walk env (St [] IS.empty IS.empty Nothing False False [])
+  let ((), st) = unE walk env (St [] IS.empty IS.empty Nothing False False [] S.empty)
       (lo, hi) = bounds (envTokens env)
       missing = [i | i <- [lo .. hi], not (IS.member i (stSeen st))]
       internal what i =
@@ -103,7 +120,7 @@ runE env walk =
         in mkError "internal/token-coverage" (tokSpan t)
              ("emitter internal error: token " <> T.pack (show (tokText t)) <> " " <> what <> "; please report this issue")
       coverage = map (internal "was not handled") (take 3 missing)
-  in (reverse (stPieces st), reverse (stDiags st) ++ coverage)
+  in (reverse (stPieces st), reverse (stDiags st) ++ coverage, stHelpers st)
 
 asks :: (EmitEnv -> a) -> E a
 asks f = E (\env st -> (f env, st))
@@ -117,6 +134,10 @@ emitExprNode n = E (\env st -> unE (envExpr env n) env st)
 
 report :: Diagnostic -> E ()
 report d = modify (\st -> st { stDiags = d : stDiags st })
+
+-- | Note that the output needs a helper function (or the import behind it).
+needHelper :: Text -> E ()
+needHelper h = modify (\st -> st { stHelpers = S.insert h (stHelpers st) })
 
 tokenPos :: Token -> (Int, Int)
 tokenPos t = let p = spanStart (tokSpan t) in (posLine p, posCol p)

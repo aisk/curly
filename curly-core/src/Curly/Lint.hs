@@ -12,9 +12,9 @@
 --
 -- [@L1 cons-as-annotation@]      pattern signature @(p : t)@ with @t@ a lone type variable that is not bound explicitly
 -- [@L2 let-call-unit@]           @let x = ident()@ as a statement of a block
--- [@L3 unit-call-pure@]          @pure()@, @return()@
+-- [@L3 unit-call-pure@]          @pure()@
 -- [@L4 shadowing-let@]           @let x = e@ where @e@ mentions an @x@ bound earlier in the same function
--- [@L5 return-not-last@]         @return(...)@ \/ @pure(...)@ as a statement that is not the last of its block
+-- [@L5 pure-not-last@]           @pure(...)@ as a statement that is not the last of its block
 -- [@L6 empty-parens@]            @e()()@, @Nothing()@, @3()@
 -- [@L7 nullary-lambda@]          @() => e@
 -- [@L10 js-operator@]            the operators @!==@, @===@, and a prefix @!@ where an expression is expected
@@ -27,6 +27,8 @@
 -- [@L19 curried-call@]           (info) @g(a)(b)@
 -- [@L20 piped-division@]         @n & div(2)@: the piped value is the last argument
 -- [@L21 comparison-as-type-arguments@] @f(a\<b, c>(d))@: two comparisons without white space
+-- [@L22 return-nothing@]         @return []@, @return mempty@: the empty result, not "no result"
+-- [@L23 return-last@]            @return e@ as the last statement of a function
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 --
@@ -65,6 +67,7 @@ import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
+import Curly.Control (isPlain)
 import Curly.Cst
 import Curly.Diagnostic
 import Curly.Parser
@@ -89,9 +92,9 @@ lintRules :: [LintRule]
 lintRules =
   [ LintRule "L1" "cons-as-annotation" SevError "(x : xs) in a pattern is a type annotation, not cons"
   , LintRule "L2" "let-call-unit" SevWarning "let x = action() names the action, it does not run it"
-  , LintRule "L3" "unit-call-pure" SevError "pure() / return() is the function itself"
+  , LintRule "L3" "unit-call-pure" SevError "pure() is the function itself"
   , LintRule "L4" "shadowing-let" SevError "let x = ... x ... refers to itself, not to the earlier x"
-  , LintRule "L5" "return-not-last" SevWarning "return(...) in the middle of a block does not exit"
+  , LintRule "L5" "pure-not-last" SevWarning "pure(...) in the middle of a block does not exit"
   , LintRule "L6" "empty-parens" SevWarning "empty parentheses that do nothing: e()(), Nothing(), 3()"
   , LintRule "L7" "nullary-lambda" SevWarning "() => e is e"
   , LintRule "L10" "js-operator" SevWarning "!==, === and prefix ! are not operators"
@@ -104,6 +107,8 @@ lintRules =
   , LintRule "L19" "curried-call" SevInfo "g(a)(b) is g(a, b)"
   , LintRule "L20" "piped-division" SevWarning "n & div(2) is div(2, n): the piped value comes last"
   , LintRule "L21" "comparison-as-type-arguments" SevWarning "f(a<b, c>(d)) reads a<b, c> as type arguments"
+  , LintRule "L22" "return-nothing" SevWarning "return [] gives the empty list as the result of the function"
+  , LintRule "L23" "return-last" SevWarning "return at the end of a function does nothing: write the value"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   ]
@@ -311,13 +316,14 @@ plainVar n = case (nodeKind n, childTokens n) of
 localRules :: Ctx -> Node -> [Finding]
 localRules ctx n = case nodeKind n of
   KECall -> unitCallPure n ++ emptyParens n ++ tupleParamLambda n ++ curriedCall n
-  KELambda -> nullaryLambda n
+  KELambda -> nullaryLambda n ++ returnLast n
   KArgList -> comparisonAsTypeArgs n
   KEOpSeq -> jsOperators ctx n ++ gluedOperators ctx n ++ pipedDivision n
   KEOpRef -> jsOperators ctx n
-  KETrailing -> punInTrailingBlock n
-  KDFn -> constraintInReturnType n ++ pureBlockStatement n
-  KEBlock -> letCallUnit n ++ returnNotLast n ++ newlineStatements n
+  KETrailing -> punInTrailingBlock n ++ returnLast n
+  KEReturn -> returnNothing n
+  KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n
+  KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n
   KModule -> newlineStatements n
   KDeclBody -> newlineStatements n
   _ -> []
@@ -336,24 +342,37 @@ letCallUnit block =
   , let pat = maybe "x" nodeText (listToMaybe [p | p <- childNodes d, isPatKind (nodeKind p)])
   ]
 
--- L3: @pure()@, @return()@.
+-- L3: @pure()@.
 unitCallPure :: Node -> [Finding]
 unitCallPure n = case callParts n of
-  Just (f, _, []) | Just t <- plainVar f, tokText t `elem` ["pure", "return"] ->
+  Just (f, _, []) | Just t <- plainVar f, tokText t == "pure" ->
     [ Finding "unit-call-pure" (spanOf n)
         ("to return unit write `" <> tokText t <> "(())`; `" <> tokText t <> "()` is just the function `" <> tokText t <> "` itself") ]
   _ -> []
 
--- L5: @return(...)@ / @pure(...)@ before the end of a block.
-returnNotLast :: Node -> [Finding]
-returnNotLast block =
-  [ Finding "return-not-last" (spanOf s)
-      ("`" <> tokText t <> "(...)` is not the last statement of the block: it does not exit early (`" <> tokText t
-        <> "` is an ordinary function, and the statements after it run as usual)")
+-- L5: @pure(...)@ before the end of a block.
+pureNotLast :: Node -> [Finding]
+pureNotLast block =
+  [ Finding "pure-not-last" (spanOf s)
+      ("`" <> tokText t <> "(...)` is not the last statement of the block: it is an ordinary function that does not leave, and the statements after it run as usual; to leave the function write `return " <> nodeText s <> "`")
   | s <- drop 1 (reverse (childNodes block))
   , Just (f, _, _ : _) <- [callParts s]
-  , Just t <- [plainVar f], tokText t `elem` ["pure", "return"]
+  , Just t <- [plainVar f], tokText t == "pure"
   ]
+
+-- L22: @return []@, @return mempty@.
+returnNothing :: Node -> [Finding]
+returnNothing n =
+  [ Finding "return-nothing" (spanOf n)
+      ("this ends the function with `" <> nodeText e <> "` as its whole result; in a function that gives a list of results, one empty result is `return [" <> nodeText e <> "]`; if the empty result is meant, write it as the value of an `if … else`")
+  | e <- take 1 (childNodes n), nodeText e `elem` ["[]", "mempty"] ]
+
+-- L23: @return e@ as the last statement of a function.
+returnLast :: Node -> [Finding]
+returnLast fn =
+  [ Finding "return-last" (spanOf s)
+      "the last statement of a block is its value already: remove `return`, whose operand is the result itself and not a value to be wrapped (that is `pure(…)`)"
+  | b <- childNodes fn, nodeKind b == KEBlock, s <- take 1 (reverse (childNodes b)), nodeKind s == KEReturn ]
 
 -- L6: @e()()@, and @()@ after a constructor or a literal.
 emptyParens :: Node -> [Finding]
@@ -417,7 +436,7 @@ pureBlockStatement fn =
   , not (any ((`elem` [KSBind]) . nodeKind) (childNodes body))
     -- a syntax error cuts a statement in two
   , not (any ((== KError) . nodeKind) (childNodes body))
-  , (stmt : _) <- [[s | s <- drop 1 (reverse (childNodes body)), isExprKind (nodeKind s), nodeKind s /= KError]]
+  , (stmt : _) <- [[s | s <- drop 1 (reverse (childNodes body)), isExprKind (nodeKind s), isPlain s, nodeKind s `notElem` [KError, KEFor, KEWhile]]]
   ]
   where
     bodyBlock = case [c | c <- childNodes fn, nodeKind c `elem` [KEBlock, KEqRhs]] of
@@ -574,8 +593,8 @@ newlineStatements container = go Nothing False (nodeChildren container)
                 <> tokText t <> " b`), or put it at the end of the previous line") ]
       | otherwise = []
     suspicious p t
-      | isExprKind (nodeKind p) && nodeKind p /= KError = True
-      | nodeKind p == KSBind = True
+      | isExprKind (nodeKind p) && nodeKind p `notElem` [KError, KEFor, KEWhile] = True
+      | nodeKind p `elem` [KSBind, KSVar, KSAssign, KSLetElse] = True
       | isDeclStmtKind (nodeKind p) = posCol (spanStart (tokSpan t)) > startCol p
       | otherwise = False
 
@@ -635,7 +654,7 @@ shadowingLet ctx = go
       KDLet -> checkLet sc n ++ descend (sc `S.union` letBinders n) n
       KELambda -> descend (sc `S.union` boundBy (take 1 (childNodes n))) n
       KAlt -> descend (sc `S.union` boundBy (take 1 (childNodes n)) `S.union` qualBinders n) n
-      KEIf -> descend (sc `S.union` qualBinders n) n
+      k | k `elem` [KEIf, KEFor, KEWhile] -> descend (sc `S.union` qualBinders n) n
       KEListComp -> descend (sc `S.union` qualBinders n) n
       KEBlock -> block (sc `S.union` boundBy (concatMap childNodes (blockParams n))) (childNodes n)
       _ -> descend sc n
@@ -643,7 +662,7 @@ shadowingLet ctx = go
     block _ [] = []
     block sc (s : rest) = go sc s ++ block (sc `S.union` stmtBinders s) rest
     stmtBinders s = case nodeKind s of
-      KSBind -> boundBy (take 1 [p | p <- childNodes s, isPatKind (nodeKind p)])
+      k | k `elem` [KSBind, KSVar, KSLetElse] -> boundBy (take 1 [p | p <- childNodes s, isPatKind (nodeKind p)])
       KDLet -> letBinders s
       KDFn -> S.fromList [tokText t | k <- take 1 (childNodes s), nodeKind k == KName, t <- childTokens k, tokKind t == TkVarId]
       _ -> S.empty
@@ -700,7 +719,7 @@ freeUses wanted n
       KELambda -> inside (boundBy (take 1 (childNodes n)))
       KAlt -> inside (boundBy (take 1 (childNodes n)) `S.union` qualBinders n)
       KEListComp -> inside (qualBinders n)
-      KEIf -> inside (qualBinders n)
+      k | k `elem` [KEIf, KEFor, KEWhile] -> inside (qualBinders n)
       KDFn -> inside (boundBy [c | c <- childNodes n, nodeKind c == KParamList] `S.union` declared n)
       KDLet -> inside (declared n `S.union` qualBinders n)
       KEBlock -> inside (S.unions (boundBy (concatMap childNodes (blockParams n)) : map declared (childNodes n)))
@@ -711,7 +730,7 @@ freeUses wanted n
   where
     inside bound = concatMap (freeUses (wanted `S.difference` bound)) (childNodes n)
     declared s = case nodeKind s of
-      KSBind -> boundBy (take 1 [p | p <- childNodes s, isPatKind (nodeKind p)])
+      k | k `elem` [KSBind, KSVar, KSLetElse] -> boundBy (take 1 [p | p <- childNodes s, isPatKind (nodeKind p)])
       KDLet -> S.fromList (map tokText (letBinderTokens s))
       KDFn -> S.fromList [tokText t | k <- take 1 (childNodes s), nodeKind k == KName, t <- childTokens k]
       _ -> S.empty
