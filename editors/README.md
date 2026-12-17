@@ -263,10 +263,11 @@ the directory (`node_modules` is not committed):
 `npm test` needs `curly` on the `PATH`, or its path in the environment
 variable `CURLY`. Its second half, `node test/check-repo.js`, parses every
 tracked `.curly` file and every `curly` block of
-[docs/language.md](../docs/language.md) that `curly check --lint=off`
+[docs/language.md](../docs/language.md) and of
+[docs/tutorial/en.md](../docs/tutorial/en.md) that `curly check --lint=off`
 accepts, and fails if a tree has an `ERROR` or a `MISSING` node. At the
-time of writing that is 68 of the 69 files (the one left out is a test of
-the lexer that `curly check` rejects) and all 23 blocks, and all of them
+time of writing that is 100 of the 101 files (the one left out is a test of
+the lexer that `curly check` rejects) and all 62 blocks, and all of them
 parse cleanly. `node test/compare-cst.js` goes further: it counts the nodes
 of `curly check --dump-cst` by kind and compares them with the counts of the
 corresponding nodes of the tree-sitter tree, which shows where the two

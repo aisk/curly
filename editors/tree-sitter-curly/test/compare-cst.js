@@ -2,8 +2,8 @@
 // Compares the trees of the generated parser with those of the translator.
 //
 // For every source that `curly check --lint=off` accepts (the tracked
-// `.curly` files, the blocks of docs/language.md and the tests of
-// test/corpus), the nodes of `curly check --dump-cst` are counted by kind and
+// `.curly` files, the blocks of docs/language.md and docs/tutorial/en.md and
+// the tests of test/corpus), the nodes of `curly check --dump-cst` are counted by kind and
 // set against the counts of the corresponding nodes of the tree-sitter tree.
 // A difference means that the two parsers read a construct differently, even
 // if neither reports an error: a call taken for a new statement, a lambda
@@ -106,13 +106,15 @@ function sources() {
     fs.writeFileSync(file, text);
     files.push({ file, name });
   };
-  const lines = fs.readFileSync(path.join(repo, 'docs', 'language.md'), 'utf8').split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^```curly\s*$/.test(lines[i])) continue;
-    let j = i + 1;
-    while (j < lines.length && !/^```\s*$/.test(lines[j])) j++;
-    write(`docs/language.md, block at line ${i + 2}`, lines.slice(i + 1, j).join('\n') + '\n');
-    i = j;
+  for (const doc of ['docs/language.md', 'docs/tutorial/en.md']) {
+    const lines = fs.readFileSync(path.join(repo, doc), 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (!/^```curly\s*$/.test(lines[i])) continue;
+      let j = i + 1;
+      while (j < lines.length && !/^```\s*$/.test(lines[j])) j++;
+      write(`${doc}, block at line ${i + 2}`, lines.slice(i + 1, j).join('\n') + '\n');
+      i = j;
+    }
   }
   const corpus = path.join(grammarDir, 'test', 'corpus');
   for (const f of fs.readdirSync(corpus).sort()) {

@@ -1,6 +1,6 @@
 -- |
 -- The code blocks of the documentation (@docs/language.md@,
--- @docs/tooling.md@) as tests.  A fenced block tagged @curly@ is a complete
+-- @docs/tooling.md@, the tutorials of @docs/tutorial@) as tests.  A fenced block tagged @curly@ is a complete
 -- file: it has to parse and lint without a diagnostic, and the emitter has
 -- to translate it to output that satisfies the emission invariants.  Blocks
 -- with any other tag are not looked at.

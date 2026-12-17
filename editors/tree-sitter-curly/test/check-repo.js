@@ -3,8 +3,9 @@
 // fails if a tree has an ERROR or a MISSING node.
 //
 // The sources are the tracked `.curly` files and the ```curly blocks of
-// docs/language.md.  Some of them are wrong on purpose, so `curly check
-// --lint=off` decides: what it rejects is left out and listed.
+// docs/language.md and docs/tutorial/en.md.  Some of them are wrong on
+// purpose, so `curly check --lint=off` decides: what it rejects is left out
+// and listed.
 //
 //   node test/check-repo.js            needs `curly` on the PATH, or CURLY=path/to/curly
 //   node test/check-repo.js --verbose  prints every file
@@ -79,25 +80,33 @@ function check(title, files, name) {
 const tracked = execFileSync('git', ['ls-files', '-z', '--', '*.curly'], { cwd: repo, encoding: 'utf8' })
   .split('\0').filter(Boolean).map(f => path.join(repo, f));
 
-// The blocks of the language reference, one file each.
+// The blocks of the language reference and of the tutorial, one file each.
+// The translations of the tutorial have the same blocks, which the
+// test-suite `fast` of curly-core checks.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'curly-blocks-'));
-const blocks = [];
-const lines = fs.readFileSync(path.join(repo, 'docs', 'language.md'), 'utf8').split('\n');
-for (let i = 0; i < lines.length; i++) {
-  if (!/^```curly\s*$/.test(lines[i])) continue;
-  let j = i + 1;
-  while (j < lines.length && !/^```\s*$/.test(lines[j])) j++;
-  const file = path.join(tmp, `language-md-line-${i + 2}.curly`);
-  fs.writeFileSync(file, lines.slice(i + 1, j).join('\n') + '\n');
-  blocks.push(file);
-  i = j;
+const documents = ['docs/language.md', 'docs/tutorial/en.md'];
+function blocksOf(doc, index) {
+  const blocks = [];
+  const lines = fs.readFileSync(path.join(repo, doc), 'utf8').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^```curly\s*$/.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && !/^```\s*$/.test(lines[j])) j++;
+    const file = path.join(tmp, `doc-${index}-line-${i + 2}.curly`);
+    fs.writeFileSync(file, lines.slice(i + 1, j).join('\n') + '\n');
+    blocks.push(file);
+    i = j;
+  }
+  return blocks;
 }
 
 let failures = 0;
 try {
   failures += check('tracked .curly files', tracked, f => path.relative(repo, f));
-  failures += check('curly blocks of docs/language.md', blocks,
-    f => 'docs/language.md, block at line ' + path.basename(f).replace(/\D/g, ''));
+  documents.forEach((doc, index) => {
+    failures += check(`curly blocks of ${doc}`, blocksOf(doc, index),
+      f => `${doc}, block at line ` + path.basename(f).replace(/^doc-\d+-line-|\D/g, ''));
+  });
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

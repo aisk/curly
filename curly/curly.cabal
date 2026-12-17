@@ -76,6 +76,7 @@ test-suite compile
         GhcSyntax
         Negative
         Timed
+        Tutorial
     build-tool-depends: curly:curly
     build-depends:
         base,

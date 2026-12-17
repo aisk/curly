@@ -102,6 +102,10 @@ English; the rule identifier in brackets, such as
 
 ## Documentation
 
+- [docs/tutorial/en.md](docs/tutorial/en.md): a tutorial for programmers who
+  come from other languages and know little or no Haskell, from the first
+  program to a project with cabal
+  ([日本語](docs/tutorial/ja.md), [中文](docs/tutorial/zh.md)).
 - [docs/language.md](docs/language.md): the language, construct by construct,
   next to the Haskell it stands for.
 - [docs/tooling.md](docs/tooling.md): `curly check` and `curly build`, the
@@ -153,10 +157,10 @@ so that the tool depends on GHC's boot libraries only. With the cabal flag
 
 | Suite | Package | What it does |
 |---|---|---|
-| `fast` | curly-core | lexer, parser, emitter golden files, `curly.toml`, invariant checker, lint, the formatter (golden files, its guarantees on every `.curly` file of the repository and on generated input), property tests, the code blocks of `docs/`, and the parser, the hints and the rewriting for GHC's diagnostics on output recorded from GHC 9.4.8, 9.6.6 and 9.12.4; no compiler involved |
+| `fast` | curly-core | lexer, parser, emitter golden files, `curly.toml`, invariant checker, lint, the formatter (golden files, its guarantees on every `.curly` file of the repository and on generated input), property tests, the code blocks of `docs/`, the diagnostics the tutorial shows for its wrong examples and the equality of the code blocks of its translations, and the parser, the hints and the rewriting for GHC's diagnostics on output recorded from GHC 9.4.8, 9.6.6 and 9.12.4; no compiler involved |
 | `loops` | curly-core | the conditions under which the language has `var` and `while`: no package or mutable cell behind them, no change to the type of a function, no helper functions left after optimisation, as fast as a tail-recursive function |
 | `cli` | curly | runs the `curly` executable: `build`, `check`, `diag`, `fmt`, `migrate`, the `-pgmF` entry point |
-| `compile` | curly | runs GHC on the emitter's output: programs are compiled with `-Wall -Werror` and run, positions are compared with GHC's lexer, planted errors must be reported at the curly token, formatted programs must print what they printed before, the example packages are built |
+| `compile` | curly | runs GHC on the emitter's output: programs are compiled with `-Wall -Werror` and run, positions are compared with GHC's lexer, planted errors must be reported at the curly token, formatted programs must print what they printed before, the example packages are built, the code blocks of the tutorial are compiled, its programs must print the output it shows and GHC must report the messages it shows |
 | `lsp` | curly-lsp | the protocol, the position conversion, the outline, formatting, the diagnostics of a build, the proxy for haskell-language-server against a scripted stand-in, the server as a process (one test translates a file and runs GHC on it) |
 | `heavy` | curly-tools | `to-hs --pretty` on sample files: GHC's parser compares the result with the plain translation, and both are compiled and run; the command line of `curly-tools` |
 
@@ -212,4 +216,4 @@ Golden files live in `curly-core/test/golden`; run the suite with
     editors/      editor configuration for curly-lsp, the VS Code extension,
                   the tree-sitter grammar
     examples/     minimal packages built with curly, one for each way
-    docs/         language guide and tooling guide
+    docs/         tutorial, language guide and tooling guide

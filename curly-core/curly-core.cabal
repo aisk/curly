@@ -81,6 +81,7 @@ test-suite fast
         GhcTests
         RewriteTests
         PropertyTests
+        TutorialTests
     build-depends:
         base,
         text,

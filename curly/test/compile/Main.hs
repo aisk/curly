@@ -12,6 +12,9 @@
 -- * __diagnostics__: an error planted in a @.curly@ file is reported by
 --   GHC at the line and column of the offending curly token.
 -- * __examples__: the example packages build and run with cabal.
+-- * __tutorial__: the code blocks of @docs\/tutorial\/en.md@ are compiled,
+--   its programs print the output it shows, and GHC reports the mistakes it
+--   shows ("Tutorial").
 --
 -- Environment:
 --
@@ -51,6 +54,7 @@ import Curly.Token
 import GhcSyntax
 import Negative
 import Timed
+import Tutorial
 
 programsDir :: FilePath
 programsDir = "test" </> "compile" </> "programs"
@@ -193,6 +197,7 @@ main = do
     (,,) (dropExtension n) <$> readText (programsDir </> n) <*> readText (programsDir </> n -<.> "out")
   libs <- forM libModules $ \m -> (,,) m False <$> readText (programsDir </> "lib" </> m)
   let corpus = [(n ++ ".curly", n `elem` textPrograms, s) | (n, s, _) <- programs] ++ libs
+  tutorial <- tutorialTests ghc workDir
 
   defaultMain $ testGroup "curly with GHC"
     [ testGroup ("programs: " ++ ghc ++ " -Wall -Werror, run, compare the output")
@@ -243,6 +248,7 @@ main = do
         , testCase "custom Setup.hs: cabal build translates the modules, run" $
             exampleSetup "cabal" ghc "cabal-custom" "shapes-custom"
         ]
+    , tutorial
     , testGroup "examples (CURLY_TEST_HOOKS)" $ case hooks of
         [] -> []
         [cabal, hooksGhc] ->

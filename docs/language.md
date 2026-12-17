@@ -9,8 +9,9 @@ runtime library.
 
 This guide describes the whole language. It assumes that you can read a
 little Haskell, and shows the Haskell that a construct becomes where that
-helps. The command line tools, the build integration, the editor support and
-the diagnostics are described in [tooling.md](tooling.md).
+helps; the [tutorial](tutorial/en.md) is the place to start without it. The
+command line tools, the build integration, the editor support and the
+diagnostics are described in [tooling.md](tooling.md).
 
 A block marked `curly` is a complete source file. The Haskell block after it
 shows the translation as `curly-tools to-hs --pretty` prints it, without the
