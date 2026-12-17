@@ -1,0 +1,5 @@
+src/Arms.curly:6:27-6:33 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Double’
+src/Arms.curly:12:37-12:38 error GHC-83865 | • Couldn't match expected type ‘Double’ with actual type ‘Int’
+src/Arms.curly:17:30-17:35 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Double’
+src/Arms.curly:23:33-23:41 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘[a0]’
+src/Arms.curly:27:62-27:63 error GHC-83865 | • Couldn't match type ‘Int’ with ‘[Char]’

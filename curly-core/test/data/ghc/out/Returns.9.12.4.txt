@@ -1,0 +1,107 @@
+[1 of 1] Compiling Returns          ( gen/Returns.hs, nothing )
+src/Returns.curly:4:23: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: "negative"
+      In the expression: if (n < 0) then "negative" else n
+      In an equation for ‘early’:
+          early n = (if (n < 0) then "negative" else n)
+  |
+4 |   if (n < 0) { return "negative" }
+  |                       ^^^^^^^^^^
+
+src/Returns.curly:9:7: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: n
+      In the expression: if (n) then 0 else n
+      In an equation for ‘earlyCond’:
+          earlyCond n = (if (n) then 0 else n)
+  |
+9 |   if (n) { return 0 }
+  |       ^
+
+src/Returns.curly:15:23: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe a0’
+    • In the expression: Nothing
+      In a case alternative: Nothing -> Nothing
+      In the expression:
+        case (m) of
+          Nothing -> Nothing
+          Just k -> if (k > 0) then k else 1
+   |
+15 |     Nothing -> return Nothing
+   |                       ^^^^^^^
+
+src/Returns.curly:24:23: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: "none"
+      In a case alternative: Nothing -> "none"
+      In the expression:
+        case (shape) of
+          Just (w, _) -> curly'k1 (w)
+          Nothing -> "none"
+   |
+24 |     Nothing -> return "none"
+   |                       ^^^^^^
+
+src/Returns.curly:31:21: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+    • In the expression: curly'k1 (w)
+      In a case alternative: Just (w, _) -> curly'k1 (w)
+      In the expression:
+        case (shape) of
+          Just (w, _) -> curly'k1 (w)
+          Nothing -> 0
+   |
+31 |     Just((w, _)) -> w
+   |                     ^^^^^^^^^^
+
+src/Returns.curly:38:36: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Bool’
+    • In the expression: False
+      In the expression: if (n > 0) then curly'k1 (n) else False
+      In the second argument of ‘curly'join’, namely
+        ‘(\ curly'k1 -> if (n > 0) then curly'k1 (n) else False)’
+   |
+38 |   let k = if (n > 0) n else return False
+   |                                    ^^^^^
+
+src/Returns.curly:45:34: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the first argument of ‘pure’, namely ‘"x"’
+      In the expression: pure "x"
+      In the expression:
+        if (text == "x") then pure "x" else pure (length (lines text))
+   |
+45 |   if (text == "x") { return pure("x") }
+   |                                  ^^^
+
+src/Returns.curly:50:76: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the first argument of ‘curly'k1’, namely ‘(curly'v1)’
+      In a stmt of a 'do' block: curly'k1 (curly'v1)
+      In the expression:
+        do curly'v1 <- readFile path
+           curly'k1 (curly'v1)
+   |
+50 |   let text <- if (null(path)) return pure(0) else readFile(path)
+   |                                                                            ^^^^^^^^
+
+src/Returns.curly:57:3: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: show m
+      In the expression: let m = n + 1 in show m
+      In the expression: if (n < 0) then 0 else let m = n + 1 in show m
+   |
+57 |   show(m)
+   |   ^^^^^^
+

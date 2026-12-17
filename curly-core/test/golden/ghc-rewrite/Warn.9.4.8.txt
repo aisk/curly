@@ -1,0 +1,3 @@
+src/Warn.curly:8:39: warning: [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+

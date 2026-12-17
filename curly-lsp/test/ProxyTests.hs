@@ -624,6 +624,29 @@ requests =
               , JObject [("uri", JString aUri), ("range", range (6, 43) (6, 47))]
               , JObject [("uri", JString "file:///work/app/Plain.hs"), ("range", range (1, 2) (1, 3))] ]) ]
         map (field "id") reply @?= [Just (JInt 9)]
+  , testCase "locations: a place that only the translation has is left out, and none is there twice" $ do
+      let exporting = "module B\nexport fn helper(n: Int): Int = n * 2\n"
+          haskell = haskellOf "/work/gen/B.hs" exporting
+          there = generated exporting
+          -- the export list that the translation writes into the module header
+          header = [ (l, T.length front)
+                   | (l, text) <- zip [0 ..] (T.lines haskell), "module B" `T.isInfixOf` text
+                   , let (front, found) = T.breakOn "B.helper" text, not (T.null found) ]
+      (driver, generation, _) <- ready (hlsOn [])
+        [head modules, Module "/work/src/B.curly" "/work/gen/B.hs" True (Just exporting) False] aText
+      (_, effects) <- client driver (request 9 "textDocument/references" (at aUri 4 26))
+      (l, ch) <- case header of
+        [place] -> pure place
+        other -> assertFailure ("the fixture has one export list: " ++ show other)
+      (reply, _) <- server driver generation (answer' (head (toServer effects)) (JArray
+        [ JObject [("uri", JString bGen), ("range", range (l, ch) (l, ch + 8))]
+        , JObject [("uri", JString bGen), ("range", range (there (1, 10)) (there (1, 16)))]
+        , JObject [("uri", JString bGen), ("range", range (there (1, 10)) (there (1, 16)))]
+        , JObject [("uri", JString aGen), ("range", range (inA (4, 24)) (inA (4, 30)))] ]))
+      map (field "result") reply @?=
+        [ Just (JArray
+            [ JObject [("uri", JString bUri), ("range", range (1, 10) (1, 16))]
+            , JObject [("uri", JString aUri), ("range", range (4, 24) (4, 30))] ]) ]
   , testCase "a single location, and none" $ do
       (driver, generation, _) <- ready (hlsOn []) modules aText
       (_, e1) <- client driver (request 3 "textDocument/definition" (at aUri 4 26))

@@ -196,7 +196,7 @@ inner :: Ctx -> Ctx
 inner cx = cx
   { cxLoop = Just (if cxLoop cx == Just noLoop then noLoop
                    else "`break` and `continue` belong to a loop in the same block, and this is another function or a block of its own")
-  , cxVars = M.map (const (Just "it is a variable of the code around this block, which gets its own copy: it can be read here but not changed; let the block return the new value")) (cxVars cx) }
+  , cxVars = M.map (const (Just "it is a variable of the code around this block, which gets its own copy: it can be read here but not changed. Let the block return the new value, or use `for` and `if`, which can assign to it, in the place of `forM_` and `when`")) (cxVars cx) }
 
 at :: Node -> Text -> Text -> [Diagnostic]
 at n rule msg = [mkError rule sp msg | Just sp <- [nodeSpan n]]
@@ -254,9 +254,10 @@ statement cx need s = case nodeKind s of
   KEReturn -> [d | Just why <- [cxReturn cx], d <- at s "syntax/misplaced-return" why] ++ below
   KEVar | Just j <- jumpName s -> [d | Just why <- [cxLoop cx], d <- at s "syntax/break-outside-loop" ("`" <> j <> "`: " <> why)]
   KSAssign -> case childNodes s of
-    (v : e) -> expression' e ++ assignment v
-      ++ (if need == Nothing_ then [] else at s "syntax/block-must-end-with-expression"
-            "this block ends with an assignment, which is no value: the last statement of the block must be an expression")
+    (v : e) -> expression' e ++ case assignment v of
+      [] | need /= Nothing_ -> at s "syntax/block-must-end-with-expression"
+             "this block ends with an assignment, which is no value: the last statement of the block must be an expression"
+      wrong -> wrong
     _ -> []
   KSVar -> case childNodes s of
     (p : e) | isVarPat p -> expression' e

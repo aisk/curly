@@ -1,0 +1,15 @@
+[1 of 1] Compiling Exports          ( gen/Exports.hs, nothing )
+src/Exports.curly:1:108: error: [GHC-76037] Not in scope: ‘missing’
+  |
+1 | module Exports
+  |                                                                                                            ^^^^^^^
+
+src/Exports.curly:1:128: error: [GHC-76037]
+    Not in scope: type constructor or class ‘Tokn’
+    Suggested fix:
+      Perhaps use one of these:
+        ‘Token’ (line 8), data constructor ‘Token’ (line 8)
+  |
+1 | module Exports
+  |                                                                                                                                ^^^^
+

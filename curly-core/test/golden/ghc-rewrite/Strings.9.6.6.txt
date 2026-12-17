@@ -1,0 +1,7 @@
+src/Strings.curly:18:7: error: [GHC-83865]
+    • Couldn't match type: [Char]
+                     with: Int -> Int
+      Expected: Int -> Int
+        Actual: String
+    • In the first argument of ‘(<>)’, namely ‘""’
+

@@ -366,6 +366,18 @@ lintTests examples programs = testGroup "lint"
             ["if `getLine` is an action and you want its result, write `let line <- getLine()`; `=` only gives the action itself another name"]
           msgs "let v = p { age }\n" @?= ["this passes `age` to `p`; a record update is written `{ ...p, age }`"]
       ]
+  , testGroup "a line with a syntax error"
+      [ testCase "a rule that guesses is silent on it" $ do
+          let src = "fn f(n: Int): Int {\n  var i = 0\n  while (i < n) { i++ }\n  i\n}\n"
+          [diagRule d | d <- lintSource defaultLintConfig src] @?= []
+          -- the same statement without the error is a finding
+          [diagRule d | d <- lintSource defaultLintConfig "fn f(n: Int): Int {\n  var i = 0\n  while (i < n) { i + 1 }\n  i\n}\n"]
+            @?= ["lint/pure-block-statement"]
+      , testCase "the other rules, and the other lines, are not" $ do
+          [diagRule d | d <- lintSource defaultLintConfig "let v = () => f x\n"] @?= ["lint/nullary-lambda"]
+          [(diagRule d, posLine (spanStart (diagSpan d))) | d <- lintSource defaultLintConfig "fn f(n: Int): Int {\n  print(n)\n  n\n}\nlet k = g n\n"]
+            @?= [("lint/pure-block-statement", 2)]
+      ]
   , testGroup "curly-ignore comments"
       [ testCase "at the end of the line" $
           findings "let v = () => 1 // curly-ignore: nullary-lambda\n" @?= []

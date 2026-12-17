@@ -49,6 +49,7 @@ library
         Curly.Ghc.Hint
         Curly.Ghc.Locate
         Curly.Ghc.Rewrite
+        Curly.Ghc.Site
     build-depends:
         base        >=4.17 && <5,
         text        >=2.0 && <2.2,

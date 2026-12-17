@@ -63,8 +63,23 @@ parseTokens lx =
   in ParseResult
        { parseTree = root
        , parseTokenArray = toks
-       , parseDiagnostics = sortDiagnostics (lexDiagnostics lx ++ diags ++ duplicates root ++ exportChecks root ++ controlChecks root)
+       , parseDiagnostics = sortDiagnostics
+           (withoutCascades (lexDiagnostics lx ++ diags) (duplicates root ++ exportChecks root) (controlChecks root))
        }
+
+-- One mistake, one diagnostic: what the lexer says about the `::` of a
+-- Haskell signature is said by the parser about the signature, and the
+-- checks of loops and jumps say nothing about a line the parser could not
+-- read.
+withoutCascades :: [Diagnostic] -> [Diagnostic] -> [Diagnostic] -> [Diagnostic]
+withoutCascades first checks control =
+  [d | d <- first, not (diagRule d == "lex/double-colon" && line d `elem` signatures)]
+    ++ checks
+    ++ [d | d <- control, line d `notElem` unread]
+  where
+    line = posLine . spanStart . diagSpan
+    signatures = [line d | d <- first, diagRule d == "syntax/signature"]
+    unread = [line d | d <- first, isError d]
 
 -- ---------------------------------------------------------------------------
 -- Token predicates
@@ -77,6 +92,10 @@ isSym = tokIsSym
 
 isKw :: Text -> Token -> Bool
 isKw = tokIsKw
+
+-- Haskell's @::@, which the lexer has reported.
+isDoubleColon :: Token -> Bool
+isDoubleColon t = tokKind t == TkConSym && tokText t == "::"
 
 -- A contextual keyword: an identifier with this spelling.
 isCtxKw :: Text -> Token -> Bool
@@ -235,10 +254,23 @@ pModule = do
   t1 <- peek 1
   let hasHeader = isKw "module" t || isCtxKw "export" t && isKw "module" t1
   when hasHeader (pModuleHeader (isKw "module" t))
-  void (pSeqWith (unexpected "`;` or a line break") pTopItem (TopState False (if hasHeader then Just KModuleHeader else Nothing)))
+  void (pSeqWith (unexpected "`;` or a line break" >> itemColumn >>= skipDeeperLines) topItem
+          (TopState False (if hasHeader then Just KModuleHeader else Nothing)))
   -- a stray closer or anything else the sequence could not place
   rest <- atLimit
   unless rest skipToSync
+
+-- A declaration; after one with a syntax error, the lines that follow and
+-- are indented further than its first line belong to it.
+topItem :: TopState -> P TopState
+topItem st = do
+  first <- cur
+  before <- diagnosticCount
+  st' <- pTopItem st
+  after <- diagnosticCount
+  panic <- inPanic
+  when (panic || after > before) (skipDeeperLines (posCol (spanStart (tokSpan first))))
+  pure st'
 
 -- The file header: @OPTIONS_GHC@ pragmas.
 headerPragmas :: P ()
@@ -436,8 +468,8 @@ topLevelGarbage = do
   let untilSemi = takeWhile (not . isK TkSemi) ahead
       hasEq = any (isSym "=") untilSemi
   case () of
-    _ | isVName t, isSym ":" t1 || isK TkComma t1 -> signature
-      | isK TkOpenParen t, isSym ":" t3 || isK TkComma t3 -> signature
+    _ | isVName t, isSym ":" t1 || isK TkComma t1 || isDoubleColon t1 -> signature
+      | isK TkOpenParen t, isSym ":" t3 || isK TkComma t3 || isDoubleColon t3 -> signature
       | isK TkPragma t -> syntaxError "syntax/pragma" (pragmaAdvice t)
       | isQVName t, hasEq, (op : _) <- drop 1 untilSemi, isDefinedOp op -> infixDefinition op
       | isQVName t && hasEq -> syntaxError "syntax/missing-let"
@@ -1406,6 +1438,7 @@ pStmt ctx = do
                    "curly has no anonymous object literals: record construction needs the constructor name, and fields use `=`: `Person { name = \"a\" }`"
             else signature
           pure StField
+      | isVName t, isDoubleColon t1 -> signature >> pure StField
       | isK TkOpenParen t, isSym ":" t3, isOpTok t1 -> signature >> pure StField
       | not (null (mAttrs mods)) || isJust (mExport mods) -> unexpected "a definition" >> pure StOther
       | otherwise -> exprStmt m
@@ -1421,13 +1454,13 @@ pStmt ctx = do
           record = any (isK TkComma) end
             || ctx == BlockTrailing && any (isK TkOpenBrace) before && maybe True (isK TkCloseBrace) end
       assigned <- if record then pure False else pAssignment m
-      if assigned then pure StAssign else leftover >> pure StExpr
+      if assigned then pure StAssign else leftover (any (isK TkComma) end) >> pure StExpr
     separator ts = case ts of
       (t : rest) | isOpener (tokKind t), tokMatch t > tokIndex t -> separator (dropWhile ((<= tokMatch t) . tokIndex) rest)
                  | isK TkComma t || isK TkSemi t || isK TkCloseBrace t -> Just t
                  | otherwise -> separator rest
       [] -> Nothing
-    leftover = do
+    leftover fields = do
       t <- cur
       when (isSym "=" t) $ do
         ahead <- lookahead
@@ -1437,6 +1470,8 @@ pStmt ctx = do
                 "the spread of a record update must be the first item and there can be only one: `{ ...p, a = 1 }`"
             | ctx == BlockTrailing -> syntaxError "syntax/record-update-haskell-style"
                 "this `{` is a trailing block, not a record update; a record update is written `{ ...p, age = 2 }`"
+            | fields, ctx == BlockPlain -> syntaxError "syntax/object-literal"
+                "curly has no anonymous object literals: a record is made with the name of its constructor, `Person { name = \"a\", age = 1 }`, and a copy with other fields is `{ ...p, age = 2 }`; several values without a type are a tuple, `(a, b)`"
             | otherwise -> syntaxError "syntax/missing-let"
                 "a definition in a block must start with `let`: `let x = …`; a record update is written `{ ...p, x = … }`"
 
@@ -1509,6 +1544,7 @@ checkAfterExpr :: P ()
 checkAfterExpr = do
   t <- cur
   t1 <- peek 1
+  before <- prevToken
   br <- inBrackets
   let lineStartInBrackets = br && tokFirstOnLine t
   case () of
@@ -1531,6 +1567,9 @@ checkAfterExpr = do
           "a comma or operator is missing here: two operands cannot be separated by a line break alone"
       | isK TkOpenBracket t, not (tokWsBefore t) -> syntaxError "syntax/juxtaposition"
           "there is no index notation: the element of a list at a position is `xs !! i`; a call is written `f(x)`"
+      | isVName t, isSym "=" t1, Just p <- before, tokKind p == TkVarId, tokText p `elem` ["const", "val"], tokFirstOnLine p ->
+          syntaxErrorAt "syntax/missing-let" (tokSpan p)
+            ("there is no `" <> tokText p <> "`: a definition is written `let " <> tokText t <> " = …`, and a variable that is assigned to later `var " <> tokText t <> " = …`")
       | startsOperand t || isEscapedName t ->
           syntaxError "syntax/juxtaposition" "juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`"
       | otherwise -> pure ()
@@ -1848,7 +1887,9 @@ pPrimary = do
       | otherwise -> do
           before <- prevToken
           case before of
-            Just p | isSym "++" p, not (tokWsBefore p) -> syntaxError "syntax/expected-expression"
+            -- `i--`: the lexer has said it
+            Just p | isSym "--" p -> reported
+                   | isSym "++" p, not (tokWsBefore p) -> syntaxError "syntax/expected-expression"
               ("expected an expression, found " <> describe t <> ": `++` joins two lists; to add one to a variable write `i = i + 1`")
             _ -> syntaxError "syntax/expected-expression" ("expected an expression, found " <> describe t)
   where
@@ -1998,6 +2039,10 @@ pQual place = do
               "in a condition a pattern is matched with `=`: `let Just(x) = e`; `<-` takes a value out of an action or a list"
             bump >> pExpr >> wrapFrom m KQLet
         | isSym "=" a -> bump >> pExpr >> wrapFrom m KQLet >> checkSelf
+        | place == InComprehension, isKw "of" a || isKw "in" a -> do
+            syntaxError "syntax/for-generator"
+              ("the collection follows `<-`, not `" <> tokText a <> "`: `for (let x <- xs) { … }`")
+            wrapFrom m KQLet
         | otherwise -> unexpected (if place == InComprehension then "`<-` or `=`" else "`=`") >> wrapFrom m KQLet
 
 -- Post-parse check: the right side of a qualifier does not mention the

@@ -1,0 +1,52 @@
+[1 of 1] Compiling Pipes            ( gen/Pipes.hs, nothing )
+src/Pipes.curly:9:13: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the first argument of ‘take’, namely ‘"n"’
+      In the second argument of ‘map’, namely
+        ‘(take
+            "n"
+            (sortOn (\ (_, s) -> - s) (filter (\ (_, s) -> s > 0) scores)))’
+      In the expression:
+        map
+          fst
+          (take
+             "n" (sortOn (\ (_, s) -> - s) (filter (\ (_, s) -> s > 0) scores)))
+  |
+9 |     |> take("n")
+  |             ^^^
+
+src/Pipes.curly:12:38: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: length xs
+      In an equation for ‘count’: count xs = length xs
+   |
+12 | export fn count(xs: [Int]): String = xs |> length
+   |                                      ^^^^^^^^^^^^
+
+src/Pipes.curly:16:34: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: show (div 2 n)
+      In an equation for ‘halves’: halves n = show (div 2 n)
+   |
+16 | export fn halves(n: Int): Int = n |> div(2) |> show
+   |                                  ^^^^^^^^^^^^^^^^^^^^
+
+src/Pipes.curly:18:60: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the second argument of ‘(<>)’, namely
+        ‘(length (unwords names))’
+      In the expression: "names: " <> (length (unwords names))
+      In an equation for ‘joined’:
+          joined names = ("names: " <> (length (unwords names)))
+   |
+18 | export fn joined(names: [String]): String = "names: ${names |> unwords |> length}"
+   |                                                            ^^^^^^^^^^^^^^^^^^^^^^^
+

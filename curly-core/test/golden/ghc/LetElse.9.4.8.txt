@@ -1,0 +1,5 @@
+src/LetElse.curly:4:7-4:13 error | • Couldn't match expected type ‘Int’ with actual type ‘Maybe Int’
+src/LetElse.curly:9:33-9:39 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LetElse.curly:15:3-15:11 error | • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+src/LetElse.curly:21:13-21:16 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LetElse.curly:30:3-30:8 error | • Couldn't match type ‘[Char]’ with ‘Int’

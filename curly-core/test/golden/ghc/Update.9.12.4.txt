@@ -1,0 +1,5 @@
+src/Update.curly:6:66-6:74 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Update.curly:10:44-10:63 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Person’
+src/Update.curly:12:51-12:56 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Update.curly:14:40-14:59 error GHC-83865 | • Couldn't match expected type ‘City’ with actual type ‘Person’
+src/Update.curly:16:57-16:60 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’

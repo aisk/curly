@@ -1,0 +1,70 @@
+[1 of 1] Compiling LetElse          ( gen/LetElse.hs, nothing )
+
+src/LetElse.curly:4:7: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe Int’
+    • In the pattern: Just a
+      In a case alternative: Just a -> a
+      In the expression:
+        case n of
+          Just a -> a
+          _ -> 0
+  |
+4 |   let Just(a) = n else { return 0 }
+  |       ^^^^^^
+
+src/LetElse.curly:9:33: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: "none"
+      In a case alternative: _ -> "none"
+      In the expression:
+        case m of
+          Just a -> a
+          _ -> "none"
+  |
+9 |   let Just(a) = m else { return "none" }
+  |                                 ^^^^^^
+
+src/LetElse.curly:15:3: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+    • In the expression: a ++ "x"
+      In a case alternative: Just a -> a ++ "x"
+      In the expression:
+        case m of
+          Just a -> a ++ "x"
+          _ -> 0
+   |
+15 |   a ++ "x"
+   |   ^^^^^^^^
+
+src/LetElse.curly:21:13: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: key
+      In the first argument of ‘Right’, namely ‘(n, key)’
+      In the expression: Right (n, key)
+   |
+21 |   Right((n, key))
+   |             ^^^
+
+src/LetElse.curly:30:3: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: total
+      In the third argument of ‘curly'for’, namely ‘(\ !total -> total)’
+      In the expression:
+        curly'for
+          ms
+          (\ m curly'next1 !total
+             -> case m of
+                  Just v
+                    -> case curly'set total (total + show v) of
+                         !total -> curly'next1 total
+                  _ -> curly'next1 total)
+          (\ !total -> total) total
+   |
+30 |   total
+   |   ^^^^^

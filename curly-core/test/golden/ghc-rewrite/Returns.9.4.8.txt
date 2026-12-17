@@ -1,0 +1,19 @@
+src/Returns.curly:24:23: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: "none"
+      In a case alternative: Nothing -> "none"
+
+src/Returns.curly:31:21: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+
+src/Returns.curly:38:36: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Bool’
+    • In the expression: False
+
+src/Returns.curly:50:76: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+

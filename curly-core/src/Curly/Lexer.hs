@@ -277,7 +277,9 @@ symbol st
         then lineComment TrInvalid $ addDiag (mkError "lex/dash-comment" (spanOfLen st len)
                "`--` is not a comment in curly: comments use `//`; write double negation as `-(-x)`") st
         else emitTok TkVarSym len $ addDiag (mkError "lex/dash-operator" (spanOfLen st len)
-               ("`" <> s <> "` is not an operator (emitted as is, GHC would take it for a comment); to subtract a negative number write `a - -x`")) st
+               (if s == "--" && decrement
+                  then "there is no `--` that takes one from a variable: write `i = i - 1`"
+                  else "`" <> s <> "` is not an operator (emitted as is, GHC would take it for a comment); to subtract a negative number write `a - -x`")) st
   | s == "<", not (lsWs st), maybe False allowsTightLt (lsPrev st) = emitTok TkTightLt 1 st
   | s == "|", "]" `T.isPrefixOf` after, inQuotation st = emitTok TkThClose 2 st
   | s == "$", "(" `T.isPrefixOf` after = emitTok TkSplice 1 st
@@ -296,6 +298,9 @@ symbol st
     s = run
     len = T.length s
     after = T.drop len (lsInput st)
+    -- `i--` at the end of a statement
+    decrement = maybe False ((== TkVarId) . tokKind) (lsPrev st)
+      && maybe True ((`elem` ("};)\n\r" :: String)) . fst) (T.uncons (T.dropWhile isHSpace after))
 
 -- Is a quotation bracket open?
 inQuotation :: LS -> Bool

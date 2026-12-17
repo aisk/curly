@@ -1,0 +1,6 @@
+[1 of 1] Compiling Scope2           ( gen/Scope2.hs, nothing )
+
+src/Scope2.curly:6:53: error: [GHC-76037] Not in scope: ‘street’
+  |
+6 | export fn noField(p: Person): Person = { ...p, city.street = "x" }
+  |                                                     ^^^^^^

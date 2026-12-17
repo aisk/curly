@@ -1,0 +1,16 @@
+src/IfStmt.curly:9:3-9:38 error | • Couldn't match expected type ‘Int’ with actual type ‘m0 b0’
+    hint/pure-block: a statement that is only an expression is an action that the block runs, which makes the block an action; the type `Int` expected here is not one. In a function that is not an action a block consists of definitions (`let`), assignments to a `var`, `if` and `match` that leave with `return`, and a last expression, which is its value.
+src/IfStmt.curly:9:16-9:17 error | • Couldn't match expected type ‘m0 ()’ with actual type ‘Int’
+    hint/if-without-else: an `if` without `else` is a statement and has no value: its block has to be an action without a result (Haskell's `when`). `x` is a value. A value for both cases needs an `else`, `if (c) a else b`; `return e` leaves the function with a value; the result of an action is dropped with `let _ <- action`.
+src/IfStmt.curly:10:3-10:4 error | • Couldn't match expected type ‘m0 b0’ with actual type ‘Int’
+src/IfStmt.curly:14:7-14:8 error | • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+src/IfStmt.curly:19:44-19:46 error | • Couldn't match type ‘()’ with ‘[Char]’
+    hint/if-without-else: an `if` without `else` is a statement and has no value: its block has to be an action without a result (Haskell's `when`). A value for both cases needs an `else`, `if (c) a else b`; `return e` leaves the function with a value; the result of an action is dropped with `let _ <- action`.
+src/IfStmt.curly:24:24-24:25 error | • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+src/IfStmt.curly:29:31-29:32 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/IfStmt.curly:33:3-33:4 error | • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    hint/block-value: this block has statements, so it is an action, and its last statement has to be one too: `pure(x)` is the action that gives the value `x`.
+src/IfStmt.curly:37:3-37:4 error | • Couldn't match expected type ‘IO a0’ with actual type ‘Int’
+src/IfStmt.curly:42:3-42:10 error | • Couldn't match expected type ‘Int’ with actual type ‘IO b1’
+    hint/pure-block: a statement that is only an expression is an action that the block runs, which makes the block an action; the type `Int` expected here is not one. In a function that is not an action a block consists of definitions (`let`), assignments to a `var`, `if` and `match` that leave with `return`, and a last expression, which is its value.
+src/IfStmt.curly:43:3-43:4 error | • Couldn't match expected type ‘IO b1’ with actual type ‘Int’

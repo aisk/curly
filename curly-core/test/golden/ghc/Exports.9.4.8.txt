@@ -1,0 +1,2 @@
+src/Exports.curly:1:108-1:115 error | Not in scope: ‘missing’
+src/Exports.curly:1:128-1:132 error | Not in scope: type constructor or class ‘Tokn’

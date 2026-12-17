@@ -194,7 +194,7 @@ item enc raw parsed textLines d = Item start end (isJust (ghcRule d)) fields
     -- curly's own messages are in curly notation already
     message
       | raw || isJust (ghcRule d) = ghcMessage d
-      | otherwise = rewriteMessage (ghcMessage d)
+      | otherwise = rewriteMessageAt parsed (ghcStart d) (ghcMessage d)
     fields =
       [ ("severity", JInt (if ghcSeverity d == GhcError then 1 else 2)) ]
       ++ code ++

@@ -1,0 +1,8 @@
+src/Vars.curly:6:3-6:4 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Vars.curly:16:7-16:13 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Vars.curly:23:3-23:4 error GHC-83865 | • Couldn't match type ‘Int’ with ‘[Char]’
+src/Vars.curly:28:20-28:25 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Vars.curly:36:22-36:29 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Maybe a0’
+src/Vars.curly:45:3-45:4 error GHC-83865 | • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    hint/block-value: this block has statements, so it is an action, and its last statement has to be one too: `pure(x)` is the action that gives the value `x`.
+src/Vars.curly:50:10-50:21 error GHC-83865 | • Couldn't match expected type: IO String

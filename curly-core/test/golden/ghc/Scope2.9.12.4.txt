@@ -1,0 +1,1 @@
+src/Scope2.curly:6:53-6:59 error GHC-22385 | Not in scope: record field ‘street’

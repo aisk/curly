@@ -1,0 +1,11 @@
+src/Unused.curly:5:15: warning: [GHC-18042] [-Wtype-defaults]
+    • Defaulting the type variable ‘a0’ to type ‘Integer’ in the following constraint
+        Num a0 arising from the literal ‘1’
+    • In the expression: 1
+
+src/Unused.curly:26:3: warning: [GHC-18042] [-Wtype-defaults]
+    • Defaulting the type variable ‘a0’ to type ‘Integer’ in the following constraints
+        (Show a0) arising from a use of ‘show’ at src/Unused.curly:26:3-6
+        (Num a0) arising from the literal ‘1’ at src/Unused.curly:22:13
+    • In the expression: show acc
+

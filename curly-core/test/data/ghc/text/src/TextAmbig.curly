@@ -1,0 +1,19 @@
+module TextAmbig
+
+import Data.Text { Text }
+
+export fn size(): Int = length("abc")
+
+export fn printed(n: Int): IO<()> {
+  print("abc")
+  if (n > 0) { print("n = ${show(n)}") }
+}
+
+export fn count(names: [Text]): Int {
+  var n = 0
+  for (let name <- names) {
+    if (name == 1) { continue }
+    n = n + 1
+  }
+  n
+}

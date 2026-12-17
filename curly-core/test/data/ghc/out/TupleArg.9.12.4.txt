@@ -1,0 +1,63 @@
+[1 of 1] Compiling TupleArg         ( gen/TupleArg.hs, nothing )
+src/TupleArg.curly:9:26: error: [GHC-83865]
+    • Couldn't match expected type ‘t1 -> Int’ with actual type ‘Int’
+    • The function ‘add’ is applied to two visible arguments,
+        but its type ‘(Int, Int) -> Int’ has only one
+      In the expression: add 1 2
+      In an equation for ‘three’: three = add 1 2
+  |
+9 | export fn three(): Int = add(1, 2)
+  |                          ^^^^^^^^
+
+src/TupleArg.curly:11:34: error: [GHC-83865]
+    • Couldn't match expected type: t0 -> (Int, Int)
+                  with actual type: (Int, Int)
+    • The function ‘scale’ is applied to three visible arguments,
+        but its type ‘Int -> (Int, Int) -> (Int, Int)’ has only two
+      In the expression: scale 2 3 4
+      In an equation for ‘scaled’: scaled = scale 2 3 4
+   |
+11 | export fn scaled(): (Int, Int) = scale(2, 3, 4)
+   |                                  ^^^^^^^^^^^^^
+
+src/TupleArg.curly:13:27: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’
+    • Probable cause: ‘plus’ is applied to too few arguments
+      In the expression: plus (1, 2)
+      In an equation for ‘paired’: paired = plus (1, 2)
+   |
+13 | export fn paired(): Int = plus((1, 2))
+   |                           ^^^^^^^^^^^
+
+src/TupleArg.curly:13:32: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘(a0, b0)’
+    • In the first argument of ‘plus’, namely ‘(1, 2)’
+      In the expression: plus (1, 2)
+      In an equation for ‘paired’: paired = plus (1, 2)
+   |
+13 | export fn paired(): Int = plus((1, 2))
+   |                                ^^^^^^
+
+src/TupleArg.curly:15:49: error: [GHC-83865]
+    • Couldn't match type ‘Int -> Int’ with ‘Int’
+      Expected: Int -> Int
+        Actual: Int -> Int -> Int
+    • Probable cause: ‘plus’ is applied to too few arguments
+      In the first argument of ‘map’, namely ‘plus’
+      In the expression: map plus ps
+      In an equation for ‘mapped’: mapped ps = map plus ps
+   |
+15 | export fn mapped(ps: [(Int, Int)]): [Int] = map(plus, ps)
+   |                                                 ^^^^
+
+src/TupleArg.curly:15:55: error: [GHC-83865]
+    • Couldn't match type ‘(Int, Int)’ with ‘Int’
+      Expected: [Int]
+        Actual: [(Int, Int)]
+    • In the second argument of ‘map’, namely ‘ps’
+      In the expression: map plus ps
+      In an equation for ‘mapped’: mapped ps = map plus ps
+   |
+15 | export fn mapped(ps: [(Int, Int)]): [Int] = map(plus, ps)
+   |                                                       ^^
+

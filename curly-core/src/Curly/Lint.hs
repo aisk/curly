@@ -236,10 +236,13 @@ lintModule cfg parsed
       ++ noExports root
       ++ concatMap (shadowingLet ctx S.empty) (childNodes root)
     ignored = ignoreComments (elems (parseTokenArray parsed))
+    errorLines = S.fromList [posLine (spanStart (diagSpan d)) | d <- parseDiagnostics parsed, isError d]
     report (Finding name sp msg) = do
       rule <- findLintRule name
       let line = posLine (spanStart sp)
-      if S.member (line, lrName rule) ignored
+      -- a rule that guesses says nothing about a line the parser could
+      -- not read
+      if S.member (line, lrName rule) ignored || lrSeverity rule == SevInfo && S.member line errorLines
         then Nothing
         else case lintLevel cfg rule of
           LevelOff -> Nothing

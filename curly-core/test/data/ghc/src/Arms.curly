@@ -1,0 +1,31 @@
+module Arms
+
+data Shape { Circle(Double), Square(Double), Rect { width: Double, height: Int }, Dot }
+
+export fn extent(shape: Shape): Double = match (shape) {
+  Circle(a), Square(a) -> show(a)
+  Rect { width = w } -> w
+  _ -> 0
+}
+
+export fn mixed(shape: Shape): Double = match (shape) {
+  Circle(a), Rect { height = a } -> a
+  _ -> 0
+}
+
+export fn guarded(shape: Shape): Double = match (shape) {
+  Circle(a), Square(a) | a > "big" -> 1000
+                       | otherwise -> a
+  _ -> 0
+}
+
+export fn fromMaybe2(m: Maybe<Int>, e: Either<Int, String>): Int = match (m, e) {
+  (Just(n), _), (_, Left(n)) -> n ++ [1]
+  _ -> 0
+}
+
+export let orZero: Maybe<Int> -> String = match { Just(x) -> x; Nothing -> 0 }
+
+export fn incomplete(shape: Shape): Double = match (shape) {
+  Circle(a), Square(a) -> a
+}

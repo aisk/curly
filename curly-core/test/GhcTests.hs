@@ -2,14 +2,18 @@
 -- Tests of "Curly.Ghc.Output", "Curly.Ghc.Hint" and "Curly.Ghc.Locate".
 --
 -- @test/data/ghc/out@ holds output of GHC 9.4.8, 9.6.6 and 9.12.4, and of
--- cabal around them, for the curly sources in @test/data/ghc/src@ and
--- @test/data/ghc/multi@, each of which makes one of the mistakes the hints
--- are about (@capture.sh@ there regenerates it).  Every file has a golden
+-- cabal around them, for the curly sources in @test/data/ghc/src@,
+-- @test/data/ghc/text/src@ (with overloaded strings) and
+-- @test/data/ghc/multi@ (@capture.sh@ there regenerates it).  Some of the
+-- sources make one of the mistakes the hints are about; the others have
+-- mistakes in every part of a loop, a @var@, a @return@ and the other
+-- statements that are translated to something else, for the rewriting of
+-- the messages ("RewriteTests").  Every file has a golden
 -- file with what is read from it: the diagnostics, and the hints for them.
 -- The other tests take single diagnostics apart, real and constructed, and
 -- for every hint rule give inputs that trigger it and similar ones that
 -- must not.
-module GhcTests (ghcTests) where
+module GhcTests (ghcTests, loadSources) where
 
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
@@ -39,7 +43,8 @@ readText f = TE.decodeUtf8 <$> BS.readFile f
 -- | The sources the captured output is about, by the path GHC prints.
 loadSources :: IO (M.Map FilePath ParseResult)
 loadSources = do
-  let dirs = [("src", dataDir </> "src"), ("src", dataDir </> "multi/pkg-a/src"), ("src", dataDir </> "multi/pkg-b/src")]
+  let dirs = [ ("src", dataDir </> "src"), ("src", dataDir </> "text/src")
+             , ("src", dataDir </> "multi/pkg-a/src"), ("src", dataDir </> "multi/pkg-b/src") ]
   M.fromList . concat <$> mapM (\(shown, dir) -> do
     files <- filter ((== ".curly") . takeExtension) <$> listDirectory dir
     mapM (\f -> (,) (shown ++ "/" ++ f) . parseModule <$> readText (dir </> f)) files) dirs
@@ -317,6 +322,14 @@ capturedHints sources diagnostics versions =
       , ("Interp", [(3, "interpolation"), (5, "interpolation")])
       , ("Return", [(5, "return-value")])
       , ("Quotes", [(3, "single-quotes")])
+      , ("BlockValue", [(5, "block-value"), (10, "block-value"), (16, "block-value")])
+      , ("IfStmt", [(9, "pure-block"), (9, "if-without-else"), (19, "if-without-else"), (33, "block-value"), (42, "pure-block")])
+      , ("LoopFor", [(6, "for-collection"), (34, "for-collection"), (42, "return-value"), (83, "block-value")])
+      , ("LoopWhile", [(8, "loop-variable"), (16, "loop-variable"), (49, "loop-variable"), (50, "loop-variable"), (50, "loop-variable"), (62, "loop-variable")])
+      , ("Strings", [(3, "interpolation"), (5, "interpolation"), (9, "interpolation")])
+      , ("TextDefault", [(7, "interpolation")])
+      , ("TupleArg", [(9, "tuple-argument"), (11, "tuple-argument"), (13, "tuple-argument")])
+      , ("Vars", [(45, "block-value")])
       , ("Synth", [])
       , ("Synth2", [])
       , ("Tabs", [])
@@ -351,7 +364,74 @@ hintCases =
       sort hintRules @?= sort (map ("hint/" <>)
         [ "let-bind", "empty-call", "field-access", "operator-name", "string-plus", "constraint-arrow", "kind-annotation"
         , "binder-list", "trailing-block", "hole", "extension", "not-stock-derivable", "failed-pattern", "tuple-parameter"
-        , "interpolation", "return-value", "single-quotes", "generated-signature" ])
+        , "interpolation", "return-value", "single-quotes", "generated-signature", "for-collection", "tuple-argument"
+        , "if-without-else", "loop-variable", "block-value", "pure-block" ])
+  , testCase "for-collection" $ do
+      let src = "fn f(n: Int, t: Text): Int {\n  for (let x <- n) {\n    if (x > 3) { return x }\n  }\n  for (let c <- t, let y <- n) {\n    if (y > c) { return y }\n  }\n  0\n}\n"
+      fired src (diag 2 17 (Just 83865) (mismatchMsg "t2 Int" "Int")) @?= ["for-collection"]
+      assertBool "a range" ("`[1 .. n]`" `T.isInfixOf` hintText' src (diag 2 17 Nothing (mismatchMsg "t2 Int" "Int")))
+      assertBool "a text" ("`unpack(t)`" `T.isInfixOf` hintText' src (diag 5 17 Nothing (mismatchMsg "t0 a0" "Text")))
+      fired src (diag 5 29 (Just 83865) (mismatchMsg "t1 Int" "Int")) @?= ["for-collection"]
+      -- a collection of the wrong elements; a kind error; not what the loop goes through
+      fired src (diag 2 17 (Just 83865) (mismatchMsg "[Int]" "Int")) @?= []
+      fired src (diag 2 17 (Just 25897) ("• Couldn't match kind ‘k’ with ‘Type’\n  Expected: t1 a1\n    Actual: t a")) @?= []
+      fired src (diag 3 9 (Just 83865) (mismatchMsg "t2 Int" "Int")) @?= []
+  , testCase "tuple-argument" $ do
+      let src = "let a = add(1, 2)\nlet b = plus((1, 2))\nlet c = plus(1)\n"
+          many n = mismatchMsg "t1 -> Int" "Int" <> "\n• The function ‘add’ is applied to two " <> n <> " arguments,\n    but its type ‘(Int, Int) -> Int’ has only one"
+          few = mismatchMsg "Int" "Int -> Int" <> "\n• Probable cause: ‘plus’ is applied to too few arguments"
+      fired src (diag 1 9 (Just 83865) (many "value")) @?= ["tuple-argument"]
+      fired src (diag 1 9 (Just 83865) (many "visible")) @?= ["tuple-argument"]
+      assertBool "the text" ("`add((1, 2))`" `T.isInfixOf` hintText' src (diag 1 9 Nothing (many "value")))
+      fired src (diag 2 9 (Just 83865) few) @?= ["tuple-argument"]
+      assertBool "the text" ("`plus(1, 2)`" `T.isInfixOf` hintText' src (diag 2 9 Nothing few))
+      -- a function without a tuple among its parameters; one argument that is no tuple
+      fired src (diag 1 9 (Just 83865) (mismatchMsg "t1 -> Int" "Int" <> "\n• The function ‘add’ is applied to two value arguments,\n    but its type ‘Int -> Int’ has only one")) @?= []
+      fired src (diag 3 9 (Just 83865) few) @?= []
+      -- a tuple that is one of several parameters: no call is spelled out
+      let scale = mismatchMsg "t0 -> Int" "Int" <> "\n• The function ‘add’ is applied to two value arguments,\n    but its type ‘Int -> (Int, Int) -> Int’ has only two"
+      assertBool "the text" ("`f(a, (b, c))`" `T.isInfixOf` hintText' src (diag 1 9 Nothing scale))
+  , testCase "if-without-else" $ do
+      let src = "fn f(x: Int): IO<()> {\n  if (x > 0) { 5 }\n  if (x > 1) { getLine() }\n  if (x > 2) { x } else { pure(()) }\n  pure(())\n}\n"
+          added = "• Couldn't match type ‘()’ with ‘[Char]’\n  Expected: String\n    Actual: ()\n• In the first argument of ‘pure’, namely ‘()’\n  In the expression: pure ()"
+      fired src (diag 2 16 (Just 39999) "• No instance for ‘Num (IO ())’ arising from the literal ‘5’") @?= ["if-without-else"]
+      fired src (diag 2 16 (Just 83865) (mismatchMsg "m0 ()" "Int")) @?= ["if-without-else"]
+      assertBool "the text" ("`5` is a value" `T.isInfixOf` hintText' src (diag 2 16 Nothing (mismatchMsg "IO ()" "Int")))
+      -- behind the tokens of the line, where the translation has its `else`
+      fired src (diag 3 44 (Just 83865) added) @?= ["if-without-else"]
+      -- an `if` with `else`; another message at the same place; not the last statement of the block
+      fired src (diag 4 16 (Just 83865) (mismatchMsg "IO ()" "Int")) @?= []
+      fired src (diag 2 16 (Just 83865) (mismatchMsg "Bool" "Int")) @?= []
+      fired src (diag 2 7 (Just 83865) (mismatchMsg "m0 ()" "Int")) @?= []
+  , testCase "loop-variable" $ do
+      let src = "fn f(n: Int): Int {\n  var i = n\n  while (i) {\n    i = i - 1\n  }\n  i\n}\n"
+          msg helper = mismatchMsg "Bool" "Int" <> "\n• In the second argument of ‘" <> helper <> "’, namely ‘i’"
+      fired src (diag 6 6 (Just 83865) (msg "curly'while")) @?= ["loop-variable"]
+      fired src (diag 6 6 (Just 83865) (mismatchMsg "Int" "Char" <> "\n• In the first argument of ‘curly'k1’, namely ‘i’")) @?= ["loop-variable"]
+      assertBool "the text" ("`var i: T = …`" `T.isInfixOf` hintText' src (diag 6 6 Nothing (msg "curly'while")))
+      -- at a token of the source; a function of the user; a name that is no variable
+      fired src (diag 6 3 (Just 83865) (msg "curly'while")) @?= []
+      fired src (diag 6 6 (Just 83865) (msg "while")) @?= []
+      fired src (diag 6 6 (Just 83865) (mismatchMsg "Bool" "Int" <> "\n• In the second argument of ‘curly'while’, namely ‘n’")) @?= []
+  , testCase "block-value" $ do
+      let src = "fn f(n: Int): IO<Int> {\n  putStrLn(\"x\")\n  n\n}\nfn g(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    print(x)\n    x\n  }\n  pure(())\n}\nfn h(n: Int): IO<Int> = n\n"
+      fired src (diag 3 3 (Just 83865) (mismatchMsg "IO Int" "Int")) @?= ["block-value"]
+      assertBool "the text" ("`pure(n)`" `T.isInfixOf` hintText' src (diag 3 3 Nothing (mismatchMsg "IO Int" "Int")))
+      -- a type GHC has not found; a statement that is not the last; the body of a loop; no block
+      fired src (diag 3 3 (Just 83865) (mismatchMsg "IO b1" "Int")) @?= []
+      fired src (diag 2 3 (Just 83865) (mismatchMsg "IO Int" "Int")) @?= []
+      fired src (diag 8 5 (Just 83865) (mismatchMsg "IO ()" "Int")) @?= []
+      fired src (diag 12 25 (Just 83865) (mismatchMsg "IO Int" "Int")) @?= []
+  , testCase "pure-block" $ do
+      let src = "fn f(x: Int): Int {\n  print(x)\n  let y = x\n  x + y\n}\n"
+      fired src (diag 2 3 (Just 83865) (mismatchMsg "Int" "IO b1")) @?= ["pure-block"]
+      fired src (diag 2 3 (Just 83865) (mismatchMsg "Int" "m0 b0")) @?= ["pure-block"]
+      -- an action of another type than the block's
+      fired src (diag 2 3 (Just 83865) (mismatchMsg "Int" "IO ()")) @?= []
+      assertBool "the text" ("the type `Int` expected here" `T.isInfixOf` hintText' src (diag 2 3 Nothing (mismatchMsg "Int" "m0 b0")))
+      -- the last statement; a definition
+      fired src (diag 4 3 (Just 83865) (mismatchMsg "Int" "m0 b0")) @?= []
+      fired src (diag 3 3 (Just 83865) (mismatchMsg "Int" "m0 b0")) @?= []
   , testCase "interpolation" $ do
       let src = "fn f(n: Int, s: String): String = \"n = ${n}, ${shout(s, n)}\" ++ show(n)\n"
           msg = "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: String\n    Actual: Int\n• In the second argument of ‘(<>)’, namely ‘n’"

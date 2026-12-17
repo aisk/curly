@@ -127,7 +127,9 @@ annotate rewrite base packages cache output = do
             -- module of the package is best left in Haskell
             curlySource = maybe (takeExtension (ghcFile d) == ".curly") srcCurly found
         mapM_ TIO.putStrLn
-          (if rewrite && not json && curlySource && ghcRule d == Nothing then rewriteMessageLines message else message)
+          (if rewrite && not json && curlySource && ghcRule d == Nothing
+             then maybe rewriteMessageLines (\s -> rewriteMessageLinesAt (srcParsed s) (ghcStart d)) found message
+             else message)
         mapM_ (\h -> TIO.putStrLn ("    " <> renderHint h)) (if json then [] else hints)
         mapM_ TIO.putStrLn excerpt
 

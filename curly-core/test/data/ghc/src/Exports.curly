@@ -1,0 +1,16 @@
+module Exports
+
+import Data.Char { toUpper }
+export import Data.List.NonEmpty { NonEmpty(..) }
+
+export data Shape { Circle(Double), Square(Double) }
+
+export opaque data Token { Token(Int) }
+
+export fn token(n: Int): Token = Token(n)
+
+fn shout(s: String): String = map(toUpper, s)
+
+let version = "1"
+
+export { version, missing, Shape(..), Tokn }

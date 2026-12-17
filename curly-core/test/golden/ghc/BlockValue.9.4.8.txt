@@ -1,0 +1,7 @@
+src/BlockValue.curly:5:3-5:4 error | • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    hint/block-value: this block has statements, so it is an action, and its last statement has to be one too: `pure(n)` is the action that gives the value `n`.
+src/BlockValue.curly:10:3-10:17 error | • Couldn't match type ‘[]’ with ‘IO’
+    hint/block-value: this block has statements, so it is an action, and its last statement has to be one too: `pure(line ++ show(n))` is the action that gives the value `line ++ show(n)`.
+src/BlockValue.curly:10:11-10:17 error | • Couldn't match type ‘Char’ with ‘[Char]’
+src/BlockValue.curly:16:5-16:6 error | • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    hint/block-value: this block has statements, so it is an action, and its last statement has to be one too: `pure(n)` is the action that gives the value `n`.

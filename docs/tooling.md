@@ -420,9 +420,16 @@ Limits:
   used: those first arguments select the subcommands.
 
 In return, HLS works on these files, since to GHC they are Haskell modules
-with a preprocessor. When curly rejects a file, HLS shows only an unlocated
-"preprocessor failed" message; `curly-lsp` running next to it shows where the
-error is.
+with a preprocessor: type errors at their place in the curly text, also for
+a text that is not saved yet, hover, definitions and completion. What it
+shows is in Haskell notation (`greeting :: Text -> Text`). When curly
+rejects a file, HLS shows only an unlocated "preprocessor failed" message at
+the top of the file; `curly-lsp` running next to it shows where the error
+is. The hlint plugin of HLS reads the file itself and reports a parse error
+at the first line that is not Haskell, usually the first `import` with a
+list, as a remark; the HLS setting `haskell.plugin.hlint.globalOn` switches
+it off. (Tried with HLS 2.14.0.0 and GHC 9.12.4 on
+[examples/pgmf](../examples/pgmf).)
 
 ### Changing the layout: `curly migrate`
 
@@ -700,7 +707,8 @@ treated like a syntax error: `curly check` exits with 1, `curly build` does
 not write the file, the preprocessor fails. A finding at level *info* is a
 remark from a rule that guesses and can be wrong: it is printed with `info:`
 where a warning has `warning:`, an editor shows it as information, and it
-changes nothing either.
+changes nothing either. Such a rule says nothing about a line that has a
+syntax error.
 
 | Code | Rule | Default | Finds |
 |---|---|---|---|
@@ -875,6 +883,12 @@ The hints, by their identifiers:
 | `hint/interpolation` | a type that is not a string at `${e}` in a string: the expression needs `show(e)` |
 | `hint/return-value` | a number or another plain value after `return` in an action: the result is `return pure(e)` |
 | `hint/single-quotes` | a name that is not in scope at `'word'`: a string has double quotes, single quotes are for one character |
+| `hint/for-collection` | a value that is no collection behind the `<-` of a `for`: a number wants a range `[1 .. n]`, a `Text` wants `unpack(t)` |
+| `hint/tuple-argument` | a call with several arguments of a function that takes one tuple, `f(1, 2)` for `f((1, 2))`, or the other way round |
+| `hint/if-without-else` | a value as the block of an `if` without `else`, which is a statement and has no value |
+| `hint/loop-variable` | a mismatch at a `var` that a loop changes, reported where the loop ends: the variable has one type through all of the loop |
+| `hint/block-value` | a plain value as the last statement of a block that is an action: `pure(e)` |
+| `hint/pure-block` | an expression statement that is not the last one in a block that is not an action |
 | `hint/generated-signature` | a message that quotes a signature assembled from the inline annotations of a `fn` or `let`, when no other hint applies |
 
 The hints are decided from GHC's error code, the wording of the message and
@@ -959,6 +973,40 @@ limit) then x else curly'next1` and one about an argument of `curly'for`.
 An item of the context or a binding that mentions such a name is left out.
 Elsewhere the name is replaced by what it stands for: a `for` loop, a `while`
 loop, an assignment, the rest of the block.
+
+The same holds for the other things the translation writes that the source
+does not have. The first line of a message and its position are never
+touched; of the rest,
+
+- an item of the context that quotes a `case` the source has no `match` for
+  is left out. A `var`, a `let ... else` and an `if (let ...)` are
+  translated to one. A `match (e)` of the source is recognised by the
+  parentheses around what it looks at, and `In a case alternative` stays
+  when the pattern it quotes is one of the `match` at that place;
+- `In a stmt of a pattern guard` stays only where the source has a guard or
+  an `if (let ...)`;
+- an item about the `else pure ()` that an `if` without `else` is given is
+  left out;
+- `In a stmt of a 'do' block: _ <- e`, the form of a statement in the body
+  of a loop, is shown as `e`, unless the source has `let _ <- e` there;
+- a name of the modules the translation imports for itself is shown without
+  its qualifier (`Ap` for `Curly.Ap`), a suggestion of such a name (`Perhaps
+  you meant`) is left out, and the selector of a field, `$sel:zip:City`, is
+  shown as `zip`.
+
+What stays is the notation that is curly's own in other clothes: `"a" <> x`
+for the parts of a string with `${x}`, and `do` for a block. Where the
+source decides (the `match`, the guard, the `let _`), it is read at the
+position of the diagnostic; a message whose file cannot be read is only
+rewritten in the ways that need no source.
+
+Some messages are reported at a place of the translation and not of a token:
+GHC checks the body of a loop before it knows the type of a `var` the loop
+changes, and a mismatch between the two is put behind the last token of the
+line where the loop or the block ends. The position is left as it is, and
+`hint/loop-variable` or `hint/if-without-else` says what is meant. An error
+in an `export { ... }` list is reported on line 1, where the module header
+is.
 
 ### Switching the rewriting off
 
@@ -1239,9 +1287,19 @@ What is not there:
   of the project are passed on as they are.
 - HLS is not told about files that change on disk. After a change of the
   cabal file (a new dependency, a new module) restart the language server.
-- Tried with HLS 2.14.0.0, GHC 9.12.4 and cabal-install 3.14.2 on a project
-  with one package. Projects with several packages, an explicit `hie.yaml`
-  and stack have not been tried.
+- Tried with HLS 2.14.0.0, GHC 9.12.4 and cabal-install 3.14.2: on a project
+  with one package, and on a `cabal.project` with two packages where a curly
+  module of the program imports a curly module of the library, with the
+  workspace folder at the `cabal.project`, each package translated by its
+  own `curly build`, both without a `hie.yaml` and with one that names the
+  two components for a cabal cradle (`path: "lib/gen"`, `component:
+  "lib:words"`). Type errors in either package, hover, completion,
+  definitions and references from one package into the other work in both.
+  stack, and a `hie.yaml` with another kind of cradle, have not been tried.
+- A place that only the translation has is not among the answers: the
+  export list of the module header, which HLS counts among the references
+  of an exported name, is left out, and a name and the signature the
+  translation writes for it are one place.
 
 The process:
 

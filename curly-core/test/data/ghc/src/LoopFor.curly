@@ -1,0 +1,112 @@
+module LoopFor
+
+import Data.Map as M { Map }
+
+export fn notCollection(n: Int): Int {
+  for (let x <- n) {
+    if (x > 3) { return x }
+  }
+  0
+}
+
+export fn wrongPattern(xs: [Int]): Int {
+  for (let Just(x) <- xs) {
+    if (x > 3) { return x }
+  }
+  0
+}
+
+export fn wrongCondition(xs: [Int]): Int {
+  for (let x <- xs, x + 1) {
+    if (x > 3) { return x }
+  }
+  0
+}
+
+export fn wrongMatch(xs: [Int]): Int {
+  for (let x <- xs, let Just(y) = x) {
+    if (y > 3) { return y }
+  }
+  0
+}
+
+export fn wrongInner(xs: [Int]): Int {
+  for (let x <- xs, let y <- x) {
+    if (y > 3) { return y }
+  }
+  0
+}
+
+export fn wrongReturn(xs: [Int]): Maybe<Int> {
+  for (let x <- xs) {
+    if (x > 3) { return x }
+  }
+  Nothing
+}
+
+export fn wrongIf(xs: [Int]): Int {
+  for (let x <- xs) {
+    if (x) { return x }
+  }
+  0
+}
+
+export fn wrongAssign(xs: [Int]): Int {
+  var total = 0
+  for (let x <- xs) {
+    total = total ++ x
+  }
+  total
+}
+
+export fn wrongRest(xs: [Int]): Int {
+  var total = 0
+  for (let x <- xs) {
+    total = total + x
+  }
+  show(total)
+}
+
+export fn wrongStatement(xs: [Int]): IO<()> {
+  for (let x <- xs) {
+    if (x > 3) { continue }
+    show(x)
+  }
+  putStrLn("end")
+}
+
+export fn wrongAfter(xs: [Int]): IO<Int> {
+  for (let x <- xs) {
+    if (x > 3) { break }
+    print(x)
+  }
+  length(xs)
+}
+
+export fn wrongLocal(xs: [Int]): Int {
+  var total = 0
+  for (let x <- xs) {
+    let y: String = x
+    total = total + length(y)
+  }
+  total
+}
+
+export fn overMap(m: Map<String, Int>): Int {
+  var total = 0
+  for (let (k, v) <- m) {
+    total = total + v + length(k)
+  }
+  total
+}
+
+export fn nested(xss: [[Int]]): Int {
+  var total = 0
+  for (let xs <- xss) {
+    for (let x <- xs) {
+      if (x == "stop") { break }
+      total = total + x
+    }
+  }
+  total
+}

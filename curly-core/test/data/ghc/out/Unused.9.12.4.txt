@@ -1,0 +1,84 @@
+[1 of 1] Compiling Unused           ( gen/Unused.hs, nothing )
+src/Unused.curly:5:7: warning: [GHC-40910] [-Wunused-matches]
+    Defined but not used: ‘spare’
+  |
+5 |   var spare = 1
+  |       ^^^^^
+
+src/Unused.curly:5:15: warning: [GHC-18042] [-Wtype-defaults]
+    • Defaulting the type variable ‘a0’ to type ‘Integer’ in the following constraint
+        Num a0 arising from the literal ‘1’
+    • In the expression: 1
+      In the expression:
+        case 1 of
+          !spare
+            -> curly'for
+                 items
+                 (\ item curly'next1 !total
+                    -> let ... in case curly'set total (total + 1) of !total -> ...)
+                 (\ !total -> total) total
+      In a case alternative:
+          !total
+            -> case 1 of
+                 !spare
+                   -> curly'for
+                        items (\ item curly'next1 !total -> let ... in ...)
+                        (\ !total -> total) total
+  |
+5 |   var spare = 1
+  |               ^
+
+src/Unused.curly:7:9: warning: [GHC-40910] [-Wunused-local-binds]
+    Defined but not used: ‘twice’
+  |
+7 |     let twice = item * 2
+  |         ^^^^^
+
+src/Unused.curly:13:11: warning: [GHC-38417] [-Wmissing-signatures]
+    Top-level binding with no type signature: count :: Int -> Int
+   |
+13 | export fn count(n: Int) {
+   |           ^^^^^
+
+src/Unused.curly:23:12: warning: [GHC-40910] [-Wunused-matches]
+    Defined but not used: ‘k’
+   |
+23 |   for (let k <- [1 .. n]) {
+   |            ^
+
+src/Unused.curly:26:3: warning: [GHC-18042] [-Wtype-defaults]
+    • Defaulting the type variable ‘a0’ to type ‘Integer’ in the following constraints
+        (Show a0) arising from a use of ‘show’ at src/Unused.curly:26:3-6
+        (Num a0) arising from the literal ‘1’ at src/Unused.curly:22:13
+    • In the expression: show acc
+      In the third argument of ‘curly'for’, namely ‘(\ !acc -> show acc)’
+      In the expression:
+        curly'for
+          [1 .. n]
+          (\ k curly'next1 !acc
+             -> case curly'set acc (acc * 2) of !acc -> curly'next1 acc)
+          (\ !acc -> show acc) acc
+   |
+26 |   show(acc)
+   |   ^^^^
+
+src/Unused.curly:41:5: warning: [GHC-53633] [-Woverlapping-patterns]
+    Pattern match is redundant
+    In a case alternative: 0 -> ...
+   |
+41 |     0, 1 -> 2
+   |     ^^^^^^^^^
+
+src/Unused.curly:46:4: warning: [GHC-38417] [-Wmissing-signatures]
+    Top-level binding with no type signature:
+      helper :: [Int] -> Maybe Int
+   |
+46 | fn helper(xs: [Int]) {
+   |    ^^^^^^
+
+src/Unused.curly:46:4: warning: [GHC-40910] [-Wunused-top-binds]
+    Defined but not used: ‘helper’
+   |
+46 | fn helper(xs: [Int]) {
+   |    ^^^^^^
+

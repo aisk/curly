@@ -1,0 +1,5 @@
+src/TextAmbig.curly:15:17: error:
+    • No instance for (Num<Text>) arising from the literal ‘1’
+    • In the second argument of ‘(==)’, namely ‘1’
+      In the expression: name == 1
+

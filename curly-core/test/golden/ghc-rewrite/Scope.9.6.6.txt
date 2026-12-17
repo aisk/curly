@@ -1,0 +1,10 @@
+src/Scope.curly:24:20: error: [GHC-88464]
+    Variable not in scope: for1 : Int
+
+src/Scope.curly:29:45: error: [GHC-88464]
+    Variable not in scope: foldr2 : Int
+    Suggested fix:
+      Perhaps use one of these:
+        ‘foldr’ (imported from Prelude),
+        ‘foldr1’ (imported from Prelude)
+

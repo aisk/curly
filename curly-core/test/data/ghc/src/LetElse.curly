@@ -1,0 +1,36 @@
+module LetElse
+
+export fn wrongValue(n: Int): Int {
+  let Just(a) = n else { return 0 }
+  a
+}
+
+export fn wrongElse(m: Maybe<Int>): Int {
+  let Just(a) = m else { return "none" }
+  a
+}
+
+export fn wrongUse(m: Maybe<Int>): Int {
+  let Just(a) = m else { return 0 }
+  a ++ "x"
+}
+
+export fn twice(line: String): Either<String, (String, Int)> {
+  let [key, value] = words(line) else { return Left(2) }
+  let [(n, "")] = reads(value) else { return Left("not a number: " ++ value) }
+  Right((n, key))
+}
+
+export fn inLoop(ms: [Maybe<Int>]): Int {
+  var total = 0
+  for (let m <- ms) {
+    let Just(v) = m else { continue }
+    total = total + show(v)
+  }
+  total
+}
+
+export fn inAction(m: Maybe<String>): IO<()> {
+  let Just(s) = m else { return pure(0) }
+  putStrLn(s)
+}

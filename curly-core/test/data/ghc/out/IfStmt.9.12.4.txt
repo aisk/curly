@@ -1,0 +1,133 @@
+[1 of 1] Compiling IfStmt           ( gen/IfStmt.hs, nothing )
+src/IfStmt.curly:9:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘m0 b0’
+    • In a stmt of a 'do' block: if (x > 0) then do x else pure ()
+      In the expression:
+        do if (x > 0) then do x else pure ()
+           x + 1
+      In an equation for ‘pureBranch’:
+          pureBranch x
+            = do if (x > 0) then do ... else pure ()
+                 x + 1
+  |
+9 |   if (x > 0) { x }
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/IfStmt.curly:9:16: error: [GHC-83865]
+    • Couldn't match expected type ‘m0 ()’ with actual type ‘Int’
+    • In a stmt of a 'do' block: x
+      In the expression: do x
+      In a stmt of a 'do' block: if (x > 0) then do x else pure ()
+  |
+9 |   if (x > 0) { x }
+  |                ^
+
+src/IfStmt.curly:10:3: error: [GHC-83865]
+    • Couldn't match expected type ‘m0 b0’ with actual type ‘Int’
+    • In the first argument of ‘(+)’, namely ‘x’
+      In a stmt of a 'do' block: x + 1
+      In the expression:
+        do if (x > 0) then do x else pure ()
+           x + 1
+   |
+10 |   x + 1
+   |   ^
+
+src/IfStmt.curly:14:7: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: x
+      In a stmt of a 'do' block:
+        if (x) then do putStrLn "positive" else pure ()
+      In the expression:
+        do if (x) then do putStrLn "positive" else pure ()
+           pure ()
+   |
+14 |   if (x) { putStrLn("positive") }
+   |       ^
+
+src/IfStmt.curly:19:44: error: [GHC-83865]
+    • Couldn't match type ‘()’ with ‘[Char]’
+      Expected: String
+        Actual: ()
+    • In the first argument of ‘pure’, namely ‘()’
+      In the expression: pure ()
+      In a stmt of a 'do' block: if (x > 0) then do getLine else pure ()
+   |
+19 |   if (x > 0) { getLine() }
+   |                                            ^^
+
+src/IfStmt.curly:24:24: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: n
+      In a stmt of a pattern guard for
+                     a case alternative:
+        n
+      In a case alternative: _ | Just n <- m, n -> do print n
+   |
+24 |   if (let Just(n) = m, n) { print(n) }
+   |                        ^
+
+src/IfStmt.curly:29:31: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: n
+      In a case alternative: _ | Just n <- m, n > 0 -> n
+      In the expression:
+        case () of
+          _ | Just n <- m, n > 0 -> n
+          _ -> "other"
+   |
+29 |   if (let Just(n) = m, n > 0) n else "other"
+   |                               ^
+
+src/IfStmt.curly:33:3: error: [GHC-83865]
+    • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    • In a stmt of a 'do' block: x
+      In the expression:
+        do putStrLn "x"
+           x
+      In an equation for ‘IfStmt.last’:
+          IfStmt.last x
+            = do putStrLn "x"
+                 x
+   |
+33 |   x
+   |   ^
+
+src/IfStmt.curly:37:3: error: [GHC-83865]
+    • Couldn't match expected type ‘IO a0’ with actual type ‘Int’
+    • In the first argument of ‘(+)’, namely ‘x’
+      In a stmt of a 'do' block: x + 1
+      In the expression:
+        do x + 1
+           print x
+   |
+37 |   x + 1
+   |   ^
+
+src/IfStmt.curly:42:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘IO b1’
+    • In a stmt of a 'do' block: print x
+      In the expression:
+        do print x
+           x + 1
+      In an equation for ‘pureStatement’:
+          pureStatement x
+            = do print x
+                 x + 1
+   |
+42 |   print(x)
+   |   ^^^^^^^
+
+src/IfStmt.curly:43:3: error: [GHC-83865]
+    • Couldn't match expected type ‘IO b1’ with actual type ‘Int’
+    • In the first argument of ‘(+)’, namely ‘x’
+      In a stmt of a 'do' block: x + 1
+      In the expression:
+        do print x
+           x + 1
+   |
+43 |   x + 1
+   |   ^
+

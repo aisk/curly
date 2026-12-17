@@ -1,0 +1,71 @@
+[1 of 1] Compiling TextDefault      ( gen/TextDefault.hs, nothing )
+src/TextDefault.curly:7:40: error: [GHC-83865]
+    • Couldn't match expected type ‘Text’ with actual type ‘Int’
+    • In the second argument of ‘(<>)’, namely ‘n’
+      In the expression: "n = " <> n
+      In an equation for ‘shown’: shown n = ("n = " <> n)
+  |
+7 | export fn shown(n: Int): Text = "n = ${n}"
+  |                                        ^
+
+src/TextDefault.curly:9:58: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Text’
+      Expected: Text
+        Actual: String
+    • In the second argument of ‘(<>)’, namely ‘b’
+      In the second argument of ‘(<>)’, namely ‘" and " <> b’
+      In the second argument of ‘(<>)’, namely ‘a <> " and " <> b’
+  |
+9 | export fn joined(a: Text, b: String): Text = "${a} and ${b}"
+  |                                                          ^
+
+src/TextDefault.curly:14:18: error: [GHC-83865]
+    • Couldn't match expected type ‘[Char]’ with actual type ‘Text’
+    • In the second argument of ‘(++)’, namely ‘name’
+      In the second argument of ‘curly'set’, namely ‘(all ++ name)’
+      In the expression: curly'set all (all ++ name)
+   |
+14 |     all = all ++ name
+   |                  ^^^^
+
+src/TextDefault.curly:16:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Text’ with actual type ‘[Char]’
+    • In the expression: all
+      In the third argument of ‘curly'for’, namely ‘(\ !all -> all)’
+      In the expression:
+        curly'for
+          names
+          (\ name curly'next1 !all
+             -> case curly'set all (all ++ name) of !all -> curly'next1 all)
+          (\ !all -> all) all
+   |
+16 |   all
+   |   ^^^
+
+src/TextDefault.curly:21:15: error: [GHC-83865]
+    • Couldn't match type ‘Text’ with ‘[Char]’
+      Expected: String
+        Actual: Text
+    • In the second argument of ‘(<>)’, namely ‘T.pack "x"’
+      In the first argument of ‘putStrLn’, namely ‘("" <> T.pack "x")’
+      In a stmt of a 'do' block: putStrLn ("" <> T.pack "x")
+   |
+21 |   putStrLn("${T.pack("x")}")
+   |               ^^^^^^^^^^
+
+src/TextDefault.curly:38:3: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: s
+      In the third argument of ‘curly'for’, namely ‘(\ !s -> s)’
+      In the expression:
+        curly'for
+          xs
+          (\ x curly'next1 !s
+             -> case curly'set s ("" <> s <> x) of !s -> curly'next1 s)
+          (\ !s -> s) s
+   |
+38 |   s
+   |   ^
+

@@ -739,7 +739,7 @@ item env px sent source d = do
         , ghcSeverity = if severity == 1 then GhcError else GhcWarning, ghcCode = number, ghcFlags = []
         , ghcRule = Nothing, ghcMessage = message, ghcPackage = Nothing }
       hints = if envRaw env then [] else map renderHint (ghcHints (sParsed sent) ghc)
-      text = paths px (if envRaw env then message else rewriteMessage message)
+      text = paths px (if envRaw env then message else rewriteMessageAt (sParsed sent) (ghcStart ghc) message)
       (from, to) = toClient env sent (first, final)
   pure Item
     { itemStart = from
@@ -892,7 +892,9 @@ answered env pending message px = case pdKind pending of
     prose = paths px . (if envRaw env then id else signatures)
 
     locations result = case result of
-      JArray ls -> JArray (mapMaybe location ls)
+      -- one place of the source can be two of the translation: a name and
+      -- the signature written for it
+      JArray ls -> JArray (unique (mapMaybe location ls))
       l@(JObject _) -> fromMaybe JNull (location l)
       other -> other
     location l = do
@@ -902,9 +904,15 @@ answered env pending message px = case pdKind pending of
       case M.lookup file (pxByOutput px) of
         Just source -> do
           sent <- M.lookup source (pxUnits px) >>= uSent
-          pure (JObject [("uri", JString (pathToUri source)), ("range", rangeJson (toClient env sent (rangeToSource (sMap sent) range)))])
+          let mapped = toClient env sent (rangeToSource (sMap sent) range)
+          -- text the source does not have, such as the export list that
+          -- the translation writes into the module header
+          if fst mapped == snd mapped && fst range /= snd range then Nothing else Just ()
+          pure (JObject [("uri", JString (pathToUri source)), ("range", rangeJson mapped)])
         -- a Haskell module of the project: the location as HLS gives it
         Nothing -> Just (JObject [("uri", JString uri), ("range", rangeJson range)])
+
+    unique = foldr (\l seen -> if l `elem` seen then seen else l : seen) []
 
     completions result = case result of
       JArray items -> JArray (map completionItem items)

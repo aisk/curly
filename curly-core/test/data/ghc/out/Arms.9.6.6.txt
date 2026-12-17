@@ -1,0 +1,70 @@
+[1 of 1] Compiling Arms             ( gen/Arms.hs, nothing )
+
+src/Arms.curly:6:27: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Double’
+      Expected: Double
+        Actual: String
+    • In the expression: show a
+      In a case alternative: Circle a -> show a
+      In the expression:
+        case (shape) of
+          Circle a -> show a
+          Square a -> show a
+          Rect {width = w} -> w
+          _ -> 0
+  |
+6 |   Circle(a), Square(a) -> show(a)
+  |                           ^^^^^^
+
+src/Arms.curly:12:37: error: [GHC-83865]
+    • Couldn't match expected type ‘Double’ with actual type ‘Int’
+    • In the expression: a
+      In a case alternative: Rect {height = a} -> a
+      In the expression:
+        case (shape) of
+          Circle a -> a
+          Rect {height = a} -> a
+          _ -> 0
+   |
+12 |   Circle(a), Rect { height = a } -> a
+   |                                     ^
+
+src/Arms.curly:17:30: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Double’
+      Expected: Double
+        Actual: String
+    • In the second argument of ‘(>)’, namely ‘"big"’
+      In the expression: a > "big"
+      In a stmt of a pattern guard for
+                     a case alternative:
+        a > "big"
+   |
+17 |   Circle(a), Square(a) | a > "big" -> 1000
+   |                              ^^^^^
+
+src/Arms.curly:23:33: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[a0]’
+    • In the expression: n ++ [1]
+      In a case alternative: (Just n, _) -> n ++ [1]
+      In the expression:
+        case (m, e) of
+          (Just n, _) -> n ++ [1]
+          (_, Left n) -> n ++ [1]
+          _ -> 0
+   |
+23 |   (Just(n), _), (_, Left(n)) -> n ++ [1]
+   |                                 ^^^^^^^^
+
+src/Arms.curly:27:62: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: x
+      In a \case alternative: Just x -> x
+      In the expression:
+        \case
+          Just x -> x
+          Nothing -> 0
+   |
+27 | export let orZero: Maybe<Int> -> String = match { Just(x) -> x; Nothing -> 0 }
+   |                                                              ^

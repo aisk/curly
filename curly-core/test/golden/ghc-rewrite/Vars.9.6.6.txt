@@ -1,0 +1,34 @@
+src/Vars.curly:6:3: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the first argument of ‘(+)’, namely ‘x’
+      In the expression: x + n
+
+src/Vars.curly:16:7: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+
+src/Vars.curly:23:3: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: x
+
+src/Vars.curly:28:20: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+
+src/Vars.curly:36:22: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe<a0>’
+
+src/Vars.curly:45:3: error: [GHC-83865]
+    • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+    • In the expression: x
+
+src/Vars.curly:50:10: error: [GHC-83865]
+    • Couldn't match expected type: IO<String>
+                  with actual type: [Char]
+

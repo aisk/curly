@@ -1,0 +1,219 @@
+[1 of 1] Compiling LoopFor          ( gen/LoopFor.hs, nothing )
+src/LoopFor.curly:6:17: error: [GHC-83865]
+    • Couldn't match expected type ‘t2 Int’ with actual type ‘Int’
+    • In the first argument of ‘curly'for’, namely ‘n’
+      In the expression:
+        curly'for
+          n (\ x curly'next1 -> if (x > 3) then x else curly'next1) (0)
+      In an equation for ‘notCollection’:
+          notCollection n
+            = (curly'for
+                 n (\ x curly'next1 -> if (x > 3) then x else curly'next1) (0))
+  |
+6 |   for (let x <- n) {
+  |                 ^
+
+src/LoopFor.curly:13:12: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe Int’
+    • In the pattern: Just x
+      In a case alternative:
+          Just x | null [] -> if (x > 3) then x else curly'next1
+      In the expression:
+        case curly'x1 of
+          Just x | null [] -> if (x > 3) then x else curly'next1
+          _ -> curly'next1
+   |
+13 |   for (let Just(x) <- xs) {
+   |            ^^^^^^
+
+src/LoopFor.curly:20:21: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the first argument of ‘(+)’, namely ‘x’
+      In the expression: x + 1
+      In the expression:
+        if x + 1 then if (x > 3) then x else curly'next1 else curly'next1
+   |
+20 |   for (let x <- xs, x + 1) {
+   |                     ^
+
+src/LoopFor.curly:27:25: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe Int’
+    • In the pattern: Just y
+      In a case alternative:
+          Just y | null [] -> if (y > 3) then y else curly'next1
+      In the expression:
+        case x of
+          Just y | null [] -> if (y > 3) then y else curly'next1
+          _ -> curly'next1
+   |
+27 |   for (let x <- xs, let Just(y) = x) {
+   |                         ^^^^^^
+
+src/LoopFor.curly:34:30: error: [GHC-83865]
+    • Couldn't match expected type ‘t1 Int’ with actual type ‘Int’
+    • In the first argument of ‘curly'for’, namely ‘x’
+      In the expression:
+        curly'for
+          x (\ y curly'next2 -> if (y > 3) then y else curly'next2)
+          curly'next1
+      In the second argument of ‘curly'for’, namely
+        ‘(\ x curly'next1
+            -> curly'for
+                 x (\ y curly'next2 -> if (y > 3) then y else curly'next2)
+                 curly'next1)’
+   |
+34 |   for (let x <- xs, let y <- x) {
+   |                              ^
+
+src/LoopFor.curly:42:25: error: [GHC-83865]
+    • Couldn't match expected type ‘Maybe Int’ with actual type ‘Int’
+    • In the expression: x
+      In the expression: if (x > 3) then x else curly'next1
+      In the second argument of ‘curly'for’, namely
+        ‘(\ x curly'next1 -> if (x > 3) then x else curly'next1)’
+   |
+42 |     if (x > 3) { return x }
+   |                         ^
+
+src/LoopFor.curly:49:9: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: x
+      In the expression: if (x) then x else curly'next1
+      In the second argument of ‘curly'for’, namely
+        ‘(\ x curly'next1 -> if (x) then x else curly'next1)’
+   |
+49 |     if (x) { return x }
+   |         ^
+
+src/LoopFor.curly:57:22: error: [GHC-83865]
+    • Couldn't match expected type ‘[a1]’ with actual type ‘Int’
+    • In the second argument of ‘(++)’, namely ‘x’
+      In the second argument of ‘curly'set’, namely ‘(total ++ x)’
+      In the expression: curly'set total (total ++ x)
+    • Relevant bindings include
+        total :: [a1] (bound at src/LoopFor.curly:56:27)
+        curly'next1 :: [a1] -> Int (bound at src/LoopFor.curly:56:14)
+   |
+57 |     total = total ++ x
+   |                      ^
+
+src/LoopFor.curly:59:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[a1]’
+    • In the expression: total
+      In the third argument of ‘curly'for’, namely ‘(\ !total -> total)’
+      In the expression:
+        curly'for
+          xs
+          (\ x curly'next1 !total
+             -> case curly'set total (total ++ x) of
+                  !total -> curly'next1 total)
+          (\ !total -> total) total
+    • Relevant bindings include
+        total :: [a1] (bound at src/LoopFor.curly:57:39)
+   |
+59 |   total
+   |   ^^^^^
+
+src/LoopFor.curly:67:3: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: show total
+      In the third argument of ‘curly'for’, namely
+        ‘(\ !total -> show total)’
+      In the expression:
+        curly'for
+          xs
+          (\ x curly'next1 !total
+             -> case curly'set total (total + x) of !total -> curly'next1 total)
+          (\ !total -> show total) total
+   |
+67 |   show(total)
+   |   ^^^^^^^^^^
+
+src/LoopFor.curly:73:5: error: [GHC-83865]
+    • Couldn't match type ‘[]’ with ‘IO’
+      Expected: IO Char
+        Actual: String
+    • In a stmt of a 'do' block: _ <- show x
+      In the expression:
+        do _ <- show x
+           curly'next1
+      In the expression:
+        if (x > 3) then
+            curly'next1
+        else
+            do _ <- show x
+               curly'next1
+   |
+73 |     show(x)
+   |     ^^^^^^
+
+src/LoopFor.curly:83:3: error: [GHC-83865]
+    • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    • In a stmt of a 'do' block: length xs
+      In the expression:
+        do curly'for
+             xs (\ x curly'next1 -> if (x > 3) then pure () else do ...)
+             (pure ())
+           length xs
+      In an equation for ‘wrongAfter’:
+          wrongAfter xs
+            = do curly'for
+                   xs (\ x curly'next1 -> if (x > 3) then pure () else ...) (pure ())
+                 length xs
+   |
+83 |   length(xs)
+   |   ^^^^^^^^^
+
+src/LoopFor.curly:89:21: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: x
+      In an equation for ‘y’: y = x
+      In the expression:
+        let
+          y :: String
+          y = x
+        in
+          case curly'set total (total + length y) of
+            !total -> curly'next1 total
+   |
+89 |     let y: String = x
+   |                     ^
+
+src/LoopFor.curly:97:12: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’
+                  with actual type ‘(t0 a0, Int)’
+    • In the pattern: (k, v)
+      In the second argument of ‘curly'for’, namely
+        ‘(\ (k, v) curly'next1 !total
+            -> case curly'set total (total + v + length k) of
+                 !total -> curly'next1 total)’
+      In the expression:
+        curly'for
+          m
+          (\ (k, v) curly'next1 !total
+             -> case curly'set total (total + v + length k) of
+                  !total -> curly'next1 total)
+          (\ !total -> total) total
+   |
+97 |   for (let (k, v) <- m) {
+   |            ^^^^^^
+
+src/LoopFor.curly:107:16: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘(==)’, namely ‘"stop"’
+      In the expression: x == "stop"
+      In the expression:
+        if (x == "stop") then
+            curly'next1 total
+        else
+            case curly'set total (total + x) of !total -> curly'next3 total
+    |
+107 |       if (x == "stop") { break }
+    |                ^^^^^^
+

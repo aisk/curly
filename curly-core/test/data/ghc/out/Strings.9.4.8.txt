@@ -1,0 +1,80 @@
+[1 of 1] Compiling Strings          ( gen/Strings.hs, nothing )
+
+src/Strings.curly:3:42: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the second argument of ‘(<>)’, namely ‘n’
+      In the expression: "n = " <> n
+      In an equation for ‘label’: label n = ("n = " <> n)
+  |
+3 | export fn label(n: Int): String = "n = ${n}"
+  |                                          ^
+
+src/Strings.curly:5:54: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the first argument of ‘(+)’, namely ‘n’
+      In the second argument of ‘(<>)’, namely ‘(n + 1)’
+      In the second argument of ‘(<>)’, namely ‘": " <> (n + 1)’
+  |
+5 | export fn both(n: Int, s: String): String = "${s}: ${n + 1}"
+  |                                                      ^
+
+src/Strings.curly:9:12: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the second argument of ‘(<>)’, namely ‘n’
+      In the second argument of ‘(<>)’, namely ‘"\nsecond " <> n’
+      In the second argument of ‘(<>)’, namely
+        ‘show n <> "\nsecond " <> n’
+  |
+9 |   second ${n}
+  |            ^
+
+src/Strings.curly:12:32: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the first argument of ‘(<>)’, namely ‘"value "’
+      In the expression: "value " <> show n
+      In an equation for ‘whole’: whole n = ("value " <> show n)
+   |
+12 | export fn whole(n: Int): Int = "value ${show(n)}"
+   |                                ^^^^^^^^
+
+src/Strings.curly:12:41: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘(<>)’, namely ‘show n’
+      In the expression: "value " <> show n
+      In an equation for ‘whole’: whole n = ("value " <> show n)
+   |
+12 | export fn whole(n: Int): Int = "value ${show(n)}"
+   |                                         ^^^^^^
+
+src/Strings.curly:14:45: error:
+    • Couldn't match type ‘[Char]’ with ‘Char’
+      Expected: Int -> Char
+        Actual: Int -> String
+    • In the first argument of ‘map’, namely ‘show’
+      In the second argument of ‘(<>)’, namely ‘map show xs’
+      In the expression: "" <> map show xs
+   |
+14 | export fn shown(xs: [Int]): String = "${map(show, xs)}"
+   |                                             ^^^^
+
+src/Strings.curly:18:7: error:
+    • Couldn't match type: [Char]
+                     with: Int -> Int
+      Expected: Int -> Int
+        Actual: String
+    • In the first argument of ‘(<>)’, namely ‘""’
+      In the second argument of ‘curly'set’, namely ‘("" <> f)’
+      In the expression: curly'set g ("" <> f)
+   |
+18 |   g = "${f}"
+   |       ^^

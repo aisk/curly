@@ -1,0 +1,58 @@
+module Vars
+
+export fn wrongAssign(n: Int): Int {
+  var x = 0
+  x = "s"
+  x + n
+}
+
+export fn wrongInit(n: Int): Int {
+  var x: String = 0
+  n
+}
+
+export fn wrongAnnotated(n: Int): Int {
+  var x: Int = n
+  x = show(n)
+  x
+}
+
+export fn wrongUse(n: Int): String {
+  var x = n
+  x = x + 1
+  x
+}
+
+export fn inBranch(n: Int): Int {
+  var x = n
+  if (n > 0) { x = "pos" }
+  x
+}
+
+export fn inMatch(m: Maybe<Int>): Int {
+  var x = 0
+  match (m) {
+    Just(v) -> { x = v }
+    Nothing -> { x = Nothing }
+  }
+  x
+}
+
+export fn inAction(n: Int): IO<Int> {
+  var x = n
+  print(x)
+  x = x + 1
+  x
+}
+
+export fn actionInit(): IO<Int> {
+  var line = getLine()
+  line = line ++ "!"
+  pure(length(line))
+}
+
+export fn unknownClass<a>(x: a): a {
+  var y = x
+  y = y + y
+  y
+}

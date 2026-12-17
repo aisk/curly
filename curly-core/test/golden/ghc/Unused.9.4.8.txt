@@ -1,0 +1,9 @@
+src/Unused.curly:5:7-5:12 warning -Wunused-matches | Defined but not used: ‘spare’
+src/Unused.curly:5:15-5:16 warning -Wtype-defaults | • Defaulting the type variable ‘a0’ to type ‘Integer’ in the following constraint
+src/Unused.curly:7:9-7:14 warning -Wunused-local-binds | Defined but not used: ‘twice’
+src/Unused.curly:13:11-13:16 warning -Wmissing-signatures | Top-level binding with no type signature: count :: Int -> Int
+src/Unused.curly:23:12-23:13 warning -Wunused-matches | Defined but not used: ‘k’
+src/Unused.curly:26:3-26:7 warning -Wtype-defaults | • Defaulting the type variable ‘a0’ to type ‘Integer’ in the following constraints
+src/Unused.curly:41:5-41:14 warning -Woverlapping-patterns | Pattern match is redundant
+src/Unused.curly:46:4-46:10 warning -Wmissing-signatures | Top-level binding with no type signature:
+src/Unused.curly:46:4-46:10 warning -Wunused-top-binds | Defined but not used: ‘helper’

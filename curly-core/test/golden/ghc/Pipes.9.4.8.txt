@@ -1,0 +1,4 @@
+src/Pipes.curly:9:13-9:16 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Pipes.curly:12:38-12:50 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/Pipes.curly:16:34-16:54 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Pipes.curly:18:60-18:83 error | • Couldn't match type ‘Int’ with ‘[Char]’

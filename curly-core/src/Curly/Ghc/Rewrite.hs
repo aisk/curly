@@ -1,6 +1,6 @@
 -- |
 -- Module      : Curly.Ghc.Rewrite
--- Description : The types in GHC's messages, in curly notation
+-- Description : GHC's messages in curly's terms
 --
 -- GHC reports an error at the right place in the @.curly@ file, but its
 -- message quotes Haskell: @Couldn't match expected type ‘Map k [v]’ with
@@ -36,7 +36,14 @@
 -- The names the translation of loops, @return@ and assignments adds do not
 -- appear: an item of the context (@In the expression: ...@) or a binding
 -- that mentions one is left out, and a use of one is called what it is in
--- curly, a @for@ loop for example.
+-- curly, a @for@ loop for example.  The same is done for the other
+-- constructs the translation writes: a @case@ that is no @match@ of the
+-- source, the @else pure ()@ of an @if@ without @else@, the @_ <-@ of a
+-- statement in a loop, the qualifier of the modules it imports.  Whether
+-- the source has a @match@, a guard or a @let _ <-@ at the place of the
+-- diagnostic is read from its syntax tree ('rewriteMessageAt'); without
+-- the source only what needs none is done.  The first line of a message is
+-- never left out.
 --
 -- The operator @\/=@ on its own in quotation marks becomes curly's @!=@.
 -- Everything else is left alone, and that includes every expression
@@ -57,17 +64,24 @@
 module Curly.Ghc.Rewrite
   ( rewriteMessage
   , rewriteMessageLines
+  , rewriteMessageAt
+  , rewriteMessageLinesAt
   , curlyType
   ) where
 
+import Control.Applicative ((<|>))
 import Data.Char (isAlphaNum, isSpace)
 import Data.List (find)
-import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Maybe (fromMaybe, isNothing, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
+import Curly.Cst
 import Curly.Emit
+import Curly.Ghc.Site
 import Curly.HsLex
+import Curly.Parser (ParseResult (..))
+import Curly.Token
 
 -- | A message of GHC with its types in curly notation; lines are separated
 -- by line feeds.
@@ -78,13 +92,79 @@ rewriteMessage = T.intercalate "\n" . rewriteMessageLines . T.splitOn "\n"
 -- start with the header line of the diagnostic (@file:line:col: error:@).
 -- The indentation of every line stays as it is.
 rewriteMessageLines :: [Text] -> [Text]
-rewriteMessageLines = rewriteTypes . withoutHelpers
+rewriteMessageLines = rewriteTypes . withoutTranslation Nothing
 
--- | A message without the names of the translation.
-withoutHelpers :: [Text] -> [Text]
-withoutHelpers ls
-  | any (\l -> T.any (== '\ESC') l || "{" `T.isPrefixOf` l) ls || not (any (\l -> any (`T.isInfixOf` l) ["curly'", "Curly."]) ls) = ls
-  | otherwise = map named (items False ls)
+-- | 'rewriteMessage' for a diagnostic at a line and a column of a source.
+-- With the source, more of what a message quotes from the translation is
+-- recognised: see 'Place'.
+rewriteMessageAt :: ParseResult -> (Int, Int) -> Text -> Text
+rewriteMessageAt parsed at = T.intercalate "\n" . rewriteMessageLinesAt parsed at . T.splitOn "\n"
+
+rewriteMessageLinesAt :: ParseResult -> (Int, Int) -> [Text] -> [Text]
+rewriteMessageLinesAt parsed at = rewriteTypes . withoutTranslation (Just (placeAt parsed at))
+
+-- ---------------------------------------------------------------------------
+-- What a message shows of the translation
+
+-- | What the source has at the position of a diagnostic, as far as it
+-- tells the Haskell that stands for something the user wrote (the @case@ of
+-- a @match@) from the Haskell the translation adds (the @case@ of a @var@,
+-- of a @let ... else@, of a condition with @let@).
+data Place = Place
+  { placeArms     :: [[Text]]
+    -- ^ the names in each pattern of the arms of a @match@ around it
+  , placeGuard    :: Bool   -- ^ in a guard of such an arm
+  , placeWildBind :: Bool   -- ^ in a statement @let _ <- e@
+  , placeBareIf   :: Bool
+    -- ^ its declaration has an @if@ without @else@, and no @else pure(())@
+    -- that someone wrote
+  , placeAdded    :: Bool
+    -- ^ the source has no token there: the diagnostic is about something
+    -- the translation added behind the tokens of the line
+  }
+
+placeAt :: ParseResult -> (Int, Int) -> Place
+placeAt parsed at = Place
+  { placeArms = [patternNames p | n <- path, nodeKind n == KAlt, p <- childNodes n, isPatKind (nodeKind p)]
+  , placeGuard = fmap nodeKind (find ((`elem` [KGuardAlt, KECond, KQuals]) . nodeKind) path) == Just KGuardAlt
+  , placeWildBind = or [True | n <- path, nodeKind n == KSBind, (p : _) <- [childNodes n], nodeKind p == KPWild]
+  , placeBareIf = case drop 1 (reverse path) of
+      (declaration : _) ->
+        let ifs = [n | n <- subtree declaration, nodeKind n == KEIf]
+            elseOf n = [e | (CTok t, CNode e) <- zip (nodeChildren n) (drop 1 (nodeChildren n)), tokIsKw "else" t]
+        in any (null . elseOf) ifs && not (any (any ((== "pure(())") . T.concat . map tokText . nodeTokens) . elseOf) ifs)
+      [] -> False
+  , placeAdded = isNothing (siteAt parsed at)
+  }
+  where
+    path = maybe [] (pathTo (parseTree parsed)) (siteAt parsed at <|> siteBefore parsed at)
+    subtree n = n : concatMap subtree (childNodes n)
+    patternNames p =
+      [ unqualifiedName (T.filter (/= '`') (tokText t))
+      | t <- nodeTokens p, tokKind t `elem` [TkVarId, TkConId, TkQVarId, TkQConId, TkBacktick] ]
+
+-- | @M.x@ without the @M.@.
+unqualifiedName :: Text -> Text
+unqualifiedName = T.takeWhileEnd (/= '.')
+
+-- | A message without what belongs to the translation and not to the
+-- source.
+--
+-- * An item of the context (@In the expression: ...@) is left out if it
+--   quotes a name of the translation, a @case@ that no @match@ stands
+--   behind (the value of a @match@ is in parentheses, that of the others is
+--   not), an alternative or a guard of such a @case@, or the @else pure ()@
+--   of an @if@ without @else@.  The last three need the source.
+-- * A binding with such a name is left out of a list of bindings, and a
+--   suggestion to use a name that only the translation can see out of a
+--   list of suggestions.
+-- * A use of a helper is called what it is in the source, @_ <- e@ for a
+--   statement in a loop is @e@, and the selector GHC names for a field is
+--   the field.
+withoutTranslation :: Maybe Place -> [Text] -> [Text]
+withoutTranslation place ls
+  | any (\l -> T.any (== '\ESC') l || "{" `T.isPrefixOf` l) ls = ls
+  | otherwise = map named (items False (withoutSuggestions ls))
   where
     -- Lines with what belongs to each: the lines behind it that are
     -- indented further.  The flag: the item in front, which had the
@@ -96,27 +176,129 @@ withoutHelpers ls
           let (inner, others) = span (\x -> not (T.null (T.strip x)) && column x > column l) rest
               (lead, content) = splitLead l
               bullet = T.any (not . isSpace) lead
-              helper = any (T.isInfixOf "curly'")
               lost = bullet || bulletLost
               shown | bulletLost && not bullet = T.dropEnd 2 lead <> "• " <> content
                     | otherwise = l
               gone = items lost others
-          in if "In " `T.isPrefixOf` content && helper (l : inner) || "curly'" `T.isPrefixOf` content then gone
+              (shown', inner') = statement shown inner
+          in if "In " `T.isPrefixOf` content && quotesTranslation content inner || "curly'" `T.isPrefixOf` content then gone
              else if any (`T.isSuffixOf` T.stripEnd content) listHeaders
                then case items False inner of
                  [] | not (null inner) -> gone
-                 inner' -> shown : inner' ++ items False others
-             else shown : inner ++ items False others
+                 inner'' -> shown : inner'' ++ items False others
+             else shown' : inner' ++ items False others
     column l = T.length (fst (splitLead l))
 
-    named l = unqualified (foldl (\t (name, what) -> T.replace ("‘" <> name <> "’") what (T.replace ("a use of ‘" <> name <> "’") what t)) l
+    -- an item of the context that quotes the translation
+    quotesTranslation content inner =
+      let whole = T.unwords (map T.strip (content : inner))
+          code = [t | t <- hsLex defaultHsLexOptions whole, not (hsIsTrivia t)]
+          label what = ("In " <> what) `T.isPrefixOf` content
+      in "curly'" `T.isInfixOf` whole
+           || generatedCase code
+           || case place of
+                Nothing -> False
+                Just p ->
+                  label "a case alternative:" && alternativeNames (drop 5 code) `notElem` placeArms p
+                    || label "a stmt of a pattern guard for" && not (placeGuard p)
+                    || placeBareIf p && (unitElse code || placeAdded p && unitOnly code)
+
+    -- `case` without a value in parentheses: not that of a `match`
+    generatedCase = \case
+      (c : rest@(next : _))
+        -- the words of GHC: `In a case alternative`
+        | is "case" c, hsKind c == HsKeyword, not (is "alternative" next) -> not (matchValue rest) || generatedCase rest
+      (_ : rest) -> generatedCase rest
+      [] -> False
+    matchValue = \case
+      (open : rest@(next : _)) | is "(" open, not (is ")" next) -> case closing (1 :: Int) rest of
+        (t : _) -> is "of" t
+        [] -> False
+      _ -> False
+    closing depth = \case
+      (t : rest)
+        | is "(" t -> closing (depth + 1) rest
+        | is ")" t -> if depth == 1 then rest else closing (depth - 1) rest
+        | otherwise -> closing depth rest
+      [] -> []
+
+    -- the names of the pattern of `pat -> e` and of `pat | guard -> e`
+    alternativeNames code =
+      [ unqualifiedName (hsText t)
+      | t <- takeWhile (\t -> not (hsKind t == HsReservedOp && hsText t `elem` ["->", "|"])) code
+      , hsKind t `elem` [HsVarId, HsConId] ]
+
+    unitElse = \case
+      (e : p : open : close : _) | is "else" e, hsText p `elem` ["pure", "Curly.pure"], is "(" open, is ")" close -> True
+      (_ : rest) -> unitElse rest
+      [] -> False
+
+    -- `In the expression: pure ()` and `In the first argument of ‘pure’,
+    -- namely ‘()’`: the `else` of an `if` that has none
+    unitOnly code = case reverse (filter ((/= HsError) . hsKind) code) of
+      (close : open : p : _) -> is ")" close && is "(" open && hsText p `elem` ["pure", "Curly.pure", "namely"]
+      _ -> False
+
+    -- a statement of a loop body is written `_ <- e`
+    statement shown inner
+      | Just p <- place, not (placeWildBind p) = case (T.breakOn doLabel shown, inner) of
+          ((before, after), _)
+            | Just e <- T.stripPrefix (doLabel <> " _ <- ") after -> (before <> doLabel <> " " <> e, inner)
+          ((_, after), first : more)
+            | after == doLabel, (space, text) <- T.span isSpace first, Just e <- T.stripPrefix "_ <- " text ->
+                (shown, (space <> e) : more)
+          _ -> (shown, inner)
+      | otherwise = (shown, inner)
+    doLabel = "In a stmt of a 'do' block:"
+
+    named l = selectors (unqualified (foldl (\t (name, what) -> T.replace ("‘" <> name <> "’") what (T.replace ("a use of ‘" <> name <> "’") what t)) l
       [ ("curly'for", "a `for` loop"), ("curly'while", "a `while` loop")
-      , ("curly'set", "an assignment"), ("curly'join", "the rest of the block") ])
+      , ("curly'set", "an assignment"), ("curly'join", "the rest of the block") ]))
     unqualified t = case T.breakOn "Curly." t of
       (before, after)
         | T.null after -> t
         | maybe True (\(_, c) -> not (isAlphaNum c || c `elem` ("_'./" :: String))) (T.unsnoc before) -> before <> unqualified (T.drop 6 after)
         | otherwise -> before <> "Curly." <> unqualified (T.drop 6 after)
+    -- ‘M.$sel:zip:City’, as GHC 9.6 and 9.8 name a field of a record
+    -- update, is ‘zip’
+    selectors t = case T.breakOn "$sel:" t of
+      (before, after)
+        | T.null after -> t
+        | (name, more) <- T.break (== ':') (T.drop 5 after), not (T.null name) ->
+            T.dropWhileEnd (\c -> isAlphaNum c || c `elem` ("_'." :: String)) before <> name
+              <> selectors (T.dropWhile (\c -> isAlphaNum c || c `elem` ("_':" :: String)) more)
+        | otherwise -> t
+
+-- | A list of suggestions (@Suggested fix: Perhaps use ...@) without the
+-- names that are in scope for the translation only: those of its helpers,
+-- and those of the modules it imports under the name @Curly@.
+withoutSuggestions :: [Text] -> [Text]
+withoutSuggestions ls
+  | any internal ls = tidy (filter (not . internal) ls)
+  | otherwise = ls
+  where
+    -- ‘Curly.for_’ (imported from Data.Foldable),
+    internal l =
+      let text = T.stripStart l
+          entry = fromMaybe text (listToMaybe [r | p <- ["Suggested fix: Perhaps use ", "Perhaps use ", "Perhaps you meant "], Just r <- [T.stripPrefix p text]])
+      in any (`T.isPrefixOf` entry) ["‘Curly.", "‘curly'", "`Curly.", "`curly'"]
+    -- a heading without entries goes, and so does the comma of an entry
+    -- that is the last one now
+    tidy = \case
+      (l : rest)
+        | any (`T.isSuffixOf` T.stripEnd l) ["Suggested fix:", "Perhaps use one of these:", "Suggested fixes:"]
+        , not (deeper l rest) -> tidy rest
+        | "," `T.isSuffixOf` T.stripEnd l, "‘" `T.isPrefixOf` T.stripStart l, not (sameLevel l rest) ->
+            T.dropEnd 1 (T.stripEnd l) : tidy rest
+        | otherwise -> l : tidy rest
+      [] -> []
+    indentOf = T.length . T.takeWhile isSpace
+    deeper l = \case
+      (n : _) -> not (T.null (T.strip n)) && indentOf n > indentOf l
+      [] -> False
+    sameLevel l = \case
+      (n : _) -> not (T.null (T.strip n)) && indentOf n == indentOf l
+      [] -> False
 
 rewriteTypes :: [Text] -> [Text]
 rewriteTypes ls = go Nothing (zip ls (drop 1 (map Just ls) ++ [Nothing]))

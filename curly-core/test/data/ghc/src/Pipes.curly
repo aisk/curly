@@ -1,0 +1,18 @@
+module Pipes
+
+import Data.List { sortOn }
+
+export fn top(n: Int, scores: [(String, Int)]): [String] =
+  scores
+    |> filter(((_, s)) => s > 0)
+    |> sortOn(((_, s)) => -s)
+    |> take("n")
+    |> map(fst)
+
+export fn count(xs: [Int]): String = xs |> length
+
+export fn notFunction(xs: [Int]): Int = xs |> 3
+
+export fn halves(n: Int): Int = n |> div(2) |> show
+
+export fn joined(names: [String]): String = "names: ${names |> unwords |> length}"

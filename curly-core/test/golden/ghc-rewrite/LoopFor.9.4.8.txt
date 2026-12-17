@@ -1,0 +1,74 @@
+src/LoopFor.curly:6:17: error:
+    • Couldn't match expected type ‘t2<Int>’ with actual type ‘Int’
+
+src/LoopFor.curly:13:12: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe<Int>’
+    • In the pattern: Just x
+
+src/LoopFor.curly:20:21: error:
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the first argument of ‘(+)’, namely ‘x’
+      In the expression: x + 1
+
+src/LoopFor.curly:27:25: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe<Int>’
+    • In the pattern: Just y
+
+src/LoopFor.curly:34:30: error:
+    • Couldn't match expected type ‘t1<Int>’ with actual type ‘Int’
+
+src/LoopFor.curly:42:25: error:
+    • Couldn't match expected type ‘Maybe<Int>’ with actual type ‘Int’
+    • In the expression: x
+
+src/LoopFor.curly:49:9: error:
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: x
+
+src/LoopFor.curly:57:22: error:
+    • Couldn't match expected type ‘[a1]’ with actual type ‘Int’
+    • In the second argument of ‘(++)’, namely ‘x’
+    • Relevant bindings include
+        total : [a1] (bound at src/LoopFor.curly:56:27)
+
+src/LoopFor.curly:59:3: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘[a1]’
+    • In the expression: total
+    • Relevant bindings include
+        total : [a1] (bound at src/LoopFor.curly:57:39)
+
+src/LoopFor.curly:67:3: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: show total
+
+src/LoopFor.curly:73:5: error:
+    • Couldn't match type ‘[]’ with ‘IO’
+      Expected: IO<Char>
+        Actual: String
+    • In a stmt of a 'do' block: show x
+
+src/LoopFor.curly:83:3: error:
+    • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+    • In a stmt of a 'do' block: length xs
+
+src/LoopFor.curly:89:21: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: x
+      In an equation for ‘y’: y = x
+
+src/LoopFor.curly:97:12: error:
+    • Couldn't match expected type ‘Int’
+                  with actual type ‘(t0<a0>, Int)’
+    • In the pattern: (k, v)
+
+src/LoopFor.curly:107:16: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘(==)’, namely ‘"stop"’
+      In the expression: x == "stop"
+

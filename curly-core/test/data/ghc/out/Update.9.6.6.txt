@@ -1,0 +1,63 @@
+[1 of 1] Compiling Update           ( gen/Update.hs, nothing )
+
+src/Update.curly:6:66: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: show zip
+      In a record update at field ‘Update.$sel:zip:City’,
+      with type constructor ‘City’
+      and data constructor ‘City’.
+      In the expression: p.city {zip = show zip}
+  |
+6 | export fn move(p: Person, zip: Int): Person = { ...p, city.zip = show(zip), age = p.age }
+  |                                                                  ^^^^^^^^
+
+src/Update.curly:10:44: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Person’
+    • In a record update at field ‘Update.$sel:city:Person’,
+      with type constructor ‘Person’
+      and data constructor ‘Person’.
+      In the expression: n {city = n.city {zip = 1}}
+      In an equation for ‘wrongBase’:
+          wrongBase n = n {city = n.city {zip = 1}}
+   |
+10 | export fn wrongBase(n: Int): Person = { ...n, city.zip = 1 }
+   |                                            ^^^^^^^^^^^^^^^^^^^
+
+src/Update.curly:12:51: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: "old"
+      In a record update at field ‘Update.$sel:age:Person’,
+      with type constructor ‘Person’
+      and data constructor ‘Person’.
+      In the expression: p {age = "old"}
+   |
+12 | export fn flat(p: Person): Person = { ...p, age = "old" }
+   |                                                   ^^^^^
+
+src/Update.curly:14:40: error: [GHC-83865]
+    • Couldn't match expected type ‘City’ with actual type ‘Person’
+    • In a record update at field ‘Update.$sel:city:Person’,
+      with type constructor ‘Person’
+      and data constructor ‘Person’.
+      In the expression: p {city = p.city {zip = 1}}
+      In an equation for ‘deep’: deep p = p {city = p.city {zip = 1}}
+   |
+14 | export fn deep(p: Person): City = { ...p, city.zip = 1 }
+   |                                        ^^^^^^^^^^^^^^^^^^^
+
+src/Update.curly:16:57: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: age
+      In a record update at field ‘Update.$sel:age:Person’,
+      with type constructor ‘Person’
+      and data constructor ‘Person’.
+      In the expression: p {age}
+   |
+16 | export fn pun(p: Person, age: String): Person = { ...p, age }
+   |                                                         ^^^

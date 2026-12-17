@@ -1,0 +1,6 @@
+module Scope2
+
+data City { cname: String, zip: Int }
+data Person { pname: String, city: City }
+
+export fn noField(p: Person): Person = { ...p, city.street = "x" }

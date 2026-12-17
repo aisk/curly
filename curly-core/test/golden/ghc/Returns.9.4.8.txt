@@ -1,0 +1,9 @@
+src/Returns.curly:4:23-4:33 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Returns.curly:9:7-9:8 error | • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+src/Returns.curly:15:23-15:30 error | • Couldn't match expected type ‘Int’ with actual type ‘Maybe a0’
+src/Returns.curly:24:23-24:29 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Returns.curly:31:21-31:31 error | • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+src/Returns.curly:38:36-38:41 error | • Couldn't match expected type ‘Int’ with actual type ‘Bool’
+src/Returns.curly:45:34-45:37 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Returns.curly:50:76-50:84 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Returns.curly:57:3-57:9 error | • Couldn't match type ‘[Char]’ with ‘Int’

@@ -1,0 +1,95 @@
+[1 of 1] Compiling Ambig            ( gen/Ambig.hs, nothing )
+
+src/Ambig.curly:22:14: error: [GHC-39999]
+    • Ambiguous type variable ‘a0’ arising from a use of ‘read’
+      prevents the constraint ‘(Read a0)’ from being solved.
+      Probable fix: use a type annotation to specify what ‘a0’ should be.
+      Potentially matching instances:
+        instance Read a => Read (Curly.ZipList a)
+          -- Defined in ‘Control.Applicative’
+        instance forall k (f :: k -> Type) (a :: k).
+                 Read (f a) =>
+                 Read (Curly.Ap f a)
+          -- Defined in ‘Data.Monoid’
+        ...plus 28 others
+        ...plus 11 instances involving out-of-scope types
+        (use -fprint-potential-instances to see them all)
+    • In the expression: read "0"
+      In the expression:
+        case read "0" of
+          !best
+            -> curly'for
+                 words
+                 (\ w curly'next1 !best
+                    -> if (read w > best) then
+                           case curly'set best (read w) of !best -> ...
+                       else
+                           curly'next1 best)
+                 (\ _ -> "done") best
+      In an equation for ‘readLoop’:
+          readLoop words
+            = (case read "0" of
+                 !best
+                   -> curly'for
+                        words
+                        (\ w curly'next1 !best
+                           -> if (read w > best) then
+                                  case curly'set best (read w) of !best -> ...
+                              else
+                                  curly'next1 best)
+                        (\ _ -> "done") best)
+   |
+22 |   var best = read("0")
+   |              ^^^^
+
+src/Ambig.curly:24:17: error: [GHC-39999]
+    • Ambiguous type variable ‘a0’ arising from a use of ‘>’
+      prevents the constraint ‘(Ord a0)’ from being solved.
+      Relevant bindings include
+        best :: a0 (bound at src/Ambig.curly:23:27)
+        curly'next1 :: a0 -> String (bound at src/Ambig.curly:23:14)
+      Probable fix: use a type annotation to specify what ‘a0’ should be.
+      Potentially matching instances:
+        instance Ord a => Ord (Curly.ZipList a)
+          -- Defined in ‘Control.Applicative’
+        instance forall k (f :: k -> Type) (a :: k).
+                 Ord (f a) =>
+                 Ord (Curly.Ap f a)
+          -- Defined in ‘Data.Monoid’
+        ...plus 27 others
+        ...plus three instances involving out-of-scope types
+        (use -fprint-potential-instances to see them all)
+    • In the expression: read w > best
+      In the expression:
+        if (read w > best) then
+            case curly'set best (read w) of !best -> curly'next1 best
+        else
+            curly'next1 best
+      In the second argument of ‘curly'for’, namely
+        ‘(\ w curly'next1 !best
+            -> if (read w > best) then
+                   case curly'set best (read w) of !best -> curly'next1 best
+               else
+                   curly'next1 best)’
+   |
+24 |     if (read(w) > best) { best = read(w) }
+   |                 ^
+
+src/Ambig.curly:32:16: error: [GHC-39999]
+    • No instance for ‘Show (Int -> Int)’ arising from a use of ‘show’
+        (maybe you haven't applied a function to enough arguments?)
+    • In the second argument of ‘(<>)’, namely ‘show f’
+      In the second argument of ‘(<>)’, namely ‘s <> show f’
+      In the second argument of ‘curly'set’, namely ‘("" <> s <> show f)’
+   |
+32 |     s = "${s}${show(f)}"
+   |                ^^^^
+
+src/Ambig.curly:38:16: error: [GHC-39999]
+    • No instance for ‘Num (IO ())’ arising from the literal ‘5’
+    • In a stmt of a 'do' block: 5
+      In the expression: do 5
+      In a stmt of a 'do' block: if (x > 0) then do 5 else pure ()
+   |
+38 |   if (x > 0) { 5 }
+   |                ^

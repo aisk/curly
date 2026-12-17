@@ -1,0 +1,53 @@
+[1 of 1] Compiling TextAmbig        ( gen/TextAmbig.hs, nothing )
+
+src/TextAmbig.curly:5:25: error:
+    • Ambiguous type variable ‘t0’ arising from a use of ‘length’
+      prevents the constraint ‘(Foldable t0)’ from being solved.
+      Probable fix: use a type annotation to specify what ‘t0’ should be.
+      Potentially matching instances:
+        instance Foldable Curly.ZipList -- Defined in ‘Control.Applicative’
+        instance Foldable (Either a) -- Defined in ‘Data.Foldable’
+        ...plus 12 others
+        ...plus 19 instances involving out-of-scope types
+        (use -fprint-potential-instances to see them all)
+    • In the expression: length "abc"
+      In an equation for ‘size’: size = length "abc"
+  |
+5 | export fn size(): Int = length("abc")
+  |                         ^^^^^^
+
+src/TextAmbig.curly:5:32: error:
+    • Ambiguous type variables ‘t0’,
+                               ‘a0’ arising from the literal ‘"abc"’
+      prevents the constraint ‘(Data.String.IsString
+                                  (t0 a0))’ from being solved.
+      Probable fix: use a type annotation to specify what ‘t0’,
+                                                          ‘a0’ should be.
+      Potentially matching instances:
+        instance forall a k (b :: k).
+                 Data.String.IsString a =>
+                 Data.String.IsString (Curly.Const a b)
+          -- Defined in ‘Data.String’
+        instance (a ~ Char) => Data.String.IsString [a]
+          -- Defined in ‘Data.String’
+        ...plus one instance involving out-of-scope types
+        (use -fprint-potential-instances to see them all)
+    • In the first argument of ‘length’, namely ‘"abc"’
+      In the expression: length "abc"
+      In an equation for ‘size’: size = length "abc"
+  |
+5 | export fn size(): Int = length("abc")
+  |                                ^^^^^
+
+src/TextAmbig.curly:15:17: error:
+    • No instance for (Num Text) arising from the literal ‘1’
+    • In the second argument of ‘(==)’, namely ‘1’
+      In the expression: name == 1
+      In the expression:
+        if (name == 1) then
+            curly'next1 n
+        else
+            case curly'set n (n + 1) of !n -> curly'next1 n
+   |
+15 |     if (name == 1) { continue }
+   |                 ^

@@ -1,0 +1,219 @@
+[1 of 1] Compiling Classes          ( gen/Classes.hs, nothing )
+
+src/Classes.curly:5:17: error:
+    • Couldn't match kind ‘k’ with ‘Type’
+      When matching types
+        t1 :: Type -> Type
+        t :: k -> Type
+      Expected: t1 a1
+        Actual: t a
+      ‘k’ is a rigid type variable bound by
+        the type signature for:
+          overAny :: forall {k} (t :: k -> Type) (a :: k). t a -> Int
+        at src/Classes.curly:3:11-38
+    • In the first argument of ‘curly'for’, namely ‘xs’
+      In the expression:
+        curly'for
+          xs
+          (\ _ curly'next1 !n
+             -> case curly'set n (n + 1) of !n -> curly'next1 n)
+          (\ !n -> n) n
+      In a case alternative:
+          !n
+            -> curly'for
+                 xs
+                 (\ _ curly'next1 !n
+                    -> case curly'set n (n + 1) of !n -> curly'next1 n)
+                 (\ !n -> n) n
+    • Relevant bindings include
+        xs :: t a (bound at src/Classes.curly:3:25)
+        overAny :: t a -> Int (bound at src/Classes.curly:3:11)
+  |
+5 |   for (let _ <- xs) {
+  |                 ^^
+
+src/Classes.curly:12:12: error:
+    • Ambiguous type variable ‘t0’ arising from a use of ‘curly'for’
+      prevents the constraint ‘(Foldable t0)’ from being solved.
+      Probable fix: use a type annotation to specify what ‘t0’ should be.
+      Potentially matching instances:
+        instance Foldable Curly.ZipList -- Defined in ‘Control.Applicative’
+        instance Foldable (Either a) -- Defined in ‘Data.Foldable’
+        ...plus 11 others
+        ...plus 19 instances involving out-of-scope types
+        (use -fprint-potential-instances to see them all)
+    • In the expression:
+        curly'for
+          mempty
+          (\ _ curly'next1 !n
+             -> case curly'set n (n + 1) of !n -> curly'next1 n)
+          (\ !n -> n) n
+      In a case alternative:
+          !n
+            -> curly'for
+                 mempty
+                 (\ _ curly'next1 !n
+                    -> case curly'set n (n + 1) of !n -> curly'next1 n)
+                 (\ !n -> n) n
+      In the expression:
+        case 0 of
+          !n
+            -> curly'for
+                 mempty
+                 (\ _ curly'next1 !n
+                    -> case curly'set n (n + 1) of !n -> curly'next1 n)
+                 (\ !n -> n) n
+   |
+12 |   var n = 0
+   |            ^^^^^^^^^
+
+src/Classes.curly:13:17: error:
+    • Ambiguous type variables ‘t0’,
+                               ‘a0’ arising from a use of ‘mempty’
+      prevents the constraint ‘(Monoid (t0 a0))’ from being solved.
+      Probable fix: use a type annotation to specify what ‘t0’,
+                                                          ‘a0’ should be.
+      Potentially matching instances:
+        instance (Applicative f, Monoid a) => Monoid (Curly.Ap f a)
+          -- Defined in ‘Data.Monoid’
+        instance Monoid (Curly.First a) -- Defined in ‘Data.Monoid’
+        ...plus 10 others
+        (use -fprint-potential-instances to see them all)
+    • In the first argument of ‘curly'for’, namely ‘mempty’
+      In the expression:
+        curly'for
+          mempty
+          (\ _ curly'next1 !n
+             -> case curly'set n (n + 1) of !n -> curly'next1 n)
+          (\ !n -> n) n
+      In a case alternative:
+          !n
+            -> curly'for
+                 mempty
+                 (\ _ curly'next1 !n
+                    -> case curly'set n (n + 1) of !n -> curly'next1 n)
+                 (\ !n -> n) n
+   |
+13 |   for (let _ <- mempty) {
+   |                 ^^^^^^
+
+src/Classes.curly:19:39: error:
+    • Couldn't match expected type ‘a’ with actual type ‘String’
+      ‘a’ is a rigid type variable bound by
+        the type signature for:
+          joinAny :: forall a. a -> a -> a
+        at src/Classes.curly:19:11-35
+    • In the first argument of ‘(<>)’, namely ‘""’
+      In the expression: "" <> x <> y
+      In an equation for ‘joinAny’: joinAny x y = ("" <> x <> y)
+    • Relevant bindings include
+        y :: a (bound at src/Classes.curly:19:28)
+        x :: a (bound at src/Classes.curly:19:22)
+        joinAny :: a -> a -> a (bound at src/Classes.curly:19:11)
+   |
+19 | export fn joinAny<a>(x: a, y: a): a = "${x}${y}"
+   |                                       ^^
+
+src/Classes.curly:24:14: error:
+    • No instance for (Show a) arising from a use of ‘show’
+      Possible fix:
+        add (Show a) to the context of
+          the type signature for:
+            showLoop :: forall a. [a] -> String
+    • In the second argument of ‘(++)’, namely ‘show x’
+      In the second argument of ‘curly'set’, namely ‘(s ++ show x)’
+      In the expression: curly'set s (s ++ show x)
+   |
+24 |     s = s ++ show(x)
+   |              ^^^^
+
+src/Classes.curly:30:15: error:
+    • No instance for (Num a) arising from the literal ‘0’
+      Possible fix:
+        add (Num a) to the context of
+          the type signature for:
+            sumAny :: forall a. [a] -> a
+    • In the expression: 0
+      In the expression:
+        case 0 of
+          !total
+            -> curly'for
+                 xs
+                 (\ x curly'next1 !total
+                    -> case curly'set total (total + x) of !total -> curly'next1 total)
+                 (\ !total -> total) total
+      In an equation for ‘sumAny’:
+          sumAny xs
+            = (case 0 of
+                 !total
+                   -> curly'for
+                        xs
+                        (\ x curly'next1 !total
+                           -> case curly'set total (total + x) of !total -> curly'next1 total)
+                        (\ !total -> total) total)
+   |
+30 |   var total = 0
+   |               ^
+
+src/Classes.curly:39:12: error:
+    • No instance for (Ord a) arising from a use of ‘>’
+      Possible fix:
+        add (Ord a) to the context of
+          the type signature for:
+            whileAny :: forall a. a -> a
+    • In the expression: y > x
+      In the expression:
+        if (y > x) then case curly'set y x of !y -> curly'next1 y else y
+      In the first argument of ‘curly'while’, namely
+        ‘(\ curly'next1 !y
+            -> if (y > x) then
+                   case curly'set y x of !y -> curly'next1 y
+               else
+                   y)’
+   |
+39 |   while (y > x) {
+   |            ^
+
+src/Classes.curly:46:19: error:
+    • No instance for (Applicative m) arising from a use of ‘pure’
+      Possible fix:
+        add (Applicative m) to the context of
+          the type signature for:
+            pureAny :: forall (m :: Type -> Type). Bool -> m ()
+    • In the expression: pure ()
+      In the expression:
+        if (c) then
+            pure ()
+        else
+            do if (c) then do ... else pure ()
+               pure ()
+      In an equation for ‘pureAny’:
+          pureAny c
+            = (if (c) then
+                   pure ()
+               else
+                   do if (c) then do ... else pure ()
+                      pure ())
+   |
+46 |   if (c) { return pure(()) }
+   |                   ^^^^
+
+src/Classes.curly:47:3: error:
+    • No instance for (Monad m) arising from a do statement
+      Possible fix:
+        add (Monad m) to the context of
+          the type signature for:
+            pureAny :: forall (m :: Type -> Type). Bool -> m ()
+    • In a stmt of a 'do' block: if (c) then do pure () else pure ()
+      In the expression:
+        do if (c) then do pure () else pure ()
+           pure ()
+      In the expression:
+        if (c) then
+            pure ()
+        else
+            do if (c) then do ... else pure ()
+               pure ()
+   |
+47 |   if (c) { pure(()) }
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

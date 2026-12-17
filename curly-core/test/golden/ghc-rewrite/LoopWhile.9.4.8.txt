@@ -1,0 +1,57 @@
+src/LoopWhile.curly:8:3: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Bool’
+    • In the expression: i
+
+src/LoopWhile.curly:8:6: error:
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+
+src/LoopWhile.curly:16:3: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: i
+
+src/LoopWhile.curly:16:6: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+
+src/LoopWhile.curly:22:26: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: "big"
+
+src/LoopWhile.curly:30:5: error:
+    • Couldn't match type ‘[]’ with ‘IO’
+      Expected: IO<Char>
+        Actual: String
+    • In a stmt of a 'do' block: show i
+
+src/LoopWhile.curly:43:3: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: length acc
+
+src/LoopWhile.curly:49:33: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Char’
+
+src/LoopWhile.curly:50:40: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Char’
+
+src/LoopWhile.curly:50:43: error:
+    • Couldn't match expected type ‘Char’ with actual type ‘Int’
+
+src/LoopWhile.curly:62:7: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: s
+      In the expression: (i, s)
+
+src/LoopWhile.curly:62:13: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+

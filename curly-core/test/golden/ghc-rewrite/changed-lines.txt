@@ -13,6 +13,54 @@
   + • In the type signature: apply : (Int => Int, Int) -> Int
   - • In the type signature: app2 :: (Int => Int) -> Int -> Int
   + • In the type signature: app2 : (Int => Int, Int) -> Int
+==== BlockValue.9.12.4.txt
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+  - Expected: IO String
+  + Expected: IO<String>
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+==== BlockValue.9.4.8.txt
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+  - Expected: IO String
+  + Expected: IO<String>
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+==== BlockValue.9.6.6.txt
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+  - Expected: IO String
+  + Expected: IO<String>
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+==== Classes.9.12.4.txt
+  - joinAny :: forall a. a -> a -> a
+  + joinAny : forall<a> (a, a) -> a
+  - y :: a (bound at src/Classes.curly:19:28)
+  + y : a (bound at src/Classes.curly:19:28)
+  - x :: a (bound at src/Classes.curly:19:22)
+  + x : a (bound at src/Classes.curly:19:22)
+  - joinAny :: a -> a -> a (bound at src/Classes.curly:19:11)
+  + joinAny : (a, a) -> a (bound at src/Classes.curly:19:11)
+==== Classes.9.4.8.txt
+  - joinAny :: forall a. a -> a -> a
+  + joinAny : forall<a> (a, a) -> a
+  - y :: a (bound at src/Classes.curly:19:28)
+  + y : a (bound at src/Classes.curly:19:28)
+  - x :: a (bound at src/Classes.curly:19:22)
+  + x : a (bound at src/Classes.curly:19:22)
+  - joinAny :: a -> a -> a (bound at src/Classes.curly:19:11)
+  + joinAny : (a, a) -> a (bound at src/Classes.curly:19:11)
+==== Classes.9.6.6.txt
+  - joinAny :: forall a. a -> a -> a
+  + joinAny : forall<a> (a, a) -> a
+  - y :: a (bound at src/Classes.curly:19:28)
+  + y : a (bound at src/Classes.curly:19:28)
+  - x :: a (bound at src/Classes.curly:19:22)
+  + x : a (bound at src/Classes.curly:19:22)
+  - joinAny :: a -> a -> a (bound at src/Classes.curly:19:11)
+  + joinAny : (a, a) -> a (bound at src/Classes.curly:19:11)
 ==== Constraints.9.12.4.txt
   - • Could not deduce ‘Num (Maybe [v])’ arising from a use of ‘+’
   + • Could not deduce ‘Num<Maybe<[v]>>’ arising from a use of ‘+’
@@ -239,6 +287,33 @@
   + maxBound : forall<a> Bounded<a> => a
   - minBound :: forall a. Bounded a => a
   + minBound : forall<a> Bounded<a> => a
+==== IfStmt.9.12.4.txt
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+  - • Couldn't match expected type ‘IO a0’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<a0>’ with actual type ‘Int’
+  - • Couldn't match expected type ‘Int’ with actual type ‘IO b1’
+  + • Couldn't match expected type ‘Int’ with actual type ‘IO<b1>’
+  - • Couldn't match expected type ‘IO b1’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<b1>’ with actual type ‘Int’
+==== IfStmt.9.4.8.txt
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+  - • Couldn't match expected type ‘IO a0’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<a0>’ with actual type ‘Int’
+  - • Couldn't match expected type ‘Int’ with actual type ‘IO b1’
+  + • Couldn't match expected type ‘Int’ with actual type ‘IO<b1>’
+  - • Couldn't match expected type ‘IO b1’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<b1>’ with actual type ‘Int’
+==== IfStmt.9.6.6.txt
+  - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+  - • Couldn't match expected type ‘IO a0’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<a0>’ with actual type ‘Int’
+  - • Couldn't match expected type ‘Int’ with actual type ‘IO b1’
+  + • Couldn't match expected type ‘Int’ with actual type ‘IO<b1>’
+  - • Couldn't match expected type ‘IO b1’ with actual type ‘Int’
+  + • Couldn't match expected type ‘IO<b1>’ with actual type ‘Int’
 ==== Kind.9.12.4.txt
   - In the type signature: showIt :: forall (a :: Show). a -> String
   + In the type signature: showIt : forall<a: Show> a -> String
@@ -314,6 +389,132 @@
 ==== Return.9.6.6.txt
   - • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
   + • Couldn't match expected type ‘IO<Int>’ with actual type ‘Int’
+==== Returns.9.12.4.txt
+  - • Couldn't match expected type ‘Int’ with actual type ‘Maybe a0’
+  + • Couldn't match expected type ‘Int’ with actual type ‘Maybe<a0>’
+==== Returns.9.4.8.txt
+  - • Couldn't match expected type ‘Int’ with actual type ‘Maybe a0’
+  + • Couldn't match expected type ‘Int’ with actual type ‘Maybe<a0>’
+==== Returns.9.6.6.txt
+  - • Couldn't match expected type ‘Int’ with actual type ‘Maybe a0’
+  + • Couldn't match expected type ‘Int’ with actual type ‘Maybe<a0>’
+==== Scope.9.12.4.txt
+  - Variable not in scope: totl :: Int
+  + Variable not in scope: totl : Int
+  - Variable not in scope: lenght :: [Int] -> a0
+  + Variable not in scope: lenght : [Int] -> a0
+  - Variable not in scope: cuont :: Int
+  + Variable not in scope: cuont : Int
+  - Variable not in scope: nn :: Int
+  + Variable not in scope: nn : Int
+  - Variable not in scope: tabel :: [(Int, Int)]
+  + Variable not in scope: tabel : [(Int, Int)]
+  - Variable not in scope: next :: Int
+  + Variable not in scope: next : Int
+  - Variable not in scope: set :: Int
+  + Variable not in scope: set : Int
+  - Variable not in scope: join :: Int
+  + Variable not in scope: join : Int
+  - Variable not in scope: shw :: Int -> String
+  + Variable not in scope: shw : Int -> String
+  - Variable not in scope: pur :: Int -> Int
+  + Variable not in scope: pur : Int -> Int
+  - Variable not in scope: nul :: Int
+  + Variable not in scope: nul : Int
+  - Variable not in scope: nam :: String
+  + Variable not in scope: nam : String
+==== Scope.9.4.8.txt
+  - Variable not in scope: totl :: Int
+  + Variable not in scope: totl : Int
+  - Variable not in scope: lenght :: [Int] -> a0
+  + Variable not in scope: lenght : [Int] -> a0
+  - Variable not in scope: cuont :: Int
+  + Variable not in scope: cuont : Int
+  - Variable not in scope: nn :: Int
+  + Variable not in scope: nn : Int
+  - Variable not in scope: tabel :: [(Int, Int)]
+  + Variable not in scope: tabel : [(Int, Int)]
+  - Variable not in scope: next :: Int
+  + Variable not in scope: next : Int
+  - Variable not in scope: set :: Int
+  + Variable not in scope: set : Int
+  - src/Scope.curly:24:13: error: Variable not in scope: join :: Int
+  + src/Scope.curly:24:13: error: Variable not in scope: join : Int
+  - Variable not in scope: shw :: Int -> String
+  + Variable not in scope: shw : Int -> String
+  - Variable not in scope: pur :: Int -> Int
+  + Variable not in scope: pur : Int -> Int
+  - Variable not in scope: nul :: Int
+  + Variable not in scope: nul : Int
+  - src/Scope.curly:31:45: error: Variable not in scope: nam :: String
+  + src/Scope.curly:31:45: error: Variable not in scope: nam : String
+==== Scope.9.6.6.txt
+  - Variable not in scope: totl :: Int
+  + Variable not in scope: totl : Int
+  - Variable not in scope: lenght :: [Int] -> a0
+  + Variable not in scope: lenght : [Int] -> a0
+  - Variable not in scope: cuont :: Int
+  + Variable not in scope: cuont : Int
+  - Variable not in scope: nn :: Int
+  + Variable not in scope: nn : Int
+  - Variable not in scope: tabel :: [(Int, Int)]
+  + Variable not in scope: tabel : [(Int, Int)]
+  - Variable not in scope: next :: Int
+  + Variable not in scope: next : Int
+  - Variable not in scope: set :: Int
+  + Variable not in scope: set : Int
+  - Variable not in scope: join :: Int
+  + Variable not in scope: join : Int
+  - Variable not in scope: shw :: Int -> String
+  + Variable not in scope: shw : Int -> String
+  - Variable not in scope: pur :: Int -> Int
+  + Variable not in scope: pur : Int -> Int
+  - Variable not in scope: nul :: Int
+  + Variable not in scope: nul : Int
+  - Variable not in scope: nam :: String
+  + Variable not in scope: nam : String
+==== TextAmbig.9.12.4.txt
+  - prevents the constraint ‘(Foldable t0)’ from being solved.
+  + prevents the constraint ‘(Foldable<t0>)’ from being solved.
+  - instance Foldable (Curly.Const m)
+  + instance Foldable (Const m)
+  - GHC.Internal.Data.String.IsString (Curly.Const a b)
+  + GHC.Internal.Data.String.IsString (Const a b)
+==== TextAmbig.9.4.8.txt
+  - prevents the constraint ‘(Foldable t0)’ from being solved.
+  + prevents the constraint ‘(Foldable<t0>)’ from being solved.
+  - instance Foldable Curly.ZipList -- Defined in ‘Control.Applicative’
+  + instance Foldable ZipList -- Defined in ‘Control.Applicative’
+  - Data.String.IsString (Curly.Const a b)
+  + Data.String.IsString (Const a b)
+==== TextAmbig.9.6.6.txt
+  - prevents the constraint ‘(Foldable t0)’ from being solved.
+  + prevents the constraint ‘(Foldable<t0>)’ from being solved.
+  - instance Foldable Curly.ZipList -- Defined in ‘Control.Applicative’
+  + instance Foldable ZipList -- Defined in ‘Control.Applicative’
+  - Data.String.IsString (Curly.Const a b)
+  + Data.String.IsString (Const a b)
+==== TupleArg.9.12.4.txt
+  - but its type ‘(Int, Int) -> Int’ has only one
+  + but its type ‘((Int, Int)) -> Int’ has only one
+  - but its type ‘Int -> (Int, Int) -> (Int, Int)’ has only two
+  + but its type ‘(Int, (Int, Int)) -> (Int, Int)’ has only two
+  - Actual: Int -> Int -> Int
+  + Actual: (Int, Int) -> Int
+==== TupleArg.9.4.8.txt
+  - but its type ‘(Int, Int) -> Int’ has only one
+  + but its type ‘((Int, Int)) -> Int’ has only one
+  - but its type ‘Int -> (Int, Int) -> (Int, Int)’ has only two
+  + but its type ‘(Int, (Int, Int)) -> (Int, Int)’ has only two
+  - Actual: Int -> Int -> Int
+  + Actual: (Int, Int) -> Int
+==== TupleArg.9.6.6.txt
+  - but its type ‘(Int, Int) -> Int’ has only one
+  + but its type ‘((Int, Int)) -> Int’ has only one
+  - but its type ‘Int -> (Int, Int) -> (Int, Int)’ has only two
+  + but its type ‘(Int, (Int, Int)) -> (Int, Int)’ has only two
+  - Actual: Int -> Int -> Int
+  + Actual: (Int, Int) -> Int
 ==== TupleParam.9.12.4.txt
   - with actual type ‘(Int, Int) -> (Int, Int)’
   + with actual type ‘((Int, Int)) -> (Int, Int)’
@@ -476,6 +677,26 @@
   + Expected: Map<String, Int>
   - Actual: Map String [Int]
   + Actual: Map<String, [Int]>
+==== Unused.9.12.4.txt
+  - Top-level binding with no type signature: count :: Int -> Int
+  + Top-level binding with no type signature: count : Int -> Int
+==== Unused.9.4.8.txt
+  - Top-level binding with no type signature: count :: Int -> Int
+  + Top-level binding with no type signature: count : Int -> Int
+==== Unused.9.6.6.txt
+  - Top-level binding with no type signature: count :: Int -> Int
+  + Top-level binding with no type signature: count : Int -> Int
+==== Update.9.6.6.txt
+  - In a record update at field ‘Update.$sel:zip:City’,
+  + In a record update at field ‘zip’,
+  - • In a record update at field ‘Update.$sel:city:Person’,
+  + • In a record update at field ‘city’,
+  - In a record update at field ‘Update.$sel:age:Person’,
+  + In a record update at field ‘age’,
+  - • In a record update at field ‘Update.$sel:city:Person’,
+  + • In a record update at field ‘city’,
+  - In a record update at field ‘Update.$sel:age:Person’,
+  + In a record update at field ‘age’,
 ==== Warn.9.12.4.txt
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p

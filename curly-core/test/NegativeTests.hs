@@ -57,6 +57,11 @@ cases =
   , only "syntax/record-colon" 1 18 "let p = Person { name: \"a\" }\n"
   , only "syntax/record-colon" 1 17 "let q = { ...p, age: 2 }\n"
   , only "syntax/object-literal" 1 11 "let p = { name: \"a\", age: 1 }\n"
+  , only "syntax/object-literal" 1 13 "let p = { x = 1, y = 2 }\n"
+  , only "syntax/missing-let" 2 3 "fn f(x: Int): Int {\n  const y = x\n  y\n}\n"
+  , only "syntax/missing-let" 2 3 "fn f(x: Int): Int {\n  val y = x\n  y\n}\n"
+  , only "syntax/for-generator" 2 14 "fn f(xs: [Int]): Int {\n  for (let x of xs) { return x }\n  0\n}\n"
+  , only "syntax/signature" 1 1 "f :: Int -> Int\n"
   , only "syntax/spread-with-constructor" 1 18 "let q = Person { ...p, age = 2 }\n"
   , only "syntax/spread-not-first" 1 13 "let q = { a = 1, ...p }\n"
   , only "syntax/empty-record-update" 1 9 "let q = { ...p }\n"
@@ -281,6 +286,12 @@ cases =
 wording :: [(Text, Text, Text)]
 wording =
   [ ("fn f(x: Int) -> Int = x\n", "syntax/result-arrow", "follows a colon")
+  , ("fn f(xs: [Int]): Int {\n  for (let x of xs) { return x }\n  0\n}\n", "syntax/for-generator", "follows `<-`, not `of`")
+  , ("fn f(n: Int): Int {\n  var i = n\n  while (i > 0) { i-- }\n  i\n}\n", "lex/dash-operator", "`i = i - 1`")
+  , ("let y = x--1\n", "lex/dash-operator", "`a - -x`")
+  , ("let p = { x = 1, y = 2 }\n", "syntax/object-literal", "the name of its constructor")
+  , ("fn f(x: Int): Int {\n  const y = x\n  y\n}\n", "syntax/missing-let", "there is no `const`: a definition is written `let y = …`")
+  , ("fn f(xs: [Int]): Int {\n  var t = 0\n  mapM_(x => { t = t + x }, xs)\n  t\n}\n", "syntax/outer-variable", "use `for` and `if`")
   , ("let x = c ? 2 : 3\n", "syntax/ternary", "`if (c) a else b`")
   , ("fn f<T>(x: T): T = x\n", "syntax/type-variable-case", "lower case")
   , ("fn f(x) = g(x)\n  where g(y) = y\n", "syntax/where-block", "into the body")
@@ -301,7 +312,8 @@ wording =
 -- Inputs that look like the cases above and are accepted.
 accepted :: [(String, Text)]
 accepted =
-  [ ("a Unicode operator", "fn (\8853)(a, b) = a + b\nlet y = 1 \8853 2\n")
+  [ ("`const` is a function of the Prelude", "let k = const(1, 2)\nlet c = const\nfn f(const) = const\n")
+  , ("a Unicode operator", "fn (\8853)(a, b) = a + b\nlet y = 1 \8853 2\n")
   , ("a prefix operator in a declaration head", "data (:*:)<a, b> { a :*: b }\ntype (<~)<a, b> = (b) -> a\nclass (<:)<a, b> { fn up(x: a): b }\n")
   , ("negative literals in patterns", "fn h((-1, [-2, -3])) = 1\nfn g((-1)) = 1\n")
   , ("a comparison with blanks", "let x = a < b && c > d\n")
@@ -356,6 +368,30 @@ negativeTests = testGroup "targeted diagnostics"
       , testCase "one error per statement: later errors of the same statement are not reported" $
           diagAt "let a = [f x, g(1 2), 3]\nlet b = h y\n"
             @?= [("syntax/juxtaposition", 1, 12), ("syntax/juxtaposition", 2, 11)]
+      , testCase "one mistake, one diagnostic" $ do
+          -- a loop over `of` or `in`: nothing more about the generator
+          diagAt "fn f(xs: [Int]): Int {\n  var total = 0\n  for (let x of xs) { total = total + x }\n  total\n}\n"
+            @?= [("syntax/for-generator", 3, 14)]
+          diagAt "fn f(xs: [Int]): Int {\n  for (let x in xs) { return x }\n  0\n}\n" @?= [("syntax/for-generator", 2, 14)]
+          -- Haskell's layout: the lines below belong to the declaration
+          diagAt "fn f(m: Maybe<Int>): Int = case m of\n  Just x -> x\n  Nothing -> 0\nlet b = g y\n"
+            @?= [("syntax/haskell-syntax", 1, 28), ("syntax/juxtaposition", 4, 11)]
+          diagAt "fn f(x) = y\n  where\n    y = x\n    z = y\nfn g(x) = x\n" @?= [("syntax/where-block", 2, 3)]
+          -- a signature: the parser says it, the lexer's `::` is not repeated
+          diagAt "f :: Int -> Int\nfn f(x) = x\n" @?= [("syntax/signature", 1, 1)]
+          diagAt "fn f(x) {\n  y :: Int\n  let y = x\n  y\n}\n" @?= [("syntax/signature", 2, 3)]
+          diagAt "let x = (a :: Int)\n" @?= [("lex/double-colon", 1, 12)]
+          -- `i--` and `i++`
+          diagAt "fn f(n: Int): Int {\n  var i = n\n  while (i > 0) { i-- }\n  i\n}\n" @?= [("lex/dash-operator", 3, 20)]
+          diagAt "fn f(n: Int): Int {\n  var i = 0\n  while (i < n) { i++ }\n  i\n}\n" @?= [("syntax/expected-expression", 3, 23)]
+          -- an assignment in a lambda, as the last statement of its block
+          diagAt "fn f(xs: [Int]): Int {\n  var t = 0\n  mapM_(x => { t = t + x }, xs)\n  t\n}\n" @?= [("syntax/outer-variable", 3, 16)]
+          diagAt "fn f(xs: [Int]): Int {\n  var t = 0\n  let g = x => { t = 1 }\n  t\n}\n" @?= [("syntax/outer-variable", 3, 18)]
+          -- an assignment that is the last statement and nothing else is wrong with it
+          diagAt "fn f(): Int {\n  var t = 0\n  t = 1\n}\n" @?= [("syntax/block-must-end-with-expression", 3, 3)]
+      , testCase "lines that are not indented further are declarations of their own" $
+          diagAt "let a = f x\nlet b = g y\n  + 1\nlet c = h z\n"
+            @?= [("syntax/juxtaposition", 1, 11), ("syntax/juxtaposition", 2, 11), ("syntax/juxtaposition", 4, 11)]
       , testCase "an unclosed bracket ends at the closing brace of the block" $
           diagAt "fn f() {\n  h(1\n}\nlet b = g y\n"
             @?= [("lex/unclosed-bracket", 2, 4), ("syntax/juxtaposition", 4, 11)]

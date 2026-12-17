@@ -1,0 +1,44 @@
+module IfStmt
+
+export fn valueBranch(x: Int): IO<()> {
+  if (x > 0) { 5 }
+  pure(())
+}
+
+export fn pureBranch(x: Int): Int {
+  if (x > 0) { x }
+  x + 1
+}
+
+export fn wrongCond(x: Int): IO<()> {
+  if (x) { putStrLn("positive") }
+  pure(())
+}
+
+export fn wrongAction(x: Int): IO<()> {
+  if (x > 0) { getLine() }
+  putStrLn("done")
+}
+
+export fn withGuard(m: Maybe<Int>): IO<()> {
+  if (let Just(n) = m, n) { print(n) }
+  pure(())
+}
+
+export fn elseValue(m: Maybe<Int>): String =
+  if (let Just(n) = m, n > 0) n else "other"
+
+export fn last(x: Int): IO<Int> {
+  putStrLn("x")
+  x
+}
+
+export fn statement(x: Int): IO<()> {
+  x + 1
+  print(x)
+}
+
+export fn pureStatement(x: Int): Int {
+  print(x)
+  x + 1
+}

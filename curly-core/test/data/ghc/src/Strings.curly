@@ -1,0 +1,20 @@
+module Strings
+
+export fn label(n: Int): String = "n = ${n}"
+
+export fn both(n: Int, s: String): String = "${s}: ${n + 1}"
+
+export fn multi(n: Int): String = """
+  first ${show(n)}
+  second ${n}
+  """
+
+export fn whole(n: Int): Int = "value ${show(n)}"
+
+export fn shown(xs: [Int]): String = "${map(show, xs)}"
+
+export fn joinFunctions(f: Int -> Int): Int -> Int {
+  var g = f
+  g = "${f}"
+  g
+}

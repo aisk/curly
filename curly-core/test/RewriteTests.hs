@@ -4,10 +4,16 @@
 --
 -- * Single types, with what they become and with what has to stay.
 -- * Single lines and messages: which fragments are taken for types.
+-- * Single messages at a place of a source: what belongs to the
+--   translation of a loop, a @var@, a @let ... else@ and an @if@ without
+--   @else@, and what looks like it and is the user's.
 -- * The output captured from GHC 9.4.8, 9.6.6 and 9.12.4
---   (@test/data/ghc/out@): a golden file lists every line that changes,
---   and rewriting keeps the lines and their indentation and changes
---   nothing when it is applied twice.
+--   (@test/data/ghc/out@), rewritten the way @curly diag@ does it, with the
+--   source: a golden file lists every line that changes, there is one
+--   golden file for every output with messages that lose lines, no line
+--   that is left shows the translation, the header line and the first line
+--   of every message stay, and rewriting changes nothing when it is applied
+--   twice.
 -- * Properties: a message without a type in one of the known places comes
 --   back as it is; and a random type, printed as GHC prints types, becomes
 --   the curly text an independent printer makes of it, which curly's parser
@@ -18,6 +24,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import Data.Char (isSpace)
 import Data.List (sort)
+import qualified Data.Map.Strict as M
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -32,6 +39,9 @@ import Curly.Emit
 import Curly.Ghc.Output
 import Curly.Ghc.Rewrite
 import Curly.HsLex
+import Curly.Parser
+
+import GhcTests (loadSources)
 
 outDir :: FilePath
 outDir = "test/data/ghc/out"
@@ -40,30 +50,55 @@ rewriteTests :: IO TestTree
 rewriteTests = do
   names <- sort <$> listDirectory outDir
   captured <- mapM (\f -> (,) f . TE.decodeUtf8 <$> BS.readFile (outDir </> f)) names
+  sources <- loadSources
+  let messages = messagesIn sources
   pure $ testGroup "GHC messages in curly notation"
     [ testGroup "one type" (map typeCase typeCases)
     , testGroup "what is not understood stays" (map untouched untouchedTypes)
     , testGroup "one message" (map messageCase messageCases)
+    , testGroup "one message at a place of a source" placedCases
     , testGroup "captured output"
         [ goldenVsString "the lines that change (golden)" "test/golden/ghc-rewrite/changed-lines.txt"
-            (pure (BL.fromStrict (TE.encodeUtf8 (changedLines captured))))
-        , testCase "every captured output has its lines and their indentation after rewriting" $
-            mapM_ (\(name, text) -> mapM_ (\(before, rewritten) -> do
-                      assertEqual name (length before) (length rewritten)
-                      assertEqual name (map (T.takeWhile isSpace) before) (map (T.takeWhile isSpace) rewritten))
+            (pure (BL.fromStrict (TE.encodeUtf8 (changedLines messages captured))))
+        , testGroup "messages that lose lines (golden)"
+            [ goldenVsString name ("test/golden/ghc-rewrite/" ++ name)
+                (pure (BL.fromStrict (TE.encodeUtf8 (T.unlines (concat [rewritten ++ [""] | (_, before, rewritten) <- messages text, length before /= length rewritten])))))
+            | (name, text) <- captured, any (\(_, before, rewritten) -> length before /= length rewritten) (messages text) ]
+        , testCase "a message keeps its lines and their indentation, or loses lines" $
+            mapM_ (\(name, text) -> mapM_ (\(_, before, rewritten) ->
+                      if length before == length rewritten
+                        then assertEqual name (map (T.takeWhile isSpace) before) (map (T.takeWhile isSpace) rewritten)
+                        else assertBool name (length rewritten < length before))
+                    (messages text)) captured
+        , testCase "the header line and the first line of the message stay" $
+            mapM_ (\(name, text) -> mapM_ (\(_, before, rewritten) -> do
+                      assertEqual name (map position (take 1 before)) (map position (take 1 rewritten))
+                      assertEqual name (map (take 2 . T.words) (take 1 (drop 1 before))) (map (take 2 . T.words) (take 1 (drop 1 rewritten))))
                     (messages text)) captured
         , testCase "rewriting twice is rewriting once" $
-            mapM_ (\(name, text) -> mapM_ (\(_, rewritten) -> assertEqual name rewritten (rewriteMessageLines rewritten))
+            mapM_ (\(name, text) -> mapM_ (\(d, _, rewritten) -> do
+                      let twice = rewriteFor sources d rewritten
+                      assertEqual name (length rewritten) (length twice)
+                      -- a function of several parameters in curly notation,
+                      -- `(a, b) -> c`, reads as a function of a tuple
+                      if any (T.isInfixOf ") ->") rewritten then pure () else assertEqual name rewritten twice)
                     (messages text)) captured
+        , testCase "no message shows the translation" $
+            mapM_ (\(name, text) -> mapM_ (\(_, _, rewritten) -> mapM_ (\l ->
+                      assertBool (name ++ ": " ++ T.unpack l) (not (showsTranslation l))) rewritten)
+                    (messages text)) captured
+        , testCase "the messages GHC wrote show it: the test above tests something" $ do
+            let raw = [l | (_, text) <- captured, (_, before, _) <- messages text, l <- before, showsTranslation l]
+            assertBool (show (length raw)) (length raw > 500)
         , testCase "the three compilers' messages about a type mismatch come out alike" $ do
             let line v = [ T.strip l | (name, text) <- captured, name == "Types." <> v <> ".txt"
-                         , (_, rewritten) <- messages text, l <- rewritten, "with actual type:" `T.isInfixOf` l ]
+                         , (_, _, rewritten) <- messages text, l <- rewritten, "with actual type:" `T.isInfixOf` l ]
             line "9.6.6" @?= ["with actual type: Maybe<a -> b>", "with actual type: (a, Either<a0, a>, a)"]
             line "9.4.8" @?= line "9.6.6"
             line "9.12.4" @?= line "9.6.6"
         , testCase "the constraint of older compilers, in parentheses, and of newer ones, in quotation marks" $ do
             let line v = [ T.strip l | (name, text) <- captured, name == "Constraints." <> v <> ".txt"
-                         , (_, rewritten) <- messages text, l <- rewritten, "Num" `T.isInfixOf` l ]
+                         , (_, _, rewritten) <- messages text, l <- rewritten, "Num" `T.isInfixOf` l ]
             line "9.4.8" @?= ["• Could not deduce (Num<Maybe<[v]>>) arising from a use of ‘+’"]
             line "9.6.6" @?= ["• Could not deduce ‘Num<Maybe<[v]>>’ arising from a use of ‘+’"]
             line "9.12.4" @?= line "9.6.6"
@@ -88,19 +123,40 @@ rewriteTests = do
         ]
     ]
 
+-- | The file, the line and the column of a header line.
+position :: Text -> [Text]
+position = take 3 . T.splitOn ":"
+
+-- | The lines of a message as `curly diag` rewrites them: with the source
+-- of the diagnostic if there is one.
+rewriteFor :: M.Map FilePath ParseResult -> GhcDiagnostic -> [Text] -> [Text]
+rewriteFor sources d = case M.lookup (ghcFile d) sources of
+  Just parsed -> rewriteMessageLinesAt parsed (ghcStart d)
+  Nothing -> rewriteMessageLines
+
 -- | The diagnostics of GHC in an output: the lines of each message before
 -- and after rewriting.
-messages :: Text -> [([Text], [Text])]
-messages text =
-  [ (message, rewriteMessageLines message)
+messagesIn :: M.Map FilePath ParseResult -> Text -> [(GhcDiagnostic, [Text], [Text])]
+messagesIn sources text =
+  [ (d, message, rewriteFor sources d message)
   | ChunkDiagnostic d message _ <- buildOutputChunks text, ghcRule d == Nothing, not ("{" `T.isPrefixOf` T.concat (take 1 message)) ]
 
-changedLines :: [(FilePath, Text)] -> Text
-changedLines captured = T.unlines $ concat
+changedLines :: (Text -> [(GhcDiagnostic, [Text], [Text])]) -> [(FilePath, Text)] -> Text
+changedLines messages captured = T.unlines $ concat
   [ ("==== " <> T.pack name) : concat [["  - " <> T.strip b, "  + " <> T.strip a] | (b, a) <- changes]
   | (name, text) <- captured
-  , let changes = [(b, a) | (before, rewritten) <- messages text, (b, a) <- zip before rewritten, a /= b]
+  , let changes = [(b, a) | (_, before, rewritten) <- messages text, length before == length rewritten, (b, a) <- zip before rewritten, a /= b]
   , not (null changes) ]
+
+-- | A line that shows something the translation wrote and the source does
+-- not have: a helper or a name qualified with @Curly@, the selector GHC
+-- makes for a field, a @case@ that is not that of a @match@ (the value of
+-- a @match@ is in parentheses), the alternative of a @var@, the statement
+-- of a loop body, the @else@ of an @if@ without one.
+showsTranslation :: Text -> Bool
+showsTranslation l = any (`T.isInfixOf` l) ["curly'", "Curly.", "$sel:", "case () of", "_ <- ", "else pure ()", "In a case alternative: !"]
+  || any generatedCase (drop 1 (T.splitOn "case " l))
+  where generatedCase rest = " of" `T.isInfixOf` rest && not (any (`T.isPrefixOf` rest) ["(", "alternative"])
 
 -- ---------------------------------------------------------------------------
 
@@ -219,6 +275,61 @@ messageCases =
   , ( "a qualified name of the translation"
     , ["    • No instance for ‘Semigroup Int’ arising from a use of ‘Curly.<>’"]
     , ["    • No instance for ‘Semigroup<Int>’ arising from a use of ‘<>’"] )
+  , ( "a `case` that is not that of a `match`: its value is not in parentheses"
+    , [ "    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’"
+      , "    • In the expression: a ++ \"x\""
+      , "      In the expression:"
+      , "        case m of"
+      , "          Just a -> a ++ \"x\""
+      , "          _ -> 0"
+      , "      In an equation for ‘f’: f m = (case () of _ | Just n <- m -> n)" ]
+    , [ "    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’"
+      , "    • In the expression: a ++ \"x\"" ] )
+  , same "the `case` of a `match` stays, also with a tuple, and so does `\\case`"
+      [ "    • In the expression: a"
+      , "      In the expression:"
+      , "        case (shape) of"
+      , "          Circle a -> a"
+      , "      In the expression: case (m, e) of (Just n, _) -> n"
+      , "      In a \\case alternative: Just x -> x"
+      , "      In a case alternative: Just x -> x" ]
+  , ( "a suggestion of a name that only the translation has in scope"
+    , [ "    Variable not in scope: for1 :: Int"
+      , "    Suggested fix:"
+      , "      Perhaps use ‘Curly.for_’ (imported from Data.Foldable)" ]
+    , [ "    Variable not in scope: for1 : Int" ] )
+  , ( "one suggestion among others"
+    , [ "    Suggested fix:"
+      , "      Perhaps use one of these:"
+      , "        ‘foldr’ (imported from Prelude),"
+      , "        ‘Curly.foldr'’ (imported from Data.Foldable),"
+      , "        ‘foldr1’ (imported from Prelude)" ]
+    , [ "    Suggested fix:"
+      , "      Perhaps use one of these:"
+      , "        ‘foldr’ (imported from Prelude),"
+      , "        ‘foldr1’ (imported from Prelude)" ] )
+  , ( "the last suggestion: the one before it loses its comma"
+    , [ "    Suggested fix:"
+      , "      Perhaps use one of these:"
+      , "        ‘foldr’ (imported from Prelude),"
+      , "        ‘Curly.foldr'’ (imported from Data.Foldable)"
+      , "    Suggested fix: Perhaps use ‘curly'next1’ (line 3)" ]
+    , [ "    Suggested fix:"
+      , "      Perhaps use one of these:"
+      , "        ‘foldr’ (imported from Prelude)" ] )
+  , same "suggestions of other names"
+      [ "    Suggested fix: Perhaps use ‘total’ (line 5)"
+      , "    Suggested fix:"
+      , "      Perhaps use one of these:"
+      , "        ‘Token’ (line 8), data constructor ‘Token’ (line 8)" ]
+  , ( "an instance of a type that is in scope for the translation"
+    , ["        instance (Applicative f, Monoid a) => Monoid (Curly.Ap f a)"]
+    , ["        instance (Applicative f, Monoid a) => Monoid (Ap f a)"] )
+  , ( "the selector of a field"
+    , [ "    • In a record update at field ‘Update.$sel:zip:City’,"
+      , "      with type constructor ‘City’" ]
+    , [ "    • In a record update at field ‘zip’,"
+      , "      with type constructor ‘City’" ] )
   , ( "expected type and actual type"
     , ["    • Couldn't match expected type ‘Map k [v]’ with actual type ‘Maybe (a -> b)’"]
     , ["    • Couldn't match expected type ‘Map<k, [v]>’ with actual type ‘Maybe<a -> b>’"] )
@@ -324,6 +435,81 @@ messageCases =
   , ( "what is not understood stays, next to what is"
     , ["    • Couldn't match expected type ‘(# Int, Bool #)’ with actual type ‘Maybe Int’"]
     , ["    • Couldn't match expected type ‘(# Int, Bool #)’ with actual type ‘Maybe<Int>’"] )
+  ]
+
+-- ---------------------------------------------------------------------------
+-- With the source
+
+-- | A message about a position of a source, and what is left of it.
+placed :: String -> Text -> (Int, Int) -> [Text] -> [Text] -> TestTree
+placed name source at before rewritten =
+  testCase name (rewriteMessageLinesAt (parseModule source) at before @?= rewritten)
+
+placedCases :: [TestTree]
+placedCases =
+  [ placed "the alternative of a `var`"
+      "fn f(n: Int): Int {\n  var x = 0\n  x = \"s\"\n  x + n\n}\n" (4, 3)
+      [ "    • Couldn't match type ‘[Char]’ with ‘Int’"
+      , "    • In the first argument of ‘(+)’, namely ‘x’"
+      , "      In the expression: x + n"
+      , "      In a case alternative: !x -> x + n" ]
+      [ "    • Couldn't match type ‘[Char]’ with ‘Int’"
+      , "    • In the first argument of ‘(+)’, namely ‘x’"
+      , "      In the expression: x + n" ]
+  , placed "the alternatives of a `let ... else`"
+      "fn f(m: Maybe<Int>): Int {\n  let Just(a) = m else { return \"none\" }\n  a ++ \"x\"\n}\n" (3, 3)
+      [ "    • Wrong", "    • In the expression: a ++ \"x\"", "      In a case alternative: Just a -> a ++ \"x\"" ]
+      [ "    • Wrong", "    • In the expression: a ++ \"x\"" ]
+  , placed "the alternative of an arm of a `match` stays"
+      "fn f(m: Maybe<Int>): Int = match (m) {\n  Just(a), Other(a) -> a ++ \"x\"\n  _ -> 0\n}\n" (2, 24)
+      [ "    • Wrong", "    • In the expression: a ++ \"x\"", "      In a case alternative: Other a -> a ++ \"x\"" ]
+      [ "    • Wrong", "    • In the expression: a ++ \"x\"", "      In a case alternative: Other a -> a ++ \"x\"" ]
+  , placed "in an arm, an alternative with other names is not the arm's"
+      "fn f(m: Maybe<Int>, k: Maybe<Int>): Int = match (m) {\n  Just(a) -> {\n    let Just(b) = k else { return 0 }\n    b ++ a\n  }\n  _ -> 0\n}\n" (4, 5)
+      [ "    • Wrong", "    • In a case alternative: Just b -> b ++ a", "      In a case alternative: Just a -> case k of Just b -> b ++ a" ]
+      [ "    • Wrong" ]
+  , placed "a condition with `let` of an `if`, and the guard of an arm"
+      "fn f(m: Maybe<Int>): IO<()> {\n  if (let Just(n) = m, n) { print(n) }\n  pure(())\n}\nfn g(m: Maybe<Int>): Int = match (m) {\n  Just(n) | n -> 1\n  _ -> 0\n}\n" (2, 24)
+      [ "    • Wrong", "    • In the expression: n"
+      , "      In a stmt of a pattern guard for", "                     a case alternative:", "        n"
+      , "      In a case alternative: _ | Just n <- m, n -> do print n" ]
+      [ "    • Wrong", "    • In the expression: n" ]
+  , placed "the guard of an arm stays"
+      "fn g(m: Maybe<Int>): Int = match (m) {\n  Just(n) | n -> 1\n  _ -> 0\n}\n" (2, 13)
+      [ "    • Wrong", "    • In the expression: n"
+      , "      In a stmt of a pattern guard for", "                     a case alternative:", "        n"
+      , "      In a case alternative: Just n | n -> 1" ]
+      [ "    • Wrong", "    • In the expression: n"
+      , "      In a stmt of a pattern guard for", "                     a case alternative:", "        n"
+      , "      In a case alternative: Just n | n -> 1" ]
+  , placed "a statement of a loop body"
+      "fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    show(x)\n    print(x)\n  }\n}\n" (3, 5)
+      [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
+      [ "    • Wrong", "    • In a stmt of a 'do' block: show x" ]
+  , placed "a statement that drops a result is the user's"
+      "fn f(x: Int): IO<()> {\n  let _ <- show(x)\n  print(x)\n}\n" (2, 12)
+      [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
+      [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
+  , placed "the `else` of an `if` without one"
+      "fn f(x: Int): IO<()> {\n  if (x) { putStrLn(\"positive\") }\n  pure(())\n}\n" (2, 7)
+      [ "    • Wrong", "    • In the expression: x"
+      , "      In a stmt of a 'do' block:", "        if (x) then do putStrLn \"positive\" else pure ()"
+      , "      In the expression:", "        do if (x) then do putStrLn \"positive\" else pure ()", "           pure ()" ]
+      [ "    • Wrong", "    • In the expression: x" ]
+  , placed "an `else` that someone wrote"
+      "fn f(x: Int): IO<()> {\n  if (x) { putStrLn(\"positive\") } else pure(())\n}\n" (2, 7)
+      [ "    • Wrong", "    • In the expression: x", "      In the expression: if (x) then do putStrLn \"positive\" else pure ()" ]
+      [ "    • Wrong", "    • In the expression: x", "      In the expression: if (x) then do putStrLn \"positive\" else pure ()" ]
+  , placed "a diagnostic about that `else` itself, behind the tokens of the line"
+      "fn f(x: Int): IO<()> {\n  if (x > 0) { getLine() }\n  putStrLn(\"done\")\n}\n" (2, 44)
+      [ "t.curly:2:44: error: [GHC-83865]", "    • Couldn't match type ‘()’ with ‘[Char]’"
+      , "    • In the first argument of ‘pure’, namely ‘()’", "      In the expression: pure ()"
+      , "      In a stmt of a 'do' block: if (x > 0) then do getLine else pure ()" ]
+      [ "t.curly:2:44: error: [GHC-83865]", "    • Couldn't match type ‘()’ with ‘[Char]’" ]
+  , placed "`pure(())` that someone wrote"
+      "fn f(c: Bool): IO<Int> {\n  if (c) { return pure(()) }\n  pure(1)\n}\n" (2, 19)
+      [ "    • Wrong", "    • In the expression: pure ()" ]
+      [ "    • Wrong", "    • In the expression: pure ()" ]
   ]
 
 -- ---------------------------------------------------------------------------

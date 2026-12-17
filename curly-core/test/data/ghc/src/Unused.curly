@@ -1,0 +1,51 @@
+module Unused
+
+export fn loop(items: [Int]): Int {
+  var total = 0
+  var spare = 1
+  for (let item <- items) {
+    let twice = item * 2
+    total = total + 1
+  }
+  total
+}
+
+export fn count(n: Int) {
+  var i = 0
+  while (i < n) {
+    i = i + 1
+  }
+  i
+}
+
+export fn defaults(n: Int): String {
+  var acc = 1
+  for (let k <- [1 .. n]) {
+    acc = acc * 2
+  }
+  show(acc)
+}
+
+export fn partial(m: Maybe<Int>): Int {
+  let Just(a) = m else { return 0 }
+  let [b] = [a]
+  b
+}
+
+export fn shadow(n: Int): Int {
+  for (let n <- [1 .. n]) {
+    if (n > 3) { return n }
+  }
+  match (n) {
+    0 -> 1
+    0, 1 -> 2
+    _ -> 3
+  }
+}
+
+fn helper(xs: [Int]) {
+  for (let x <- xs) {
+    if (x > 3) { return Just(x) }
+  }
+  Nothing
+}

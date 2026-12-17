@@ -1,0 +1,74 @@
+[1 of 1] Compiling Vars             ( gen/Vars.hs, nothing )
+
+src/Vars.curly:6:3: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the first argument of ‘(+)’, namely ‘x’
+      In the expression: x + n
+      In a case alternative: !x -> x + n
+  |
+6 |   x + n
+  |   ^
+
+src/Vars.curly:16:7: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘curly'set’, namely ‘(show n)’
+      In the expression: curly'set x (show n)
+      In the expression: case curly'set x (show n) of !x -> x
+   |
+16 |   x = show(n)
+   |       ^^^^^^
+
+src/Vars.curly:23:3: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: x
+      In a case alternative: !x -> x
+      In the expression: case curly'set x (x + 1) of !x -> x
+   |
+23 |   x
+   |   ^
+
+src/Vars.curly:28:20: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘curly'set’, namely ‘"pos"’
+      In the expression: curly'set x "pos"
+      In the expression: case curly'set x "pos" of !x -> curly'k1 x
+   |
+28 |   if (n > 0) { x = "pos" }
+   |                    ^^^^^
+
+src/Vars.curly:36:22: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe a0’
+    • In the second argument of ‘curly'set’, namely ‘Nothing’
+      In the expression: curly'set x Nothing
+      In the expression: case curly'set x Nothing of !x -> curly'k1 x
+   |
+36 |     Nothing -> { x = Nothing }
+   |                      ^^^^^^^
+
+src/Vars.curly:45:3: error: [GHC-83865]
+    • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    • In the expression: x
+      In a case alternative: !x -> x
+      In a stmt of a 'do' block: case curly'set x (x + 1) of !x -> x
+   |
+45 |   x
+   |   ^
+
+src/Vars.curly:50:10: error: [GHC-83865]
+    • Couldn't match expected type: IO String
+                  with actual type: [Char]
+    • In the second argument of ‘curly'set’, namely ‘(line ++ "!")’
+      In the expression: curly'set line (line ++ "!")
+      In the expression:
+        case curly'set line (line ++ "!") of !line -> pure (length line)
+   |
+50 |   line = line ++ "!"
+   |          ^^^^^^^^^^^

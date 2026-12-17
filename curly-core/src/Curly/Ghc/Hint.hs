@@ -27,14 +27,14 @@ module Curly.Ghc.Hint
 
 import Data.Char (isAlphaNum, isSpace, isUpper)
 import Data.List (find)
-import Data.Maybe (isJust, listToMaybe, mapMaybe)
+import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
 import Curly.Cst
 import Curly.Ghc.Output
+import Curly.Ghc.Site
 import Curly.Parser (ParseResult (..))
-import Curly.Position
 import Curly.Token
 
 data Hint = Hint
@@ -60,41 +60,6 @@ ghcHints parsed d
   where
     site = siteOf parsed d
     specific = [Hint name t | (name, rule) <- rules, Just t <- [rule site]]
-
--- ---------------------------------------------------------------------------
--- Where a diagnostic is
-
-data Site = Site
-  { siteDiag  :: GhcDiagnostic
-  , siteToken :: Maybe Token   -- ^ the token at the start of the span
-  , sitePath  :: [Node]        -- ^ the nodes around it, innermost first; the last is the root
-  }
-
-siteOf :: ParseResult -> GhcDiagnostic -> Site
-siteOf parsed d = Site d token (maybe [] (pathTo (parseTree parsed)) token)
-  where
-    (line, col) = ghcStart d
-    -- a span can begin a column early, in the blank in front of its first
-    -- token: then that token is the one
-    token = case find covers (nodeTokens (parseTree parsed)) of
-      Just t -> Just t
-      Nothing -> find (startsAt (line, col + 1)) (nodeTokens (parseTree parsed))
-    startsAt at t =
-      let Span s _ = tokSpan t in tokKind t /= TkEOF && not (tokAuto t) && (posLine s, posCol s) == at
-    covers t =
-      let Span s e = tokSpan t
-      in tokKind t /= TkEOF && not (tokAuto t)
-         && (posLine s, posCol s) <= (line, col) && (line, col) < (posLine e, posCol e)
-
-pathTo :: Node -> Token -> [Node]
-pathTo root t = go root []
-  where
-    go n acc = case [c | CNode c <- nodeChildren n, holds c] of
-      (c : _) -> go c (n : acc)
-      [] -> n : acc
-    holds c = case (firstToken c, lastToken c) of
-      (Just a, Just b) -> tokIndex a <= tokIndex t && tokIndex t <= tokIndex b
-      _ -> False
 
 message :: Site -> Text
 message = ghcMessage . siteDiag
@@ -162,6 +127,12 @@ rules =
   , ("hint/interpolation", interpolation)
   , ("hint/return-value", returnValue)
   , ("hint/single-quotes", singleQuotes)
+  , ("hint/for-collection", forCollection)
+  , ("hint/tuple-argument", tupleArgument)
+  , ("hint/if-without-else", ifWithoutElse)
+  , ("hint/loop-variable", loopVariable)
+  , ("hint/block-value", blockValue)
+  , ("hint/pure-block", pureBlock)
   ]
 
 -- A mismatch between @m a@ and @a@ at a use of a variable that
@@ -272,7 +243,12 @@ operatorNames =
 -- An inserted expression of a string that has another type than the string.
 interpolation :: Site -> Maybe Text
 interpolation s = do
-  if isJust (mismatch s) && (says "‘(<>)’" s || says "`(<>)'" s) then Just () else Nothing
+  if says "‘(<>)’" s || says "`(<>)'" s then Just () else Nothing
+  -- a string of another kind needs a conversion, not `show`
+  case mismatch s of
+    Just (Just (_, actual)) | actual `notElem` ["String", "[Char]", "Text", "T.Text", "Data.Text.Text"] -> Just ()
+    Just Nothing -> Just ()
+    _ -> Nothing
   whole <- enclosing KEInterp s
   part <- find (startsAtSite s) (childNodes whole)
   pure (T.concat
@@ -285,10 +261,20 @@ returnValue s = do
   ret <- enclosing KEReturn s
   value <- find (startsAtSite s) (childNodes ret)
   if plainForAction || numberForAction then Just () else Nothing
-  pure (T.concat
-    [ "`return` gives the result of the function as it is, and the result of this function is an action: write `return pure("
-    , text value, ")`." ])
+  pure $ case container of
+    Just (what, before, after) -> T.concat
+      [ "`return` gives the result of the function as it is, and the result of this function is ", what, ": write `return "
+      , before, text value, after, "`." ]
+    Nothing -> T.concat
+      [ "`return` gives the result of the function as it is, and the result of this function is an action: write `return pure("
+      , text value, ")`." ]
   where
+    container = case mismatch s of
+      Just (Just (expected, _)) -> case topWords expected of
+        ("Maybe" : _) -> Just ("a `Maybe`", "Just(", ")")
+        ("Either" : _) -> Just ("an `Either`", "Right(", ")")
+        _ -> Nothing
+      _ -> Nothing
     plainForAction = case mismatch s of
       Just (Just (expected, actual)) -> wraps actual expected
       _ -> False
@@ -475,6 +461,169 @@ tupleParameter s = do
     [ "`", text params, " => …` is a function of ", T.pack (show n), " parameters. A function of one tuple is written `("
     , text params, ") => …`." ])
   where isTuple t = "(" `T.isPrefixOf` t && T.any (== ',') t
+
+-- What a `for` goes through is not a collection.
+forCollection :: Site -> Maybe Text
+forCollection s = do
+  Just (expected, actual) <- mismatch s
+  generator <- enclosing KQBind s
+  loop <- enclosing KEFor s
+  source <- listToMaybe (reverse (childNodes generator))
+  if startsAtSite s source && any (\c -> nodeKind c == KECond && generator `elem` childNodes c) (childNodes loop)
+       && unknownHead expected && not (unknownHead actual) && not (says "Couldn't match kind" s)
+    then Just () else Nothing
+  pure (T.concat
+    [ "`for` goes through the elements of a collection: a list, a `Maybe`, a `Set`, the values of a `Map` (anything `Foldable`). `"
+    , text source, "` is a value of type `", actual, "`."
+    , if actual `elem` ["Int", "Integer", "Word"] then " The numbers up to it are `[1 .. " <> text source <> "]`." else ""
+    , if actual `elem` ["Text", "T.Text", "Data.Text.Text"] then " The characters of a `Text` are `unpack(" <> text source <> ")` from Data.Text." else "" ])
+
+-- | A type GHC does not know the head of: @t0 Int@, @m0 ()@.
+unknownHead :: Text -> Bool
+unknownHead t = case topWords t of
+  (h : _ : _) -> case T.unpack h of
+    (c : cs) -> c `elem` ['a' .. 'z'] && not (null cs) && all (`elem` ['0' .. '9']) (dropWhile (`notElem` ['0' .. '9']) cs)
+                  && any (`elem` ['0' .. '9']) cs
+    [] -> False
+  _ -> False
+
+-- `f(1, 2)` for a function of one pair, and `f((1, 2))` for a function of
+-- two parameters.
+tupleArgument :: Site -> Maybe Text
+tupleArgument s = do
+  _ <- mismatch s
+  call <- find (startsAtSite s) [n | n <- sitePath s, nodeKind n == KECall]
+  [callee, args] <- Just (childNodes call)
+  let given = childNodes args
+      tuple = "(" <> T.intercalate ", " (map text given) <> ")"
+  case given of
+    [one] | nodeKind one == KETuple, says "applied to too few arguments" s ->
+      Just (T.concat
+        [ "`", text call, "` passes one argument, a tuple. The arguments of a function with several parameters are not in parentheses of their own: `"
+        , text callee, text one, "`." ])
+    (_ : _ : _)
+      | says "is applied to" s, says "but its type" s
+      , Just ty <- listToMaybe (quoted (snd (T.breakOn "but its type" (message s))))
+      , parameters@(_ : _) <- init (arrowParts ty), any isTuple parameters ->
+          Just (T.concat
+            [ "`", text call, "` passes ", T.pack (show (length given)), " arguments. An argument that is a tuple has parentheses of its own"
+            , case parameters of
+                [_] -> ": `" <> text callee <> "(" <> tuple <> ")`."
+                _ -> ", as in `f(a, (b, c))`." ])
+    _ -> Nothing
+  where
+    isTuple w = "(" `T.isPrefixOf` w && ")" `T.isSuffixOf` w && T.any (== ',') w
+    -- `Int -> (Int, Int) -> Int`: the parameters and the result
+    arrowParts ty = map (T.strip . T.pack) (go (0 :: Int) "" (T.unpack ty))
+      where
+        go _ acc [] = [reverse acc]
+        go n acc (c : cs)
+          | c `elem` ("([" :: String) = go (n + 1) (c : acc) cs
+          | c `elem` (")]" :: String) = go (n - 1) (c : acc) cs
+          | n == 0, c == '-', ('>' : rest) <- cs = reverse acc : go n "" rest
+          | otherwise = go n (c : acc) cs
+
+-- The block of an `if` without `else` that is not an action without a
+-- result.
+ifWithoutElse :: Site -> Maybe Text
+ifWithoutElse s
+  | added = Just (advice "")
+  | otherwise = do
+      statement <- lastOfBareIf
+      if valueForAction || numberForAction then Just (advice (" `" <> text statement <> "` is a value.")) else Nothing
+  where
+    advice what = T.concat
+      [ "an `if` without `else` is a statement and has no value: its block has to be an action without a result (Haskell's `when`)."
+      , what
+      , " A value for both cases needs an `else`, `if (c) a else b`; `return e` leaves the function with a value; "
+      , "the result of an action is dropped with `let _ <- action`." ]
+    -- GHC is at the `else pure(())` that the translation added: behind
+    -- the tokens of the line
+    added = isNothing (siteToken s)
+      && any (`says` s) ["In the first argument of ‘pure’, namely ‘()’", "In the expression: pure ()", "namely ‘()’\n"]
+      && any (\n -> nodeKind n == KEIf && bare n) (sitePath s)
+    bare n = not (any (tokIsKw "else") (childTokens n))
+    -- the last statement of the block of such an `if`, at the site
+    lastOfBareIf = listToMaybe
+      [ st
+      | (st, block, parent) <- zip3 (sitePath s) (drop 1 (sitePath s)) (drop 2 (sitePath s))
+      , nodeKind block == KEBlock, nodeKind parent == KEIf, bare parent
+      , startsAtSite s st, fmap tokIndex (lastToken st) == fmap tokIndex (lastToken' block) ]
+    lastToken' block = listToMaybe (reverse [t | c <- childNodes block, Just t <- [lastToken c]])
+    valueForAction = case mismatch s of
+      Just (Just (expected, _)) -> unknownHead expected || wrapsUnit expected
+      _ -> False
+    wrapsUnit t = case topWords t of
+      ws@(_ : _ : _) -> last ws == "()"
+      _ -> False
+    numberForAction = says "arising from the literal" s && says "No instance for" s
+
+-- A variable that has one type inside a loop and another around it: GHC
+-- reports it where the translation passes the variable on.
+loopVariable :: Site -> Maybe Text
+loopVariable s = do
+  if isNothing (siteToken s) && isJust (mismatch s) then Just () else Nothing
+  name <- listToMaybe
+    [ v
+    | line <- take 1 (filter (T.isInfixOf "argument of ‘curly'") (T.lines (message s)))
+    , v <- take 1 (reverse (quoted line))
+    , not (T.null v), T.all (\c -> isAlphaNum c || c == '_' || c == '\'') v ]
+  if any (\n -> nodeKind n == KSVar && fmap text (listToMaybe (childNodes n)) == Just name) (concatMap universe' (take 1 (drop 1 (reverse (sitePath s)))))
+    then Just () else Nothing
+  pure (T.concat
+    [ "this is about the variable `", name, "`, which the loop uses with one type and the code around the loop with another: the two types of the message. "
+    , "GHC found the types in the loop first. Give the variable its type where it is declared, `var ", name
+    , ": T = …`, and the use that does not fit is reported where it stands." ])
+  where universe' n = n : concatMap universe' (childNodes n)
+
+-- The last statement of a block that is an action, which is a plain value.
+blockValue :: Site -> Maybe Text
+blockValue s = do
+  Just (expected, actual) <- mismatch s
+  if wraps actual expected && not (any unknown (T.words expected)) then Just () else Nothing
+  statement <- listToMaybe
+    [ st
+    | (st, block, parent) <- zip3 (sitePath s) (drop 1 (sitePath s)) (drop 2 (sitePath s))
+    , nodeKind block == KEBlock, startsAtSite s st
+    , nodeKind parent `notElem` [KEFor, KEWhile]
+    , not (nodeKind parent == KEIf && not (any (tokIsKw "else") (childTokens parent)))
+    , length (childNodes block) > 1
+    , fmap tokIndex (lastToken st) == fmap tokIndex (listToMaybe (reverse [t | c <- childNodes block, Just t <- [lastToken c]])) ]
+  if nodeKind statement `elem` [KEReturn, KEIf, KEMatch, KEFor, KEWhile] then Nothing else Just ()
+  pure (T.concat
+    [ "this block has statements, so it is an action, and its last statement has to be one too: `pure("
+    , text statement, ")` is the action that gives the value `", text statement, "`." ])
+  where
+    -- a type GHC has not found: a0, b1
+    unknown w = case T.unpack (T.dropAround (`elem` ("()[]," :: String)) w) of
+      (c : cs@(_ : _)) -> c `elem` ['a' .. 'z'] && all (`elem` ['0' .. '9']) cs
+      _ -> False
+
+-- An expression statement in a block of a function that is not an action.
+pureBlock :: Site -> Maybe Text
+pureBlock s = do
+  Just (expected, actual) <- mismatch s
+  -- the statement is some action `m0 b0` or `IO b1` whose result GHC does
+  -- not know, because nothing asks for it
+  if unknownResult actual && not (unknownHead expected) && not (unknownResult expected) then Just () else Nothing
+  statement <- listToMaybe
+    [ st
+    | (st, block) <- zip (sitePath s) (drop 1 (sitePath s))
+    , nodeKind block == KEBlock, startsAtSite s st
+    , fmap tokIndex (lastToken st) /= fmap tokIndex (listToMaybe (reverse [t | c <- childNodes block, Just t <- [lastToken c]])) ]
+  if nodeKind statement `elem` [KDLet, KDFn, KSBind, KSVar, KSAssign, KSLetElse, KEReturn, KEFor, KEWhile] then Nothing else Just ()
+  pure (T.concat
+    [ "a statement that is only an expression is an action that the block runs, which makes the block an action; the type `"
+    , expected, "` expected here is not one. In a function that is not an action a block consists of definitions (`let`), "
+    , "assignments to a `var`, `if` and `match` that leave with `return`, and a last expression, which is its value." ])
+
+-- | An applied type whose last argument GHC does not know: @IO b1@.
+unknownResult :: Text -> Bool
+unknownResult t = case topWords t of
+  ws@(_ : _ : _) -> case T.unpack (last ws) of
+    (c : cs@(_ : _)) -> c `elem` ['a' .. 'z'] && all (`elem` ['0' .. '9']) cs
+    _ -> False
+  _ -> False
 
 -- A message that quotes a signature the user did not write as such: it was
 -- generated from the inline annotations of a `fn` or a `let`.

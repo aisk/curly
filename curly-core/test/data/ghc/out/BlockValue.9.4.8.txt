@@ -1,0 +1,60 @@
+[1 of 1] Compiling BlockValue       ( gen/BlockValue.hs, nothing )
+
+src/BlockValue.curly:5:3: error:
+    • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    • In a stmt of a 'do' block: n
+      In the expression:
+        do putStrLn "x"
+           n
+      In an equation for ‘BlockValue.last’:
+          BlockValue.last n
+            = do putStrLn "x"
+                 n
+  |
+5 |   n
+  |   ^
+
+src/BlockValue.curly:10:3: error:
+    • Couldn't match type ‘[]’ with ‘IO’
+      Expected: IO String
+        Actual: [String]
+    • In a stmt of a 'do' block: line ++ show n
+      In the expression:
+        do line <- getLine
+           line ++ show n
+      In an equation for ‘lastCall’:
+          lastCall n
+            = do line <- getLine
+                 line ++ show n
+   |
+10 |   line ++ show(n)
+   |   ^^^^^^^^^^^^^^
+
+src/BlockValue.curly:10:11: error:
+    • Couldn't match type ‘Char’ with ‘[Char]’
+      Expected: [String]
+        Actual: String
+    • In the second argument of ‘(++)’, namely ‘show n’
+      In a stmt of a 'do' block: line ++ show n
+      In the expression:
+        do line <- getLine
+           line ++ show n
+   |
+10 |   line ++ show(n)
+   |           ^^^^^^
+
+src/BlockValue.curly:16:5: error:
+    • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    • In a stmt of a 'do' block: n
+      In the expression:
+        do putStrLn "positive"
+           n
+      In a stmt of a 'do' block:
+        if (n > 0) then
+            do putStrLn "positive"
+               n
+        else
+            do pure 0
+   |
+16 |     n
+   |     ^

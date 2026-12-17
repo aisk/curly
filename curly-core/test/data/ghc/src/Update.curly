@@ -1,0 +1,16 @@
+module Update
+
+data City deriving Show { cname: String, zip: Int }
+data Person deriving Show { pname: String, age: Int, city: City }
+
+export fn move(p: Person, zip: Int): Person = { ...p, city.zip = show(zip), age = p.age }
+
+export fn rename(p: Person): Person = { ...p, city.cname = 3 }
+
+export fn wrongBase(n: Int): Person = { ...n, city.zip = 1 }
+
+export fn flat(p: Person): Person = { ...p, age = "old" }
+
+export fn deep(p: Person): City = { ...p, city.zip = 1 }
+
+export fn pun(p: Person, age: String): Person = { ...p, age }

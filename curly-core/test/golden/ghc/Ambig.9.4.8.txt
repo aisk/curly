@@ -1,0 +1,5 @@
+src/Ambig.curly:22:14-22:18 error | • Ambiguous type variable ‘a0’ arising from a use of ‘read’
+src/Ambig.curly:24:17-24:18 error | • Ambiguous type variable ‘a0’ arising from a use of ‘>’
+src/Ambig.curly:32:16-32:20 error | • No instance for (Show (Int -> Int)) arising from a use of ‘show’
+src/Ambig.curly:38:16-38:17 error | • No instance for (Num (IO ())) arising from the literal ‘5’
+    hint/if-without-else: an `if` without `else` is a statement and has no value: its block has to be an action without a result (Haskell's `when`). `5` is a value. A value for both cases needs an `else`, `if (c) a else b`; `return e` leaves the function with a value; the result of an action is dropped with `let _ <- action`.

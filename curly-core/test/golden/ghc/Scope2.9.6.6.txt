@@ -1,0 +1,1 @@
+src/Scope2.curly:6:53-6:59 error GHC-76037 | Not in scope: ‘street’

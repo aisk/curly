@@ -46,6 +46,9 @@ module Curly.Parser.Monad
   , syntaxError
   , syntaxErrorAt
   , softError
+  , reported
+  , skipDeeperLines
+  , itemColumn
   , softWarning
   , inPanic
   , clearPanic
@@ -238,6 +241,11 @@ syntaxErrorAt rule sp msg = modify $ \s ->
   if psPanic s then s
   else s { psDiags = mkError rule sp msg : psDiags s, psDiagN = psDiagN s + 1, psPanic = True }
 
+-- | Enter panic mode without a diagnostic: for what the lexer has reported
+-- already.
+reported :: P ()
+reported = modify $ \s -> s { psPanic = True }
+
 -- | 'syntaxErrorAt' the current token.
 syntaxError :: Text -> Text -> P ()
 syntaxError rule msg = do
@@ -345,6 +353,48 @@ skipToSync = do
                  _ | isOpener (tokKind t), tokMatch t > i, tokMatch t < lim -> go (tokMatch t + 1)
                    | otherwise -> go (i + 1)
   skipRange (go (psPos s))
+
+-- | After an item that could not be parsed: skip what is left of it, and
+-- the lines after it that start further to the right than the given
+-- column.  They are taken for the rest of the item, as the lines of a
+-- Haskell @case@ or @where@ are, and get no diagnostics of their own.
+skipDeeperLines :: Int -> P ()
+skipDeeperLines col = do
+  toks <- tokens
+  s <- get
+  let lim = psLimit s
+      sync i
+        | i >= lim = i
+        | otherwise =
+            let t = toks ! i
+            in case tokKind t of
+                 TkSemi -> i
+                 TkEOF -> i
+                 _ | isOpener (tokKind t), tokMatch t > i, tokMatch t < lim -> sync (tokMatch t + 1)
+                   | otherwise -> sync (i + 1)
+      semis i | i < lim, tokKind (toks ! i) == TkSemi = semis (i + 1)
+              | otherwise = i
+      deeper t = tokKind t /= TkEOF && tokFirstOnLine t && posCol (spanStart (tokSpan t)) > col
+      go i = let j = semis i
+             in if j > i && j < lim && deeper (toks ! j) then go (sync j) else i
+      end = go (sync (psPos s))
+  when (end > psPos s) (skipRange end)
+
+-- | The column at which the item under the cursor starts: that of the
+-- first token after the last @;@ of this level in front of the cursor.
+itemColumn :: P Int
+itemColumn = do
+  toks <- tokens
+  s <- get
+  let (lo, _) = bounds toks
+      back i
+        | i < lo = lo
+        | otherwise =
+            let t = toks ! i
+            in if tokKind t == TkSemi then i + 1
+               else if tokMatch t >= lo && tokMatch t < i then back (tokMatch t - 1)
+               else back (i - 1)
+  pure (posCol (spanStart (tokSpan (toks ! back (psPos s - 1)))))
 
 -- | Skip the bracket group starting at the cursor (opener through its matching
 -- closer) into a 'KError' node; does nothing if the opener has no match.

@@ -1,0 +1,58 @@
+module Returns
+
+export fn early(n: Int): Int {
+  if (n < 0) { return "negative" }
+  n
+}
+
+export fn earlyCond(n: Int): Int {
+  if (n) { return 0 }
+  n
+}
+
+export fn inMatch(m: Maybe<Int>): Int {
+  match (m) {
+    Nothing -> return Nothing
+    Just(k) -> { if (k > 0) { return k } }
+  }
+  1
+}
+
+export fn onRight(shape: Maybe<(Int, Int)>): Int {
+  let scale = match (shape) {
+    Just((w, _)) -> w
+    Nothing -> return "none"
+  }
+  scale * 2
+}
+
+export fn onRightUse(shape: Maybe<(Int, Int)>): Int {
+  let scale = match (shape) {
+    Just((w, _)) -> w
+    Nothing -> return 0
+  }
+  scale ++ "x"
+}
+
+export fn onRightIf(n: Int): Int {
+  let k = if (n > 0) n else return False
+  k + 1
+}
+
+export fn action(path: String): IO<Int> {
+  let text <- readFile(path)
+  if (null(text)) { return 0 }
+  if (text == "x") { return pure("x") }
+  pure(length(lines(text)))
+}
+
+export fn bindRight(path: String): IO<Int> {
+  let text <- if (null(path)) return pure(0) else readFile(path)
+  pure(text)
+}
+
+export fn lastIsStatement(n: Int): Int {
+  if (n < 0) { return 0 }
+  let m = n + 1
+  show(m)
+}

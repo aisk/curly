@@ -1,0 +1,32 @@
+src/IfStmt.curly:9:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘m0<b0>’
+
+src/IfStmt.curly:9:16: error: [GHC-83865]
+    • Couldn't match expected type ‘m0<()>’ with actual type ‘Int’
+    • In a stmt of a 'do' block: x
+      In the expression: do x
+
+src/IfStmt.curly:10:3: error: [GHC-83865]
+    • Couldn't match expected type ‘m0<b0>’ with actual type ‘Int’
+    • In the first argument of ‘(+)’, namely ‘x’
+      In a stmt of a 'do' block: x + 1
+
+src/IfStmt.curly:14:7: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: x
+
+src/IfStmt.curly:19:44: error: [GHC-83865]
+    • Couldn't match type ‘()’ with ‘[Char]’
+      Expected: String
+        Actual: ()
+
+src/IfStmt.curly:24:24: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: n
+
+src/IfStmt.curly:29:31: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the expression: n
+

@@ -1,0 +1,5 @@
+src/Update.curly:6:66-6:74 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Update.curly:10:44-10:63 error | • Couldn't match expected type ‘Person’ with actual type ‘Int’
+src/Update.curly:12:51-12:56 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/Update.curly:14:40-14:59 error | • Couldn't match expected type ‘City’ with actual type ‘Person’
+src/Update.curly:16:57-16:60 error | • Couldn't match type ‘[Char]’ with ‘Int’

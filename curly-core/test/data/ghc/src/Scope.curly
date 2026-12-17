@@ -1,0 +1,31 @@
+module Scope
+
+export fn loop(items: [Int]): Int {
+  var total = 0
+  for (let item <- items) {
+    total = totl + item
+  }
+  total
+}
+
+export fn loop2(items: [Int]): Int {
+  var count = 0
+  var i = 0
+  while (i < lenght(items)) {
+    count = cuont + 1
+    i = i + 1
+  }
+  count
+}
+
+export fn early(n: Int): Int {
+  if (n < 0) { return nn }
+  let Just(m) = lookup(n, tabel) else { return next }
+  m + set + join + for1
+}
+
+export fn text(n: Int): String = "${shw(n)}"
+
+export fn upd(p: Int): Int = pur(p) + nul + foldr2
+
+export fn unknown(n: Int): String = "${n} ${nam}"

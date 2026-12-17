@@ -1,0 +1,20 @@
+src/LetElse.curly:4:7: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘Maybe<Int>’
+    • In the pattern: Just a
+
+src/LetElse.curly:9:33: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: "none"
+
+src/LetElse.curly:15:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+    • In the expression: a ++ "x"
+
+src/LetElse.curly:30:3: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the expression: total
+

@@ -1,0 +1,19 @@
+src/LoopFor.curly:6:17-6:18 error | • Couldn't match expected type ‘t2 Int’ with actual type ‘Int’
+    hint/for-collection: `for` goes through the elements of a collection: a list, a `Maybe`, a `Set`, the values of a `Map` (anything `Foldable`). `n` is a value of type `Int`. The numbers up to it are `[1 .. n]`.
+src/LoopFor.curly:13:12-13:18 error | • Couldn't match expected type ‘Int’ with actual type ‘Maybe Int’
+src/LoopFor.curly:20:21-20:22 error | • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+src/LoopFor.curly:27:25-27:31 error | • Couldn't match expected type ‘Int’ with actual type ‘Maybe Int’
+src/LoopFor.curly:34:30-34:31 error | • Couldn't match expected type ‘t1 Int’ with actual type ‘Int’
+    hint/for-collection: `for` goes through the elements of a collection: a list, a `Maybe`, a `Set`, the values of a `Map` (anything `Foldable`). `x` is a value of type `Int`. The numbers up to it are `[1 .. x]`.
+src/LoopFor.curly:42:25-42:26 error | • Couldn't match expected type ‘Maybe Int’ with actual type ‘Int’
+    hint/return-value: `return` gives the result of the function as it is, and the result of this function is a `Maybe`: write `return Just(x)`.
+src/LoopFor.curly:49:9-49:10 error | • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+src/LoopFor.curly:57:22-57:23 error | • Couldn't match expected type ‘[a1]’ with actual type ‘Int’
+src/LoopFor.curly:59:3-59:8 error | • Couldn't match expected type ‘Int’ with actual type ‘[a1]’
+src/LoopFor.curly:67:3-67:13 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LoopFor.curly:73:5-73:11 error | • Couldn't match type ‘[]’ with ‘IO’
+src/LoopFor.curly:83:3-83:12 error | • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    hint/block-value: this block has statements, so it is an action, and its last statement has to be one too: `pure(length(xs))` is the action that gives the value `length(xs)`.
+src/LoopFor.curly:89:21-89:22 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/LoopFor.curly:97:12-97:18 error | • Couldn't match expected type ‘Int’
+src/LoopFor.curly:107:16-107:22 error | • Couldn't match type ‘[Char]’ with ‘Int’

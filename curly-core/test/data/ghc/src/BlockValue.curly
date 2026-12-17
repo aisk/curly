@@ -1,0 +1,25 @@
+module BlockValue
+
+export fn last(n: Int): IO<Int> {
+  putStrLn("x")
+  n
+}
+
+export fn lastCall(n: Int): IO<String> {
+  let line <- getLine()
+  line ++ show(n)
+}
+
+export fn inBranch(n: Int): IO<Int> {
+  if (n > 0) {
+    putStrLn("positive")
+    n
+  } else {
+    pure(0)
+  }
+}
+
+export fn fine(n: Int): IO<Int> {
+  putStrLn("x")
+  pure(n)
+}

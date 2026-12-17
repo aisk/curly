@@ -1,0 +1,63 @@
+module LoopWhile
+
+export fn wrongCondition(n: Int): Int {
+  var i = n
+  while (i) {
+    i = i - 1
+  }
+  i
+}
+
+export fn wrongAssign(n: Int): Int {
+  var i = n
+  while (i > 0) {
+    i = show(i)
+  }
+  i
+}
+
+export fn wrongReturn(n: Int): Int {
+  var i = n
+  while (True) {
+    if (i > 10) { return "big" }
+    i = i + 1
+  }
+}
+
+export fn wrongStatement(n: Int): IO<()> {
+  var i = n
+  while (i > 0) {
+    show(i)
+    i = i - 1
+  }
+  print(i)
+}
+
+export fn wrongAfter(n: Int): String {
+  var i = n
+  var acc = ""
+  while (i > 0) {
+    acc = acc ++ show(i)
+    i = i - 1
+  }
+  length(acc)
+}
+
+export fn wrongBreak(n: Int): Int {
+  var i = n
+  while (i > 0) {
+    if (i == 'x') { break }
+    i = i - 1
+  }
+  i
+}
+
+export fn twoVars(n: Int): (Int, String) {
+  var i = n
+  var s = ""
+  while (i > 0) {
+    s = i
+    i = i - 1
+  }
+  (i, s)
+}
