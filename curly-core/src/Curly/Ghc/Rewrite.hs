@@ -279,7 +279,7 @@ curlyType fragment
       _ -> do
         curly <- typeText tokens
         back <- translated curly
-        if back == map hsText tokens
+        if singleParens back == singleParens (map hsText tokens)
           then Just (if squeeze curly == squeeze fragment then fragment else curly)
           else Nothing
   where
@@ -308,6 +308,21 @@ untick = \case
   (t : rest) -> t : untick rest
   [] -> []
 
+-- | With one pair of parentheses where there are two: the parameter
+-- @((a, b))@ of a function type is written that way in curly, and the
+-- translation keeps it.
+singleParens :: [Text] -> [Text]
+singleParens = \case
+  ("(" : rest@("(" : _)) | (inner, ")" : after) <- splitAt (groupLength rest) rest -> singleParens (inner ++ after)
+  (t : rest) -> t : singleParens rest
+  [] -> []
+  where
+    groupLength ts = 1 + length (takeWhile (> (0 :: Int)) (drop 1 (scanl depth 0 ts)))
+    depth n t
+      | t == "(" = n + 1
+      | t == ")" = n - 1
+      | otherwise = n
+
 -- | The Haskell tokens curly makes of a type: the type is the signature of
 -- a @let@ in a one-line module, in a list
 -- because the type of a @let@ itself cannot have constraints.
@@ -315,9 +330,14 @@ translated :: Text -> Maybe [Text]
 translated curly =
   case emitSource (defaultEmitOptions "type") { eoPositions = PositionsHeader } ("let t: [" <> curly <> "] = t\n") of
     (_, Just r) -> case [hsText t | t <- hsLex defaultHsLexOptions (erText r), hsKind t /= HsPragma, not (hsIsTrivia t)] of
-      ("{" : "t" : "::" : "[" : rest) | (ty@(_ : _), ";" : "t" : "=" : _) <- break (== ";") rest -> Just (init ty)
+      ("{" : "t" : "::" : sig) | ("[" : rest) <- ownForall sig, (ty@(_ : _), ";" : "t" : "=" : _) <- break (== ";") rest -> Just (init ty)
       _ -> Nothing
     _ -> Nothing
+  where
+    -- the type variables of the type, which the emitter binds in front of it
+    ownForall ts = case ts of
+      ("forall" : rest) -> drop 1 (dropWhile (/= ".") rest)
+      _ -> ts
 
 -- A small reader of Haskell types over the tokens of "Curly.HsLex".  It
 -- only has to be right about what it accepts as far as the check in
@@ -353,7 +373,7 @@ typeText ts
     binderText = \case
       [t] | hsKind t == HsVarId -> Just (hsText t)
       (open : rest) | is "(" open, not (null rest), Just ([v], kind) <- breakTop (is "::") (init rest) ->
-        ((hsText v <> " : ") <>) <$> typeText kind
+        ((hsText v <> ": ") <>) <$> typeText kind
       _ -> Nothing
     arrows us
       | (t : _) <- us, is "forall" t = ([], us)
