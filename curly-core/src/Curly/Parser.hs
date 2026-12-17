@@ -1837,7 +1837,7 @@ guardAlts = do
   when (isSym "|" t) $ do
     node KGuardAlt $ do
       bump
-      pQuals InCondition
+      pQuals InGuard
       a <- cur
       if isSym "=" a
         then syntaxError "syntax/equals-in-alt" "the guards of alternatives are followed by `->`, not `=`"
@@ -1852,7 +1852,7 @@ guardAlts = do
     guardAlts
   where init' xs = take (length xs - 1) xs
 
-data QualPlace = InCondition | InComprehension
+data QualPlace = InCondition | InGuard | InComprehension
   deriving Eq
 
 -- @quals ::= qual {',' qual}@
@@ -1868,7 +1868,7 @@ pQual place = do
   t <- cur
   ahead <- lookahead
   case bareBinding ahead of
-    Just arrow | not (isKw "let" t) -> syntaxErrorAt "syntax/missing-let" (tokSpan arrow)
+    Just arrow | not (isKw "let" t), not (place == InGuard && isSym "=" arrow && endsGuard arrow ahead) -> syntaxErrorAt "syntax/missing-let" (tokSpan arrow)
       (if place == InComprehension
          then "a generator and a definition in a list comprehension start with `let`: `let x <- xs`"
          else "a pattern in a condition starts with `let` and uses `=`: `let Just(x) = e`; a comparison is written `==`")
@@ -1927,6 +1927,19 @@ bareBinding ts = case ts of
     | isK TkComma t || isK TkSemi t || isSym "|" t || isSym "->" t || isSym "=>" t -> Nothing
     | isOpener (tokKind t), tokMatch t > tokIndex t -> bareBinding (dropWhile ((<= tokMatch t) . tokIndex) rest)
     | otherwise -> bareBinding rest
+
+-- Does this `=` of a guard stand where the `->` belongs (`| c = e`)?  Then no
+-- `->` follows it in the same guard.
+endsGuard :: Token -> [Token] -> Bool
+endsGuard eq = go . dropWhile ((<= tokIndex eq) . tokIndex)
+  where
+    go ts = case ts of
+      [] -> True
+      (t : rest)
+        | isSym "->" t -> False
+        | isK TkSemi t || isSym "|" t || isK TkCloseBrace t -> True
+        | isOpener (tokKind t), tokMatch t > tokIndex t -> go (dropWhile ((<= tokMatch t) . tokIndex) rest)
+        | otherwise -> go rest
 
 -- A parenthesised form in operand position.
 pParenExpr :: P ()
