@@ -141,8 +141,8 @@ lengthIs out n = assertEqual (show out) n (length out)
 -- ---------------------------------------------------------------------------
 
 broken, fixed :: Text
-broken = "module A (a)\n\nfn a(x: Int): Int = (x + \n"
-fixed = "module A (a)\n\nfn a(x: Int): Int = x + 1\n"
+broken = "module A\nexport { a }\nfn a(x: Int): Int = (x + \n"
+fixed = "module A\nexport { a }\nfn a(x: Int): Int = x + 1\n"
 
 a :: Text
 a = "file:///work/src/A.curly"
@@ -178,29 +178,23 @@ diagnostics =
       map (length . summaries) (published a out) @?= [2, 0]
       map (length . summaries) (published b out) @?= [0, 2]
   , testCase "lint: an error and a warning" $ do
-      map summaries (opened [didOpen a "curly" 1 "module A (a)\n\nfn a(): IO<()> = pure()\n"])
+      map summaries (opened [didOpen a "curly" 1 "module A\nexport { a }\nfn a(): IO<()> = pure()\n"])
         @?= [[(2, 17, 2, 23, 1, "lint/unit-call-pure")]]
-      map summaries (opened [didOpen a "curly" 1 "module A (s)\n\nlet s = g(() => 9)\n"])
+      map summaries (opened [didOpen a "curly" 1 "module A\nexport { s }\nlet s = g(() => 9)\n"])
         @?= [[(2, 10, 2, 12, 2, "lint/nullary-lambda")]]
   , testCase "lint: curly-ignore" $
-      map summaries (opened [didOpen a "curly" 1 "module A (s)\n\nlet s = g(() => 9) // curly-ignore: nullary-lambda\n"])
+      map summaries (opened [didOpen a "curly" 1 "module A\nexport { s }\nlet s = g(() => 9) // curly-ignore: nullary-lambda\n"])
         @?= [[]]
   , testCase "lint: the options of the server's command line" $ do
       let lint = case lintOption "--no-lint=nullary-lambda" defaultLintConfig of
             Just (Right l) -> l
             _ -> error "not a lint option"
           cfg = defaultConfig { cfgLint = lint }
-          (out, _) = runWith cfg (map framed [initialize [], didOpen a "curly" 1 "module A (s)\n\nlet s = g(() => 9)\n"])
+          (out, _) = runWith cfg (map framed [initialize [], didOpen a "curly" 1 "module A\nexport { s }\nlet s = g(() => 9)\n"])
       map summaries (published a out) @?= [[]]
-  , testCase "extensions: from the header of the file and from the server's command line" $ do
-      let src = "module A (s)\n\nlet s = $(t)\n"
-          rules cfg text = map (map (\(_, _, _, _, _, r) -> r) . summaries)
-                               (published a (fst (runWith cfg (map framed [initialize [], didOpen a "curly" 1 text]))))
-      rules defaultConfig src @?= [["syntax/extension-off"]]
-      rules defaultConfig { cfgExtensions = ["TemplateHaskell"] } src @?= [[]]
-      rules defaultConfig ("{-# LANGUAGE TemplateHaskell #-}\n" <> src) @?= [[]]
-      rules defaultConfig { cfgExtensions = ["TemplateHaskell"] } ("{-# LANGUAGE NoTemplateHaskell #-}\n" <> src)
-        @?= [["syntax/extension-off"]]
+  , testCase "a file does not choose its own extensions" $
+      map (map (\(_, _, _, _, _, r) -> r) . summaries) (opened [didOpen a "curly" 1 ("{-# LANGUAGE TemplateHaskell #-}\n" <> fixed)])
+        @?= [["syntax/language-pragma"]]
   , testCase "the last of several content changes counts; a change by range is not applied" $ do
       let change cs = notify "textDocument/didChange" (JObject
             [("textDocument", JObject [("uri", JString a), ("version", JInt 2)]), ("contentChanges", JArray cs)])
@@ -251,7 +245,7 @@ whichDocuments =
   , testCase ".hs: a pragma behind a curly comment does not count (GHC does not see it either)" $
       for hs [didOpen hs "haskell" 1 ("// comment\n" <> pragma <> broken)] `lengthIs` 0
   , testCase ".hs: lint options given with -optF" $ do
-      let body = "module A (s)\n\nlet s = g(() => 9)\n"
+      let body = "module A\nexport { s }\nlet s = g(() => 9)\n"
       map summaries (for hs [didOpen hs "haskell" 1 (pragma <> body)]) @?= [[(3, 10, 3, 12, 2, "lint/nullary-lambda")]]
       map summaries (for hs [didOpen hs "haskell" 1 ("{-# OPTIONS_GHC -F -pgmF curly -optF --no-lint=L7 #-}\n" <> body)]) @?= [[]]
   , testCase "other files are left alone" $ do
@@ -277,15 +271,15 @@ positionTests =
   , testCase "the same in code points (utf-32)" $
       at ["utf-32", "utf-16"] tabbed @?= [[(3, 0, 3, 1, 2, "lex/tab"), (3, 17, 3, 18, 1, "syntax/juxtaposition")]]
   , testCase "CRLF line ends" $
-      at [] "module A (s)\r\n\r\nlet s = \"😀\" ++ f x\r\n" @?= [[(2, 18, 2, 19, 1, "syntax/juxtaposition")]]
+      at [] "module A\r\nexport { s }\r\nlet s = \"😀\" ++ f x\r\n" @?= [[(2, 18, 2, 19, 1, "syntax/juxtaposition")]]
   , testCase "a diagnostic at the end of a CRLF line stays on the line" $
-      at [] "module A (a)\r\n\r\nfn a(x: Int): Int = (x + \r\n"
+      at [] "module A\r\nexport { a }\r\nfn a(x: Int): Int = (x + \r\n"
         @?= [[(2, 20, 2, 21, 1, "lex/unclosed-bracket"), (2, 24, 2, 24, 1, "syntax/expected-expression")]]
   , testCase "wide characters of the BMP are one unit" $
-      at [] "module A (s)\n\nlet s = \"中文\" ++ f x\n" @?= [[(2, 18, 2, 19, 1, "syntax/juxtaposition")]]
+      at [] "module A\nexport { s }\nlet s = \"中文\" ++ f x\n" @?= [[(2, 18, 2, 19, 1, "syntax/juxtaposition")]]
   ]
   where
-    tabbed = "module A (a)\n\nfn a(xs: [Int]): Int = {\n\tlet s = \"😀😀\"; f x\n}\n"
+    tabbed = "module A\nexport { a }\nfn a(xs: [Int]): Int {\n\tlet s = \"😀😀\"; f x\n}\n"
     at encodings text = map summaries (published a (run [initialize encodings, didOpen a "curly" 1 text]))
 
 -- ---------------------------------------------------------------------------
@@ -297,7 +291,7 @@ session =
   [ initialize [], notify "initialized" (JObject [])
   , didOpen a "curly" 1 broken
   , request 2 "textDocument/hover" (JObject [])
-  , didChange a 2 ("module A (s)\n\nlet s = \"😀\" ++ f x\n")
+  , didChange a 2 ("module A\nexport { s }\nlet s = \"😀\" ++ f x\n")
   , didChange a 3 fixed
   , didChange a 4 broken
   , shutdown, exit ]

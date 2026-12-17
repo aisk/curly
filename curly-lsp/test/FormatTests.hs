@@ -44,7 +44,7 @@ range e = (,,,) <$> n ["range", "start", "line"] <*> n ["range", "start", "chara
 
 samples :: [(String, Text)]
 samples =
-  [ ("spacing", "module A(a)\n\nfn a(x:Int):Int {\n      let y=x+1;\n  y*2\n}\n")
+  [ ("spacing", "module A\nexport { a }\nfn a(x:Int):Int {\n      let y=x+1;\n  y*2\n}\n")
   , ("only the last line", "fn f(x) = x\nfn g(x)=x")
   , ("only the first line", "fn  f(x) = x\nfn g(x) = x\n")
   , ("characters outside the BMP before the change", "let s = \"😀😀\"; let t=s\nlet u = \"😀\"   ++   s\n")
@@ -60,7 +60,7 @@ tests = testGroup "formatting"
       [ testCase (name ++ ", " ++ show enc) $ do
           let expected = either (error . show) id (formatSource defaultFormatOptions src)
           assertBool "the sample is formatted already" (expected /= src)
-          apply enc src (formattingEdits enc [] src) @?= expected
+          apply enc src (formattingEdits enc src) @?= expected
       | (name, src) <- samples, enc <- [Utf16, Utf32] ]
   , testCase "one edit, from the first changed line to the last" $ do
       let src = "fn f(x) = x\nfn g(x) = x\nfn  h(x)=x\nfn  i(x)=x\nfn j(x) = x\n"
@@ -93,11 +93,7 @@ tests = testGroup "formatting"
       results 2 out ++ results 3 out @?= [JNull, JNull]
   , testCase "a Haskell file that names the preprocessor is formatted, its header kept" $ do
       let hs = "file:///work/Pre.hs"
-          src = "{-# OPTIONS_GHC -F -pgmF curly #-}\nmodule Pre(p)\nfn p(x)=x\n"
+          src = "{-# OPTIONS_GHC -F -pgmF curly #-}\nmodule Pre\nexport {p}\nfn p(x)=x\n"
           out = run [initialize [], didOpen hs "haskell" 1 src, format 2 hs]
-      map (apply Utf16 src) (results 2 out) @?= ["{-# OPTIONS_GHC -F -pgmF curly #-}\nmodule Pre (p)\nfn p(x) = x\n"]
-  , testCase "the extensions of the server's command line are used" $ do
-      let src = "let q=[text|a  b|]\n"
-      formattingEdits Utf16 [] src @?= JNull
-      apply Utf16 src (formattingEdits Utf16 ["QuasiQuotes"] src) @?= "let q = [text|a  b|]\n"
+      map (apply Utf16 src) (results 2 out) @?= ["{-# OPTIONS_GHC -F -pgmF curly #-}\nmodule Pre\nexport { p }\nfn p(x) = x\n"]
   ]

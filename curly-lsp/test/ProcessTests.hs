@@ -57,12 +57,12 @@ sessions =
       path ["result", "capabilities", "textDocumentSync", "change"] reply @?= Just (JInt 1)
       send input (notify "initialized" (JObject []))
 
-      send input (didOpen uri "curly" 1 "module A (a)\n\nfn a(xs: [Int]): Int = {\n\tlet s = \"😀😀\"; f x\n}\n")
+      send input (didOpen uri "curly" 1 "module A\nexport { a }\nfn a(xs: [Int]): Int {\n\tlet s = \"😀😀\"; f x\n}\n")
       first <- receive output
       field "method" first @?= Just (JString "textDocument/publishDiagnostics")
       map summaries (published uri [first]) @?= [[(3, 0, 3, 1, 2, "lex/tab"), (3, 19, 3, 20, 1, "syntax/juxtaposition")]]
 
-      send input (didChange uri 2 "module A (a)\n\nfn a(xs: [Int]): Int = {\n    let s = \"😀😀\"; f(s)\n}\n")
+      send input (didChange uri 2 "module A\nexport { a }\nfn a(xs: [Int]): Int {\n    let s = \"😀😀\"; f(s)\n}\n")
       second <- receive output
       map summaries (published uri [second]) @?= [[]]
       path ["params", "version"] second @?= Just (JInt 2)
@@ -71,7 +71,7 @@ sessions =
       hover <- receive output
       (path ["error", "code"] hover, field "id" hover) @?= (Just (JInt (-32601)), Just (JInt 2))
 
-      send input (didChange uri 3 "module A (a)\n\nfn a(): Int = (1 +\n")
+      send input (didChange uri 3 "module A\nexport { a }\nfn a(): Int = (1 +\n")
       third <- receive output
       map (length . summaries) (published uri [third]) @?= [2]
       send input (didClose uri)
@@ -103,7 +103,7 @@ sessions =
   , testCase "lint options on the command line" $ withServer ["--no-lint=nullary-lambda"] $ \input output _ -> do
       send input (initialize [])
       _ <- receive output
-      send input (didOpen uri "curly" 1 "module A (s)\n\nlet s = g(() => 9)\n")
+      send input (didOpen uri "curly" 1 "module A\nexport { s }\nlet s = g(() => 9)\n")
       first <- receive output
       map summaries (published uri [first]) @?= [[]]
   , testCase "--version, --help and a wrong option" $ do
@@ -154,8 +154,8 @@ isLog prefix m =
 -- has a hint for.
 program, programFixed :: Text
 program = T.unlines
-  [ "module Main (main)"
-  , ""
+  [ "module Main"
+  , "export { main }"
   , "fn count(x: Int): Int {"
   , "\tlet s = \"😀😀\"; x + s"
   , "}"

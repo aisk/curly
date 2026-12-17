@@ -49,8 +49,8 @@ tests = testGroup "hls" [testGroup "a scripted peer" scripted, real]
 -- The scripted peer
 
 aText, bText :: Text
-aText = "module A (twice, mistake)\n\nimport B (helper)\n\nfn twice(n: Int): Int = helper(n) + helper(n)\n\nfn mistake() = () => 1\n"
-bText = "module B (helper)\n\nfn helper(n: Int): Int = n * 2\n"
+aText = "module A\nexport { twice, mistake }\nimport B { helper }\n\nfn twice(n: Int): Int = helper(n) + helper(n)\n\nfn mistake() = () => 1\n"
+bText = "module B\nexport { helper }\nfn helper(n: Int): Int = n * 2\n"
 
 -- | A workspace with two modules and their generated files, and a
 -- directory for the peer to write to.
@@ -179,7 +179,7 @@ scripted =
         case messages "window/showMessage" got of
           [(2, text)] -> assertBool (T.unpack text) ("could not be started" `T.isInfixOf` text)
           other -> assertFailure (show other)
-        send input (didChange aUri 2 "module A (a)\n\nfn a(): Int = f x\n")
+        send input (didChange aUri 2 "module A\nexport { a }\nfn a(): Int = f x\n")
         changed <- receiveUntil output (isPublish aUri (const True))
         map summaries (published aUri changed) @?= [[(2, 16, 2, 17, 1, "syntax/juxtaposition")]]
         send input (request 2 "textDocument/hover" (JObject
@@ -272,7 +272,7 @@ session hls ghc cabal = do
       bin = dir </> "bin"
       pidFile = dir </> "hls.pid"
   -- the project: a copy of the example, translated
-  forM_ ["cabal.project", "wordfreq.cabal", "src/Main.curly", "src/WordFreq/Count.curly"] $ \f -> do
+  forM_ ["cabal.project", "curly.toml", "wordfreq.cabal", "src/Main.curly", "src/WordFreq/Count.curly"] $ \f -> do
     createDirectoryIfMissing True (takeDirectory (proj </> f))
     copyFile (".." </> "examples" </> "gen-dir" </> f) (proj </> f)
   (built, _, problems) <- runTimed 60 ((proc "curly" ["build", "-q"]) { cwd = Just proj }) ""
@@ -350,40 +350,40 @@ session hls ghc cabal = do
     running <- getMonotonicTime
 
     -- hover: the first answer comes when the project is loaded
-    (hover, _) <- askUntil c 300 "textDocument/hover" (at mainUri 9 17) (/= JNull)
+    (hover, _) <- askUntil c 300 "textDocument/hover" (at mainUri 11 17) (/= JNull)
     loaded <- getMonotonicTime
     let hoverText = fromMaybe "" (path ["contents", "value"] hover >>= asText)
-    assertBool ("the type in curly notation: " ++ T.unpack hoverText) ("countWords : String -> Map<String, Int>" `T.isInfixOf` hoverText)
+    assertBool ("the type in curly notation: " ++ T.unpack hoverText) ("countWords : Text -> Map<Text, Int>" `T.isInfixOf` hoverText)
     assertBool ("the source, not the generated file: " ++ T.unpack hoverText)
                (T.pack countFile `T.isInfixOf` hoverText && not ("gen/" `T.isInfixOf` hoverText))
-    field "range" hover @?= field "range" (location mainUri (9, 15) (9, 25))
-    (_, hoverTime) <- timed (ask c "textDocument/hover" (at mainUri 11 16))
+    field "range" hover @?= field "range" (location mainUri (11, 15) (11, 25))
+    (_, hoverTime) <- timed (ask c "textDocument/hover" (at mainUri 13 20))
 
     -- definitions: in the module, and in another one
-    (same, sameTime) <- timed (ask c "textDocument/definition" (at mainUri 9 28))
-    same @?= JArray [location mainUri (5, 3) (5, 9)]
-    (other, otherWait) <- askUntil c 60 "textDocument/definition" (at mainUri 9 17) (`notElem` [JNull, JArray []])
-    other @?= JArray [location countUri (17, 3) (17, 13)]
+    (same, sameTime) <- timed (ask c "textDocument/definition" (at mainUri 11 28))
+    same @?= JArray [location mainUri (7, 3) (7, 9)]
+    (other, otherWait) <- askUntil c 60 "textDocument/definition" (at mainUri 11 17) (`notElem` [JNull, JArray []])
+    other @?= JArray [location countUri (14, 10) (14, 20)]
 
     -- references: in the module, and from the definition in the other module
     let including = JObject [("includeDeclaration", JBool True)]
         references uri l ch = case at uri l ch of
           JObject members -> JObject (members ++ [("context", including)])
           v -> v
-    (local, referencesTime) <- timed (ask c "textDocument/references" (references mainUri 9 8))
-    local @?= JArray [location mainUri (9, 6) (9, 12), location mainUri (10, 15) (10, 21)]
-    (across, acrossWait) <- askUntil c 60 "textDocument/references" (references countUri 17 5)
-      (\r -> location mainUri (9, 15) (9, 25) `elem` fromMaybe [] (asArray r))
-    assertBool ("the definition itself: " ++ show across) (location countUri (17, 3) (17, 13) `elem` fromMaybe [] (asArray across))
+    (local, referencesTime) <- timed (ask c "textDocument/references" (references mainUri 11 8))
+    local @?= JArray [location mainUri (11, 6) (11, 12), location mainUri (12, 15) (12, 21)]
+    (across, acrossWait) <- askUntil c 60 "textDocument/references" (references countUri 14 12)
+      (\r -> location mainUri (11, 15) (11, 25) `elem` fromMaybe [] (asArray r))
+    assertBool ("the definition itself: " ++ show across) (location countUri (14, 10) (14, 20) `elem` fromMaybe [] (asArray across))
 
     -- a type error, behind a character that is two UTF-16 units
     before <- seen c
-    let wrong = T.replace "putStrLn(c.word ++ \": \" ++ show(c.times))" "putStrLn(\"😀\" ++ c.times)" mainText
+    let wrong = T.replace "TIO.putStrLn(c.word <> \": \" <> tshow(c.times))" "TIO.putStrLn(\"😀\" <> c.times)" mainText
     assertBool "the example has the line" (wrong /= mainText)
     (planted, errorTime) <- timed $ do
       send input (didChange mainUri 2 wrong)
       diagnosticsOf mainUri before "the type error" (not . null . typeErrors)
-    map (\(l1, c1, l2, c2, _, _) -> (l1, c1, l2, c2)) (typeErrors (fromMaybe JNull (field "params" planted))) @?= [(11, 21, 11, 28)]
+    map (\(l1, c1, l2, c2, _, _) -> (l1, c1, l2, c2)) (typeErrors (fromMaybe JNull (field "params" planted))) @?= [(13, 25, 13, 32)]
     let errorSources = [s | d <- fromMaybe [] (path ["params", "diagnostics"] planted >>= asArray), Just s <- [field "source" d >>= asText]]
     assertBool ("from the type checker: " ++ show errorSources) (errorSources == ["typecheck"])
     corrected <- seen c
@@ -392,24 +392,24 @@ session hls ghc cabal = do
       diagnosticsOf mainUri corrected "the error to go" (null . typeErrors)
 
     -- completion: a name of the Prelude, a name of the other module, a qualified name
-    let typed = T.replace "    putStrLn(c.word" "    putStrL\n    countW\n    putStrLn(c.word" mainText
+    let typed = T.replace "    TIO.putStrLn(c.word" "    putStrL\n    countW\n    TIO.putStrLn(c.word" mainText
         labels r = [l | i <- items r, Just l <- [field "label" i >>= asText]]
         items r = fromMaybe [] (asArray r) ++ fromMaybe [] (field "items" r >>= asArray)
     send input (didChange mainUri 4 typed)
-    (prelude, completionTime) <- timed (ask c "textDocument/completion" (at mainUri 11 11))
+    (prelude, completionTime) <- timed (ask c "textDocument/completion" (at mainUri 13 11))
     assertBool ("putStrLn among " ++ show (labels prelude)) ("putStrLn" `elem` labels prelude)
     assertBool "nothing that edits" (all (\i -> all (\k -> field k i == Nothing) ["textEdit", "additionalTextEdits", "command"]) (items prelude))
     resolved <- ask c "completionItem/resolve" (head [i | i <- items prelude, field "label" i == Just (JString "putStrLn")])
     let detail = fromMaybe "" (field "detail" resolved >>= asText)
     assertBool ("the type of the item in curly notation: " ++ show detail) (": String -> IO<()>" `T.isPrefixOf` detail)
-    imported <- ask c "textDocument/completion" (at mainUri 12 10)
+    imported <- ask c "textDocument/completion" (at mainUri 14 10)
     assertBool ("countWords among " ++ show (labels imported)) ("countWords" `elem` labels imported)
     send input (didChange mainUri 5 mainText)
     send input (didOpen countUri "curly" 1 countText)
-    let partial = T.replace "M.insertWith((+), w, 1)" "M.insertW((+), w, 1)" countText
+    let partial = T.replace "M.insertWith((+), w, 1, seen)" "M.insertW((+), w, 1, seen)" countText
     assertBool "the example has the call" (partial /= countText)
     send input (didChange countUri 2 partial)
-    qualified <- ask c "textDocument/completion" (at countUri 18 22)
+    qualified <- ask c "textDocument/completion" (at countUri 15 30)
     assertBool ("insertWith among " ++ show (labels qualified)) ("insertWith" `elem` labels qualified)
     send input (didChange countUri 3 countText)
 

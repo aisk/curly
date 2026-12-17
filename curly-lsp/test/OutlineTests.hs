@@ -46,47 +46,47 @@ linesOf src = [(symName s, posLine (spanStart (symSpan s)), posLine (spanEnd (sy
 
 sample :: Text
 sample = T.unlines
-  [ "module Shapes (Shape(..), area)"            -- 1
+  [ "module Shapes"   -- 1
   , ""
-  , "import Data.List (sortOn)"                  -- 3
-  , "import qualified Data.Map as M"
+  , "import Data.List { sortOn }"   -- 3
+  , "import Data.Map as M"
   , ""
-  , "/// A shape."                               -- 6
-  , "data Shape"
-  , "  = Circle(Double)"
-  , "  | Rect { width: Double, height: Double }"
-  , "  deriving (Show)"                          -- 10
+  , "/// A shape."
+  , "export data Shape deriving Show {"   -- 7
+  , "  Circle(Double),"
+  , "  Rect { width: Double, height: Double },"
+  , "}"   -- 10
   , ""
-  , "data Point { x: Int, y: Int }"              -- 12
+  , "data Point { x: Int, y: Int }"
   , ""
-  , "newtype Wrapper<a> = Wrapper(a)"            -- 14
+  , "newtype Wrapper<a>(a)"
   , ""
-  , "type Name = String"                         -- 16
+  , "type Name = String"
   , ""
-  , "area : Shape -> Double"                     -- 18
-  , "fn area(Circle(r)) = pi * r * r"
-  , "fn area(Rect { width, height }) = width * height"   -- 20
+  , "export fn area(s: Shape): Double = match (s) {"   -- 18
+  , "  Circle(r) -> pi * r * r"
+  , "  Rect { width, height } -> width * height"   -- 20
+  , "}"
   , ""
-  , "fn total(shapes: [Shape]): Double {"        -- 22
-  , "  fn one(s) = area(s)"
-  , "  let sorted = sortOn(one, shapes)"
-  , "  sum(map(one, sorted))"
-  , "} where {"                                  -- 26
+  , "fn total(shapes: [Shape]): Double {"   -- 23
   , "  let unit = 1.0"
-  , "  fn scale(v) = v * unit"
-  , "}"                                          -- 29
+  , "  fn one(s: Shape): Double {"   -- 25
+  , "    let scale = unit"
+  , "    area(s) * scale"
+  , "  }"
+  , "  sum(map(one, sortOn(one, shapes)))"
+  , "}"   -- 30
   , ""
-  , "let limit: Int = 10"                        -- 31
+  , "let limit: Int = 10"
   , ""
-  , "class Sized<a> {"                           -- 33
-  , "  size : a -> Int"
-  , "  fn size(_) = 0"
-  , "  bigger : a -> a -> Bool"
-  , "}"                                          -- 37
+  , "class Sized<a> {"   -- 34
+  , "  fn size(x: a): Int"   -- 35
+  , "  fn bigger(x: a, y: a): Bool = size(x) > size(y)"
+  , "}"
   , ""
-  , "instance Sized<Shape> {"                    -- 39
-  , "  fn size(s) = 1"
-  , "}"                                          -- 41
+  , "instance Sized<Shape> {"   -- 39
+  , "  fn size(s) = 1"   -- 40
+  , "}"
   ]
 
 symbolTests :: [TestTree]
@@ -97,50 +97,45 @@ symbolTests =
             [ leaf "constructor" "Circle"
             , Shown "constructor" "Rect" [leaf "field" "width", leaf "field" "height"] ]
         , Shown "struct" "Point" [leaf "field" "x", leaf "field" "y"]
-        , Shown "struct" "Wrapper" [leaf "constructor" "Wrapper"]
+        , leaf "struct" "Wrapper"
         , leaf "type" "Name"
         , leaf "function" "area"
-        , Shown "function" "total" [leaf "function" "one", leaf "variable" "unit", leaf "function" "scale"]
+        , Shown "function" "total" [leaf "function" "one"]
         , leaf "variable" "limit"
         , Shown "interface" "Sized<a>" [leaf "method" "size", leaf "method" "bigger"]
         , Shown "object" "instance Sized<Shape>" [leaf "method" "size"]
         ]
-  , testCase "a signature and the clauses of its function are one symbol" $ do
-      lookup3 "area" (linesOf sample) @?= Just (18, 20)
-      lookup3 "total" (linesOf sample) @?= Just (22, 29)
+  , testCase "the lines of a declaration, its documentation not included" $ do
+      lookup3 "area" (linesOf sample) @?= Just (18, 21)
+      lookup3 "total" (linesOf sample) @?= Just (23, 30)
       lookup3 "Shape" (linesOf sample) @?= Just (7, 10)
   , testCase "functions of the same name that do not follow each other stay apart" $
-      outline "fn f(0) = 1\nlet x = 2\nfn f(n) = n\n" @?= [leaf "function" "f", leaf "variable" "x", leaf "function" "f"]
+      outline "fn f(a) = a\nlet x = 2\nfn f(n) = n\n" @?= [leaf "function" "f", leaf "variable" "x", leaf "function" "f"]
   , testCase "other declarations" $
       outline (T.unlines
-        [ "{-# LANGUAGE TypeFamilies #-}"
-        , "module M (go)"
+        [ "module M"
+        , "export { go }"
         , "infixl 6 <+>"
-        , "(<+>) : Int -> Int -> Int"
-        , "fn (<+>)(a, b) = a + b"
+        , "@inline"
+        , "fn (<+>)(a: Int, b: Int): Int = a + b"
         , "let (p, q) = (1, 2)"
-        , "data Expr<a> where {"
-        , "  Lit : Int -> Expr<Int>"
-        , "  Pair, Both : { left: a, right: a } -> Expr<a>"
+        , "data Expr<a> {"
+        , "  Lit(Int): Expr<Int>,"
+        , "  Pair { left: a, right: a }: Expr<a>,"
         , "}"
         , "type family Elem<c>"
-        , "pattern Zero = 0"
-        , "foreign import ccall \"math.h sin\" c_sin : Double -> Double"
-        , "data Void"
+        , "export opaque data Void"
         ]) @?=
         [ leaf "function" "<+>"
         , leaf "variable" "(p, q)"
         , Shown "struct" "Expr"
             [ leaf "constructor" "Lit"
-            , Shown "constructor" "Pair" [leaf "field" "left", leaf "field" "right"]
-            , Shown "constructor" "Both" [leaf "field" "left", leaf "field" "right"] ]
+            , Shown "constructor" "Pair" [leaf "field" "left", leaf "field" "right"] ]
         , leaf "type" "Elem"
-        , leaf "constructor" "Zero"
-        , leaf "function" "c_sin"
         , leaf "struct" "Void"
         ]
   , testCase "a file with syntax errors still has an outline" $
-      outline "fn ok(x) = x\nfn broken(x) = if (x) 1\nlet y = f x\ndata T = A | B\n" @?=
+      outline "fn ok(x) = x\nfn broken(x) = if (x) 1\nlet y = f x\ndata T { A, B }\n" @?=
         [ leaf "function" "ok", leaf "function" "broken", leaf "variable" "y"
         , Shown "struct" "T" [leaf "constructor" "A", leaf "constructor" "B"] ]
   , testCase "an empty file, and one with nothing but an error" $ do
@@ -169,10 +164,11 @@ foldTests =
   [ testCase "the sample module (lines from 1)" $
       foldsOf sample @?=
         [ (3, 4, Just "imports")
-        , (7, 10, Nothing)        -- data Shape
-        , (22, 25, Nothing)       -- the block of fn total
-        , (26, 28, Nothing)       -- the braces of its where clause
-        , (33, 36, Nothing)       -- class: the line of the closing brace stays
+        , (7, 9, Nothing)         -- data Shape: the line of the closing brace stays
+        , (18, 20, Nothing)       -- the branches of fn area
+        , (23, 29, Nothing)       -- the block of fn total
+        , (25, 27, Nothing)       -- and of the function in it
+        , (34, 36, Nothing)
         , (39, 40, Nothing)
         ]
   , testCase "brackets over several lines: the closing line stays visible" $

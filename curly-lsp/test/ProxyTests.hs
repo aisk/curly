@@ -13,7 +13,6 @@ import Data.Char (isAlphaNum)
 import Data.IORef
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
-import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -63,15 +62,15 @@ bGen = "file:///work/gen/B.hs"
 
 aText, bText :: Text
 aText = T.unlines
-  [ "module A (twice, greet)"
-  , ""
-  , "import B (helper)"
+  [ "module A"
+  , "export { twice, greet }"
+  , "import B { helper }"
   , ""
   , "fn twice(n: Int): Int = helper(n) + helper(n)"
   , ""
   , "fn greet(name: String): String = \"😀😀\" ++ name"
   ]
-bText = "module B (helper)\n\nfn helper(n: Int): Int = n * 2\n"
+bText = "module B\nexport { helper }\nfn helper(n: Int): Int = n * 2\n"
 
 -- | The Haskell the proxy has to hand over for a source.
 haskellOf :: FilePath -> Text -> Text
@@ -185,10 +184,12 @@ sourceMaps :: [TestTree]
 sourceMaps =
   [ testCase "every name of the source is found at its place in the generated text" $
       forM_ [aText, bText, shifted] $ \source -> do
-        let parsed = parseModuleWith [] source
+        let parsed = parseModule source
             haskell = haskellOf "/work/gen/M.hs" source
-            sm = sourceMap (parseExtensions parsed) haskell
-            names = [t | t <- nodeTokens (parseTree parsed), tokKind t `elem` [TkVarId, TkConId], not (tokAuto t)]
+            sm = sourceMap haskell
+            -- the names of an export list are in the header of the translation
+            exportLines = [n | (n, l) <- zip [1 ..] (T.lines source), "export {" `T.isPrefixOf` l]
+            names = [t | t <- nodeTokens (parseTree parsed), tokKind t `elem` [TkVarId, TkConId], not (tokAuto t), posLine (spanStart (tokSpan t)) `notElem` exportLines]
         assertBool "the fixture has names" (length names > 5)
         forM_ names $ \t -> do
           let Span s e = tokSpan t
@@ -200,9 +201,9 @@ sourceMaps =
                      (tokText t `T.isSuffixOf` before
                       && not (maybe False (isAlphaNum . snd) (T.unsnoc (T.dropEnd (T.length (tokText t)) before))))
   , testCase "a position is a line from 0 and UTF-16 units of the physical line" $ do
-      let source = "module M (s, t)\n\nlet s: String = \"😀\"; let t: String = s\n"
+      let source = "module M\nexport { s, t }\nlet s: String = \"😀\"; let t: String = s\n"
           haskell = haskellOf "/work/gen/M.hs" source
-          sm = sourceMap S.empty haskell
+          sm = sourceMap haskell
           -- behind the last `s`: column 41 in code points
           (line, character) = physicalPosition sm (3, 41)
           physical = T.splitOn "\n" haskell !! line
@@ -212,22 +213,22 @@ sourceMaps =
       T.takeEnd 4 (T.take codePoints physical) @?= " = s"
   , testCase "a position between tokens stays in the white space between them" $ do
       let haskell = haskellOf "/work/gen/A.hs" aText
-          sm = sourceMap S.empty haskell
+          sm = sourceMap haskell
           -- inside the parentheses of `helper(n)`, behind the `(`
           offset = physicalOffset sm (5, 32)
       assertBool "nothing but blanks around it" (T.all (== ' ') (T.take 1 (T.drop (offset - 1) haskell)))
   , testCase "a line that has no token maps below the last one that has" $ do
       let haskell = haskellOf "/work/gen/A.hs" aText
-          sm = sourceMap S.empty haskell
+          sm = sourceMap haskell
       physicalPosition sm (6, 1) @?= (fst (physicalPosition sm (5, 1)) + 1, 0)
   ]
   where
     -- annotations that the translation moves into a signature, so that
     -- columns shift and COLUMN pragmas appear
     shifted = T.unlines
-      [ "module M (area, describe)"
-      , ""
-      , "data Shape = Circle { radius: Double } | Square { side: Double }"
+      [ "module M"
+      , "export { area, describe }"
+      , "data Shape { Circle { radius: Double }, Square { side: Double } }"
       , ""
       , "fn area(s: Shape): Double = match (s) {"
       , "  Circle { radius } -> pi * radius * radius"
@@ -245,23 +246,23 @@ projects :: [TestTree]
 projects =
   [ testCase "the manifest names the pairs; a source it does not know goes by its path" $ do
       dir <- scratch "project-manifest"
-      write (dir </> "lib/Data/Queue.curly") "module Data.Queue ()\n"
-      write (dir </> "src/New.curly") "module New ()\n"
-      write (dir </> "src/.hidden/Skip.curly") "module Skip ()\n"
+      write (dir </> "lib/Data/Queue.curly") "module Data.Queue\n"
+      write (dir </> "src/New.curly") "module New\n"
+      write (dir </> "src/.hidden/Skip.curly") "module Skip\n"
       write (dir </> "gen/Data/Queue.hs") "module Data.Queue where\n"
       write (dir </> "gen/.curly-manifest") "curly-manifest 1\nversion\t0.1.0.0\noptions\tline-path=relative\nfile\t0123456789abcdef\tData/Queue.hs\tlib/Data/Queue.curly\nfile\tffff\t../evil.hs\tsrc/Evil.curly\n"
       Scan found <- scanProject (ScanRequest dir defaultLayout)
       found @?=
-        [ Module (dir </> "lib/Data/Queue.curly") (dir </> "gen/Data/Queue.hs") True (Just "module Data.Queue ()\n")
-        , Module (dir </> "src/New.curly") (dir </> "gen/New.hs") False (Just "module New ()\n") ]
+        [ Module (dir </> "lib/Data/Queue.curly") (dir </> "gen/Data/Queue.hs") True (Just "module Data.Queue\n")
+        , Module (dir </> "src/New.curly") (dir </> "gen/New.hs") False (Just "module New\n") ]
   , testCase "the packages below the root, with another output directory" $ do
       dir <- scratch "project-packages"
       write (dir </> "cabal.project") "packages: one two\n"
       write (dir </> "one/one.cabal") "name: one\n"
-      write (dir </> "one/src/A.curly") "module A ()\n"
+      write (dir </> "one/src/A.curly") "module A\n"
       write (dir </> "one/out/A.hs") ""
       write (dir </> "two/two.cabal") "name: two\n"
-      write (dir </> "two/code/B.curly") "module B ()\n"
+      write (dir </> "two/code/B.curly") "module B\n"
       Scan found <- scanProject (ScanRequest dir (Layout "out" ["src", "code"]))
       [(modSource m, modOutput m, modExists m) | m <- found] @?=
         [ (dir </> "one/src/A.curly", dir </> "one/out/A.hs", True)
@@ -331,7 +332,7 @@ starting =
       assertBool "the pragma" ("{-# LINE 1 \"/work/gen/A.hs\" #-}" `T.isPrefixOf` haskellOf "/work/gen/A.hs" aText)
   , testCase "the editor's text counts, not the file's; a module that does not translate is left out" $ do
       let edited = T.replace "helper(n) + helper(n)" "helper(n)" aText
-          broken = [head modules, (modules !! 1) { modText = Just "module B (helper\n" }]
+          broken = [head modules, (modules !! 1) { modText = Just "module B\nexport { helper\n" }]
       (_, _, opened) <- ready (hlsOn []) broken edited
       [path ["params", "textDocument", "text"] m | m <- withMethod "textDocument/didOpen" opened]
         @?= [Just (JString (haskellOf "/work/gen/A.hs" edited))]
@@ -391,7 +392,7 @@ documents =
   , testCase "a new module is opened, a module that is gone is closed, a file that changed is sent" $ do
       (driver, _, _) <- ready (hlsOn []) modules aText
       _ <- client driver (didSave aUri)
-      let c = Module "/work/src/C.curly" "/work/gen/C.hs" True (Just "module C (c)\n\nlet c: Int = 1\n")
+      let c = Module "/work/src/C.curly" "/work/gen/C.hs" True (Just "module C\nexport { c }\nlet c: Int = 1\n")
           b' = (modules !! 1) { modText = Just (bText <> "\nlet extra: Int = 2\n") }
       (_, e1) <- event driver (Scanned (Scan [head modules, b', c]))
       [(field "method" m, path ["params", "textDocument", "uri"] m) | m <- toServer e1]
@@ -430,7 +431,7 @@ diagnostics =
           assertBool ("the hint: " ++ T.unpack m) ("let line <- getLine()" `T.isInfixOf` m)
         other -> assertFailure (show other)
   , testCase "a tab counts as GHC counts it" $ do
-      let text = "module A (v)\n\nlet v: Int =\n\t1 + nope\n"
+      let text = "module A\nexport { v }\nlet v: Int =\n\t1 + nope\n"
       (driver, generation, _) <- ready (hlsOn []) modules text
       -- behind a tab the first column is 9
       (out, _) <- server driver generation (publishFor aGen [diagnostic (3, 12) (3, 16) "Variable not in scope: nope"])
@@ -754,7 +755,7 @@ failures =
         other -> assertFailure (show other)
       effects @?= []
       -- curly's own diagnostics as ever, and no new attempt
-      (diag, later) <- client driver (didChange aUri 2 "module A (a)\n\nfn a(): Int = f x\n")
+      (diag, later) <- client driver (didChange aUri 2 "module A\nexport { a }\nfn a(): Int = f x\n")
       (fmap (map (\(l, c, _, _, source) -> (l, c, source))) (shown aUri diag), later) @?= (Just [(2, 16, "curly")], [])
       (saved', quiet) <- client driver (didSave aUri)
       (messages "window/showMessage" saved', quiet) @?= ([], [])

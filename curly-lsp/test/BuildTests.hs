@@ -66,9 +66,9 @@ tshow :: Int -> Text
 tshow = T.pack . show
 
 clean, warned, plus :: Text
-clean = "module A (f)\n\nfn f(x: Int): Int = x + 1\n"
+clean = "module A\nexport { f }\nfn f(x: Int): Int = x + 1\n"
 -- a lint warning of curly on line 3, a type error for GHC on line 4
-warned = "module A (s, f)\n\nlet s = g(() => 9)\nfn f(x: Int): Int = x + \"1\"\n"
+warned = "module A\nexport { s, f }\nlet s = g(() => 9)\nfn f(x: Int): Int = x + \"1\"\n"
 plus = "• Couldn't match type ‘[Char]’ with ‘Int’\n      Expected: Int\n        Actual: String"
 
 codes :: Value -> [Text]
@@ -196,13 +196,13 @@ publishing =
       let cfg = defaultConfig { cfgSettings = defaultSettings { setBuild = True, setRawMessages = True } }
       message (drive cfg (input [initializeWith (Just root) JNull] ++ events)) @?= Just mismatch
   , testCase "files that are not open; only curly sources" $ do
-      let pgmf = "{-# OPTIONS_GHC -F -pgmF curly #-}\nmodule D (d)\n\nlet d = 1\n"
+      let pgmf = "{-# OPTIONS_GHC -F -pgmF curly #-}\nmodule D\nexport { d }\nlet d = 1\n"
           output = T.concat
             [ ghc "src/B.curly" 3 1 "warning: [-Wunused-imports]" "The import of ‘Data.List’ is redundant" 16
             , ghc "src/C.hs" 1 1 "error: [GHC-88464]" "Variable not in scope: x" 1
             , ghc "app/D.hs" 4 5 "error: [GHC-88464]" "Variable not in scope: y" 1
             , ghc "src/Gone.curly" 1 1 "error:" "m" 1 ]
-          files = [("/work/src/B.curly", "module B (f)\n\nimport Data.List\n"), ("/work/src/C.hs", "module C where\nx = y\n"), ("/work/app/D.hs", pgmf)]
+          files = [("/work/src/B.curly", "module B\nexport { f }\nimport Data.List\n"), ("/work/src/C.hs", "module C where\nx = y\n"), ("/work/app/D.hs", pgmf)]
           steps = session (input [didOpen a "curly" 1 clean] ++ [result 1 output files])
           out = sent steps
       map summaries (published b out) @?= [[(2, 0, 2, 16, 2, "-Wunused-imports")]]
@@ -235,7 +235,7 @@ publishing =
   , testCase "curly's own diagnostics in the output: not twice for an open document, shown for another file" $ do
       let output = ghc "src/A.curly" 3 11 "warning: [lint/nullary-lambda]" "a lambda without parameters" 2
                 <> ghc "src/B.curly" 3 11 "error: [syntax/juxtaposition]" "juxtaposition is not function application" 1
-          steps = session (input [didOpen a "curly" 1 warned] ++ [result 1 output [("/work/src/A.curly", warned), ("/work/src/B.curly", "module B (v)\n\nlet v = f x\n")]])
+          steps = session (input [didOpen a "curly" 1 warned] ++ [result 1 output [("/work/src/A.curly", warned), ("/work/src/B.curly", "module B\nexport { v }\nlet v = f x\n")]])
       map codes (published a (sent steps)) @?= [["lint/nullary-lambda"], ["lint/nullary-lambda"]]
       map summaries (published b (sent steps)) @?= [[(2, 10, 2, 11, 1, "syntax/juxtaposition")]]
       map (map (field "source") . items) (published b (sent steps)) @?= [[Just (JString "curly")]]
@@ -273,7 +273,7 @@ publishing =
 
 -- Line 4 has a tab, then two characters outside the Basic Multilingual Plane.
 tabbed :: Text
-tabbed = "module Tabs (f)\n\nfn f(x: Int): Int {\n\tlet s = \"😀😀\"; x + s\n}\n"
+tabbed = "module Tabs\nexport { f }\nfn f(x: Int): Int {\n\tlet s = \"😀😀\"; x + s\n}\n"
 
 positions :: [TestTree]
 positions =
@@ -318,13 +318,13 @@ positions =
 -- ---------------------------------------------------------------------------
 
 three :: Text
-three = "module A (f, g, h)\n\nfn f(x: Int): Int = x + \"1\"\n\nfn g(x: Int): Int = x + \"2\"\n\nfn h(x: Int): Int = x + \"3\"\n"
+three = "module A\nexport { f, g, h }\nfn f(x: Int): Int = x + \"1\"\n\nfn g(x: Int): Int = x + \"2\"\n\nfn h(x: Int): Int = x + \"3\"\n"
 
 edits :: [TestTree]
 edits =
   [ testCase "diagnostics above the edit stay, below it move, on it go" $ do
       let output = T.concat [ghc "src/A.curly" l 25 "error: [GHC-83865]" plus 3 | l <- [3, 5, 7]]
-          edited = "module A (f, g, h)\n\nfn f(x: Int): Int = x + \"1\"\n\n// fixed\nfn g(x: Int): Int = x + 2\n\nfn h(x: Int): Int = x + \"3\"\n"
+          edited = "module A\nexport { f, g, h }\nfn f(x: Int): Int = x + \"1\"\n\n// fixed\nfn g(x: Int): Int = x + 2\n\nfn h(x: Int): Int = x + \"3\"\n"
           steps = session (input [didOpen a "curly" 1 three] ++ [result 1 output [("/work/src/A.curly", three)]]
                            ++ input [didChange a 2 edited, didChange a 3 three, didChange a 4 (T.replace "\"1\"" "1" three)])
       map summaries (published a (sent steps)) @?=
