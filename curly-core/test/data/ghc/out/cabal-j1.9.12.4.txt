@@ -1,5 +1,5 @@
 Warning: Unknown/unsupported 'ghc' version detected (Cabal 3.12.1.0 supports
-'ghc' version < 9.12): /home/asaka/.ghcup/bin/ghc-9.12.4 is version 9.12.4
+'ghc' version < 9.12): /usr/local/bin/ghc-9.12.4 is version 9.12.4
 Resolving dependencies...
 Build profile: -w ghc-9.12.4 -O1
 In order, the following will be built (use -v for more details):

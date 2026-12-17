@@ -230,7 +230,8 @@ fieldAccess s = do
     _ -> Nothing
   pure (T.concat
     [ "`", receiver, ".", name, "` is record field access: it needs a field `", name, "` in the type of `", receiver
-    , "`. There are no method calls; a function is applied as `", name, "(", receiver, ")`." ])
+    , "`. There are no method calls; a function is applied as `", name, "(", receiver, ")`, and composition is written with spaces, `"
+    , receiver, " . ", name, "`." ])
 
 -- An operator that is not in scope and has another name in Haskell.
 operatorName :: Site -> Maybe Text
