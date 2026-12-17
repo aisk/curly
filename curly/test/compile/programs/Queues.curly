@@ -1,0 +1,25 @@
+/// A program of two modules: what Data.Queue exports, and what it keeps.
+module Main
+
+import Data.Queue { Queue, Def(..), Pair, one, two, toList, (!=.) }
+import Data.Queue as Q
+
+newtype Size(Int) deriving Show
+instance Def<Size> { let def = Size(7) }
+
+fn swap(p: Pair<Int>): Pair<Int> = (snd(p), fst(p))
+
+fn describe<a>(q: Queue<a>): String where Show<a> = match (Q.lookup(0, q)) {
+  Just(x) -> "starts with " ++ show(x)
+  Nothing -> "empty"
+}
+
+fn main(): IO<()> {
+  putStrLn(describe((Q.empty : Queue<Int>)))
+  putStrLn(describe(Q.filter((x: Int) => x > 1, Q.empty)))
+  print((one, two))
+  print(swap((1, 2)))
+  print(1 !=. 2)
+  print((def : Size))
+  print(toList(Just('a')))
+}

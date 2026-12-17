@@ -1,0 +1,16 @@
+/// Template Haskell: splices, quotes and quoted names.
+module Main
+
+import Language.Haskell.TH { nameBase }
+import Powers { power }
+
+data Point { px: Int, py: Int }
+
+fn cube(x: Int): Int = $(power(3, [| x |]))
+
+fn main(): IO<()> {
+  print(cube(3))
+  putStrLn(nameBase('cube) ++ " " ++ nameBase(''Point))
+  let p = Point { px = 1, py = 2 }
+  print($([| p.px + p.py |]))
+}

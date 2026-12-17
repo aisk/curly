@@ -1,0 +1,13 @@
+25
+small
+medium
+large, half is 150
+[("a",Just 1),("c",Nothing)]
+Right (1,2)
+Left "no comma in \"12\""
+Left "not a number: \"x\""
+four
+[1,4,9]
+b is 2
+1
+13

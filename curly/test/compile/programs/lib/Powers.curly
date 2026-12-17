@@ -1,0 +1,8 @@
+/// Functions for splices, which have to live in a module of their own.
+module Powers
+
+import Language.Haskell.TH { Q, Exp }
+
+/// The n-th power of an expression, unrolled.
+export fn power(n: Int, e: Q<Exp>): Q<Exp> =
+  if (n == 0) [| 1 |] else [| $(e) * $(power(n - 1, e)) |]

@@ -1,0 +1,25 @@
+/// With `overloaded-strings = true`: literals are `Text` unless something
+/// else is asked for.
+module Main
+
+import Data.Text { Text }
+import Data.Text as T
+import Data.Text.IO as TIO
+
+data Entry deriving Show { key: Text, value: Int }
+
+fn render(e: Entry): Text = e.key <> "=" <> T.pack(show(e.value))
+
+fn kind(word: Text): String = match (word) {
+  "let" -> "keyword"
+  w | T.length(w) > 5 -> "long word"
+  _ -> "word"
+}
+
+fn main(): IO<()> {
+  let entries = [Entry { key = "a", value = 1 }, Entry { key = "b", value = 2 }]
+  TIO.putStrLn(T.intercalate(", ", map(render, entries)))
+  putStrLn(kind("let") ++ ", " ++ kind("sandwich") ++ ", " ++ kind("x"))
+  print("a default type")
+  print(entries)
+}

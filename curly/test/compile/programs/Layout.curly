@@ -1,0 +1,35 @@
+/// Positions: comments, long heads, tabs, characters outside the BMP.
+module Main
+
+fn combine<a, b>(
+  /// the first
+  first: [a],
+  // not a doc comment
+  second: [b],
+  /* inside */ limit: Int,
+): [(a, b)]
+  where Show<a>,
+        Eq<b> =
+  take(limit, zip(first, second))
+
+fn tabs(x: Int): Int {
+	let y = x + 1
+	let z	=	y * 2
+	z	+ 1
+}
+
+fn main(): IO<()> {
+  print(
+    combine(
+      [1, 2, (3 : Int)],
+      "abc",
+      2,
+    ),
+  )
+  print(tabs(4))
+  putStrLn(/* a comment */ "𝄞 日本" ++ "語" ++ show(length("𝄞")))
+  let long = 1
+    + 2
+    + 3
+  print((long : Int))
+}

@@ -1,0 +1,70 @@
+/// Blocks: binding, branching, trailing blocks.
+module Main
+
+import Control.Monad { forM, forM_, unless, when }
+import Data.IORef { modifyIORef', newIORef, readIORef }
+import Data.Map.Strict as Map { Map }
+
+fn sumTo(limit: Int): IO<Int> {
+  let total <- newIORef(0)
+  forM_([1 .. limit]) { n =>
+    when(odd(n)) {
+      modifyIORef'(total, t => t + n)
+    }
+  }
+  readIORef(total)
+}
+
+fn classify(n: Int): String {
+  let small = n < 10
+  let half = div(n, 2)
+  if (small) "small" else if (half > 50) {
+    let text = show(half)
+    "large, half is " ++ text
+  } else "medium"
+}
+
+fn lookupAll(keys: [String], env: Map<String, Int>): [(String, Maybe<Int>)] =
+  [(k, v) | let k <- keys, let v = Map.lookup(k, env), k != "skip"]
+
+fn parse(text: String): Either<String, (Int, Int)> {
+  let (first, rest) = span(c => c != ',', text)
+  when(null(rest)) { Left("no comma in " ++ show(text)) }
+  let a <- number(first)
+  let b <- number(drop(1, rest))
+  pure((a, b))
+}
+
+fn number(digits: String): Either<String, Int> = match (reads(digits)) {
+  [(n, "")] -> Right(n)
+  _ -> Left("not a number: " ++ show(digits))
+}
+
+fn main(): IO<()> {
+  let total <- sumTo(10)
+  print(total)
+  mapM_(n => putStrLn(classify(n)), [3, 30, 300])
+  let env = Map.fromList([("a", 1), ("b", 2)])
+  print(lookupAll(["a", "skip", "c"], env))
+  print(parse("1,2"))
+  print(parse("12"))
+  print(parse("1,x"))
+  let squares <- forM([1, 2, 3]) { (n: Int) =>
+    let square = n * n
+    unless(square != 4) { putStrLn("four") }
+    pure(square)
+  }
+  print(squares)
+  if (let Just(n) = Map.lookup("b", env), n > 1) {
+    putStrLn("b is " ++ show(n))
+  } else {
+    putStrLn("no b")
+  }
+  match (squares) {
+    [] -> pure(())
+    [x, ...xs] -> {
+      print(x)
+      print(sum(xs))
+    }
+  }
+}
