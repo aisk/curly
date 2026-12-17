@@ -79,6 +79,7 @@ data Facts = Facts
   { fTokens      :: [Token]                      -- identifiers and literals the output has too
   , fQuasi       :: [((Int, Int), (Int, Int))]   -- [start, end) of quasi-quotes
   , fDocs        :: S.Set (Int, Int)             -- positions of documentation comments
+  , fDocTexts    :: S.Set Text                   -- and their texts
   , fUpdates     :: [(Bool, (Int, Int))]         -- record updates: simple source?, first field name
   }
 
@@ -94,6 +95,9 @@ facts parsed = Facts
       [ (posLine p, posCol p)
       | t <- toks, tr <- tokLeading t ++ tokTrailing t, triviaKind tr == TrDocLine
       , let p = spanStart (triviaSpan tr) ]
+  , fDocTexts = S.fromList
+      [ T.strip (T.dropWhile (== '/') (triviaText tr))
+      | t <- toks, tr <- tokLeading t ++ tokTrailing t, triviaKind tr == TrDocLine ]
   , fUpdates = mapMaybe update nodes
   }
   where
@@ -103,7 +107,8 @@ facts parsed = Facts
     keywordKinds = [KModuleHeader, KModifiers, KAttribute, KImport, KDeriving, KDDeriving, KDTypeFamily, KEFor, KSVar]
     nodes = allNodes (parseTree parsed)
     -- attributes become pragmas, whose arguments are not looked for
-    allNodes n = n : concatMap allNodes [c | c <- childNodes n, nodeKind c /= KAttribute, not (unnamed n c), not (isForever n && nodeKind c == KECond)]
+    -- and the names of an `export { … }` move to the export list of the header
+    allNodes n = n : concatMap allNodes [c | c <- childNodes n, nodeKind c `notElem` [KAttribute, KExportList], not (unnamed n c), not (isForever n && nodeKind c == KECond)]
     -- a method without a body is a signature, and that does not name the parameters
     unnamed n c = nodeKind c == KParamList && nodeKind n == KDFn
       && not (any ((`elem` [KEqRhs, KEBlock]) . nodeKind) (childNodes n))
@@ -213,10 +218,10 @@ checkOutput opts source output = concat
     -- E3 -------------------------------------------------------------------
 
     lastCode = if null code then 0 else maximum (map hsOffset code)
-    -- a Haddock comment of the source (without COLUMN pragmas only its line is known)
+    -- a Haddock comment of the source (without position pragmas it is known by its text)
     isDoc t
       | full = S.member (hsLine t, hsCol t) (fDocs f)
-      | otherwise = S.member (hsLine t) (S.map fst (fDocs f))
+      | otherwise = S.member (T.strip (T.dropWhile (`elem` ("-| " :: String)) (hsText t))) (fDocTexts f)
     -- the title of a section, which stands in the export list
     isSection t = any (`T.isPrefixOf` hsText t) ["-- *", "{-*"]
     comments = concat
