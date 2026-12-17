@@ -25,6 +25,7 @@ module Curly.Ghc.Hint
   , renderHint
   ) where
 
+import Control.Applicative ((<|>))
 import Data.Char (isAlphaNum, isSpace, isUpper)
 import Data.List (find)
 import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe)
@@ -35,6 +36,7 @@ import Curly.Cst
 import Curly.Ghc.Output
 import Curly.Ghc.Site
 import Curly.Parser (ParseResult (..))
+import Curly.Position
 import Curly.Token
 
 data Hint = Hint
@@ -129,6 +131,7 @@ rules =
   , ("hint/single-quotes", singleQuotes)
   , ("hint/for-collection", forCollection)
   , ("hint/tuple-argument", tupleArgument)
+  , ("hint/trailing-return", trailingReturn)
   , ("hint/if-without-else", ifWithoutElse)
   , ("hint/ambiguous-field", ambiguousField)
   , ("hint/block-value", blockValue)
@@ -444,22 +447,161 @@ notStockDerivable s = do
 failedPattern :: Site -> Maybe Text
 failedPattern s = do
   if "incomplete-uni-patterns" `elem` ghcFlags (siteDiag s) then Just () else Nothing
-  _ <- enclosing KDLet s
+  -- not the parameter of a lambda on the right of a `let`
+  KDLet <- fmap nodeKind (find ((`elem` [KDLet, KELambda]) . nodeKind) (sitePath s))
   Just "this `let` fails at run time for the values its pattern does not match: use `match`, or `if (let P = e) … else …`."
 
 -- A function of one tuple where a function of two parameters is expected,
--- or the other way round.
+-- or the other way round.  Three forms of the message:
+--
+-- * a mismatch between a tuple and a function, at the lambda;
+-- * @The lambda expression ... has two value arguments, but its type
+--   ‘(Int, String) -> Bool’ has only one@, where a parameter that the type
+--   gives as a tuple is written as several;
+-- * no message at the lambda at all.  @map((a, b) => e, pairs)@ is a list of
+--   functions as far as GHC can tell, and the error comes where that list is
+--   used: a missing instance for a function type (@Show ([Char] -> [Char])@
+--   at a @print@), or a function type where another one is expected.  The
+--   lambda is found from the place of the diagnostic: in the call there, in
+--   the call around it, or in the definition of a name used there.  It
+--   counts if it has several parameters and is passed to a function that is
+--   known to call its argument with one value ('callsWithOne').
 tupleParameter :: Site -> Maybe Text
-tupleParameter s = do
-  Just (expected, actual) <- mismatch s
-  lam <- enclosing KELambda s
-  params <- listToMaybe [p | p <- childNodes lam, nodeKind p == KParamList]
-  let n = length (childNodes params)
-  if n >= 2 && any isTuple [expected, actual] then Just () else Nothing
-  pure (T.concat
-    [ "`", text params, " => …` is a function of ", T.pack (show n), " parameters. A function of one tuple is written `("
-    , text params, ") => …`." ])
-  where isTuple t = "(" `T.isPrefixOf` t && T.any (== ',') t
+tupleParameter s = tooMany <|> atLambda <|> elsewhere
+  where
+    atLambda = do
+      Just (expected, actual) <- mismatch s
+      lam <- find (startsAtSite s) [n | n <- sitePath s, nodeKind n == KELambda]
+      params <- listToMaybe [p | p <- childNodes lam, nodeKind p == KParamList]
+      let n = length (childNodes params)
+      if n >= 2 && any isTuple [expected, actual] then Just () else Nothing
+      pure (ofOneTuple (text params) n)
+    isTuple t = "(" `T.isPrefixOf` t && T.any (== ',') t
+    ofOneTuple params n = T.concat
+      [ "`", params, " => …` is a function of ", T.pack (show n), " parameters. A function of one tuple is written `("
+      , params, ") => …`." ]
+
+    -- GHC counts the parameters itself
+    tooMany = do
+      if says "The lambda expression" s && (says "value argument" s || says "visible argument" s) then Just () else Nothing
+      ty <- listToMaybe (quoted (snd (T.breakOn "but its type" (message s))))
+      holder <- find (startsAtSite s) [n | n <- sitePath s, nodeKind n `elem` [KELambda, KBlockParams]]
+      list <- listToMaybe [p | p <- childNodes holder, nodeKind p == KParamList]
+      let params = map text (childNodes list)
+          n = length params
+          types = init (arrowParts ty)
+          k = length types
+          surplus = n - k
+      if k >= 1 && surplus >= 1 then Just () else Nothing
+      -- the parameter whose type is a tuple of as many parts as are written for it
+      i <- listToMaybe [i | (i, t) <- zip [0 ..] types, tupleSize t == Just (surplus + 1) || k == 1 && isVariable t]
+      let (before, rest) = splitAt i params
+          (parts, after) = splitAt (surplus + 1) rest
+          grouped = "(" <> T.intercalate ", " (before ++ ["(" <> T.intercalate ", " parts <> ")"] ++ after) <> ")"
+      pure $ if k == 1
+        then ofOneTuple (text list) n
+        else T.concat
+          [ "`", text list, " => …` is a function of ", T.pack (show n), " parameters. A parameter that takes a tuple apart has parentheses of its own: `"
+          , grouped, " => …`." ]
+    -- `(Int, String)`: 2
+    tupleSize t = case T.stripPrefix "(" t >>= T.stripSuffix ")" of
+      Just inner | parts@(_ : _ : _) <- commaParts inner, T.strip t == "(" <> inner <> ")", balanced inner -> Just (length parts)
+      _ -> Nothing
+    balanced = go (0 :: Int) . T.unpack
+      where
+        go n [] = n == 0
+        go n (c : cs)
+          | c `elem` ("([" :: String) = go (n + 1) cs
+          | c `elem` (")]" :: String) = n > 0 && go (n - 1) cs
+          | otherwise = go n cs
+    commaParts = map T.pack . go (0 :: Int) "" . T.unpack
+      where
+        go _ acc [] = [reverse acc]
+        go n acc (c : cs)
+          | c `elem` ("([" :: String) = go (n + 1) (c : acc) cs
+          | c `elem` (")]" :: String) = go (n - 1) (c : acc) cs
+          | n == 0, c == ',' = reverse acc : go n "" cs
+          | otherwise = go n (c : acc) cs
+    isVariable t = case T.unpack t of
+      (c : cs) -> c `elem` ['a' .. 'z'] && all (\x -> isAlphaNum x || x == '_' || x == '\'') cs
+      [] -> False
+
+    -- the error is where the result of the call is used
+    elsewhere = do
+      -- about a lambda GHC says what it has to say
+      if says "The lambda expression" s then Nothing else Just ()
+      let here = [n | n <- sitePath s, startsAtSite s n]
+          around = take 1 [n | n <- sitePath s, nodeKind n == KECall, not (startsAtSite s n)]
+          places = here ++ around
+          names = [tokText t | n <- places, v <- universe n, nodeKind v == KEVar, [t] <- [childTokens v], tokKind t == TkVarId]
+          definitions = [rhs | n <- sitePath s ++ concatMap childNodes (sitePath s) ++ generators, Just (name, rhs) <- [definition n], name `elem` names]
+          generators = [q | f <- sitePath s, nodeKind f == KEFor, c <- childNodes f, nodeKind c == KECond, q <- childNodes c]
+      (callee, list) <- listToMaybe $
+        if functionInstance || functionForValue then concatMap suspects (places ++ definitions)
+        -- an argument next to the lambda that is of tuples, where the
+        -- lambda wants what its first parameter is
+        else if tupleForOther then [found | call <- around, found <- take 1 (suspects call), [_, args] <- [childNodes call], any (`elem` here) (childNodes args)]
+        else []
+      let n = length (childNodes list)
+      pure (T.concat
+        [ "`", text list, " => …`, which is passed to `", callee, "`, is a function of ", T.pack (show n), " parameters, and `", callee
+        , "` calls it with one value. If that value is a tuple, the function that takes it apart is written `(", text list, ") => …`." ])
+    tupleForOther = case mismatch s of
+      Just (Just (expected, actual)) -> hasTuple actual && not (hasTuple expected) && not ("->" `T.isInfixOf` (expected <> actual))
+      _ -> False
+    hasTuple t = or [isJust (tupleSize group) | group <- parenthesised t]
+    -- the groups in parentheses of a type, outermost first
+    parenthesised t = case T.breakOn "(" t of
+      (_, rest) | T.null rest -> []
+      (_, rest) ->
+        let group = T.pack (closing (0 :: Int) (T.unpack rest))
+        in group : parenthesised (T.drop 1 rest)
+    closing _ [] = []
+    closing n (c : cs)
+      | c == '(' = c : closing (n + 1) cs
+      | c == ')' = if n == 1 then [c] else c : closing (n - 1) cs
+      | otherwise = c : closing n cs
+    -- No instance for ‘Show ([Char] -> [Char])’ arising from a use of ‘print’
+    functionInstance = says "No instance for" s && "->" `T.isInfixOf` T.takeWhile (/= '\n') (snd (T.breakOn "No instance for" (message s)))
+    functionForValue = case mismatch s of
+      Just (Just (expected, actual)) -> "->" `T.isInfixOf` actual && not ("->" `T.isInfixOf` expected)
+      _ -> False
+    -- `let x = e`, `let x <- e`, as a statement or in a `for`
+    definition n
+      | nodeKind n `elem` [KDLet, KSBind, KQBind], (p : _ : _) <- childNodes n, nodeKind p == KPVar =
+          Just (text p, last (childNodes n))
+      | otherwise = Nothing
+    -- the calls below a node that pass a lambda of several parameters to
+    -- a function that calls it with one value
+    suspects n =
+      [ (text callee, list)
+      | c <- universe n
+      , (callee, lambdas) <- case (nodeKind c, childNodes c) of
+          (KECall, [callee, args]) -> [(callee, [a | a <- childNodes args, nodeKind a == KELambda])]
+          (KETrailing, [call, block])
+            | nodeKind call == KECall, (callee : _) <- childNodes call -> [(callee, [b | b <- childNodes block, nodeKind b == KBlockParams])]
+          _ -> []
+      , nodeKind callee == KEVar, T.takeWhileEnd (/= '.') (text callee) `elem` callsWithOne
+      , l <- lambdas, list <- [p | p <- childNodes l, nodeKind p == KParamList], length (childNodes list) >= 2 ]
+    universe n = n : concatMap universe (childNodes n)
+
+-- | Functions of the libraries that call the function they are given with
+-- one value.
+callsWithOne :: [Text]
+callsWithOne =
+  [ "map", "fmap", "filter", "concatMap", "mapMaybe", "any", "all", "find", "partition", "takeWhile", "dropWhile"
+  , "span", "break", "sortOn", "foldMap", "mapM", "mapM_", "forM", "forM_", "traverse", "traverse_", "for_" ]
+
+-- | @Int -> (Int, Int) -> Int@: the parameters and the result.
+arrowParts :: Text -> [Text]
+arrowParts ty = map (T.strip . T.pack) (go (0 :: Int) "" (T.unpack ty))
+  where
+    go _ acc [] = [reverse acc]
+    go n acc (c : cs)
+      | c `elem` ("([" :: String) = go (n + 1) (c : acc) cs
+      | c `elem` (")]" :: String) = go (n - 1) (c : acc) cs
+      | n == 0, c == '-', ('>' : rest) <- cs = reverse acc : go n "" rest
+      | otherwise = go n (c : acc) cs
 
 -- What a `for` goes through is not a collection.
 forCollection :: Site -> Maybe Text
@@ -512,15 +654,6 @@ tupleArgument s = do
     _ -> Nothing
   where
     isTuple w = "(" `T.isPrefixOf` w && ")" `T.isSuffixOf` w && T.any (== ',') w
-    -- `Int -> (Int, Int) -> Int`: the parameters and the result
-    arrowParts ty = map (T.strip . T.pack) (go (0 :: Int) "" (T.unpack ty))
-      where
-        go _ acc [] = [reverse acc]
-        go n acc (c : cs)
-          | c `elem` ("([" :: String) = go (n + 1) (c : acc) cs
-          | c `elem` (")]" :: String) = go (n - 1) (c : acc) cs
-          | n == 0, c == '-', ('>' : rest) <- cs = reverse acc : go n "" rest
-          | otherwise = go n (c : acc) cs
 
 -- The block of an `if` without `else` that is not an action without a
 -- result.
@@ -538,10 +671,9 @@ ifWithoutElse s
       , "the result of an action is dropped with `let _ <- action`." ]
     -- GHC is at the `else pure(())` that the translation added: behind
     -- the tokens of the line
-    added = isNothing (siteToken s)
-      && any (`says` s) ["In the first argument of ‘pure’, namely ‘()’", "In the expression: pure ()", "namely ‘()’\n"]
-      && any (\n -> nodeKind n == KEIf && bare n) (sitePath s)
-    bare n = not (any (tokIsKw "else") (childTokens n))
+    -- an `if` with a `return` in a trailing block has a hint of its own
+    added = addedElse s && (any bare (sitePath s) || not (null (bareIfsEndingAt s))) && isNothing (trailingReturn s)
+    bare = bareIf
     -- the last statement of the block of such an `if`, at the site
     lastOfBareIf = listToMaybe
       [ st
@@ -556,6 +688,105 @@ ifWithoutElse s
       ws@(_ : _ : _) -> last ws == "()"
       _ -> False
     numberForAction = says "arising from the literal" s && says "No instance for" s
+
+-- | An @if@ without @else@.
+bareIf :: Node -> Bool
+bareIf n = nodeKind n == KEIf && not (any (tokIsKw "else") (childTokens n))
+
+-- | GHC is at the @else pure(())@ that the translation gives an @if@
+-- without @else@: behind the tokens of the line, where the source has
+-- nothing.
+addedElse :: Site -> Bool
+addedElse s = isNothing (siteToken s)
+  && any (`says` s) ["In the first argument of ‘pure’, namely ‘()’", "In the expression: pure ()", "namely ‘()’\n"]
+
+-- | The @if@s without @else@ that end on the line of the diagnostic, each
+-- with the nodes around it, innermost first.  The @else@ that the
+-- translation gives such an @if@ is behind the last token of that line,
+-- which can be a token behind the @if@: the @}@ of a block around it.
+bareIfsEndingAt :: Site -> [(Node, [Node])]
+bareIfsEndingAt s = case reverse (sitePath s) of
+  (root : _) -> [(n, around) | (n, around) <- below [] root, bareIf n, endLine n == Just line]
+  [] -> []
+  where
+    line = fst (ghcStart (siteDiag s))
+    endLine n = fmap (\t -> let Span _ e = tokSpan t in posLine e) (lastToken n)
+    below around n = (n, around) : concatMap (below (n : around)) (childNodes n)
+
+-- A `return` in an `if` without `else` inside a trailing block or the block
+-- of a lambda: it ends that block and not the function around it.  GHC
+-- reports the `else` the `if` was given, whose `pure(())` is not of the type
+-- of the value after `return`, or the statements behind the `if`, which are
+-- the other branch.
+trailingReturn :: Site -> Maybe Text
+trailingReturn s = do
+  (_, around) <- atElse <|> behind
+  (boundary, outside) <- case break ((`elem` [KELambda, KETrailing, KDFn]) . nodeKind) around of
+    (_, b : rest) | nodeKind b /= KDFn -> Just (b, rest)
+    _ -> Nothing
+  let function = listToMaybe [text name | f <- outside, nodeKind f == KDFn, name <- take 1 [c | c <- childNodes f, nodeKind c == KName]]
+      goesOn = maybe "the function around it goes on" (\f -> "`" <> f <> "` goes on") function
+      toLeave = maybe "To leave the function" (\f -> "To leave `" <> f <> "`") function
+      block = case nodeKind boundary of
+        KETrailing | (callee : _) <- childNodes boundary -> "the block passed to `" <> calleeName callee <> "`"
+        _ -> "the lambda it is in"
+  pure (T.concat
+    [ "`return` ends the function it stands in, and a block after a call is a function of its own, as a lambda is: this `return` ends "
+    , block, ", and ", goesOn, ". The `if` around it has no `else`, so it is `if (c) … else pure(())` there. "
+    , toLeave
+    , case loop boundary outside of
+        Just (pat, collection) -> " from a loop write the loop with `for`, whose body belongs to the function: `for (let " <> pat <> " <- " <> collection <> ") { … }`."
+        Nothing -> " use `if` and `for` as statements of the function itself: their blocks belong to it." ])
+  where
+    -- the `if` whose added `else` GHC is at: the last one that ends on the line
+    atElse
+      | addedElse s = listToMaybe (reverse [found | found@(n, _) <- bareIfsEndingAt s, leaves n])
+      | otherwise = Nothing
+    -- a statement behind such an `if` in its block, with another result
+    behind = case mismatch s of
+      Just (Just (expected, actual))
+        | (e : es@(_ : _)) <- topWords expected, (a : as@(_ : _)) <- topWords actual
+        , e == a, init es == init as, last es /= last as ->
+            listToMaybe
+              [ (i, dropWhile (/= block) (sitePath s))
+              | (st, block) <- zip (sitePath s) (drop 1 (sitePath s))
+              , nodeKind block == KEBlock, startsAtSite s st
+              , i <- takeWhile (/= st) (childNodes block), leaves i ]
+      _ -> Nothing
+
+    leaves n = bareIf n && any ((== KEReturn) . nodeKind) (concatMap own (childNodes n))
+    -- a node and what is below it in the same function
+    own n
+      | nodeKind n `elem` [KELambda, KETrailing, KDFn] = []
+      | otherwise = n : concatMap own (childNodes n)
+    calleeName callee = case childNodes callee of
+      (f : _) | nodeKind callee == KECall -> text f
+      _ -> text callee
+
+    -- `forM_(xs) { x => … }`, `forM_(xs, x => …)` and `mapM_(x => …, xs)`
+    loop boundary outside = case (nodeKind boundary, childNodes boundary, outside) of
+      (KETrailing, [call, block], _)
+        | [callee, args] <- childNodes call, nodeKind call == KECall, loopName callee `elem` ["forM_", "for_"]
+        , [collection] <- childNodes args
+        , [params] <- [c | c <- childNodes block, nodeKind c == KBlockParams], [pat] <- childNodes params
+        , Just p <- parameter pat -> Just (p, text collection)
+      (KELambda, pat : _, args : call : _)
+        | nodeKind args == KArgList, nodeKind call == KECall, (callee : _) <- childNodes call
+        , Just [collection] <- others (loopName callee) (childNodes args)
+        , Just p <- parameter pat -> Just (p, text collection)
+      _ -> Nothing
+      where
+        others name as
+          | name `elem` ["forM_", "for_"], [c, l] <- as, l == boundary = Just [c]
+          | name `elem` ["mapM_", "traverse_"], [l, c] <- as, l == boundary = Just [c]
+          | otherwise = Nothing
+        parameter pat
+          | nodeKind pat == KParamList = case childNodes pat of
+              [one] -> Just (text one)
+              _ -> Nothing
+          | isPatKind (nodeKind pat) = Just (text pat)
+          | otherwise = Nothing
+    loopName = T.takeWhileEnd (/= '.') . text
 
 -- An update of a field whose name two record types in scope share: a
 -- warning if the type of the record is known, an error if it is not.

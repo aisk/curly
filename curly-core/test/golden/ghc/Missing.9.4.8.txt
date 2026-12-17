@@ -1,0 +1,19 @@
+src/Missing.curly:5:29-5:40... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:10:29-10:40... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:14:41-14:57... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:20:8-20:21 warning -Wincomplete-uni-patterns | Pattern match(es) are non-exhaustive
+    hint/failed-pattern: this `let` fails at run time for the values its pattern does not match: use `match`, or `if (let P = e) … else …`.
+src/Missing.curly:25:11-25:25 warning -Wincomplete-uni-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:29:42-29:53... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:34:27-34:38... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:39:40-39:51... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:45:3-45:14... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:49:5-49:16... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:55:41-55:57... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:60:5-60:11 warning -Wmissing-signatures | Top-level binding with no type signature:
+src/Missing.curly:60:14-60:48 warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:62:4-62:55 warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:64:28-64:39... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:69:50-69:67... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:75:22-75:33... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:79:35-79:47... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive

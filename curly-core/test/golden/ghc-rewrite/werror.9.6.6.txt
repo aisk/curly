@@ -1,3 +1,0 @@
-src/Warn.curly:8:39: error: [GHC-62161] [-Wincomplete-patterns, Werror=incomplete-patterns]
-    Pattern match(es) are non-exhaustive
-

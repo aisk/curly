@@ -1,0 +1,17 @@
+src/PairShow.curly:7:3-7:8 error GHC-39999 | • No instance for ‘Show ([Char] -> [Char])’
+    hint/tuple-parameter: `(n, name) => …`, which is passed to `map`, is a function of 2 parameters, and `map` calls it with one value. If that value is a tuple, the function that takes it apart is written `((n, name)) => …`.
+src/PairShow.curly:12:3-12:8 error GHC-39999 | • No instance for ‘Show ([Char] -> [String])’
+    hint/tuple-parameter: `(n, name) => …`, which is passed to `map`, is a function of 2 parameters, and `map` calls it with one value. If that value is a tuple, the function that takes it apart is written `((n, name)) => …`.
+src/PairShow.curly:16:9-16:14 error GHC-39999 | • No instance for ‘Show ([Char] -> Int)’
+    hint/tuple-parameter: `(n, name) => …`, which is passed to `map`, is a function of 2 parameters, and `map` calls it with one value. If that value is a tuple, the function that takes it apart is written `((n, name)) => …`.
+src/PairShow.curly:19:53-19:59 error GHC-39999 | • No instance for ‘Ord (p1 -> (Int, String))’
+    hint/tuple-parameter: `(n, _) => …`, which is passed to `sortOn`, is a function of 2 parameters, and `sortOn` calls it with one value. If that value is a tuple, the function that takes it apart is written `((n, _)) => …`.
+src/PairShow.curly:22:15-22:18 error GHC-39999 | • No instance for ‘Num (p0 -> (Int, String))’
+    hint/tuple-parameter: `(n, _) => …`, which is passed to `map`, is a function of 2 parameters, and `map` calls it with one value. If that value is a tuple, the function that takes it apart is written `((n, _)) => …`.
+src/PairShow.curly:23:3-23:8 error GHC-39999 | • No instance for ‘Show (p0 -> (Int, String))’
+    hint/tuple-parameter: `(n, _) => …`, which is passed to `map`, is a function of 2 parameters, and `map` calls it with one value. If that value is a tuple, the function that takes it apart is written `((n, _)) => …`.
+src/PairShow.curly:29:3-29:8 error GHC-39999 | • No instance for ‘Show ([Int] -> [Int])’
+src/PairShow.curly:33:3-33:8 error GHC-39999 | • No instance for ‘Show (Map (t1 a0) Int -> Int)’
+src/PairShow.curly:33:51-33:57 error GHC-39999 | • Ambiguous type variable ‘t1’ arising from a use of ‘length’
+src/PairShow.curly:37:3-37:8 error GHC-39999 | • No instance for ‘Show (t0 Int -> Int)’
+src/PairShow.curly:37:9-37:14 error GHC-39999 | • Ambiguous type variable ‘t0’ arising from a use of ‘foldl’

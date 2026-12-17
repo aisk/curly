@@ -1,3 +1,0 @@
-src/Warn.curly:(8,39)-(11,1): warning: [GHC-62161] [-Wincomplete-patterns]
-    Pattern match(es) are non-exhaustive
-

@@ -1,0 +1,199 @@
+[1 of 1] Compiling PairLambda       ( gen/PairLambda.hs, nothing )
+
+src/PairLambda.curly:7:51: error:
+    • Couldn't match expected type: [Char]
+                  with actual type: [Char] -> [Char]
+    • The lambda expression ‘\ n name -> name ++ show n’
+      has two value arguments,
+        but its type ‘(Int, String) -> [Char]’ has only one
+      In the first argument of ‘map’, namely
+        ‘(\ n name -> name ++ show n)’
+      In the expression: map (\ n name -> name ++ show n) pairs
+  |
+7 | fn labels(pairs: [(Int, String)]): [String] = map((n, name) => name ++ show(n), pairs)
+  |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/PairLambda.curly:9:63: error:
+    • Couldn't match expected type ‘Bool’ with actual type ‘p1 -> Bool’
+    • The lambda expression ‘\ n _ -> n > 0’ has two value arguments,
+        but its type ‘(Int, String) -> Bool’ has only one
+      In the first argument of ‘filter’, namely ‘(\ n _ -> n > 0)’
+      In the expression: filter (\ n _ -> n > 0) pairs
+  |
+9 | fn positive(pairs: [(Int, String)]): [(Int, String)] = filter((n, _) => n > 0, pairs)
+  |                                                               ^^^^^^^^^^^^^^^
+
+src/PairLambda.curly:12:18: error:
+    • Couldn't match expected type: IO b0
+                  with actual type: [Char] -> IO ()
+    • The lambda expression ‘\ n name -> ...’ has two value arguments,
+        but its type ‘(Int, String) -> IO b0’ has only one
+      In the second argument of ‘forM_’, namely
+        ‘(\ n name -> do putStrLn (name ++ show n))’
+      In a stmt of a 'do' block:
+        forM_ pairs (\ n name -> do putStrLn (name ++ show n))
+   |
+12 |   forM_(pairs) { (n, name) =>
+   |                  ^^^^^^^^^^^^...
+
+src/PairLambda.curly:17:47: error:
+    • Couldn't match expected type ‘Int’
+                  with actual type ‘(Int, String) -> (Int, String)’
+    • The lambda expression ‘\ n _ acc -> n + acc’
+      has three value arguments,
+        but its type ‘(Int, String) -> Int -> Int’ has only two
+      In the first argument of ‘foldr’, namely ‘(\ n _ acc -> n + acc)’
+      In the expression: foldr (\ n _ acc -> n + acc) 0 pairs
+   |
+17 | fn total(pairs: [(Int, String)]): Int = foldr((n, _, acc) => n + acc, 0, pairs)
+   |                                               ^^^^^^^^^^^^^^^^^^^^^^
+
+src/PairLambda.curly:21:10: error:
+    • Couldn't match type: p0 -> p0
+                     with: [Char]
+      Expected: [[Char]]
+        Actual: [p0 -> p0]
+    • In the first argument of ‘concat’, namely ‘found’
+      In the expression: concat found
+      In the expression:
+        let found = map (\ _ name -> name) pairs in concat found
+    • Relevant bindings include
+        found :: [p0 -> p0] (bound at src/PairLambda.curly:20:7)
+   |
+21 |   concat(found)
+   |          ^^^^^
+
+src/PairLambda.curly:26:14: error:
+    • Couldn't match type: [Char] -> [Char]
+                     with: [Char]
+      Expected: String
+        Actual: [Char] -> [Char]
+    • Probable cause: ‘label’ is applied to too few arguments
+      In the first argument of ‘putStrLn’, namely ‘label’
+      In a stmt of a 'do' block: _ <- putStrLn label
+      In the expression:
+        do _ <- putStrLn label
+           curly'next1
+   |
+26 |     putStrLn(label)
+   |              ^^^^^
+
+src/PairLambda.curly:30:49: error:
+    • Couldn't match expected type: [Char]
+                  with actual type: a0 -> [Char]
+    • The lambda expression ‘\ k v -> k ++ show v’
+      has two value arguments,
+        but its type ‘[Char] -> [Char]’ has only one
+      In the first argument of ‘map’, namely ‘(\ k v -> k ++ show v)’
+      In the expression: map (\ k v -> k ++ show v) pairs
+   |
+30 | fn keys(pairs: [(String, Int)]): [String] = map((k, v) => k ++ show(v), pairs)
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^
+
+src/PairLambda.curly:30:73: error:
+    • Couldn't match type: (String, Int)
+                     with: [Char]
+      Expected: [[Char]]
+        Actual: [(String, Int)]
+    • In the second argument of ‘map’, namely ‘pairs’
+      In the expression: map (\ k v -> k ++ show v) pairs
+      In an equation for ‘keys’:
+          keys pairs = map (\ k v -> k ++ show v) pairs
+   |
+30 | fn keys(pairs: [(String, Int)]): [String] = map((k, v) => k ++ show(v), pairs)
+   |                                                                         ^^^^^
+
+src/PairLambda.curly:32:42: error:
+    • Couldn't match expected type: [Char]
+                  with actual type: [Char] -> [Char]
+    • The lambda expression ‘\ n name -> name ++ show n’
+      has two value arguments,
+        but its type ‘a -> [Char]’ has only one
+      In the first argument of ‘map’, namely
+        ‘(\ n name -> name ++ show n)’
+      In the first argument of ‘unwords’, namely
+        ‘(map (\ n name -> name ++ show n) pairs)’
+   |
+32 | fn untyped(pairs) = putStrLn(unwords(map((n, name) => name ++ show(n), pairs)))
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/PairLambda.curly:36:91: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘Map.foldrWithKey’, namely ‘"zero"’
+      In the expression:
+        Map.foldrWithKey (\ k v acc -> length k + v + acc) "zero" m
+      In an equation for ‘sizes’:
+          sizes m
+            = Map.foldrWithKey (\ k v acc -> length k + v + acc) "zero" m
+   |
+36 | fn sizes(m: Map<String, Int>): Int = Map.foldrWithKey((k, v, acc) => length(k) + v + acc, "zero", m)
+   |                                                                                           ^^^^^^
+
+src/PairLambda.curly:38:56: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘foldr’, namely ‘"0"’
+      In the expression: foldr (\ x acc -> x + acc) "0" xs
+      In an equation for ‘sumAll’:
+          sumAll xs = foldr (\ x acc -> x + acc) "0" xs
+   |
+38 | fn sumAll(xs: [Int]): Int = foldr((x, acc) => x + acc, "0", xs)
+   |                                                        ^^^
+
+src/PairLambda.curly:40:74: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: [[Char]]
+        Actual: [Int]
+    • In the second argument of ‘zipWith’, namely ‘xs’
+      In the expression: zipWith (\ x y -> y ++ x) xs ys
+      In an equation for ‘joined’:
+          joined xs ys = zipWith (\ x y -> y ++ x) xs ys
+   |
+40 | fn joined(xs: [Int], ys: [String]): [String] = zipWith((x, y) => y ++ x, xs, ys)
+   |                                                                          ^^
+
+src/PairLambda.curly:42:87: error:
+    • Couldn't match expected type ‘Int’
+                  with actual type ‘(Int, String)’
+    • In the second argument of ‘compare’, namely ‘b’
+      In the expression: compare (fst a) b
+      In the first argument of ‘sortBy’, namely
+        ‘(\ a b -> compare (fst a) b)’
+   |
+42 | fn sorted(pairs: [(Int, String)]): [(Int, String)] = sortBy((a, b) => compare(fst(a), b), pairs)
+   |                                                                                       ^
+
+src/PairLambda.curly:44:78: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+    • In the expression: k ++ v
+      In the first argument of ‘Map.mapWithKey’, namely
+        ‘(\ k v -> k ++ v)’
+      In the expression: Map.mapWithKey (\ k v -> k ++ v) m
+   |
+44 | fn renamed(m: Map<String, Int>): Map<String, Int> = Map.mapWithKey((k, v) => k ++ v, m)
+   |                                                                              ^^^^^^
+
+src/PairLambda.curly:44:86: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: Map String [Char]
+        Actual: Map String Int
+    • In the second argument of ‘Map.mapWithKey’, namely ‘m’
+      In the expression: Map.mapWithKey (\ k v -> k ++ v) m
+      In an equation for ‘renamed’:
+          renamed m = Map.mapWithKey (\ k v -> k ++ v) m
+   |
+44 | fn renamed(m: Map<String, Int>): Map<String, Int> = Map.mapWithKey((k, v) => k ++ v, m)
+   |                                                                                      ^
+
+src/PairLambda.curly:46:34: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’
+    • The lambda expression ‘\ x y -> x + y’ has two value arguments,
+        but its type ‘Int -> Int’ has only one
+      In the first argument of ‘map’, namely ‘(\ x y -> x + y)’
+      In the expression: map (\ x y -> x + y) xs
+   |
+46 | fn added(xs: [Int]): [Int] = map((x, y) => x + y, xs)
+   |                                  ^^^^^^^^^^^^^^^

@@ -806,7 +806,7 @@ comments and editor integrations should rely on. They fall into families:
 | Family | Reported by | Examples |
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/cpp-directive`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`) |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`) |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
@@ -879,12 +879,13 @@ The hints, by their identifiers:
 | `hint/extension` | a message that asks for a language extension curly does not have on; for `OverloadedStrings`, the line for `curly.toml` |
 | `hint/not-stock-derivable` | a class that `deriving` cannot write an instance of by itself |
 | `hint/failed-pattern` | a `let` whose pattern does not match every value |
-| `hint/tuple-parameter` | a function of two parameters where a function of one tuple is expected, or the other way round |
+| `hint/tuple-parameter` | a function of two parameters where a function of one tuple is expected, or the other way round: a mismatch with a tuple at the lambda; GHC's remark that the lambda has more arguments than its type, where the type has a tuple; and, at the place where the result of the call is used, a missing instance for a function type or a function where a value is expected, when a lambda of several parameters is passed to `map`, `filter`, `forM_`, `sortOn` or another function that calls its argument with one value |
 | `hint/interpolation` | a type that is not a string at `${e}` in a string: the expression needs `show(e)` |
 | `hint/return-value` | a number or another plain value after `return` in an action: the result is `return pure(e)` |
 | `hint/single-quotes` | a name that is not in scope at `'word'`: a string has double quotes, single quotes are for one character |
 | `hint/for-collection` | a value that is no collection behind the `<-` of a `for`: a number wants a range `[1 .. n]`, a `Text` wants `unpack(t)` |
 | `hint/tuple-argument` | a call with several arguments of a function that takes one tuple, `f(1, 2)` for `f((1, 2))`, or the other way round |
+| `hint/trailing-return` | a mismatch at an `if` without `else` that has a `return` in it and stands in a trailing block or a lambda, or at the statements behind such an `if`: the `return` ends that block and not the function, which `for` and `if` as statements of the function do |
 | `hint/if-without-else` | a value as the block of an `if` without `else`, which is a statement and has no value |
 | `hint/ambiguous-field` | an update of a field whose name two record types in scope share: GHC warns (`-Wambiguous-fields`), or rejects it where no signature gives the type |
 | `hint/block-value` | a plain value as the last statement of a block that is an action: `pure(e)` |
@@ -895,6 +896,29 @@ The hints are decided from GHC's error code, the wording of the message and
 the syntax tree at the position. They are checked against the output of GHC
 9.4.8, 9.6.6 and 9.12.4; a compiler that words a message differently gets no
 hint for it, and nothing else changes.
+
+Two of them look further than the position. A lambda of two parameters that
+is given to `map` is no error for GHC where it stands: `map((n, name) =>
+name ++ show(n), pairs)` is a list of functions, and the message comes from
+the `print` that cannot show one, or from a later line that uses the list.
+`hint/tuple-parameter` therefore looks for the lambda in the call at the
+position, in the call around it, and in the definition (`let`, or the
+generator of a `for`) of a name used there. To keep it from speaking where
+the lambda is right, the function the lambda is passed to has to be one of
+`map`, `fmap`, `filter`, `concatMap`, `mapMaybe`, `any`, `all`, `find`,
+`partition`, `takeWhile`, `dropWhile`, `span`, `break`, `sortOn`, `foldMap`,
+`mapM`, `mapM_`, `forM`, `forM_`, `traverse`, `traverse_` and `for_`, under
+any qualifier; `foldr`, `zipWith`, `sortBy` or `Map.foldrWithKey`, which call
+theirs with two or three values, never get it this way. And the `else
+pure(())` that an `if` without `else` is given stands behind the last token
+of the line, so `hint/trailing-return` and `hint/if-without-else` take the
+`if` that ends on that line.
+
+There is no lint rule for a `return` in an `if` of a trailing block, because
+it has uses: it ends the turn of a `forM_` for one element when statements
+follow the `if`, and gives the result of a block passed to `forM`,
+`atomically` or `bracket` early. Only GHC can tell these from the `return`
+that was meant to leave the function, by the types.
 
 ### Types in curly notation
 
@@ -943,6 +967,8 @@ Everything else stays as GHC printed it:
 - **Expressions are not rewritten.** `In the expression: map (f x) xs` and
   `namely ‘length h’` are Haskell. Writing them as curly would need the
   fixities of the operators in them, which a message does not carry.
+  Patterns are rewritten in one place, the list of a warning about an
+  incomplete match ([below](#patterns-that-are-not-matched)).
 - A type that GHC broke over several lines is left alone.
 - A fragment is rewritten only if curly's own parser and translator turn the
   rewritten text back into the fragment, token for token. Whatever fails
@@ -982,7 +1008,8 @@ touched; of the rest,
   is left out. A `var`, a `let ... else` and an `if (let ...)` are
   translated to one. A `match (e)` of the source is recognised by the
   parentheses around what it looks at, and `In a case alternative` stays
-  when the pattern it quotes is one of the `match` at that place;
+  when the pattern it quotes is one of the `match` at that place, or when it
+  lists the patterns that are not matched;
 - `In a stmt of a pattern guard` stays only where the source has a guard or
   an `if (let ...)`;
 - an item about the `else pure ()` that an `if` without `else` is given is
@@ -1003,12 +1030,45 @@ rewritten in the ways that need no source.
 Some messages are reported at a place of the translation and not of a token:
 the `else` that an `if` without one gets is put behind the last token of the
 line where its block ends. The position is left as it is, and
-`hint/if-without-else` says what is meant.
+`hint/if-without-else` or `hint/trailing-return` says what is meant.
 
 A `var` has the type of its first value in all of the code that follows, a
 loop included, so a use or an assignment with another type is reported at
 its own tokens. An entry of an `export { ... }` list that GHC does not accept
 is reported at the entry.
+
+### Patterns that are not matched
+
+A `match` that leaves a form out compiles, and GHC warns with
+`-Wincomplete-patterns`, which `-Wall` turns on. The warning names the
+patterns that are missing. They are shown in curly notation, and the item
+speaks of the `match`, where GHC has `In a case alternative` (and `In a \case
+alternative` for a `match` without a value):
+
+```text
+src/Shapes.curly:5:35: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a `match`:
+        Patterns of type ‘Maybe<Shape>’ not matched:
+            Nothing
+            Just(Rect(_, _))
+            Just(Tri(_, _, _))
+```
+
+GHC wrote `Just (Rect _ _)` and `Just (Tri _ _ _)`. A constructor is applied
+with parentheses, also one that was declared with fields; `(_:_)` and
+`(_:_:_)` are `[_, ..._]` and `[_, _, ..._]`; a constructor that is an
+operator stays between its operands; tuples, literals and `[]` look the same.
+The other forms of the warning are treated alike: `In a pattern binding` for
+a `let` and `In a lambda abstraction` keep their words, and so does `In an
+equation for ‘f’` for the parameters of a function, whose patterns GHC puts
+side by side, `Nothing _`, and which are separated by commas as in the
+parameter list, `Nothing, _`. A remark such as `p where p is not one of {0,
+1}` and the `...` that ends a long list stay as they are.
+
+As with the types, a pattern is rewritten only if curly translates the
+result back to the tokens GHC printed, parentheses aside. If one pattern of a
+list fails that test, the whole list stays in Haskell notation.
 
 ### Switching the rewriting off
 

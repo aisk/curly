@@ -159,7 +159,8 @@ textFormat diagnostics versions =
                in do
                  assertBool (name ++ " has diagnostics") (not (null (starts "9.6.6")))
                  mapM_ (\v -> assertEqual (name ++ " " ++ v) (starts "9.6.6") (starts v)) versions)
-            ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Interp", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Quotes", "Return", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"]
+            ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Interp", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Quotes", "Return", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"
+            , "Missing", "TrailingReturn", "PairLambda", "PairShow"]
   , testCase "forms of the position" $ do
       shape (one "a.curly:3:5: error:\n    m\n") @?= ((3, 5), Nothing, False, GhcError, Nothing, [])
       shape (one "a.curly:3:5-9: error: m\n") @?= ((3, 5), Just (3, 10), False, GhcError, Nothing, [])
@@ -336,6 +337,10 @@ capturedHints sources diagnostics versions =
       , ("Synth2", [])
       , ("Tabs", [])
       , ("Warn", [])
+      , ("Missing", [(20, "failed-pattern")])
+      , ("TrailingReturn", [(7, "trailing-return"), (14, "trailing-return"), (22, "trailing-return"), (28, "trailing-return"), (33, "trailing-return"), (53, "if-without-else")])
+      , ("PairLambda", [(7, "tuple-parameter"), (9, "tuple-parameter"), (12, "tuple-parameter"), (17, "tuple-parameter"), (21, "tuple-parameter"), (26, "tuple-parameter"), (30, "tuple-parameter"), (32, "tuple-parameter")])
+      , ("PairShow", [(7, "tuple-parameter"), (12, "tuple-parameter"), (16, "tuple-parameter"), (19, "tuple-parameter"), (22, "tuple-parameter"), (23, "tuple-parameter")])
       ] :: [(String, [(Int, Text)])]
   ] ++
   [ testCase "the same hints for JSON output, whose quotation marks differ" $
@@ -367,7 +372,7 @@ hintCases =
         [ "let-bind", "empty-call", "field-access", "operator-name", "string-plus", "constraint-arrow", "kind-annotation"
         , "binder-list", "trailing-block", "hole", "extension", "not-stock-derivable", "failed-pattern", "tuple-parameter"
         , "interpolation", "return-value", "single-quotes", "generated-signature", "for-collection", "tuple-argument"
-        , "if-without-else", "ambiguous-field", "block-value", "pure-block" ])
+        , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return" ])
   , testCase "for-collection" $ do
       let src = "fn f(n: Int, t: Text): Int {\n  for (let x <- n) {\n    if (x > 3) { return x }\n  }\n  for (let c <- t, let y <- n) {\n    if (y > c) { return y }\n  }\n  0\n}\n"
       fired src (diag 2 17 (Just 83865) (mismatchMsg "t2 Int" "Int")) @?= ["for-collection"]
@@ -596,18 +601,123 @@ hintCases =
       fired src (diag 1 33 (Just 158) msg) @?= ["not-stock-derivable"]
       fired src (diag 1 33 Nothing "• No instance for ‘Num Age’") @?= []
   , testCase "failed-pattern" $ do
-      let src = "fn f(m: Maybe<Int>): Int {\n  let Just(x) = m\n  x\n}\nlet g = match (m) { Just(x) -> x }\n"
+      let src = "fn f(m: Maybe<Int>): Int {\n  let Just(x) = m\n  x\n}\nlet g = match (m) { Just(x) -> x }\nlet h = (Just(x)) => x\n"
           at l c = (diag l c (Just 62161) "Pattern match(es) are non-exhaustive") { ghcSeverity = GhcWarning, ghcFlags = ["incomplete-uni-patterns"] }
       fired src (at 2 7) @?= ["failed-pattern"]
       fired src (at 2 7) { ghcFlags = ["incomplete-patterns"] } @?= []
+      -- the parameter of a lambda on the right of a `let` is not the pattern of the `let`
+      fired src (at 6 9) @?= []
   , testCase "tuple-parameter" $ do
-      let src = "let v = map((a, b) => a + b, xs)\nlet w = map(p => fst(p), xs)\n"
+      let src = "let v = map((a, b) => a + b, xs)\nlet w = map(p => fst(p), xs)\nlet s = sortBy((a, b) => compare(fst(a), b), xs)\n"
           msg = mismatchMsg "Int" "(Int, Int) -> (Int, Int)"
       fired src (diag 1 13 (Just 83865) msg) @?= ["tuple-parameter"]
       assertBool "the text" ("`((a, b)) => …`" `T.isInfixOf` hintText' src (diag 1 13 Nothing msg))
       -- one parameter; types without a tuple
       fired src (diag 2 13 (Just 83865) msg) @?= []
       fired src (diag 1 13 (Just 83865) (mismatchMsg "Int" "Bool")) @?= []
+      -- a tuple in the body of a function of two parameters that is right
+      fired src (diag 3 42 (Just 83865) (mismatchMsg "Int" "(Int, String)")) @?= []
+  , testCase "tuple-parameter: GHC counts the parameters of the lambda" $ do
+      let src = "let a = map((n, name) => name ++ show(n), pairs)\nlet b = foldr((n, _, acc) => n + acc, 0, pairs)\nlet c = forM_(pairs) { (n, name) =>\n  print(n)\n}\nlet d = foldr((x, acc, more) => x, 0, xs)\n"
+          counted lam n ty k = mismatchMsg "[Char]" "[Char] -> [Char]" <> "\n• The lambda expression ‘" <> lam <> "’\n  has " <> n <> " arguments,\n    but its type ‘" <> ty <> "’ has only " <> k
+          two = counted "\\ n name -> name ++ show n" "two value" "(Int, String) -> [Char]" "one"
+      fired src (diag 1 13 (Just 83865) two) @?= ["tuple-parameter"]
+      -- GHC 9.12 says `visible`
+      fired src (diag 1 13 (Just 83865) (counted "\\ n name -> ..." "two visible" "(Int, String) -> String" "one")) @?= ["tuple-parameter"]
+      assertBool "the text" ("`((n, name)) => …`" `T.isInfixOf` hintText' src (diag 1 13 Nothing two))
+      -- the parameters of a trailing block
+      fired src (diag 3 24 (Just 83865) (counted "\\ n name -> ..." "two value" "(Int, String) -> IO b0" "one")) @?= ["tuple-parameter"]
+      -- a tuple beside another parameter
+      let three = counted "\\ n _ acc -> n + acc" "three value" "(Int, String) -> Int -> Int" "two"
+      assertBool "the text" ("`((n, _), acc) => …`" `T.isInfixOf` hintText' src (diag 2 15 Nothing three))
+      -- the list is of something whose type is open: a tuple is possible
+      fired src (diag 1 13 (Just 83865) (counted "\\ n name -> ..." "two value" "a -> [Char]" "one")) @?= ["tuple-parameter"]
+      -- a parameter too many where the type has no tuple, or no tuple of that size
+      fired src (diag 1 13 (Just 83865) (counted "\\ n name -> ..." "two value" "Int -> [Char]" "one")) @?= []
+      fired src (diag 6 15 (Just 83865) (counted "\\ x acc more -> x" "three value" "(Int, Int, Int) -> Int -> Int" "two")) @?= []
+      fired src (diag 2 15 (Just 83865) (counted "\\ n _ acc -> n + acc" "three value" "Int -> Int -> Int" "two")) @?= []
+  , testCase "tuple-parameter: the error is where the result of the call is used" $ do
+      let src = T.unlines
+            [ "fn f(pairs: [(Int, String)]): IO<()> {"
+            , "  print(map((n, name) => name ++ show(n), pairs))"
+            , "  let labels = map((n, name) => name ++ show(n), pairs)"
+            , "  print(labels)"
+            , "  mapM_(print, pairs |> map((n, name) => name))"
+            , "  for (let l <- map((n, name) => name, pairs)) {"
+            , "    putStrLn(l)"
+            , "  }"
+            , "  forM_(pairs) { (n, name) => print(n) }"
+            , "  print(map((k, v) => k ++ v, pairs))"
+            , "  print(zipWith((x, y) => x + y, pairs))"
+            , "  print(foldr((x, acc) => x + acc, 0))"
+            , "  print(Map.foldrWithKey((k, v, acc) => v + acc, 0))"
+            , "  print(map(p => fst(p), pairs))"
+            , "  print(other)"
+            , "}" ]
+          noShow t = "• No instance for ‘Show (" <> t <> ")’\n    arising from a use of ‘print’\n    (maybe you haven't applied a function to enough arguments?)"
+          function = "• Couldn't match type: [Char] -> [Char]\n                 with: [Char]\n  Expected: String\n    Actual: [Char] -> [Char]"
+          tuples = "• Couldn't match type: (Int, String)\n                 with: [Char]\n  Expected: [[Char]]\n    Actual: [(Int, String)]"
+      -- a missing instance for a function: at the call around the call, at a name it was given, at a function next to it
+      fired src (diag 2 3 (Just 39999) (noShow "[Char] -> [Char]")) @?= ["tuple-parameter"]
+      fired src (diag 2 3 Nothing "• No instance for (Show ([Char] -> [Char]))\n    arising from a use of ‘print’") @?= ["tuple-parameter"]
+      fired src (diag 4 3 (Just 39999) (noShow "[Char] -> [Char]")) @?= ["tuple-parameter"]
+      fired src (diag 5 9 (Just 39999) (noShow "p0 -> p0")) @?= ["tuple-parameter"]
+      assertBool "the text" ("`(n, name) => …`, which is passed to `map`, is a function of 2 parameters" `T.isInfixOf` hintText' src (diag 2 3 Nothing (noShow "[Char] -> [Char]")))
+      assertBool "the text" ("`((n, name)) => …`" `T.isInfixOf` hintText' src (diag 2 3 Nothing (noShow "[Char] -> [Char]")))
+      -- a function where a value is expected, at a name from a `let` or a `for`
+      fired src (diag 4 9 (Just 83865) function) @?= ["tuple-parameter"]
+      fired src (diag 7 14 (Just 83865) function) @?= ["tuple-parameter"]
+      -- tuples where the first parameter of the lambda is expected, at the argument beside it
+      fired src (diag 10 31 (Just 83865) tuples) @?= ["tuple-parameter"]
+      -- functions of two parameters that are right: `zipWith`, `foldr` and `foldrWithKey` call theirs with two and three values
+      fired src (diag 11 3 (Just 39999) (noShow "[Int] -> [Int]")) @?= []
+      fired src (diag 12 3 (Just 39999) (noShow "t0 b0 -> b0")) @?= []
+      fired src (diag 13 3 (Just 39999) (noShow "Map k0 b0 -> b0")) @?= []
+      fired src (diag 11 34 (Just 83865) tuples) @?= []
+      -- a lambda of one parameter; no lambda at all; another message at such a call
+      fired src (diag 14 3 (Just 39999) (noShow "[Char] -> [Char]")) @?= []
+      fired src (diag 15 3 (Just 39999) (noShow "[Char] -> [Char]")) @?= []
+      fired src (diag 2 3 (Just 39999) "• No instance for ‘Show Thing’ arising from a use of ‘print’") @?= []
+      fired src (diag 2 3 (Just 83865) (mismatchMsg "IO ()" "Maybe ()")) @?= []
+      fired src (diag 10 31 (Just 83865) (mismatchMsg "[[Char]]" "[Int]")) @?= []
+  , testCase "trailing-return" $ do
+      let src = T.unlines
+            [ "fn firstBig(xs: [Int]): IO<Int> {"
+            , "  forM_(xs) { x => if (x > 3) { return pure(x) } }"
+            , "  forM_(xs) { x =>"
+            , "    if (x > 3) { return pure(x) }"
+            , "    print(x)"
+            , "  }"
+            , "  mapM_(x => { if (x > 3) { return pure(x) } }, xs)"
+            , "  withFile(path) { h => if (c) { return pure(1) } }"
+            , "  if (null(xs)) { return pure(1) }"
+            , "  forM_(xs) { x => if (x > 3) { print(x) } }"
+            , "  for (let x <- xs) {"
+            , "    if (x > 3) { return pure(x) }"
+            , "  }"
+            , "  pure(0)"
+            , "}" ]
+          added = "• Couldn't match expected type ‘Int’ with actual type ‘()’\n• In the first argument of ‘pure’, namely ‘()’\n  In the expression: pure ()\n  In the expression: if (x > 3) then pure x else pure ()"
+          later = "• Couldn't match type ‘()’ with ‘Int’\n  Expected: IO Int\n    Actual: IO ()\n• In the expression: print x"
+      -- behind the tokens of the line, where the `else` is: after the `}` of the block, and after the `}` of the `if`
+      fired src (diag 2 63 (Just 83865) added) @?= ["trailing-return"]
+      fired src (diag 4 48 (Just 83865) added) @?= ["trailing-return"]
+      fired src (diag 7 63 Nothing added) @?= ["trailing-return"]
+      let text' = hintText' src (diag 2 63 Nothing added)
+      assertBool "the block" ("ends the block passed to `forM_`, and `firstBig` goes on" `T.isInfixOf` text')
+      assertBool "the loop" ("`for (let x <- xs) { … }`" `T.isInfixOf` text')
+      assertBool "a lambda" ("ends the lambda it is in" `T.isInfixOf` hintText' src (diag 7 63 Nothing added))
+      assertBool "the loop of a lambda" ("`for (let x <- xs) { … }`" `T.isInfixOf` hintText' src (diag 7 63 Nothing added))
+      assertBool "no loop" ("use `if` and `for` as statements of the function itself" `T.isInfixOf` hintText' src (diag 8 60 Nothing added))
+      -- the statements behind the `if`, which are its other branch
+      fired src (diag 5 5 (Just 83865) later) @?= ["trailing-return"]
+      -- an `if` of the function itself; a block without `return`; a loop of the function
+      fired src (diag 9 40 (Just 83865) added) @?= ["if-without-else"]
+      fired src (diag 10 50 (Just 83865) added) @?= ["if-without-else"]
+      fired src (diag 12 40 (Just 83865) added) @?= ["if-without-else"]
+      -- another mismatch at a statement behind such an `if`
+      fired src (diag 5 5 (Just 83865) (mismatchMsg "Int" "String")) @?= []
+      fired src (diag 5 5 (Just 83865) "• Couldn't match type ‘IO’ with ‘Maybe’\n  Expected: Maybe Int\n    Actual: IO Int") @?= []
   , testCase "generated-signature" $ do
       let src = "fn f<a>(x: Maybe, y: a): Int = size(y)\nfn sig(x) = 1\n"
           msg name = "• Expecting one more argument to ‘Maybe’\n• In the type signature: " <> name <> " :: forall a. Maybe -> a -> Int"

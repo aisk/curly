@@ -643,6 +643,26 @@ main = defaultMain $ testGroup "curly command line"
           -- a file that is not there is judged by its name
           (_, gone, _) <- curlyWith dir ["diag"] (report "src/Gone.curly" ++ report "src/Gone.hs")
           gone @?= "src/Gone.curly:5:12: error: [GHC-83865]\n    • Couldn't match expected type ‘Maybe<Int>’ with actual type ‘IO<String>’\n" ++ report "src/Gone.hs"
+      , testCase "a warning about an incomplete match keeps the patterns, in curly notation; --raw-messages leaves them" $ do
+          let shapes = "data Shape { Dot, Circle(Double), Rect(Double, Double) }\n\nfn area(s: Shape): Double = match (s) {\n  Dot -> 0\n}\n"
+              warning = unlines
+                [ "src/Main.curly:3:29: warning: [GHC-62161] [-Wincomplete-patterns]"
+                , "    Pattern match(es) are non-exhaustive"
+                , "    In a case alternative:"
+                , "        Patterns of type ‘Shape’ not matched:"
+                , "            Circle _"
+                , "            Rect _ _"
+                , "  |"
+                , "3 | fn area(s: Shape): Double = match (s) {"
+                , "  |                             ^^^^^^^^^^^..." ]
+          dir <- package "diag-match" [("src/Main.curly", shapes)]
+          (_, out, _) <- curlyWith dir ["diag"] warning
+          lines out @?=
+            take 2 (lines warning)
+            ++ ["    In a `match`:", "        Patterns of type ‘Shape’ not matched:", "            Circle(_)", "            Rect(_, _)"]
+            ++ drop 6 (lines warning)
+          (_, raw, _) <- curlyWith dir ["diag", "--raw-messages"] warning
+          raw @?= warning
       , testCase "curly's own diagnostics in a build are not rewritten" $ do
           dir <- package "diag-own" [("src/Main.curly", letBind)]
           let own = "src/Main.curly:4:3: warning: [lint/let-call-unit]\n    the type `IO String' is not what `let' binds here\n"

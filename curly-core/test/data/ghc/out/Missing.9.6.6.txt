@@ -1,0 +1,183 @@
+[1 of 1] Compiling Missing          ( gen/Missing.hs, nothing )
+
+src/Missing.curly:5:29: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Shape’ not matched:
+            Dot
+            Tri _ _ _
+  |
+5 | fn area(s: Shape): Double = match (s) {
+  |                             ^^^^^^^^^^^...
+
+src/Missing.curly:10:29: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Shape’ not matched:
+            Dot
+            Rect _ _
+            Tri _ _ _
+   |
+10 | fn name(s: Shape): String = match (s) {
+   |                             ^^^^^^^^^^^...
+
+src/Missing.curly:14:41: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘(Shape, Maybe Int)’ not matched:
+            ((Rect _ _), _)
+            ((Tri _ _ _), _)
+            (Dot, Nothing)
+            ((Circle _), (Just _))
+   |
+14 | fn both(s: Shape, m: Maybe<Int>): Int = match ((s, m)) {
+   |                                         ^^^^^^^^^^^^^^^^...
+
+src/Missing.curly:20:8: warning: [GHC-62161] [-Wincomplete-uni-patterns]
+    Pattern match(es) are non-exhaustive
+    In a pattern binding: Patterns of type ‘[Int]’ not matched: []
+   |
+20 |   let [x, ..._] = xs
+   |        ^^^^^^^^^^^^^
+
+src/Missing.curly:25:11: warning: [GHC-62161] [-Wincomplete-uni-patterns]
+    Pattern match(es) are non-exhaustive
+    In a lambda abstraction:
+        Patterns of type ‘Maybe a’ not matched: Nothing
+   |
+25 |   let f = (Just(x)) => x
+   |           ^^^^^^^^^^^^^^
+
+src/Missing.curly:29:42: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Maybe (Maybe Shape)’ not matched:
+            Nothing
+            Just (Just Dot)
+            Just (Just (Rect _ _))
+            Just (Just (Tri _ _ _))
+   |
+29 | fn nested(m: Maybe<Maybe<Shape>>): Int = match (m) {
+   |                                          ^^^^^^^^^^^...
+
+src/Missing.curly:34:27: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Int’ not matched: p where p is not one of {0, 1}
+   |
+34 | fn ints(n: Int): String = match (n) {
+   |                           ^^^^^^^^^^^...
+
+src/Missing.curly:39:40: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Either Int Bool’ not matched:
+            Left _
+            Right False
+   |
+39 | fn guards(e: Either<Int, Bool>): Int = match (e) {
+   |                                        ^^^^^^^^^^^...
+
+src/Missing.curly:45:3: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Shape’ not matched:
+            Circle _
+            Rect _ _
+            Tri _ _ _
+   |
+45 |   match (s) {
+   |   ^^^^^^^^^^^...
+
+src/Missing.curly:49:5: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Shape’ not matched:
+            Dot
+            Rect _ _
+            Tri _ _ _
+   |
+49 |     match (x) {
+   |     ^^^^^^^^^^^...
+
+src/Missing.curly:55:41: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘([Int], [Int])’ not matched:
+            ((_:_), [])
+            ((_:_), (_:_))
+   |
+55 | fn merge(xs: [Int], ys: [Int]): [Int] = match (xs, ys) {
+   |                                         ^^^^^^^^^^^^^^^^...
+
+src/Missing.curly:60:5: warning: [GHC-38417] [-Wmissing-signatures]
+    Top-level binding with no type signature:
+      orZero :: Maybe Int -> Int
+   |
+60 | let orZero = match { Just(x) -> x + (1 : Int) }
+   |     ^^^^^^
+
+src/Missing.curly:60:14: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a \case alternative:
+        Patterns of type ‘Maybe Int’ not matched: Nothing
+   |
+60 | let orZero = match { Just(x) -> x + (1 : Int) }
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/Missing.curly:62:4: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In an equation for ‘param’:
+        Patterns of type ‘Maybe Int’, ‘[Int]’ not matched:
+            Nothing _
+            (Just _) []
+            (Just _) (_:_:_)
+   |
+62 | fn param(Just(x): Maybe<Int>, [y]: [Int]): Int = x + y
+   |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/Missing.curly:64:28: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Shape’ not matched:
+            Circle _
+            Rect _ _
+   |
+64 | fn tri(s: Shape): Double = match (s) {
+   |                            ^^^^^^^^^^^...
+
+src/Missing.curly:69:50: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘(Char, String, Ordering)’ not matched:
+            (p, _, _) where p is not one of {'a'}
+            ('a', [], _)
+            ('a', (p:_), _) where p is not one of {'x'}
+            ('a', ('x':_:_), _)
+            ...
+   |
+69 | fn chars(c: Char, s: String, o: Ordering): Int = match (c, s, o) {
+   |                                                  ^^^^^^^^^^^^^^^^^...
+
+src/Missing.curly:75:22: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘Op’ not matched:
+            _ :+: _
+            Neg (_ :+: _)
+   |
+75 | fn ops(o: Op): Int = match (o) {
+   |                      ^^^^^^^^^^^...
+
+src/Missing.curly:79:35: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In a case alternative:
+        Patterns of type ‘[Maybe Int]’ not matched:
+            []
+            (Nothing:_)
+            [(Just _)]
+            ((Just _):(Just _):_)
+            ...
+   |
+79 | fn lists(xs: [Maybe<Int>]): Int = match (xs) {
+   |                                   ^^^^^^^^^^^^...

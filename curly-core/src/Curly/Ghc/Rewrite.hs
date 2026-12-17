@@ -46,6 +46,9 @@
 -- never left out.
 --
 -- The operator @\/=@ on its own in quotation marks becomes curly's @!=@.
+-- The patterns that a warning about an incomplete match lists are written
+-- in curly notation, and the item that lists them speaks of a @match@
+-- ('missingPatterns').
 -- Everything else is left alone, and that includes every expression
 -- (@In the expression: f x y@, @namely ‘length h’@): reading an expression
 -- needs the fixities of its operators, which the message does not have.
@@ -67,6 +70,7 @@ module Curly.Ghc.Rewrite
   , rewriteMessageAt
   , rewriteMessageLinesAt
   , curlyType
+  , curlyPattern
   ) where
 
 import Control.Applicative ((<|>))
@@ -92,7 +96,7 @@ rewriteMessage = T.intercalate "\n" . rewriteMessageLines . T.splitOn "\n"
 -- start with the header line of the diagnostic (@file:line:col: error:@).
 -- The indentation of every line stays as it is.
 rewriteMessageLines :: [Text] -> [Text]
-rewriteMessageLines = rewriteTypes . withoutTranslation Nothing
+rewriteMessageLines = rewriteTypes . missingPatterns . withoutTranslation Nothing
 
 -- | 'rewriteMessage' for a diagnostic at a line and a column of a source.
 -- With the source, more of what a message quotes from the translation is
@@ -101,7 +105,7 @@ rewriteMessageAt :: ParseResult -> (Int, Int) -> Text -> Text
 rewriteMessageAt parsed at = T.intercalate "\n" . rewriteMessageLinesAt parsed at . T.splitOn "\n"
 
 rewriteMessageLinesAt :: ParseResult -> (Int, Int) -> [Text] -> [Text]
-rewriteMessageLinesAt parsed at = rewriteTypes . withoutTranslation (Just (placeAt parsed at))
+rewriteMessageLinesAt parsed at = rewriteTypes . missingPatterns . withoutTranslation (Just (placeAt parsed at))
 
 -- ---------------------------------------------------------------------------
 -- What a message shows of the translation
@@ -199,7 +203,8 @@ withoutTranslation place ls
            || case place of
                 Nothing -> False
                 Just p ->
-                  label "a case alternative:" && alternativeNames (drop 5 code) `notElem` placeArms p
+                  label "a case alternative:" && not (notMatchedLabel `T.isInfixOf` whole)
+                      && alternativeNames (drop 5 code) `notElem` placeArms p
                     || label "a stmt of a pattern guard for" && not (placeGuard p)
                     || placeBareIf p && (unitElse code || placeAdded p && unitOnly code)
 
@@ -299,6 +304,162 @@ withoutSuggestions ls
     sameLevel l = \case
       (n : _) -> not (T.null (T.strip n)) && indentOf n == indentOf l
       [] -> False
+
+-- ---------------------------------------------------------------------------
+-- The patterns a match does not cover
+
+-- | What GHC writes in front of the patterns that a @match@, a @let@ or
+-- the parameters of a function leave out (@-Wincomplete-patterns@).
+notMatchedLabel :: Text
+notMatchedLabel = "not matched:"
+
+-- | The warning about patterns that are not matched, in curly's terms: the
+-- item is one about a @match@ where GHC speaks of a @case@ alternative,
+-- and the patterns are in curly notation, @Circle(_)@ and @[_, ..._]@ for
+-- @Circle _@ and @(_:_)@.  They stand behind the label on its line, or one
+-- on a line below it; the patterns of the parameters of a function are
+-- several on a line, @Nothing _@, and are separated by commas here.
+--
+-- As with the types, a pattern is rewritten only if curly translates the
+-- result back to the tokens GHC printed, parentheses aside ('curlyPattern');
+-- if one of the patterns of a message is not, all of them stay as they are.
+missingPatterns :: [Text] -> [Text]
+missingPatterns ls
+  | any (\l -> T.any (== '\ESC') l || "{" `T.isPrefixOf` l) ls = ls
+  | not (any listsPatterns ls) = ls
+  | otherwise = go (map relabel ls)
+  where
+    listsPatterns l = case T.breakOn notMatchedLabel l of
+      (before, after) -> not (T.null after) && "Patterns " `T.isInfixOf` before
+
+    relabel l = foldl (\t old -> T.replace old "In a `match`:" t) l ["In a case alternative:", "In a \\case alternative:"]
+
+    go [] = []
+    go (l : rest)
+      | listsPatterns l =
+          let (before, after) = T.breakOn notMatchedLabel l
+              inline = T.strip (T.drop (T.length notMatchedLabel) after)
+              arity = max 1 (length (fragments (snd (T.breakOn "Patterns " before))))
+              (below, others) = span (\x -> not (T.null (T.strip x)) && indentOf x > indentOf l) rest
+          in if not (T.null inline)
+               then maybe l (\p -> before <> notMatchedLabel <> " " <> p) (patternLine arity inline) : go rest
+               else case mapM (\x -> (T.takeWhile isSpace x <>) <$> patternLine arity (T.strip x)) below of
+                 Just below' -> l : below' ++ go others
+                 Nothing -> l : below ++ go others
+      | otherwise = l : go rest
+    indentOf = T.length . T.takeWhile isSpace
+    fragments t = case nextFragment t of
+      Just (_, _, inner, _, more) -> inner : fragments more
+      Nothing -> []
+
+    -- `p`, `p where p is not one of {0, 1}`, and `...` for more of them
+    patternLine arity t
+      | t == "..." = Just t
+      | otherwise =
+          let (pat, suffix) = T.breakOn " where " t
+              tokens = [x | x <- hsLex defaultHsLexOptions pat, not (hsIsTrivia x)]
+          in if arity == 1
+               then (<> suffix) <$> curlyPattern pat
+               else case groups tokens of
+                 gs | length gs == arity, not (applied tokens) ->
+                        (<> suffix) . T.intercalate ", " <$> mapM (curlyPattern . T.unwords . map hsText) gs
+                 _ -> Nothing
+
+-- | A name directly in front of an opening parenthesis: curly's notation
+-- for an application, which GHC never prints in a pattern.
+applied :: Tokens -> Bool
+applied ts = or [ hsEndOffset a == hsOffset b | (a, b) <- zip ts (drop 1 ts), hsKind a `elem` [HsVarId, HsConId], is "(" b ]
+
+-- | A pattern, as GHC prints the ones that are not matched, in curly
+-- notation, if this module reads it and curly translates the result back
+-- to the same tokens, parentheses aside.  Text that is in curly notation
+-- already is not read.
+curlyPattern :: Text -> Maybe Text
+curlyPattern fragment
+  | any (\t -> hsKind t `elem` [HsError, HsPragma, HsLineComment, HsBlockComment, HsQuasiQuote, HsCppLine]) tokens = Nothing
+  | null tokens || applied tokens = Nothing
+  | otherwise = do
+      curly <- patternText tokens
+      back <- translatedPattern curly
+      if bare back == bare (map hsText tokens) then Just curly else Nothing
+  where
+    tokens = [t | t <- hsLex defaultHsLexOptions fragment, not (hsIsTrivia t)]
+    bare = filter (`notElem` ["(", ")"])
+
+-- | The Haskell tokens curly makes of a pattern: the pattern is the one of
+-- the only branch of a @match@.
+translatedPattern :: Text -> Maybe [Text]
+translatedPattern curly =
+  case emitSource (defaultEmitOptions "pattern") { eoPositions = PositionsHeader } ("let t = match { " <> curly <> " -> () }\n") of
+    (_, Just r) -> case [hsText t | t <- hsLex defaultHsLexOptions (erText r), hsKind t /= HsPragma, not (hsIsTrivia t)] of
+      ("{" : "t" : "=" : "\\" : "case" : "{" : rest) | (pat@(_ : _), "->" : "(" : ")" : "}" : _) <- break (== "->") rest -> Just pat
+      _ -> Nothing
+    _ -> Nothing
+
+-- | A pattern: an application of a constructor, constructors that are
+-- operators between their operands, or the elements of a list in front of
+-- its rest, @x:y:_@.
+patternText :: Tokens -> Maybe Text
+patternText ts = case operands ts of
+  ([one], []) -> applicationText one
+  (parts@(_ : _ : _), ops)
+    | all (is ":") ops -> do
+        elements <- mapM applicationText (init parts)
+        case last parts of
+          [open, close] | is "[" open, is "]" close -> pure ("[" <> T.intercalate ", " elements <> "]")
+          [rest] | is "_" rest || hsKind rest == HsVarId -> pure ("[" <> T.intercalate ", " elements <> ", ..." <> hsText rest <> "]")
+          _ -> Nothing
+  ([left, right], [op]) | hsKind op == HsConSym -> do
+    l <- operandOf left
+    r <- operandOf right
+    pure (l <> " " <> hsText op <> " " <> r)
+  _ -> Nothing
+  where
+    -- an operand that has an operator inside keeps its parentheses
+    operandOf g = case g of
+      (open : rest@(_ : _)) | is "(" open, is ")" (last rest), (_ : _ : _, _) <- operands (init rest), [_] <- commaParts (init rest) ->
+        (\p -> "(" <> p <> ")") <$> patternText (init rest)
+      _ -> applicationText g
+
+    applicationText g = case groups g of
+      [atom] -> patternAtom atom
+      ([c] : arguments) | hsKind c == HsConId -> do
+        as <- mapM patternAtom arguments
+        pure (hsText c <> "(" <> T.intercalate ", " as <> ")")
+      _ -> Nothing
+
+    -- the operands and the operators between them, outside of brackets
+    operands = go (0 :: Int) []
+      where
+        go _ acc [] = ([reverse acc], [])
+        go depth acc (t : rest)
+          | depth == 0, hsKind t == HsConSym || is ":" t = let (ps, os) = go depth [] rest in (reverse acc : ps, t : os)
+          | hsText t `elem` ["(", "["] = go (depth + 1) (t : acc) rest
+          | hsText t `elem` [")", "]"] = go (depth - 1) (t : acc) rest
+          | otherwise = go depth (t : acc) rest
+
+-- | A pattern that stands as an argument: a name, a literal, or something
+-- in brackets.  The parentheses Haskell needs around an application are
+-- not written between the parentheses of curly's.
+patternAtom :: Tokens -> Maybe Text
+patternAtom g = case g of
+  [t] | hsKind t `elem` [HsVarId, HsConId, HsInteger, HsFloat, HsChar, HsString] -> Just (hsText t)
+      | is "_" t -> Just "_"
+  [minus, n] | is "-" minus, hsKind n `elem` [HsInteger, HsFloat] -> Just ("-" <> hsText n)
+  (open : rest@(_ : _))
+    | is "(" open, is ")" (last rest) -> case init rest of
+        [] -> Just "()"
+        inner -> case commaParts inner of
+          [_] -> if isNegative inner then patternAtom inner else patternText inner
+          parts -> (\ps -> "(" <> T.intercalate ", " ps <> ")") <$> mapM patternText parts
+    | is "[" open, is "]" (last rest) -> case init rest of
+        [] -> Just "[]"
+        inner -> (\ps -> "[" <> T.intercalate ", " ps <> "]") <$> mapM patternText (commaParts inner)
+  _ -> Nothing
+  where
+    isNegative = \case
+      [minus, _] -> is "-" minus
+      _ -> False
 
 rewriteTypes :: [Text] -> [Text]
 rewriteTypes ls = go Nothing (zip ls (drop 1 (map Just ls) ++ [Nothing]))
@@ -428,6 +589,8 @@ quoted = go False ""
       Just (before, open, inner, close, rest) ->
         let lead = seen <> before
             isType = any (`T.isSuffixOf` lead) typeLeadIns || (afterType && before == " with ")
+              -- Patterns of type ‘Maybe Int’, ‘[Int]’ not matched
+              || (afterType && before == ", " && "Patterns of type " `T.isInfixOf` seen)
             inner' | inner == "/=" = "!="
                    | otherwise = if isType then fromMaybe inner (curlyType inner) else inner
         in bare seen before <> open <> inner' <> close <> go isType (lead <> open <> inner <> close) rest

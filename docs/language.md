@@ -86,6 +86,11 @@ export data Queue<a> { front: [a], back: [a] }
 - `import M as N` makes the names available as `N.x` and in no other way.
   A list after the alias adds names that can also be used without it:
   `import Data.Map.Strict as Map { Map }` gives `Map` and `Map.insert`.
+  That line is two imports in Haskell, `import Data.Map.Strict (Map)` and
+  `import qualified Data.Map.Strict as Map`. If nothing in the file uses the
+  alias, GHC's `-Wunused-imports` reports the second of them, at the import:
+  `The qualified import of ‘Data.Map.Strict’ is redundant`. The import is
+  then written without `as Map`.
 - Imports come before the other declarations.
 - An operator is written in parentheses in a list: `import Data.Function { (&) }`.
   An operator of types has `type` in front:
@@ -537,7 +542,14 @@ describe m = case m of
   a block that is one: it is Haskell's `when`.
 - `return` in a trailing block or the body of a lambda ends that block. In
   `when(c) { return ... }` that is never what is meant, so it is an error
-  there; use `if`.
+  there; use `if`. In the block of another call it can be meant, and is
+  accepted: `forM_(xs) { x => if (skip(x)) { return pure(()) }; print(x) }`
+  ends the turn for one element, and a block passed to `forM`, `atomically`
+  or `bracket` gives its result early that way. It never leaves the function
+  around the call. `forM_(xs) { x => if (x > 3) { return pure(x) } }` is
+  therefore not a search: the `if` is `if (x > 3) pure(x) else pure(())`,
+  which GHC rejects, and `curly diag` says why (`hint/trailing-return`).
+  Leaving the function from a loop is what `for` is for.
 - `return`, `break` and `continue` are statements of a block, or a branch of
   an `if` or `match` that is a statement or the right side of a `let`.
 - A `match`, or an `if` with its `else`, that is the whole body of a function
@@ -883,9 +895,10 @@ arithmetic, `==`, `<=`, `&&`, `||`, `++`, `<>`, `.` for composition, `<$>`,
   `not(x)`.
 - There is no `c ? a : b` (`syntax/ternary`): write `if (c) a else b`. There
   are no compound assignments (`syntax/compound-assignment`): `x += e` is
-  written `x = x + e`. The operators `?`, `+=`, `-=`, `*=`, `&&=`, `||=`,
+  written `x = x + e`, and there is no `i++` or `i--`: write `i = i + 1`.
+  The operators `?`, `+=`, `-=`, `*=`, `&&=`, `||=`,
   `??=` and `++=` are errors between two operands, and a file cannot define
-  one of them (`syntax/reserved-operator`). A library that has an operator of
+  one of them, with `fn` or with `let` (`syntax/reserved-operator`). A library that has an operator of
   such a name is still in reach: the name in parentheses is the function,
   `(+=)(counter, 1)`, which is also how an import list names it, and with the
   name of its module the operator stands between its operands,
@@ -1295,7 +1308,8 @@ stands for one if both of these hold:
 
 A line continues the one before if it starts with an operator (`+`, `.`,
 `|>`, `=`, `->`, ...), with `.field`, with `,` or a closing bracket, or with
-`else`, `where` or `deriving`. In practice:
+`else`, `where` or `deriving`. A line cannot end with an operator, so a line
+that does goes on in the next one. In practice:
 
 ```curly
 let total = 1
@@ -1304,6 +1318,9 @@ let total = 1
 let names = [1, 2, 3]
   |> map(show)
   |> concat
+
+let joined = [1, 2] ++
+  [3, 4]
 
 fn check(x: Int): String =
   if (x > 0)
@@ -1317,6 +1334,17 @@ fn check(x: Int): String =
   (`syntax/brace-on-new-line`, lint rule `newline-open-paren`).
 - `- b` at the start of a line continues a subtraction, `-b` is a new
   statement (lint rule `newline-prefix-operator`).
+- `i++` at the end of a line is the one case of an operator there that ends
+  the line: a statement of a block that so far is a name with `++` directly
+  behind it, and nothing after that on the line. What it means in other
+  languages does not exist, and joined with the next line it would be a
+  concatenation nobody wrote, so it is an error at the line break
+  (`syntax/expected-expression`, which says `i = i + 1`). The rule looks at
+  nothing but these three things. A concatenation that is continued on the
+  next line has a blank in front of its `++`, as in `xs ++`, or more than a
+  name in front of it: `let ys = xs++`, `f(xs)++`, `p.items++`, `a ++ xs++`.
+  Inside `( )` and `[ ]` a line break ends nothing. `i--` is an error
+  wherever it stands (`lex/dash-operator`).
 - `as` and `hiding` and the list of an import stay on its line.
 
 ## Coming from Haskell

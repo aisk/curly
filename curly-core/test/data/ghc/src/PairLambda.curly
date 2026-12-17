@@ -1,0 +1,46 @@
+export module PairLambda
+
+import Control.Monad { forM_ }
+import Data.List { sortBy }
+import Data.Map.Strict as Map { Map }
+
+fn labels(pairs: [(Int, String)]): [String] = map((n, name) => name ++ show(n), pairs)
+
+fn positive(pairs: [(Int, String)]): [(Int, String)] = filter((n, _) => n > 0, pairs)
+
+fn printAll(pairs: [(Int, String)]): IO<()> {
+  forM_(pairs) { (n, name) =>
+    putStrLn(name ++ show(n))
+  }
+}
+
+fn total(pairs: [(Int, String)]): Int = foldr((n, _, acc) => n + acc, 0, pairs)
+
+fn names(pairs: [(Int, String)]): String {
+  let found = map((_, name) => name, pairs)
+  concat(found)
+}
+
+fn each(pairs: [(Int, String)]): IO<()> {
+  for (let label <- map((n, name) => name ++ show(n), pairs)) {
+    putStrLn(label)
+  }
+}
+
+fn keys(pairs: [(String, Int)]): [String] = map((k, v) => k ++ show(v), pairs)
+
+fn untyped(pairs) = putStrLn(unwords(map((n, name) => name ++ show(n), pairs)))
+
+// functions of two parameters that are right, with a mistake elsewhere
+
+fn sizes(m: Map<String, Int>): Int = Map.foldrWithKey((k, v, acc) => length(k) + v + acc, "zero", m)
+
+fn sumAll(xs: [Int]): Int = foldr((x, acc) => x + acc, "0", xs)
+
+fn joined(xs: [Int], ys: [String]): [String] = zipWith((x, y) => y ++ x, xs, ys)
+
+fn sorted(pairs: [(Int, String)]): [(Int, String)] = sortBy((a, b) => compare(fst(a), b), pairs)
+
+fn renamed(m: Map<String, Int>): Map<String, Int> = Map.mapWithKey((k, v) => k ++ v, m)
+
+fn added(xs: [Int]): [Int] = map((x, y) => x + y, xs)

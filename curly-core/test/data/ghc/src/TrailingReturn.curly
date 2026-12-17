@@ -1,0 +1,54 @@
+export module TrailingReturn
+
+import Control.Monad { forM_, forM, when, unless }
+import Data.Foldable { for_ }
+
+fn firstBig(xs: [Int]): IO<Int> {
+  forM_(xs) { x => if (x > 3) { return pure(x) } }
+  pure(0)
+}
+
+fn firstBig2(xs: [Int]): IO<Int> {
+  forM_(xs) { x =>
+    print(x)
+    if (x > 3) { return pure(x) }
+  }
+  pure(0)
+}
+
+fn firstBig3(xs: [Int]): IO<Int> {
+  forM_(xs) { x =>
+    if (x > 3) { return pure(x) }
+    print(x)
+  }
+  pure(0)
+}
+
+fn pureOne(xs: [Int]): Maybe<Int> {
+  for_(xs) { x => if (x > 3) { return Just(x) } }
+  Nothing
+}
+
+fn lam(xs: [Int]): IO<Int> {
+  forM_(xs, x => { if (x > 3) { return pure(x) } })
+  pure(0)
+}
+
+fn ok(xs: [Int]): IO<()> {
+  forM_(xs) { x =>
+    if (x > 3) { return pure(()) }
+    print(x)
+  }
+}
+
+fn ok2(xs: [Int]): IO<[Int]> {
+  forM(xs) { x =>
+    if (x > 3) { return pure(0) }
+    print(x)
+    pure(x)
+  }
+}
+
+fn plainIf(xs: [Int]): IO<()> {
+  forM_(xs) { x => if (x > 3) { x } }
+}

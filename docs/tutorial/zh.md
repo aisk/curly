@@ -377,7 +377,7 @@ True
 
 `deriving Show, Eq` 请 GHC 为这个类型写两段代码：`Show` 是 `print` 所需要的，`Eq` 就是 `==`。没有它，`print(shapes)` 无法通过编译。
 
-一个 `match` 应当覆盖所有形式。如果少了一个分支，GHC 会接受这个程序，但会给出警告，前提是警告已经打开；每个项目都应该用选项 `-Wall` 把它打开：
+一个 `match` 应当覆盖所有形式。如果少了一个分支，GHC 会接受这个程序，但会给出警告，前提是警告已经打开；每个项目都应该用选项 `-Wall` 把它打开。下面是 `curly diag` 打印出来的这条警告；`curly diag` 是第 13 章介绍的工具，它用 curly 的记法显示 GHC 的消息：
 
 ```curly-error
 data Shape { Circle(Double), Rect(Double, Double), Dot }
@@ -390,10 +390,10 @@ fn area(shape: Shape): Double = match (shape) {
 fn main(): IO<()> = print(area(Dot))
 ```
 
-```diagnostic
+```curly-diag
 shapes.curly:3:33: warning: [GHC-62161] [-Wincomplete-patterns]
     Pattern match(es) are non-exhaustive
-    In a case alternative: Patterns of type ‘Shape’ not matched: Dot
+    In a `match`: Patterns of type ‘Shape’ not matched: Dot
   |
 3 | fn area(shape: Shape): Double = match (shape) {
   |                                 ^^^^^^^^^^^^^^^...

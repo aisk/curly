@@ -1,0 +1,81 @@
+export module Missing
+
+data Shape { Dot, Circle(Double), Rect(Double, Double), Tri { a: Double, b: Double, c: Double } }
+
+fn area(s: Shape): Double = match (s) {
+  Circle(r) -> 3.14 * r * r
+  Rect(w, h) -> w * h
+}
+
+fn name(s: Shape): String = match (s) {
+  Circle(_) -> "circle"
+}
+
+fn both(s: Shape, m: Maybe<Int>): Int = match ((s, m)) {
+  (Dot, Just(n)) -> n
+  (Circle(_), Nothing) -> 0
+}
+
+fn first(xs: [Int]): Int {
+  let [x, ..._] = xs
+  x
+}
+
+fn lam(m: Maybe<Int>): Int {
+  let f = (Just(x)) => x
+  f(m)
+}
+
+fn nested(m: Maybe<Maybe<Shape>>): Int = match (m) {
+  Just(Just(Circle(_))) -> 1
+  Just(Nothing) -> 2
+}
+
+fn ints(n: Int): String = match (n) {
+  0 -> "zero"
+  1 -> "one"
+}
+
+fn guards(e: Either<Int, Bool>): Int = match (e) {
+  Left(n) | n > 0 -> n
+  Right(True) -> 1
+}
+
+fn io(s: Shape): IO<()> {
+  match (s) {
+    Dot -> putStrLn("dot")
+  }
+  for (let x <- [s]) {
+    match (x) {
+      Circle(_) -> putStrLn("c")
+    }
+  }
+}
+
+fn merge(xs: [Int], ys: [Int]): [Int] = match (xs, ys) {
+  ([], _) -> ys
+  ([x, ..._], [y, ..._]) | x <= y -> [x]
+}
+
+let orZero = match { Just(x) -> x + (1 : Int) }
+
+fn param(Just(x): Maybe<Int>, [y]: [Int]): Int = x + y
+
+fn tri(s: Shape): Double = match (s) {
+  Tri(x, _, _) -> x
+  Dot -> 0
+}
+
+fn chars(c: Char, s: String, o: Ordering): Int = match (c, s, o) {
+  ('a', "x", LT) -> 1
+}
+
+data Op { Int :+: Int, Neg(Op) }
+
+fn ops(o: Op): Int = match (o) {
+  Neg(Neg(_)) -> 1
+}
+
+fn lists(xs: [Maybe<Int>]): Int = match (xs) {
+  [Just(_), Nothing] -> 1
+}

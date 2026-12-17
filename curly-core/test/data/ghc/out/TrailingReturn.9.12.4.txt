@@ -1,0 +1,58 @@
+[1 of 1] Compiling TrailingReturn   ( gen/TrailingReturn.hs, nothing )
+src/TrailingReturn.curly:7:63: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+    • In the first argument of ‘pure’, namely ‘()’
+      In the expression: pure ()
+      In the expression: if (x > 3) then pure x else pure ()
+  |
+7 |   forM_(xs) { x => if (x > 3) { return pure(x) } }
+  |                                                               ^^
+
+src/TrailingReturn.curly:14:48: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+    • In the first argument of ‘pure’, namely ‘()’
+      In the expression: pure ()
+      In a stmt of a 'do' block: if (x > 3) then pure x else pure ()
+   |
+14 |     if (x > 3) { return pure(x) }
+   |                                                ^^
+
+src/TrailingReturn.curly:22:5: error: [GHC-83865]
+    • Couldn't match type ‘()’ with ‘Int’
+      Expected: IO Int
+        Actual: IO ()
+    • In the expression: print x
+      In the expression: if (x > 3) then pure x else print x
+      In the second argument of ‘forM_’, namely
+        ‘(\ x -> (if (x > 3) then pure x else print x))’
+   |
+22 |     print(x)
+   |     ^^^^^^^
+
+src/TrailingReturn.curly:28:62: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+    • In the first argument of ‘pure’, namely ‘()’
+      In the expression: pure ()
+      In the expression: if (x > 3) then Just x else pure ()
+   |
+28 |   for_(xs) { x => if (x > 3) { return Just(x) } }
+   |                                                              ^^
+
+src/TrailingReturn.curly:33:63: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+    • In the first argument of ‘pure’, namely ‘()’
+      In the expression: pure ()
+      In the expression: if (x > 3) then pure x else pure ()
+   |
+33 |   forM_(xs, x => { if (x > 3) { return pure(x) } })
+   |                                                               ^^
+
+src/TrailingReturn.curly:53:33: error: [GHC-83865]
+    • Couldn't match expected type ‘IO ()’ with actual type ‘Int’
+    • In a stmt of a 'do' block: x
+      In the expression: do x
+      In a stmt of a 'do' block: if (x > 3) then do x else pure ()
+   |
+53 |   forM_(xs) { x => if (x > 3) { x } }
+   |                                 ^
+

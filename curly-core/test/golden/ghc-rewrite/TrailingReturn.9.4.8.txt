@@ -1,0 +1,17 @@
+src/TrailingReturn.curly:7:63: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+
+src/TrailingReturn.curly:14:48: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+
+src/TrailingReturn.curly:28:62: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+
+src/TrailingReturn.curly:33:63: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+
+src/TrailingReturn.curly:53:33: error:
+    • Couldn't match expected type ‘IO<()>’ with actual type ‘Int’
+    • In a stmt of a 'do' block: x
+      In the expression: do x
+

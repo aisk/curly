@@ -489,7 +489,8 @@ compile.
 
 A match should cover every form. If a branch is missing, GHC accepts the
 program but warns, provided warnings are on, which every project should do
-with the option `-Wall`:
+with the option `-Wall`. Here is the warning as `curly diag` prints it, a
+tool of chapter 13 that shows GHC's messages in curly's notation:
 
 ```curly-error
 data Shape { Circle(Double), Rect(Double, Double), Dot }
@@ -502,10 +503,10 @@ fn area(shape: Shape): Double = match (shape) {
 fn main(): IO<()> = print(area(Dot))
 ```
 
-```diagnostic
+```curly-diag
 shapes.curly:3:33: warning: [GHC-62161] [-Wincomplete-patterns]
     Pattern match(es) are non-exhaustive
-    In a case alternative: Patterns of type ‘Shape’ not matched: Dot
+    In a `match`: Patterns of type ‘Shape’ not matched: Dot
   |
 3 | fn area(shape: Shape): Double = match (shape) {
   |                                 ^^^^^^^^^^^^^^^...

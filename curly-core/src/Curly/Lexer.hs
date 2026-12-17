@@ -12,7 +12,8 @@
 -- * @TIGHT_LT@ \/ @CLOSE_ANGLE@ and the spread token;
 -- * the bracket stack with mismatch recovery, the @LAM@ \/ @COND@ marks;
 -- * automatic semicolons, rules N1–N3 including the transparent evaluation of
---   angle brackets.
+--   angle brackets, and the statement @i++@, the one line that ends with an
+--   operator.
 --
 -- How a file is split into tokens does not depend on any extension.
 --
@@ -607,9 +608,27 @@ endsStatement st a = case tokKind a of
   TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
   TkPragma -> True; TkQuasiQuote -> True; TkThClose -> True
   TkBacktick -> lsFixity st || not (backtickIsOperator (tokText a))
-  TkVarSym -> lsFixity st; TkConSym -> lsFixity st
+  TkVarSym -> lsFixity st || increment; TkConSym -> lsFixity st
   TkQVarSym -> lsFixity st; TkQConSym -> lsFixity st
   _ -> False
+  where
+    -- `i++` as a statement: a name at the start of a statement of a block
+    -- with `++` directly behind it.  The line is not continued by the next
+    -- one, so that the parser finds the `++` without its right operand
+    -- there and not an operand that belongs to the next statement.
+    increment = case lsToks st of
+      (op : name : before)
+        | tokIndex op == tokIndex a, tokText op == "++", not (tokWsBefore op), tokKind name == TkVarId ->
+            case before of
+              (b : more)
+                | tokKind b `elem` [TkOpenBrace, TkSemi] -> True
+                -- the first statement of a block with parameters, `{ x =>`
+                | tokKind b == TkReservedOp, tokText b == "=>"
+                , (o : _) <- dropWhile ((== TkTightLt) . oKind) (lsStack st), oKind o == TkOpenBrace ->
+                    all (\t -> tokKind t `notElem` [TkSemi, TkReservedOp]) (takeWhile ((> oIndex o) . tokIndex) more)
+              (_ : _) -> False
+              [] -> True
+      _ -> False
 
 -- N3: does this token continue the statement of the previous line?
 continuesStatement :: TokenKind -> Text -> Occurrence -> Bool

@@ -1537,13 +1537,19 @@ ternary = "there is no `c ? a : b`: a choice between two values is `if (c) a els
 
 -- The definition of an operator that cannot be used between its operands.
 reservedOperator :: Token -> P ()
-reservedOperator t
-  | isK TkVarSym t, tokText t == "?" || tokText t `elem` compoundAssignments =
-      softError "syntax/reserved-operator" (tokSpan t)
-        ("an operator cannot be named `" <> tokText t <> "`: "
-          <> (if tokText t == "?" then "`c ? a : b` is not available" else "compound assignments are not available")
-          <> ", and `a " <> tokText t <> " b` is an error wherever it is written; choose another name")
-  | otherwise = pure ()
+reservedOperator t = case reservedOperatorMessage t of
+  Just msg -> softError "syntax/reserved-operator" (tokSpan t) msg
+  Nothing -> pure ()
+
+-- What is wrong with the name, for a `fn`, a fixity declaration and a `let`
+-- alike.
+reservedOperatorMessage :: Token -> Maybe Text
+reservedOperatorMessage t
+  | isK TkVarSym t, tokText t == "?" || tokText t `elem` compoundAssignments = Just
+      ("an operator cannot be named `" <> tokText t <> "`: "
+        <> (if tokText t == "?" then "`c ? a : b` is not available" else "compound assignments are not available")
+        <> ", and `a " <> tokText t <> " b` is an error wherever it is written; choose another name")
+  | otherwise = Nothing
 
 -- Operators that are not available, or not in this position.
 checkOperator :: Token -> P ()
@@ -1914,7 +1920,8 @@ pPrimary = do
       | otherwise -> do
           before <- prevToken
           case before of
-            -- `i--`: the lexer has said it
+            -- `i--`: the lexer has said it.  `i++` in front of a `}`, a `;`
+            -- or the end of its line, which the lexer lets end there
             Just p | isSym "--" p -> reported
                    | isSym "++" p, not (tokWsBefore p) -> syntaxError "syntax/expected-expression"
               ("expected an expression, found " <> describe t <> ": `++` joins two lists; to add one to a variable write `i = i + 1`")
@@ -2291,6 +2298,11 @@ pAPat = do
     TkOpenBracket -> node KPList $ group (leftoverIn "]") listItems
     TkOpenParen
       | isK TkCloseParen t1 -> node KPUnit (group (pure ()) (pure ()))
+      -- a name that no operator can have: `fn (-=)` would be no better
+      | isK TkVarSym t1, isK TkCloseParen t2, Just msg <- reservedOperatorMessage t1 -> do
+          syntaxErrorAt "syntax/reserved-operator" (tokSpan t1)
+            (msg <> "; an operator is not a pattern either: it is defined with `fn`, as in `fn (<+>)(a, b) = …`")
+          skipGroupAsError
       | tokKind t1 `elem` [TkVarSym, TkQVarSym], isK TkCloseParen t2 -> do
           syntaxErrorAt "syntax/operator-binding" (tokSpan t1)
             ("an operator is not a pattern: define it with `fn`, as in `fn (" <> tokText t1 <> ")(a, b) = …`, and give a parameter an ordinary name")

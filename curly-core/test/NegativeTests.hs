@@ -289,6 +289,11 @@ cases =
   , only "syntax/reserved-operator" 1 10 "infixl 6 -=\n"
   , only "syntax/reserved-operator" 1 15 "infixr 1 <+>, ?\n"
   , only "syntax/reserved-operator" 1 18 "class C<a> { fn (*=)(x: a, y: a): a }\n"
+  , only "syntax/reserved-operator" 1 6 "let (-=) = 3\n"
+  , only "syntax/reserved-operator" 1 6 "let (?) = (a, b) => a\n"
+  , only "syntax/expected-expression" 3 6 "fn f(n: Int): Int {\n  var i = n\n  i++\n  i\n}\n"
+  , only "syntax/expected-expression" 3 8 "fn f(xs) {\n  forM_(xs) { i =>\n    i++\n    print(i)\n  }\n}\n"
+  , only "syntax/expected-expression" 3 6 "fn f(n: Int): Int {\n  var i = n\n  i++;\n  i\n}\n"
   , only "syntax/block-must-end-with-expression" 1 31 "fn f(c: Bool): Int = if (c) { } else 1\n"
   , only "syntax/block-must-end-with-expression" 2 20 "fn f(c) {\n  let v = if (c) { } else 1\n  v\n}\n"
   , only "syntax/block-must-end-with-expression" 2 12 "fn f(c: Bool): IO<()> {\n  if (c) { } else { g(c) }\n}\n"
@@ -328,6 +333,9 @@ wording =
   , ("fn f(n) {\n  var x = n\n  x ??= 2\n  x\n}\n", "syntax/compound-assignment", "`x = fromMaybe(e, x)`")
   , ("let y = l += 1\n", "syntax/compound-assignment", "`(+=)(a, b)`")
   , ("fn (+=)(a, b) = a + b\n", "syntax/reserved-operator", "cannot be named `+=`")
+  , ("let (-=) = 3\n", "syntax/reserved-operator", "cannot be named `-=`: compound assignments are not available")
+  , ("let (-=) = 3\n", "syntax/reserved-operator", "defined with `fn`, as in `fn (<+>)(a, b) = …`")
+  , ("let (<+>) = (+)\n", "syntax/operator-binding", "`fn (<+>)(a, b) = …`")
   , ("fn f<T>(x: T): T = x\n", "syntax/type-variable-case", "lower case")
   , ("fn f(x) = g(x)\n  where g(y) = y\n", "syntax/where-block", "into the body")
   , ("fn f(x) = x where x > 0\n", "syntax/where-block", "into the body")
@@ -335,6 +343,7 @@ wording =
   , ("let v = match (x) { A -> 1, B -> 2 }\n", "syntax/unexpected-token", "line breaks or `;`")
   , ("let v = !a\n", "syntax/expected-expression", "`not(x)`")
   , ("fn f(n) {\n  var i = 0\n  while (i < n) { i++ }\n  i\n}\n", "syntax/expected-expression", "`i = i + 1`")
+  , ("fn f(n) {\n  var i = n\n  i++\n  i\n}\n", "syntax/expected-expression", "found line break (the statement ends here): `++` joins two lists; to add one to a variable write `i = i + 1`")
   , ("fn f(x) {\n  break\n}\n", "syntax/break-outside-loop", "there is no loop around it")
   , ("fn f(x) {\n  for (let y <- x) { g(() => { continue }) }\n  y\n}\n", "syntax/break-outside-loop", "another function")
   , ("fn f(x) {\n  while (True) { g(x) }\n  g(x)\n}\n", "syntax/unreachable", "no `break`")
@@ -366,6 +375,8 @@ accepted =
      "fn f(c) {\n  if (c) { } else { g(c) }\n  match (c) { True -> g(c); False -> { } }\n  for (let x <- h(c)) { if (x) { } else { g(x) } }\n  g(c)\n}\n")
   , ("`return` in the branches of a body that is a `match` or an `if`",
      "fn f(x) = match (x) {\n  A -> { return 1 }\n  B -> return 2\n  C -> match (x) { A -> return 3; _ -> 4 }\n  _ -> 5\n}\nfn g(c) = if (c) { return 1 } else { for (let x <- c) { if (x) { return 2 } }; 3 }\n")
+  , ("`++` at the end of a line, behind more than a name that starts a statement",
+     "fn f(xs, ys) {\n  let zs = xs ++\n    ys\n  let g = as =>\n    as++\n    ys\n  print(zs)++\n    g(xs)\n  xs.ys++\n    zs\n  xs ++\n    zs\n}\nlet h = (xs++\n  ys)\n")
   , ("the operators `?` and `+=` of a library, by name",
      "import L { (+=), (?) }\nimport M as M\nlet a = (+=)(x, 1)\nlet b = (?)(m, 0)\nlet c = foldr((+=), z, xs)\nlet d = x M.+= 1\nlet e = m M.? 0\nlet f = m ?? 0\nexport { (+=) }\ninstance C<T> { fn (+=)(a, b) = a }\n")
   ]
@@ -428,6 +439,8 @@ negativeTests = testGroup "targeted diagnostics"
           -- `i--` and `i++`
           diagAt "fn f(n: Int): Int {\n  var i = n\n  while (i > 0) { i-- }\n  i\n}\n" @?= [("lex/dash-operator", 3, 20)]
           diagAt "fn f(n: Int): Int {\n  var i = 0\n  while (i < n) { i++ }\n  i\n}\n" @?= [("syntax/expected-expression", 3, 23)]
+          -- `i++` on a line of its own: the next line is a statement of its own and is not skipped
+          diagAt "fn f(n: Int): Int {\n  var i = n\n  i++\n  g x\n  i\n}\n" @?= [("syntax/expected-expression", 3, 6), ("syntax/juxtaposition", 4, 5)]
           -- an assignment in a lambda, as the last statement of its block
           diagAt "fn f(xs: [Int]): Int {\n  var t = 0\n  mapM_(x => { t = t + x }, xs)\n  t\n}\n" @?= [("syntax/outer-variable", 3, 16)]
           diagAt "fn f(xs: [Int]): Int {\n  var t = 0\n  let g = x => { t = 1 }\n  t\n}\n" @?= [("syntax/outer-variable", 3, 18)]

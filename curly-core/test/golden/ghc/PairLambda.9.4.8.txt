@@ -1,0 +1,24 @@
+src/PairLambda.curly:7:51-7:78 error | • Couldn't match expected type: [Char]
+    hint/tuple-parameter: `(n, name) => …` is a function of 2 parameters. A function of one tuple is written `((n, name)) => …`.
+src/PairLambda.curly:9:63-9:78 error | • Couldn't match expected type ‘Bool’ with actual type ‘p1 -> Bool’
+    hint/tuple-parameter: `(n, _) => …` is a function of 2 parameters. A function of one tuple is written `((n, _)) => …`.
+src/PairLambda.curly:12:18-12:30... error | • Couldn't match expected type: IO b0
+    hint/tuple-parameter: `(n, name) => …` is a function of 2 parameters. A function of one tuple is written `((n, name)) => …`.
+src/PairLambda.curly:17:47-17:69 error | • Couldn't match expected type ‘Int’
+    hint/tuple-parameter: `(n, _, acc) => …` is a function of 3 parameters. A parameter that takes a tuple apart has parentheses of its own: `((n, _), acc) => …`.
+src/PairLambda.curly:21:10-21:15 error | • Couldn't match type: p0 -> p0
+    hint/tuple-parameter: `(_, name) => …`, which is passed to `map`, is a function of 2 parameters, and `map` calls it with one value. If that value is a tuple, the function that takes it apart is written `((_, name)) => …`.
+src/PairLambda.curly:26:14-26:19 error | • Couldn't match type: [Char] -> [Char]
+    hint/tuple-parameter: `(n, name) => …`, which is passed to `map`, is a function of 2 parameters, and `map` calls it with one value. If that value is a tuple, the function that takes it apart is written `((n, name)) => …`.
+src/PairLambda.curly:30:49-30:70 error | • Couldn't match expected type: [Char]
+src/PairLambda.curly:30:73-30:78 error | • Couldn't match type: (String, Int)
+    hint/tuple-parameter: `(k, v) => …`, which is passed to `map`, is a function of 2 parameters, and `map` calls it with one value. If that value is a tuple, the function that takes it apart is written `((k, v)) => …`.
+src/PairLambda.curly:32:42-32:69 error | • Couldn't match expected type: [Char]
+    hint/tuple-parameter: `(n, name) => …` is a function of 2 parameters. A function of one tuple is written `((n, name)) => …`.
+src/PairLambda.curly:36:91-36:97 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/PairLambda.curly:38:56-38:59 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/PairLambda.curly:40:74-40:76 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/PairLambda.curly:42:87-42:88 error | • Couldn't match expected type ‘Int’
+src/PairLambda.curly:44:78-44:84 error | • Couldn't match expected type ‘Int’ with actual type ‘[Char]’
+src/PairLambda.curly:44:86-44:87 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/PairLambda.curly:46:34-46:49 error | • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’

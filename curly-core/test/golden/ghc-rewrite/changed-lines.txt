@@ -338,6 +338,309 @@
   + • Couldn't match type: IO<String>
   - Actual: IO String
   + Actual: IO<String>
+==== Missing.9.12.4.txt
+  - In a case alternative:
+  + In a `match`:
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘(Shape, Maybe Int)’ not matched:
+  + Patterns of type ‘(Shape, Maybe<Int>)’ not matched:
+  - ((Rect _ _), _)
+  + (Rect(_, _), _)
+  - ((Tri _ _ _), _)
+  + (Tri(_, _, _), _)
+  - ((Circle _), (Just _))
+  + (Circle(_), Just(_))
+  - Patterns of type ‘Maybe a’ not matched: Nothing
+  + Patterns of type ‘Maybe<a>’ not matched: Nothing
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘Maybe (Maybe Shape)’ not matched:
+  + Patterns of type ‘Maybe<Maybe<Shape>>’ not matched:
+  - Just (Just Dot)
+  + Just(Just(Dot))
+  - Just (Just (Rect _ _))
+  + Just(Just(Rect(_, _)))
+  - Just (Just (Tri _ _ _))
+  + Just(Just(Tri(_, _, _)))
+  - In a case alternative:
+  + In a `match`:
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘Either Int Bool’ not matched:
+  + Patterns of type ‘Either<Int, Bool>’ not matched:
+  - Left _
+  + Left(_)
+  - Right False
+  + Right(False)
+  - In a case alternative:
+  + In a `match`:
+  - Circle _
+  + Circle(_)
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - ((_:_), [])
+  + ([_, ..._], [])
+  - ((_:_), (_:_))
+  + ([_, ..._], [_, ..._])
+  - In a \case alternative:
+  + In a `match`:
+  - Patterns of type ‘Maybe Int’ not matched: Nothing
+  + Patterns of type ‘Maybe<Int>’ not matched: Nothing
+  - Patterns of type ‘Maybe Int’, ‘[Int]’ not matched:
+  + Patterns of type ‘Maybe<Int>’, ‘[Int]’ not matched:
+  - Nothing _
+  + Nothing, _
+  - (Just _) []
+  + Just(_), []
+  - (Just _) (_:_:_)
+  + Just(_), [_, _, ..._]
+  - In a case alternative:
+  + In a `match`:
+  - Circle _
+  + Circle(_)
+  - Rect _ _
+  + Rect(_, _)
+  - In a case alternative:
+  + In a `match`:
+  - ('a', (p:_), _) where p is not one of {'x'}
+  + ('a', [p, ..._], _) where p is not one of {'x'}
+  - ('a', ('x':_:_), _)
+  + ('a', ['x', _, ..._], _)
+  - In a case alternative:
+  + In a `match`:
+  - Neg (_ :+: _)
+  + Neg(_ :+: _)
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘[Maybe Int]’ not matched:
+  + Patterns of type ‘[Maybe<Int>]’ not matched:
+  - (Nothing:_)
+  + [Nothing, ..._]
+  - [(Just _)]
+  + [Just(_)]
+  - ((Just _):(Just _):_)
+  + [Just(_), Just(_), ..._]
+==== Missing.9.4.8.txt
+  - In a case alternative:
+  + In a `match`:
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘(Shape, Maybe Int)’ not matched:
+  + Patterns of type ‘(Shape, Maybe<Int>)’ not matched:
+  - ((Rect _ _), _)
+  + (Rect(_, _), _)
+  - ((Tri _ _ _), _)
+  + (Tri(_, _, _), _)
+  - ((Circle _), (Just _))
+  + (Circle(_), Just(_))
+  - Patterns of type ‘Maybe a’ not matched: Nothing
+  + Patterns of type ‘Maybe<a>’ not matched: Nothing
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘Maybe (Maybe Shape)’ not matched:
+  + Patterns of type ‘Maybe<Maybe<Shape>>’ not matched:
+  - Just (Just Dot)
+  + Just(Just(Dot))
+  - Just (Just (Rect _ _))
+  + Just(Just(Rect(_, _)))
+  - Just (Just (Tri _ _ _))
+  + Just(Just(Tri(_, _, _)))
+  - In a case alternative:
+  + In a `match`:
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘Either Int Bool’ not matched:
+  + Patterns of type ‘Either<Int, Bool>’ not matched:
+  - Left _
+  + Left(_)
+  - Right False
+  + Right(False)
+  - In a case alternative:
+  + In a `match`:
+  - Circle _
+  + Circle(_)
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - ((_:_), [])
+  + ([_, ..._], [])
+  - ((_:_), (_:_))
+  + ([_, ..._], [_, ..._])
+  - In a \case alternative:
+  + In a `match`:
+  - Patterns of type ‘Maybe Int’ not matched: Nothing
+  + Patterns of type ‘Maybe<Int>’ not matched: Nothing
+  - Patterns of type ‘Maybe Int’, ‘[Int]’ not matched:
+  + Patterns of type ‘Maybe<Int>’, ‘[Int]’ not matched:
+  - Nothing _
+  + Nothing, _
+  - (Just _) []
+  + Just(_), []
+  - (Just _) (_:_:_)
+  + Just(_), [_, _, ..._]
+  - In a case alternative:
+  + In a `match`:
+  - Circle _
+  + Circle(_)
+  - Rect _ _
+  + Rect(_, _)
+  - In a case alternative:
+  + In a `match`:
+  - ('a', (p:_), _) where p is not one of {'x'}
+  + ('a', [p, ..._], _) where p is not one of {'x'}
+  - ('a', ('x':_:_), _)
+  + ('a', ['x', _, ..._], _)
+  - In a case alternative:
+  + In a `match`:
+  - Neg (_ :+: _)
+  + Neg(_ :+: _)
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘[Maybe Int]’ not matched:
+  + Patterns of type ‘[Maybe<Int>]’ not matched:
+  - (Nothing:_)
+  + [Nothing, ..._]
+  - [(Just _)]
+  + [Just(_)]
+  - ((Just _):(Just _):_)
+  + [Just(_), Just(_), ..._]
+==== Missing.9.6.6.txt
+  - In a case alternative:
+  + In a `match`:
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘(Shape, Maybe Int)’ not matched:
+  + Patterns of type ‘(Shape, Maybe<Int>)’ not matched:
+  - ((Rect _ _), _)
+  + (Rect(_, _), _)
+  - ((Tri _ _ _), _)
+  + (Tri(_, _, _), _)
+  - ((Circle _), (Just _))
+  + (Circle(_), Just(_))
+  - Patterns of type ‘Maybe a’ not matched: Nothing
+  + Patterns of type ‘Maybe<a>’ not matched: Nothing
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘Maybe (Maybe Shape)’ not matched:
+  + Patterns of type ‘Maybe<Maybe<Shape>>’ not matched:
+  - Just (Just Dot)
+  + Just(Just(Dot))
+  - Just (Just (Rect _ _))
+  + Just(Just(Rect(_, _)))
+  - Just (Just (Tri _ _ _))
+  + Just(Just(Tri(_, _, _)))
+  - In a case alternative:
+  + In a `match`:
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘Either Int Bool’ not matched:
+  + Patterns of type ‘Either<Int, Bool>’ not matched:
+  - Left _
+  + Left(_)
+  - Right False
+  + Right(False)
+  - In a case alternative:
+  + In a `match`:
+  - Circle _
+  + Circle(_)
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - Rect _ _
+  + Rect(_, _)
+  - Tri _ _ _
+  + Tri(_, _, _)
+  - In a case alternative:
+  + In a `match`:
+  - ((_:_), [])
+  + ([_, ..._], [])
+  - ((_:_), (_:_))
+  + ([_, ..._], [_, ..._])
+  - In a \case alternative:
+  + In a `match`:
+  - Patterns of type ‘Maybe Int’ not matched: Nothing
+  + Patterns of type ‘Maybe<Int>’ not matched: Nothing
+  - Patterns of type ‘Maybe Int’, ‘[Int]’ not matched:
+  + Patterns of type ‘Maybe<Int>’, ‘[Int]’ not matched:
+  - Nothing _
+  + Nothing, _
+  - (Just _) []
+  + Just(_), []
+  - (Just _) (_:_:_)
+  + Just(_), [_, _, ..._]
+  - In a case alternative:
+  + In a `match`:
+  - Circle _
+  + Circle(_)
+  - Rect _ _
+  + Rect(_, _)
+  - In a case alternative:
+  + In a `match`:
+  - ('a', (p:_), _) where p is not one of {'x'}
+  + ('a', [p, ..._], _) where p is not one of {'x'}
+  - ('a', ('x':_:_), _)
+  + ('a', ['x', _, ..._], _)
+  - In a case alternative:
+  + In a `match`:
+  - Neg (_ :+: _)
+  + Neg(_ :+: _)
+  - In a case alternative:
+  + In a `match`:
+  - Patterns of type ‘[Maybe Int]’ not matched:
+  + Patterns of type ‘[Maybe<Int>]’ not matched:
+  - (Nothing:_)
+  + [Nothing, ..._]
+  - [(Just _)]
+  + [Just(_)]
+  - ((Just _):(Just _):_)
+  + [Just(_), Just(_), ..._]
 ==== Ops.9.12.4.txt
   - Variable not in scope: (!==) :: Int -> Int -> Bool
   + Variable not in scope: (!==) : (Int, Int) -> Bool
@@ -365,6 +668,144 @@
   + Variable not in scope: (===) : (Int, Int) -> Bool
   - Variable not in scope: (+++) :: Int -> t0 -> Int
   + Variable not in scope: (+++) : (Int, t0) -> Int
+==== PairLambda.9.12.4.txt
+  - but its type ‘(Int, String) -> String’ has only one
+  + but its type ‘((Int, String)) -> String’ has only one
+  - but its type ‘(Int, String) -> Bool’ has only one
+  + but its type ‘((Int, String)) -> Bool’ has only one
+  - • Couldn't match expected type: IO b0
+  + • Couldn't match expected type: IO<b0>
+  - with actual type: [Char] -> IO ()
+  + with actual type: [Char] -> IO<()>
+  - but its type ‘(Int, String) -> IO b0’ has only one
+  + but its type ‘((Int, String)) -> IO<b0>’ has only one
+  - with actual type ‘(Int, String) -> (Int, String)’
+  + with actual type ‘((Int, String)) -> (Int, String)’
+  - but its type ‘(Int, String) -> Int -> Int’ has only two
+  + but its type ‘((Int, String), Int) -> Int’ has only two
+  - found :: [t0 -> t0] (bound at src/PairLambda.curly:20:7)
+  + found : [t0 -> t0] (bound at src/PairLambda.curly:20:7)
+  - Expected: Map String [Char]
+  + Expected: Map<String, [Char]>
+  - Actual: Map String Int
+  + Actual: Map<String, Int>
+==== PairLambda.9.4.8.txt
+  - but its type ‘(Int, String) -> [Char]’ has only one
+  + but its type ‘((Int, String)) -> [Char]’ has only one
+  - but its type ‘(Int, String) -> Bool’ has only one
+  + but its type ‘((Int, String)) -> Bool’ has only one
+  - • Couldn't match expected type: IO b0
+  + • Couldn't match expected type: IO<b0>
+  - with actual type: [Char] -> IO ()
+  + with actual type: [Char] -> IO<()>
+  - but its type ‘(Int, String) -> IO b0’ has only one
+  + but its type ‘((Int, String)) -> IO<b0>’ has only one
+  - with actual type ‘(Int, String) -> (Int, String)’
+  + with actual type ‘((Int, String)) -> (Int, String)’
+  - but its type ‘(Int, String) -> Int -> Int’ has only two
+  + but its type ‘((Int, String), Int) -> Int’ has only two
+  - found :: [p0 -> p0] (bound at src/PairLambda.curly:20:7)
+  + found : [p0 -> p0] (bound at src/PairLambda.curly:20:7)
+  - Expected: Map String [Char]
+  + Expected: Map<String, [Char]>
+  - Actual: Map String Int
+  + Actual: Map<String, Int>
+==== PairLambda.9.6.6.txt
+  - but its type ‘(Int, String) -> [Char]’ has only one
+  + but its type ‘((Int, String)) -> [Char]’ has only one
+  - but its type ‘(Int, String) -> Bool’ has only one
+  + but its type ‘((Int, String)) -> Bool’ has only one
+  - • Couldn't match expected type: IO b0
+  + • Couldn't match expected type: IO<b0>
+  - with actual type: [Char] -> IO ()
+  + with actual type: [Char] -> IO<()>
+  - but its type ‘(Int, String) -> IO b0’ has only one
+  + but its type ‘((Int, String)) -> IO<b0>’ has only one
+  - with actual type ‘(Int, String) -> (Int, String)’
+  + with actual type ‘((Int, String)) -> (Int, String)’
+  - but its type ‘(Int, String) -> Int -> Int’ has only two
+  + but its type ‘((Int, String), Int) -> Int’ has only two
+  - found :: [p0 -> p0] (bound at src/PairLambda.curly:20:7)
+  + found : [p0 -> p0] (bound at src/PairLambda.curly:20:7)
+  - Expected: Map String [Char]
+  + Expected: Map<String, [Char]>
+  - Actual: Map String Int
+  + Actual: Map<String, Int>
+==== PairShow.9.12.4.txt
+  - • No instance for ‘Show ([Char] -> [Char])’
+  + • No instance for ‘Show<[Char] -> [Char]>’
+  - • No instance for ‘Show ([Char] -> [String])’
+  + • No instance for ‘Show<[Char] -> [String]>’
+  - • No instance for ‘Show ([Char] -> Int)’
+  + • No instance for ‘Show<[Char] -> Int>’
+  - • No instance for ‘Ord (t3 -> (Int, String))’
+  + • No instance for ‘Ord<t3 -> (Int, String)>’
+  - • No instance for ‘Num (t0 -> (Int, String))’
+  + • No instance for ‘Num<t0 -> (Int, String)>’
+  - • No instance for ‘Show (t0 -> (Int, String))’
+  + • No instance for ‘Show<t0 -> (Int, String)>’
+  - • No instance for ‘Show ([Int] -> [Int])’
+  + • No instance for ‘Show<[Int] -> [Int]>’
+  - • No instance for ‘Show (Map (t2 a0) Int -> Int)’
+  + • No instance for ‘Show<Map<t2<a0>, Int> -> Int>’
+  - prevents the constraint ‘(Foldable t2)’ from being solved.
+  + prevents the constraint ‘(Foldable<t2>)’ from being solved.
+  - k :: t2 a0 (bound at src/PairShow.curly:33:27)
+  + k : t2<a0> (bound at src/PairShow.curly:33:27)
+  - • No instance for ‘Show (t1 Int -> Int)’
+  + • No instance for ‘Show<t1<Int> -> Int>’
+  - prevents the constraint ‘(Foldable t1)’ from being solved.
+  + prevents the constraint ‘(Foldable<t1>)’ from being solved.
+==== PairShow.9.4.8.txt
+  - • No instance for (Show ([Char] -> [Char]))
+  + • No instance for (Show<[Char] -> [Char]>)
+  - • No instance for (Show ([Char] -> [String]))
+  + • No instance for (Show<[Char] -> [String]>)
+  - • No instance for (Show ([Char] -> Int))
+  + • No instance for (Show<[Char] -> Int>)
+  - • No instance for (Ord (p1 -> (Int, String)))
+  + • No instance for (Ord<p1 -> (Int, String)>)
+  - • No instance for (Num (p0 -> (Int, String)))
+  + • No instance for (Num<p0 -> (Int, String)>)
+  - • No instance for (Show (p0 -> (Int, String)))
+  + • No instance for (Show<p0 -> (Int, String)>)
+  - • No instance for (Show ([Int] -> [Int]))
+  + • No instance for (Show<[Int] -> [Int]>)
+  - • No instance for (Show (Map (t1 a0) Int -> Int))
+  + • No instance for (Show<Map<t1<a0>, Int> -> Int>)
+  - prevents the constraint ‘(Foldable t1)’ from being solved.
+  + prevents the constraint ‘(Foldable<t1>)’ from being solved.
+  - k :: t1 a0 (bound at src/PairShow.curly:33:27)
+  + k : t1<a0> (bound at src/PairShow.curly:33:27)
+  - • No instance for (Show (t0 Int -> Int))
+  + • No instance for (Show<t0<Int> -> Int>)
+  - prevents the constraint ‘(Foldable t0)’ from being solved.
+  + prevents the constraint ‘(Foldable<t0>)’ from being solved.
+==== PairShow.9.6.6.txt
+  - • No instance for ‘Show ([Char] -> [Char])’
+  + • No instance for ‘Show<[Char] -> [Char]>’
+  - • No instance for ‘Show ([Char] -> [String])’
+  + • No instance for ‘Show<[Char] -> [String]>’
+  - • No instance for ‘Show ([Char] -> Int)’
+  + • No instance for ‘Show<[Char] -> Int>’
+  - • No instance for ‘Ord (p1 -> (Int, String))’
+  + • No instance for ‘Ord<p1 -> (Int, String)>’
+  - • No instance for ‘Num (p0 -> (Int, String))’
+  + • No instance for ‘Num<p0 -> (Int, String)>’
+  - • No instance for ‘Show (p0 -> (Int, String))’
+  + • No instance for ‘Show<p0 -> (Int, String)>’
+  - • No instance for ‘Show ([Int] -> [Int])’
+  + • No instance for ‘Show<[Int] -> [Int]>’
+  - • No instance for ‘Show (Map (t1 a0) Int -> Int)’
+  + • No instance for ‘Show<Map<t1<a0>, Int> -> Int>’
+  - prevents the constraint ‘(Foldable t1)’ from being solved.
+  + prevents the constraint ‘(Foldable<t1>)’ from being solved.
+  - k :: t1 a0 (bound at src/PairShow.curly:33:27)
+  + k : t1<a0> (bound at src/PairShow.curly:33:27)
+  - • No instance for ‘Show (t0 Int -> Int)’
+  + • No instance for ‘Show<t0<Int> -> Int>’
+  - prevents the constraint ‘(Foldable t0)’ from being solved.
+  + prevents the constraint ‘(Foldable<t0>)’ from being solved.
 ==== Plus.9.12.4.txt
   - • No instance for ‘Num String’ arising from a use of ‘+’
   + • No instance for ‘Num<String>’ arising from a use of ‘+’
@@ -494,6 +935,21 @@
   + instance Foldable ZipList -- Defined in ‘Control.Applicative’
   - Data.String.IsString (Curly.Const a b)
   + Data.String.IsString (Const a b)
+==== TrailingReturn.9.12.4.txt
+  - Expected: IO Int
+  + Expected: IO<Int>
+  - Actual: IO ()
+  + Actual: IO<()>
+==== TrailingReturn.9.4.8.txt
+  - Expected: IO Int
+  + Expected: IO<Int>
+  - Actual: IO ()
+  + Actual: IO<()>
+==== TrailingReturn.9.6.6.txt
+  - Expected: IO Int
+  + Expected: IO<Int>
+  - Actual: IO ()
+  + Actual: IO<()>
 ==== TupleArg.9.12.4.txt
   - but its type ‘(Int, Int) -> Int’ has only one
   + but its type ‘((Int, Int)) -> Int’ has only one
@@ -698,29 +1154,47 @@
   - In a record update at field ‘Update.$sel:age:Person’,
   + In a record update at field ‘age’,
 ==== Warn.9.12.4.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p
 ==== Warn.9.4.8.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p
 ==== Warn.9.6.6.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p
 ==== spans.9.12.4.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p
 ==== spans.9.4.8.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p
 ==== spans.9.6.6.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p
 ==== werror.9.12.4.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p
 ==== werror.9.4.8.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p
 ==== werror.9.6.6.txt
+  - In a case alternative: Patterns of type ‘T’ not matched: C
+  + In a `match`: Patterns of type ‘T’ not matched: C
   - Top-level binding with no type signature: helper :: p -> p
   + Top-level binding with no type signature: helper : p -> p

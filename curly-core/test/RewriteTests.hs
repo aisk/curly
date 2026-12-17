@@ -55,6 +55,8 @@ rewriteTests = do
   pure $ testGroup "GHC messages in curly notation"
     [ testGroup "one type" (map typeCase typeCases)
     , testGroup "what is not understood stays" (map untouched untouchedTypes)
+    , testGroup "one pattern" (map patternCase patternCases)
+    , testGroup "a pattern that is not understood stays" [testCase (T.unpack hs) (curlyPattern hs @?= Nothing) | hs <- untouchedPatterns]
     , testGroup "one message" (map messageCase messageCases)
     , testGroup "one message at a place of a source" placedCases
     , testGroup "captured output"
@@ -90,6 +92,21 @@ rewriteTests = do
         , testCase "the messages GHC wrote show it: the test above tests something" $ do
             let raw = [l | (_, text) <- captured, (_, before, _) <- messages text, l <- before, showsTranslation l]
             assertBool (show (length raw)) (length raw > 500)
+        , testCase "a warning about an incomplete match keeps the patterns, in curly notation, for all three compilers" $ do
+            let patterns v = [ map T.strip (drop 1 rewritten) | (name, text) <- captured, name == "Missing." <> v <> ".txt"
+                             , (d, _, rewritten) <- messages text, "incomplete-patterns" `elem` ghcFlags d ]
+            take 3 (patterns "9.6.6") @?=
+              [ ["Pattern match(es) are non-exhaustive", "In a `match`:", "Patterns of type ‘Shape’ not matched:", "Dot", "Tri(_, _, _)"]
+              , ["Pattern match(es) are non-exhaustive", "In a `match`:", "Patterns of type ‘Shape’ not matched:", "Dot", "Rect(_, _)", "Tri(_, _, _)"]
+              , ["Pattern match(es) are non-exhaustive", "In a `match`:", "Patterns of type ‘(Shape, Maybe<Int>)’ not matched:"
+                , "(Rect(_, _), _)", "(Tri(_, _, _), _)", "(Dot, Nothing)", "(Circle(_), Just(_))"] ]
+            length (patterns "9.6.6") @?= 15
+            assertBool "all of them name what is missing" (all (any ("not matched:" `T.isInfixOf`)) (patterns "9.6.6"))
+            assertBool "none speaks of a case" (not (any (any ("case" `T.isInfixOf`)) (patterns "9.6.6")))
+            assertBool "none is in Haskell notation"
+              (not (any (any (\l -> any (`T.isInfixOf` l) ["(_:", "Just _", "Rect _", "Circle _", "Tri _", "Left _", "Neg ("])) (patterns "9.6.6")))
+            patterns "9.4.8" @?= patterns "9.6.6"
+            patterns "9.12.4" @?= patterns "9.6.6"
         , testCase "the three compilers' messages about a type mismatch come out alike" $ do
             let line v = [ T.strip l | (name, text) <- captured, name == "Types." <> v <> ".txt"
                          , (_, _, rewritten) <- messages text, l <- rewritten, "with actual type:" `T.isInfixOf` l ]
@@ -240,6 +257,53 @@ untouchedTypes =
   , "?x::Int"
   ]
 
+patternCase :: (Text, Text) -> TestTree
+patternCase (hs, expected) = testCase (T.unpack hs) (curlyPattern hs @?= Just expected)
+
+-- The patterns GHC lists in a warning about an incomplete match.
+patternCases :: [(Text, Text)]
+patternCases =
+  [ ("Dot", "Dot")
+  , ("_", "_")
+  , ("p", "p")
+  , ("[]", "[]")
+  , ("Circle _", "Circle(_)")
+  , ("Rect _ _", "Rect(_, _)")
+  , ("M.Just _", "M.Just(_)")
+  , ("Just (Just Dot)", "Just(Just(Dot))")
+  , ("Just (Just (Rect _ _))", "Just(Just(Rect(_, _)))")
+  , ("(Dot, Nothing)", "(Dot, Nothing)")
+  , ("((Circle _), (Just _))", "(Circle(_), Just(_))")
+  , ("(_:_)", "[_, ..._]")
+  , ("(_:_:_)", "[_, _, ..._]")
+  , ("[(Just _)]", "[Just(_)]")
+  , ("(Nothing:_)", "[Nothing, ..._]")
+  , ("((Just _):(Just _):_)", "[Just(_), Just(_), ..._]")
+  , ("[_, _]", "[_, _]")
+  , ("('a', ('x':_:_), _)", "('a', ['x', _, ..._], _)")
+  , ("_ :+: _", "_ :+: _")
+  , ("Neg (_ :+: _)", "Neg(_ :+: _)")
+  , ("(_ :+: _) :+: _", "(_ :+: _) :+: _")
+  , ("Left (-1)", "Left(-1)")
+  , ("()", "()")
+  , ("\"x\"", "\"x\"")
+  ]
+
+-- What is no pattern of that list, or is in curly notation already.
+untouchedPatterns :: [Text]
+untouchedPatterns =
+  [ ""
+  , "..."
+  , "Circle(_)"
+  , "Just(Just(Dot))"
+  , "[_, ..._]"
+  , "x -> y"
+  , "!x"
+  , "(# _, _ #)"
+  , "a :+: b :*: c"
+  , "Just _ where"
+  ]
+
 messageCase :: (String, [Text], [Text]) -> TestTree
 messageCase (name, before, rewritten) = testCase name (rewriteMessageLines before @?= rewritten)
 
@@ -248,6 +312,93 @@ same name ls = (name, ls, ls)
 
 messageCases :: [(String, [Text], [Text])]
 messageCases =
+  [ ( "the patterns a `match` leaves out, one below the other"
+    , [ "t.curly:5:29: warning: [GHC-62161] [-Wincomplete-patterns]"
+      , "    Pattern match(es) are non-exhaustive"
+      , "    In a case alternative:"
+      , "        Patterns of type ‘Maybe Shape’ not matched:"
+      , "            Nothing"
+      , "            Just (Rect _ _)"
+      , "            Just (Tri _ _ _)"
+      , "            ..." ]
+    , [ "t.curly:5:29: warning: [GHC-62161] [-Wincomplete-patterns]"
+      , "    Pattern match(es) are non-exhaustive"
+      , "    In a `match`:"
+      , "        Patterns of type ‘Maybe<Shape>’ not matched:"
+      , "            Nothing"
+      , "            Just(Rect(_, _))"
+      , "            Just(Tri(_, _, _))"
+      , "            ..." ] )
+  , ( "one pattern, on the line of the label"
+    , [ "t.curly:5:29: warning: [-Wincomplete-patterns]"
+      , "    Pattern match(es) are non-exhaustive"
+      , "    In a case alternative: Patterns of type ‘Shape’ not matched: Circle _" ]
+    , [ "t.curly:5:29: warning: [-Wincomplete-patterns]"
+      , "    Pattern match(es) are non-exhaustive"
+      , "    In a `match`: Patterns of type ‘Shape’ not matched: Circle(_)" ] )
+  , ( "one pattern, on the line below the label; a `match` without a value"
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In a \\case alternative:"
+      , "        Patterns of type ‘Either Int Bool’ not matched: Right False" ]
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In a `match`:"
+      , "        Patterns of type ‘Either<Int, Bool>’ not matched: Right(False)" ] )
+  , ( "values that are left out, with what they are not"
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In a case alternative:"
+      , "        Patterns of type ‘(Char, String)’ not matched:"
+      , "            (p, _) where p is not one of {'a'}"
+      , "            ('a', (p:_)) where p is not one of {'x'}"
+      , "    In a case alternative:"
+      , "        Patterns of type ‘Int’ not matched: p where p is not one of {0, 1}" ]
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In a `match`:"
+      , "        Patterns of type ‘(Char, String)’ not matched:"
+      , "            (p, _) where p is not one of {'a'}"
+      , "            ('a', [p, ..._]) where p is not one of {'x'}"
+      , "    In a `match`:"
+      , "        Patterns of type ‘Int’ not matched: p where p is not one of {0, 1}" ] )
+  , ( "the parameters of a function: several patterns on a line"
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In an equation for ‘param’:"
+      , "        Patterns of type ‘Maybe Int’, ‘Maybe Int’, ‘[Int]’ not matched:"
+      , "            Nothing _ _"
+      , "            (Just _) Nothing (_:_:_)" ]
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In an equation for ‘param’:"
+      , "        Patterns of type ‘Maybe<Int>’, ‘Maybe<Int>’, ‘[Int]’ not matched:"
+      , "            Nothing, _, _"
+      , "            Just(_), Nothing, [_, _, ..._]" ] )
+  , ( "a `let` and a lambda keep their labels"
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In a pattern binding: Patterns of type ‘[Int]’ not matched: []"
+      , "    In a lambda abstraction:"
+      , "        Patterns of type ‘Maybe a’ not matched: Nothing" ]
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In a pattern binding: Patterns of type ‘[Int]’ not matched: []"
+      , "    In a lambda abstraction:"
+      , "        Patterns of type ‘Maybe<a>’ not matched: Nothing" ] )
+  , ( "a list of patterns with one that is not understood stays as it is"
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In a case alternative:"
+      , "        Patterns of type ‘T’ not matched:"
+      , "            A _"
+      , "            (# _, _ #)" ]
+    , [ "    Pattern match(es) are non-exhaustive"
+      , "    In a `match`:"
+      , "        Patterns of type ‘T’ not matched:"
+      , "            A _"
+      , "            (# _, _ #)" ] )
+  , same "patterns in curly notation are not read again"
+      [ "    Pattern match(es) are non-exhaustive"
+      , "    In a `match`:"
+      , "        Patterns of type ‘Maybe<Shape>’ not matched:"
+      , "            Just(Rect(_, _))"
+      , "            [_, ..._]" ]
+  , same "a case alternative of another message is not a `match` by that alone"
+      [ "    • Couldn't match expected type ‘Int’ with actual type ‘Bool’"
+      , "    • In a case alternative: Just x -> x" ]
+  ] ++
   [ ( "context that shows the translation of a loop"
     , [ "t.curly:16:25: error: [GHC-83865]"
       , "    • Couldn't match expected type ‘Maybe Int’ with actual type ‘Int’"
@@ -456,6 +607,18 @@ placedCases =
       [ "    • Couldn't match type ‘[Char]’ with ‘Int’"
       , "    • In the first argument of ‘(+)’, namely ‘x’"
       , "      In the expression: x + n" ]
+  , placed "the patterns a `match` of the source leaves out stay, in its notation"
+      "data Shape { Dot, Circle(Double) }\nfn area(s: Shape): Double = match (s) {\n  Circle(r) -> r\n}\n" (2, 29)
+      [ "t.curly:2:29: warning: [GHC-62161] [-Wincomplete-patterns]"
+      , "    Pattern match(es) are non-exhaustive"
+      , "    In a case alternative: Patterns of type ‘Shape’ not matched: Dot" ]
+      [ "t.curly:2:29: warning: [GHC-62161] [-Wincomplete-patterns]"
+      , "    Pattern match(es) are non-exhaustive"
+      , "    In a `match`: Patterns of type ‘Shape’ not matched: Dot" ]
+  , placed "and those of a `match` in a loop, over several lines"
+      "fn f(xs: [Maybe<Int>]): IO<()> {\n  for (let x <- xs) {\n    match (x) {\n      Nothing -> print(0)\n    }\n  }\n}\n" (3, 5)
+      [ "    Pattern match(es) are non-exhaustive", "    In a case alternative:", "        Patterns of type ‘Maybe Int’ not matched: Just _" ]
+      [ "    Pattern match(es) are non-exhaustive", "    In a `match`:", "        Patterns of type ‘Maybe<Int>’ not matched: Just(_)" ]
   , placed "the alternatives of a `let ... else`"
       "fn f(m: Maybe<Int>): Int {\n  let Just(a) = m else { return \"none\" }\n  a ++ \"x\"\n}\n" (3, 3)
       [ "    • Wrong", "    • In the expression: a ++ \"x\"", "      In a case alternative: Just a -> a ++ \"x\"" ]
