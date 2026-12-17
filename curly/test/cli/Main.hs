@@ -361,6 +361,47 @@ main = defaultMain $ testGroup "curly command line"
             writeAtOnce dir "src/A.curly" moduleA
             waitFor (doesFileExist (dir </> "gen/A.hs"))
             getProcessExitCode process >>= (@?= Nothing)
+      , testCase "curly.toml is watched: its files are translated again, a mistake in it is reported and survived" $ do
+          dir <- package "watch-toml" [("src/A.curly", textModule), ("src/Sub/B.curly", moduleB)]
+          watching dir [] $ \process await -> do
+            _ <- await "curly: watching src"
+            off <- readFile (dir </> "gen/A.hs")
+            assertBool off ("NoOverloadedStrings" `isInfixOf` off)
+
+            -- the file appears: every source it applies to is translated again
+            length off `seq` writeAtOnce dir "curly.toml" "overloaded-strings = true\n"
+            on <- await "curly: "
+            on @?= "curly: 2 changed, 2 written, 0 removed"
+            withText <- readFile (dir </> "gen/A.hs")
+            assertBool withText (not ("NoOverloadedStrings" `isInfixOf` withText))
+
+            -- a mistake: reported once, the outputs stay, the process goes on
+            length withText `seq` writeAtOnce dir "curly.toml" "overloaded-strings = maybe\n"
+            wrong <- await "curly: "
+            wrong @?= "curly: 2 changed, 0 written, 0 removed, 2 failed"
+            getProcessExitCode process >>= (@?= Nothing)
+            kept <- readFile (dir </> "gen/A.hs")
+            kept @?= withText
+
+            -- corrected, with the setting off: back to the first translation
+            writeAtOnce dir "curly.toml" "overloaded-strings = false\n"
+            corrected <- await "curly: "
+            corrected @?= "curly: 2 changed, 2 written, 0 removed"
+            again <- readFile (dir </> "gen/A.hs")
+            again @?= off
+            getProcessExitCode process >>= (@?= Nothing)
+          err <- readFile (dir </> "stderr.txt")
+          length (filter ("error: [config]" `isInfixOf`) (lines err)) @?= 1
+          _ <- succeeds dir ["build", "--check"]
+          pure ()
+      , testCase "a curly.toml with a mistake does not end the first build of --watch either" $ do
+          dir <- package "watch-toml-initial" [("src/A.curly", textModule), ("curly.toml", "overloaded-strings = perhaps\n")]
+          watching dir ["-q"] $ \process await -> do
+            _ <- await "curly: watching src"
+            getProcessExitCode process >>= (@?= Nothing)
+            writeAtOnce dir "curly.toml" "overloaded-strings = true\n"
+            waitFor (doesFileExist (dir </> "gen/A.hs"))
+            getProcessExitCode process >>= (@?= Nothing)
       ]
   , testGroup "curly.toml"
       [ testCase "without the file, and with the setting off: string literals are strings" $ do
@@ -510,6 +551,18 @@ main = defaultMain $ testGroup "curly command line"
           assertBool stale (not ("B.curly" `isInfixOf` stale))
           -- without the option the directory is not looked at
           _ <- succeeds dir ["check", "src/A.curly"]
+          -- the settings changed, the directory was not regenerated
+          _ <- succeeds dir ["build", "-q"]
+          write (dir </> "curly.toml") "overloaded-strings = true\n"
+          settings <- fails 1 dir ["check", "--gen-dir", "gen", "src/A.curly", "src/Sub/B.curly"]
+          assertBool settings ("src/A.curly:1:1: error: [gen/stale]" `isInfixOf` settings && "src/Sub/B.curly:1:1: error: [gen/stale]" `isInfixOf` settings)
+          assertBool settings ("curly.toml" `isInfixOf` settings)
+          _ <- succeeds dir ["build", "-q"]
+          _ <- succeeds dir ["check", "--gen-dir", "gen", "src/A.curly", "src/Sub/B.curly"]
+          write (dir </> "curly.toml") "# the default\noverloaded-strings = false\n"
+          back <- fails 1 dir ["check", "--gen-dir", "gen", "src/A.curly"]
+          assertBool back ("src/A.curly:1:1: error: [gen/stale]" `isInfixOf` back)
+          removeFile (dir </> "curly.toml")
           _ <- succeeds dir ["build", "-q"]
           _ <- succeeds dir ["check", "--gen-dir", "gen", "src/A.curly"]
           -- a file the directory knows nothing about

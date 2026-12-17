@@ -1,0 +1,5 @@
+module Interp
+
+export fn label(n: Int): String = "n = ${n}"
+
+export fn both(n: Int, s: String): String = "${s}: ${n + 1}"

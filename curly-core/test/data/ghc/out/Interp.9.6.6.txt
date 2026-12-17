@@ -1,0 +1,23 @@
+[1 of 1] Compiling Interp           ( gen/Interp.hs, nothing )
+
+src/Interp.curly:3:42: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the second argument of ‘(<>)’, namely ‘n’
+      In the expression: "n = " <> n
+      In an equation for ‘label’: label n = ("n = " <> n)
+  |
+3 | export fn label(n: Int): String = "n = ${n}"
+  |                                          ^
+
+src/Interp.curly:5:54: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the first argument of ‘(+)’, namely ‘n’
+      In the second argument of ‘(<>)’, namely ‘(n + 1)’
+      In the second argument of ‘(<>)’, namely ‘": " <> (n + 1)’
+  |
+5 | export fn both(n: Int, s: String): String = "${s}: ${n + 1}"
+  |                                                      ^

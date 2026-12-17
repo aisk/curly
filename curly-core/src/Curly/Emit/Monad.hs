@@ -68,6 +68,9 @@ data EmitEnv = EmitEnv
     -- ^ in the body of a loop: what @break@ and @continue@ do
   , envDepth    :: !Int
     -- ^ numbers the synthesized names
+  , envColumns  :: !Bool
+    -- ^ columns are kept ('Curly.Emit.Layout.PositionsFull'): where a type
+    -- can only have its column inside parentheses, they are written
   , envHelpers  :: S.Set Text
     -- ^ the helper functions the module needs, known from a first run
   }

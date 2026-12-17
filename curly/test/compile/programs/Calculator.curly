@@ -1,0 +1,264 @@
+// A tokenizer, a recursive-descent parser and an evaluator for arithmetic
+// with variables and function calls.
+import Data.Char { isAlpha, isAlphaNum, isDigit, isSpace }
+import Data.Map.Strict as Map { Map }
+import Data.List { intercalate }
+
+/// The tokens of the calculator.
+data Token deriving Show, Eq {
+  TNum(Double),
+  TIdent(String),
+  TOp(Char),
+  TLParen,
+  TRParen,
+  TComma, // separates arguments
+  TLet,
+  TAssign,
+}
+
+data Expr deriving Show {
+  Num(Double),
+  Var(String),
+  Neg(Expr),
+  BinOp { op: Char, lhs: Expr, rhs: Expr },
+  Call(String, [Expr]),
+}
+
+data Stmt deriving Show { Assign(String, Expr), Print(Expr) }
+
+type Env = Map<String, Double>
+
+fn tokenize(input: String): Either<String, [Token]> {
+  var rest = input
+  var acc = []
+  var pos = 0
+  while (not(null(rest))) {
+    let [c, ...cs] = rest else { break }
+    if (isSpace(c)) {
+      rest = cs
+      pos = pos + 1
+      continue
+    }
+    if (isDigit(c)) {
+      let (digits, more) = span(d => isDigit(d) || d == '.', rest)
+      acc = [TNum(read(digits)), ...acc]
+      pos = pos + length(digits)
+      rest = more
+      continue
+    }
+    if (isAlpha(c) || c == '_') {
+      let (name, more) = span(d => isAlphaNum(d) || d == '_', rest)
+      let tok = if (name == "let") TLet else TIdent(name)
+      acc = [tok, ...acc]
+      pos = pos + length(name)
+      rest = more
+      continue
+    }
+    let tok = match (c) {
+      '(' -> TLParen
+      ')' -> TRParen
+      ',' -> TComma
+      '=' -> TAssign
+      '+', '-', '*', '/', '^' -> TOp(c)
+      _ -> return Left("unexpected '${[c]}' at ${show(pos)}")
+    }
+    acc = [tok, ...acc]
+    rest = cs
+    pos = pos + 1
+  }
+  Right(reverse(acc))
+}
+
+/// A parser is a function from tokens to a result and the rest.
+newtype Parser<a> { runParser: [Token] -> Either<String, (a, [Token])> }
+
+instance Functor<Parser> {
+  fn fmap(f, p) = Parser(ts => match (p.runParser(ts)) {
+    Left(e) -> Left(e)
+    Right((a, rest)) -> Right((f(a), rest))
+  })
+}
+
+instance Applicative<Parser> {
+  fn pure(a) = Parser(ts => Right((a, ts)))
+  fn (<*>)(pf, pa) = Parser(ts => {
+    let (f, r1) <- pf.runParser(ts)
+    let (a, r2) <- pa.runParser(r1)
+    Right((f(a), r2))
+  })
+}
+
+instance Monad<Parser> {
+  fn (>>=)(p, k) = Parser(ts => match (p.runParser(ts)) {
+    Left(e) -> Left(e)
+    Right((a, rest)) -> runParser(k(a), rest)
+  })
+}
+
+fn peek(): Parser<Maybe<Token>> = Parser(ts => match (ts) {
+  [] -> Right((Nothing, ts))
+  [t, ..._] -> Right((Just(t), ts))
+})
+
+fn advance(): Parser<()> = Parser(ts => Right(((), drop(1, ts))))
+
+fn failP<a>(msg: String): Parser<a> = Parser(_ => Left(msg))
+
+fn expect(t: Token): Parser<()> {
+  let got <- peek()
+  if (got == Just(t)) advance() else failP("expected ${show(t)}, got ${show(got)}")
+}
+
+fn prec(c: Char): Int = match (c) {
+  '+', '-' -> 1
+  '*', '/' -> 2
+  _ -> 3
+}
+
+// precedence climbing; ^ is right associative
+fn parseExpr(minPrec: Int): Parser<Expr> {
+  let left <- parseUnary()
+  climb(left, minPrec)
+}
+
+fn climb(left: Expr, minPrec: Int): Parser<Expr> {
+  let t <- peek()
+  match (t) {
+    Just(TOp(c)) | prec(c) >= minPrec -> {
+      advance()
+      let next = if (c == '^') prec(c) else prec(c) + 1
+      let right <- parseExpr(next)
+      climb(BinOp { op = c, lhs = left, rhs = right }, minPrec)
+    }
+    _ -> pure(left)
+  }
+}
+
+fn parseUnary(): Parser<Expr> {
+  let t <- peek()
+  match (t) {
+    Just(TOp('-')) -> { advance(); Neg <$> parseUnary() }
+    _ -> parseAtom()
+  }
+}
+
+fn parseAtom(): Parser<Expr> {
+  let t <- peek()
+  match (t) {
+    Just(TNum(n)) -> { advance(); pure(Num(n)) }
+    Just(TIdent(name)) -> {
+      advance()
+      let next <- peek()
+      if (next != Just(TLParen)) { return pure(Var(name)) }
+      advance()
+      let args <- parseArgs()
+      expect(TRParen)
+      pure(Call(name, args))
+    }
+    Just(TLParen) -> {
+      advance()
+      let e <- parseExpr(1)
+      expect(TRParen)
+      pure(e)
+    }
+    other -> failP("unexpected ${maybe("end of input", show, other)}")
+  }
+}
+
+fn parseArgs(): Parser<[Expr]> {
+  let t <- peek()
+  if (t == Just(TRParen)) { return pure([]) }
+  let first <- parseExpr(1)
+  let more <- peek()
+  match (more) {
+    Just(TComma) -> { advance(); (rest => [first, ...rest]) <$> parseArgs() }
+    _ -> pure([first])
+  }
+}
+
+fn parseStmt(): Parser<Stmt> {
+  let t <- peek()
+  match (t) {
+    Just(TLet) -> {
+      advance()
+      let next <- peek()
+      let Just(TIdent(name)) = next else { return failP("name expected after let") }
+      advance()
+      expect(TAssign)
+      Assign(name) <$> parseExpr(1)
+    }
+    _ -> Print <$> parseExpr(1)
+  }
+}
+
+fn eval(env: Env, e: Expr): Either<String, Double> = match (e) {
+  Num(n) -> Right(n)
+  Var(v) -> maybe(Left("unbound: " ++ v), Right, Map.lookup(v, env))
+  Neg(x) -> negate <$> eval(env, x)
+  BinOp { op, lhs, rhs } -> {
+    let a <- eval(env, lhs)
+    let b <- eval(env, rhs)
+    match (op) {
+      '+' -> Right(a + b)
+      '-' -> Right(a - b)
+      '*' -> Right(a * b)
+      '/' | b == 0 -> Left("division by zero")
+          | otherwise -> Right(a / b)
+      '^' -> Right(a ** b)
+      _ -> Left("bad operator")
+    }
+  }
+  Call(f, args) -> {
+    let vs <- mapM(eval(env), args)
+    match ((f, vs)) {
+      ("max", [_, ..._]) -> Right(maximum(vs))
+      ("sqrt", [x]) -> Right(sqrt(x))
+      ("sum", _) -> Right(sum(vs))
+      _ -> Left("bad call: ${f}/${show(length(vs))}")
+    }
+  }
+}
+
+fn runLine(env: Env, line: String): (Env, String) {
+  let toks = match (tokenize(line)) {
+    Left(e) -> return (env, "lex error: " ++ e)
+    Right(ts) -> ts
+  }
+  let (stmt, rest) = match (runParser(parseStmt(), toks)) {
+    Left(e) -> return (env, "parse error: " ++ e)
+    Right(r) -> r
+  }
+  if (not(null(rest))) { return (env, "parse error: trailing ${show(length(rest))} token(s)") }
+  match (stmt) {
+    Assign(name, e) -> match (eval(env, e)) {
+      Left(err) -> (env, "error: " ++ err)
+      Right(v) -> (Map.insert(name, v, env), "${name} = ${show(v)}")
+    }
+    Print(e) -> (env, either(err => "error: " ++ err, show, eval(env, e)))
+  }
+}
+
+fn main(): IO<()> {
+  let inputs = [
+    "1 + 2 * 3",
+    "(1 + 2) * 3",
+    "2 ^ 3 ^ 2",
+    "let x = 10 / 4",
+    "x * -2",
+    "max(1, x, sqrt(16)) + sum()",
+    "1 / (x - x)",
+    "y + 1",
+    "3 $ 4",
+    "let = 3",
+    "1 2",
+    "foo(1)",
+    "(1 + 2",
+  ]
+  var env = Map.empty
+  for (let line <- inputs) {
+    let (env', out) = runLine(env, line)
+    env = env'
+    putStrLn("${line} => ${out}")
+  }
+  putStrLn(intercalate(",", Map.keys(env)))
+}

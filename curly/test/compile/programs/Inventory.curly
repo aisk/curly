@@ -1,0 +1,133 @@
+// An inventory: Data.Map, Data.Text, IORef, exceptions, trailing blocks.
+import Control.Exception {
+  ArithException(..),
+  Exception,
+  SomeException,
+  catch,
+  evaluate,
+  handle,
+  throwIO,
+  try,
+  finally,
+  bracket_
+}
+import Control.Monad { foldM, forM, forM_, unless, when, zipWithM_ }
+import Data.IORef { IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef }
+import Data.Map.Strict as Map { Map }
+import Data.Set as Set
+import Data.Text as T { Text }
+import Data.Text.IO as TIO
+
+data StockError deriving Show {
+  OutOfStock(Text, Int),
+  Unknown { item: Text },
+}
+
+instance Exception<StockError>
+
+data Item deriving Show, Eq { sku: Text, qty: Int, price: Double }
+
+type Stock = Map<Text, Item>
+
+fn parseItem(line: Text): Either<Text, Item> {
+  let [sku, q, p] = T.splitOn(",", line) else { return Left("bad line: ${line}") }
+  let [(qty, "")] = reads(T.unpack(T.strip(q))) else { return Left("bad quantity in ${sku}") }
+  let [(price, "")] = reads(T.unpack(T.strip(p))) else { return Left("bad price in ${sku}") }
+  Right(Item { sku = T.strip(sku), qty, price })
+}
+
+fn load(ls: [Text]): (Stock, [Text]) {
+  var stock = Map.empty
+  var errors = []
+  for (let l <- ls, not(T.null(l)), not(T.isPrefixOf("#", l))) {
+    match (parseItem(l)) {
+      Left(e) -> { errors = [e, ...errors] }
+      Right(item) -> {
+        stock = Map.insertWith(
+          (new, old) => { ...old, qty = old.qty + new.qty },
+          item.sku,
+          item,
+          stock
+        )
+      }
+    }
+  }
+  (stock, reverse(errors))
+}
+
+fn takeOut(ref: IORef<Stock>, sku: Text, n: Int): IO<Double> {
+  let stock <- readIORef(ref)
+  let Just(item) = Map.lookup(sku, stock) else { return throwIO(Unknown { item = sku }) }
+  when(item.qty < n) {
+    throwIO(OutOfStock(sku, item.qty))
+  }
+  modifyIORef'(ref, Map.insert(sku, { ...item, qty = item.qty - n }))
+  pure(fromIntegral(n) * item.price)
+}
+
+fn value(stock: Stock): Double {
+  var total = 0
+  for (let item <- stock) {
+    total = total + fromIntegral(item.qty) * item.price
+  }
+  total
+}
+
+fn render(stock: Stock): Text =
+  Map.toList(stock)
+    |> map(((k, v)) => "${k}=${T.pack(show(v.qty))}")
+    |> T.intercalate("; ")
+
+fn safeDiv(a: Int, b: Int): IO<Either<ArithException, Int>> = try(evaluate(div(a, b)))
+
+fn main(): IO<()> {
+  let raw = """
+    # sku, qty, price
+    bolt, 100, 0.25
+    nut,  50, 0.1
+
+    bolt, 20, 0.25
+    gear, x, 3
+    washer
+    """
+  let (stock, errors) = load(T.lines(raw))
+  forM_(errors) { e => TIO.putStrLn("warning: " <> e) }
+  TIO.putStrLn(render(stock))
+  print(value(stock))
+  let ref <- newIORef(stock)
+  let orders = [("bolt", 30), ("nut", 60), ("cog", 1), ("nut", 50)]
+  let log <- newIORef(([] : [Text]))
+  forM_(orders) { ((sku, n)) =>
+    let r <- try(takeOut(ref, sku, n))
+    match (r) {
+      Right(cost) -> TIO.putStrLn("${sku}: ${T.pack(show(cost))}")
+      Left(OutOfStock(s, have)) -> modifyIORef'(
+        log,
+        es => ["short ${s} (${T.pack(show(have))})", ...es]
+      )
+      Left(Unknown { item }) -> modifyIORef'(log, es => ["unknown " <> item, ...es])
+    }
+  }
+  readIORef(log) >>= mapM_(TIO.putStrLn) . reverse
+  let after <- readIORef(ref)
+  TIO.putStrLn(render(after))
+  let total <- foldM((acc, (sku, n)) => {
+    let c <- catch(takeOut(ref, sku, n), (e: StockError) => { print(e); pure(0) })
+    pure(acc + c)
+  }, 0, [("bolt", 1), ("nut", 1), ("bolt", 1000)])
+  print(total)
+  let rs <- forM([(7, 2), (1, 0)]) { ((a, b)) => safeDiv(a, b) }
+  print(rs)
+  handle((e: SomeException) => putStrLn("caught: " ++ show(e))) {
+    let n <- atomicModifyIORef'(ref, s => (Map.delete("bolt", s), Map.size(s)))
+    when(n > 1) { throwIO(DivideByZero) }
+    putStrLn("unreachable")
+  }
+  let seen = Set.fromList(map(T.length, Map.keys(after)))
+  zipWithM_((i, s) => putStrLn(show((i : Int)) ++ ":" ++ show(s)), [1 ..], Set.toList(seen))
+  bracket_(putStrLn("open"), putStrLn("close")) {
+    putStrLn("inside")
+  }
+  finally(TIO.putStrLn(T.toUpper("done")), putStrLn("finally"))
+  unless(Set.member(3, seen)) { putStrLn("no 3") }
+}

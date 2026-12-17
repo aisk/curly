@@ -13,6 +13,8 @@ import qualified Data.Text.Encoding as TE
 import Test.Tasty
 import Test.Tasty.HUnit
 
+import Curly.Diagnostic
+import Curly.Parser
 import TestUtil
 
 -- (rule, line, column, source).  The diagnostic must be present; with
@@ -266,6 +268,34 @@ cases =
   , only "syntax/record-wildcard" 1 10 "fn f(P { .. }) = 1\n"
   , only "syntax/spread-not-last" 1 12 "fn f([...xs, x]) = x\n"
   , among "lex/unmatched-bracket" 1 26 "let x = { let y = 1; y } }\n"
+  , only "syntax/result-arrow" 1 14 "fn f(x: Int) -> Int = x\n"
+  , only "syntax/ternary" 1 20 "let x = c == 1 ? 2 : 3\n"
+  , only "syntax/type-variable-case" 1 6 "fn f<T>(x: T): T = x\n"
+  , among "syntax/where-block" 2 3 "fn f(x) = g(x)\n  where g(y) = y\n"
+  , only "syntax/juxtaposition" 1 11 "let v = xs[0]\n"
+  , only "syntax/unexpected-token" 1 27 "let v = match (x) { A -> 1, B -> 2 }\n"
+  ]
+
+-- What a message has to say about a slip that is common among people who
+-- come from another language: (source, rule, a part of the message).
+wording :: [(Text, Text, Text)]
+wording =
+  [ ("fn f(x: Int) -> Int = x\n", "syntax/result-arrow", "follows a colon")
+  , ("let x = c ? 2 : 3\n", "syntax/ternary", "`if (c) a else b`")
+  , ("fn f<T>(x: T): T = x\n", "syntax/type-variable-case", "lower case")
+  , ("fn f(x) = g(x)\n  where g(y) = y\n", "syntax/where-block", "into the body")
+  , ("fn f(x) = x where x > 0\n", "syntax/where-block", "into the body")
+  , ("let v = xs[0]\n", "syntax/juxtaposition", "`xs !! i`")
+  , ("let v = match (x) { A -> 1, B -> 2 }\n", "syntax/unexpected-token", "line breaks or `;`")
+  , ("let v = !a\n", "syntax/expected-expression", "`not(x)`")
+  , ("fn f(n) {\n  var i = 0\n  while (i < n) { i++ }\n  i\n}\n", "syntax/expected-expression", "`i = i + 1`")
+  , ("fn f(x) {\n  break\n}\n", "syntax/break-outside-loop", "there is no loop around it")
+  , ("fn f(x) {\n  for (let y <- x) { g(() => { continue }) }\n  y\n}\n", "syntax/break-outside-loop", "another function")
+  , ("fn f(x) {\n  while (True) { g(x) }\n  g(x)\n}\n", "syntax/unreachable", "no `break`")
+  , ("fn f(x) {\n  return x\n  g(x)\n}\n", "syntax/unreachable", "every path")
+  , ("fn f(x) = match (x) {\n  A -> { return 1 }\n  B -> 2\n}\n", "syntax/misplaced-return", "`fn f(x) { match (x) { … } }`")
+  , ("data E<a> { P<b>(b): E<a> }\n", "syntax/constructor-result", "need no declaration")
+  , ("fn f(x) {\n  if (x) { }\n  x\n}\n", "syntax/block-must-end-with-expression", "cannot be empty")
   ]
 
 -- Inputs that look like the cases above and are accepted.
@@ -308,6 +338,12 @@ negativeTests = testGroup "targeted diagnostics"
       names <- ruleNames
       assertBool "no rules found" (length names > 100)
       [r | r <- names, r `notElem` map cRule cases] @?= []
+  , testGroup "wording"
+      [ testCase (T.unpack rule ++ ": " ++ show src) $
+          case [diagMessage d | d <- parseDiagnostics (parseModule src), diagRule d == rule] of
+            [] -> assertFailure ("no " ++ T.unpack rule)
+            ms -> assertBool (show ms) (any (part `T.isInfixOf`) ms)
+      | (src, rule, part) <- wording ]
   , testGroup "accepted"
       [ testCase name (diagAt src @?= []) | (name, src) <- accepted ]
   , testGroup "recovery: several errors in one run"

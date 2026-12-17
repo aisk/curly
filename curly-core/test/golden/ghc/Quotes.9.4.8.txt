@@ -1,0 +1,2 @@
+src/Quotes.curly:3:41-3:48 error | • Not in scope: ‘hello'’
+    hint/single-quotes: a string is written with double quotes: `"hello"`. Single quotes are for one character, `'a'`, and `'name` is the Template Haskell name of a value.

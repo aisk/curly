@@ -25,10 +25,18 @@ configTests = testGroup "curly.toml"
   , testCase "overloaded-strings switches the extension on" $ do
       assertBool "on" (" OverloadedStrings" `T.isInfixOf` emitted True)
       assertBool "off" (not (" OverloadedStrings" `T.isInfixOf` emitted False))
+  , testCase "of Data.Text only the type is imported, so that a loop can use the folds of Data.Foldable" $ do
+      let loop = emittedFrom True "fn f(xs) {\n  for (let x <- xs) { if (null(x)) { return x } }\n  \"\"\n}\n"
+      assertBool "the type" ("import qualified Data.Text as Curly (Text)" `T.isInfixOf` loop)
+      assertBool "the fold" ("import qualified Data.Foldable as Curly;" `T.isInfixOf` T.filter (/= ' ') loop
+                             || "import qualified Data.Foldable as Curly" `T.isInfixOf` loop)
+      assertBool "no other import of Data.Text" (T.count "Data.Text" loop == 1)
   ]
   where
     leftOf = either Just (const Nothing)
     emitted :: Bool -> Text
-    emitted on = case emitSource (defaultEmitOptions "a.curly") { eoOverloadedStrings = on } "let s = \"x\"\n" of
+    emitted on = emittedFrom on "let s = \"x\"\n"
+    emittedFrom :: Bool -> Text -> Text
+    emittedFrom on src = case emitSource (defaultEmitOptions "a.curly") { eoOverloadedStrings = on } src of
       (_, Just r) -> erText r
       (_, Nothing) -> "not emitted"

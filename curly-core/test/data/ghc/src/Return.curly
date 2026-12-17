@@ -1,0 +1,7 @@
+module Return
+
+export fn limit(n: Int): IO<Int> {
+  if (n > 3) { return 0 }
+  if (n < 0) { return n }
+  pure(n)
+}

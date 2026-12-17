@@ -28,6 +28,7 @@ module Curly.Parser.Monad
   , cur
   , peek
   , prevToken
+  , tokensBefore
   , lookahead
   , position
   , atLimit
@@ -143,6 +144,10 @@ peek k0 = P $ \e s -> (go e (psPos s) k0, s)
 -- | The token before the current one, if any (automatic semicolons included).
 prevToken :: P (Maybe Token)
 prevToken = P $ \e s -> (if psPos s > 0 then Just (e ! (psPos s - 1)) else Nothing, s)
+
+-- | At most that many tokens in front of the cursor, the nearest first.
+tokensBefore :: Int -> P [Token]
+tokensBefore k = P $ \e s -> ([e ! i | i <- [psPos s - 1, psPos s - 2 .. max (fst (bounds e)) (psPos s - k)]], s)
 
 -- | The tokens from the cursor up to the limit of the enclosing group (lazy).
 lookahead :: P [Token]

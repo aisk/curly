@@ -1,0 +1,325 @@
+// Variables, loops and jumps in combination: every function has a number in
+// the output of `main`.
+import Control.Exception { ErrorCall(..), evaluate, try }
+import Control.Monad { forM, forM_ }
+import Data.IORef { modifyIORef, newIORef, readIORef }
+import Data.Map as M
+import Data.Set as S
+
+// 1: a closure sees the value at its point
+fn closure(): (Int, Int, Int) {
+  var x = 1
+  let f = y => x + y
+  x = 10
+  let g = y => x + y
+  x = 100
+  (f(0), g(0), x)
+}
+
+// 2: a local function sees the value at its point
+fn localFn(): (Int, Int) {
+  var x = 1
+  fn g(): Int = x
+  x = 2
+  (g(), x)
+}
+
+// 3: assignments in both arms, nested
+fn arms(n: Int): (Int, String) {
+  var a = 0
+  var s = ""
+  if (n > 0) {
+    a = 1
+    if (n > 10) { s = "big" } else { a = a + 1 }
+  } else if (n == 0) {
+    s = "zero"
+  } else {
+    a = -1
+    s = "neg"
+  }
+  s = s ++ "!"
+  (a, s)
+}
+
+// 4: assignment in match arms, one returns
+fn matchArms(m: Maybe<Int>, e: Either<String, Int>): Int {
+  var acc = 0
+  match (m) {
+    Just(n) | n > 5 -> { acc = n }
+            | n < 0 -> return -1
+    Just(_) -> { acc = 1 }
+    Nothing -> { acc = 0 }
+  }
+  match (e) {
+    Left(_) -> { acc = acc * 2 }
+    Right(k) -> { acc = acc + k; acc = acc * 3 }
+  }
+  acc
+}
+
+// 5: continue of a while inside a for; break out of the inner only
+fn inner(n: Int): [(Int, Int)] {
+  var out = []
+  for (let i <- [1 .. n]) {
+    var j = 0
+    while (j < 10) {
+      j = j + 1
+      if (odd(j)) { continue }
+      if (j > i * 2) { break }
+      out = [(i, j), ...out]
+    }
+    if (i == 3) { break }
+  }
+  reverse(out)
+}
+
+// 6: break inside a match inside a for inside a while
+fn deep(xss: [[Int]]): (Int, Int) {
+  var rest = xss
+  var sum' = 0
+  var rounds = 0
+  while (not(null(rest))) {
+    rounds = rounds + 1
+    let [xs, ...more] = rest else { break }
+    rest = more
+    for (let x <- xs) {
+      match (compare(x, 0)) {
+        LT -> break
+        EQ -> continue
+        GT -> { sum' = sum' + x }
+      }
+      if (sum' > 100) { return (sum', -rounds) }
+    }
+  }
+  (sum', rounds)
+}
+
+// 7: return in a trailing block ends that block only
+fn trailing(xs: [Int]): IO<Int> {
+  let ref <- newIORef(0)
+  forM_(xs) { x =>
+    if (x < 0) { return pure(()) }
+    modifyIORef(ref, n => n + x)
+  }
+  let rs <- forM(xs) { x =>
+    if (x == 2) { return pure(0) }
+    pure(x * 10)
+  }
+  let n <- readIORef(ref)
+  pure(n + sum(rs))
+}
+
+// 8: let-else with continue and break
+fn letElse(items: [String]): [Int] {
+  var out = []
+  for (let s <- items) {
+    let [(n, "")] = reads(s) else { continue }
+    let True = n < 100 else { break }
+    out = [n, ...out]
+  }
+  reverse(out)
+}
+
+// 9: several generators, conditions and patterns
+fn gens(ps: [(Int, Maybe<Int>)]): [Int] {
+  var out = []
+  for (let (a, Just(b)) <- ps, a > 0, let c <- [a .. b], let d = c * c, odd(d)) {
+    if (d > 50) { continue }
+    out = [d, ...out]
+  }
+  reverse(out)
+}
+
+// 10: a variable of the loop body starts again in every turn
+fn perTurn(n: Int): [Int] {
+  var out = []
+  for (let i <- [1 .. n]) {
+    var local = i
+    local = local * 2
+    if (even(i)) { local = local + 1 }
+    out = [local, ...out]
+  }
+  reverse(out)
+}
+
+// 11: sequential assignments
+fn swapBad(a0: Int, b0: Int): (Int, Int) {
+  var a = a0
+  var b = b0
+  a = b
+  b = a
+  (a, b)
+}
+
+fn swapGood(a0: Int, b0: Int): (Int, Int) {
+  var a = a0
+  var b = b0
+  let t = a
+  a = b
+  b = t
+  (a, b)
+}
+
+// 12: loops over other containers
+fn containers(): (Int, Int, Int, String) {
+  var a = 0
+  for (let x <- Just(5)) { a = a + x }
+  for (let x <- (Nothing : Maybe<Int>)) { a = a + x }
+  var b = 0
+  for (let v <- M.fromList([('a', 10), ('b', 20)])) { b = b + v }
+  var c = 0
+  for (let v <- S.fromList([3, 3, 4])) { c = c + v }
+  var s = ""
+  for (let ch <- "abc") { s = [ch, ...s] }
+  (a, b, c, s)
+}
+
+// 13: the right side of a let leaves
+fn rhs(xs: [Int]): Int {
+  var total = 0
+  for (let x <- xs) {
+    let y = match (x) {
+      0 -> continue
+      n | n < 0 -> break
+        | n > 100 -> return n
+      n -> n * 2
+    }
+    let z = if (y > 10) { continue } else { y + 1 }
+    total = total + z
+  }
+  total
+}
+
+// 14: actions keep their order around jumps
+fn order(n: Int): IO<Int> {
+  var i = 0
+  while (True) {
+    putStr("a${show(i)} ")
+    i = i + 1
+    if (i == 2) { putStr("skip "); continue }
+    if (i > n) { putStrLn("stop"); break }
+    for (let k <- [1 .. i]) {
+      if (k == 3) { putStrLn("ret"); return pure(-i) }
+      putStr("k${show(k)} ")
+    }
+    putStr("b${show(i)} ")
+  }
+  putStrLn("after")
+  pure(i)
+}
+
+// 15: a block as a value, and variables inside it
+fn blockValue(n: Int): Int {
+  let a = {
+    var t = n
+    t = t * 2
+    t + 1
+  }
+  let b = { let c = a; c * c }
+  a + b
+}
+
+// 16: a variable is evaluated at every assignment
+fn strict(n: Int): Int {
+  var unused = 0
+  if (n > 0) { unused = error("boom") }
+  if (n > 100) { return unused }
+  n
+}
+
+// 17: while with a condition on several variables, no body effects after return
+fn collatzMax(start: Int): (Int, Int) {
+  var n = start
+  var best = start
+  var steps = 0
+  while (n != 1 && steps < 1000) {
+    n = if (even(n)) div(n, 2) else 3 * n + 1
+    best = max(best, n)
+    steps = steps + 1
+  }
+  (best, steps)
+}
+
+// 18: loops in a lambda and in an instance
+class Total<a> { fn total(x: a): Int }
+
+instance Total<[Int]> {
+  fn total(xs) {
+    var t = 0
+    for (let x <- xs) {
+      if (x < 0) { return t }
+      t = t + x
+    }
+    t
+  }
+}
+
+let countEven: [Int] -> Int = (xs: [Int]) => {
+  var n = 0
+  for (let x <- xs) { if (even(x)) { n = n + 1 } }
+  n
+}
+
+// 19: if without else whose branch returns, in the middle of assignments
+fn early(xs: [Int]): String {
+  var seen: Int = 0
+  for (let x <- xs) {
+    seen = seen + 1
+    if (x == 0) { return "zero at ${show(seen)}" }
+  }
+  "none in ${show(seen)}"
+}
+
+// 20: nested loops sharing variables with breaks at both levels
+fn matrix(rows: [[Int]]): (Int, Int, Int) {
+  var r = 0
+  var cells = 0
+  var total = 0
+  for (let row <- rows) {
+    r = r + 1
+    if (null(row)) { continue }
+    for (let v <- row) {
+      cells = cells + 1
+      if (v < 0) { break }
+      total = total + v
+      if (total > 20) { break }
+    }
+    if (total > 20) { break }
+  }
+  (r, cells, total)
+}
+
+fn main(): IO<()> {
+  print(closure())
+  print(localFn())
+  print(map(arms, [20, 5, 0, -3]))
+  print([
+    matchArms(Just(7), Left("")),
+    matchArms(Just(-2), Right(1)),
+    matchArms(Just(2), Right(1)),
+    matchArms(Nothing, Right(4))
+  ])
+  print(inner(5))
+  print(deep([[1, 0, 2], [3, -1, 50], [], [60, 70, 80], [1]]))
+  print(deep([[1], [2]]))
+  trailing([1, -5, 2, 3]) >>= print
+  print(letElse(["1", "x", "22", "", "500", "3"]))
+  print(gens([(1, Just(4)), (0, Just(9)), (2, Nothing), (5, Just(9))]))
+  print(perTurn(4))
+  print((swapBad(1, 2), swapGood(1, 2)))
+  print(containers())
+  print((rhs([1, 0, 2, 7, 3]), rhs([1, -1, 5]), rhs([4, 200, 1])))
+  order(3) >>= print
+  order(1) >>= print
+  print(blockValue(3))
+  print(strict(0))
+  let r <- try(evaluate(strict(1)))
+  match (r) {
+    Left(ErrorCall(msg)) -> putStrLn("error: " ++ msg)
+    Right(v) -> print(v)
+  }
+  print(collatzMax(27))
+  print((total([1, 2, -1, (4 : Int)]), total([5, (5 : Int)]), countEven([1, 2, 4])))
+  putStrLn(early([3, 7, 0, 1]) ++ "; " ++ early([1, 2]))
+  print(matrix([[1, 2], [], [3, -1, 100], [9, 9, 9], [1]]))
+}

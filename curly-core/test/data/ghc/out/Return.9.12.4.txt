@@ -1,0 +1,11 @@
+[1 of 1] Compiling Return           ( gen/Return.hs, nothing )
+src/Return.curly:5:23: error: [GHC-83865]
+    • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    • In the expression: n
+      In the expression: if (n < 0) then n else pure n
+      In the expression:
+        if (n > 3) then 0 else if (n < 0) then n else pure n
+  |
+5 |   if (n < 0) { return n }
+  |                       ^
+

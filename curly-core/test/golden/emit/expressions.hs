@@ -1,5 +1,5 @@
 {-# LINE 1 "expressions.curly" #-}
-{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}calls = [f  , f a , f a  b , M.f a , (g) x ,(x.f y).z, read @Int s , maxBound @Word];
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}calls = [f  , f a , f a  b , M.f a , (g) x ,(x.f y).z, read{-# COLUMN 64 #-}@({-# COLUMN 65 #-}Int) s , maxBound{-# COLUMN 82 #-}@({-# COLUMN 83 #-}Word)];
     operators = -x + a * b - (-c) == d && not e  || match   f;
     lambdas = (\{-# COLUMN 16 #-}x -> x + 1, \x  y ->  x, \(a, b) ->  a,\(x::Int) -> x,\_ -> 0, do { \{-# COLUMN 82 #-}k  v ->  k });
     data' = (

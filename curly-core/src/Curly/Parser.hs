@@ -151,6 +151,7 @@ unexpected what = do
   t <- cur
   t1 <- peek 1
   l <- getLast
+  ternary <- questionBefore
   let glued = [r | tokKind t `elem` [TkVarSym, TkConSym], r <- ["=>", "->", "<-", "="], r `T.isPrefixOf` tokText t]
   case () of
     _ | isKw "else" t -> syntaxError "syntax/else-without-if"
@@ -159,14 +160,26 @@ unexpected what = do
           "there is no `where { … }` block: put local definitions into the body, `{ let x = …; e }`; `where` is only followed by constraints"
       | l == LExpr, isSym "->" t -> syntaxError "syntax/thin-arrow-lambda"
           "a lambda uses `=>`: `x => e`; `->` is only for `match` alternatives and function types"
+      | isKw "where" t, l == LExpr -> syntaxError "syntax/where-block"
+          "`where` does not start local definitions: put them into the body, `{ let x = …; e }`; `where` is only followed by constraints, in front of the body"
+      | l == LExpr, isSym ":" t, ternary -> syntaxError "syntax/ternary"
+          "there is no `c ? a : b`: a choice between two values is `if (c) a else b`"
       | l == LExpr, isSym ":" t -> syntaxError "syntax/annotation-needs-parens"
           "a type annotation on an expression needs parentheses: `(e : T)`"
+      | isK TkComma t, what == "`;` or a line break" -> syntaxError "syntax/unexpected-token"
+          "unexpected `,`: statements, declarations and the branches of a `match` are separated by line breaks or `;`"
       | l == LExpr, isSym "=>" t -> syntaxError "syntax/lambda-params"
           "the left side of `=>` must be lambda parameters: `x => e` or `(x, y) => e`"
       | (r : _) <- glued -> syntaxError "syntax/glued-operator"
           ("`" <> tokText t <> "` is read as a single operator; is a space missing after `" <> r <> "`?")
       | otherwise -> syntaxError "syntax/unexpected-token"
           ("unexpected " <> describe t <> "; expected " <> what)
+
+-- Is there a `?` operator earlier in the statement the cursor is in?
+questionBefore :: P Bool
+questionBefore = do
+  before <- takeWhile (not . isK TkSemi) <$> tokensBefore 64
+  pure (any (\t -> isK TkVarSym t && tokText t == "?") before)
 
 expectSym :: Text -> P Bool
 expectSym s = do
@@ -707,6 +720,8 @@ pFn place m = do
               bump
               pBlock BlockBody
           | place `elem` [InClass, AtForeign] -> pure ()
+          | isSym "->" t -> syntaxError "syntax/result-arrow"
+              "the result type of a function follows a colon: `fn f(x: Int): Int = …`; `->` is for function types and `match` alternatives"
           | otherwise -> unexpected "a function body (`=` or `{`)"
 
 -- @'where' ctxlist@; the cursor is on the @where@.
@@ -750,7 +765,10 @@ pTvBind = node KTvBind $ do
       bumpAs KName
       t' <- cur
       when (isSym ":" t') (bump >> pType)
-    else unexpected "a type variable"
+    else if isK TkConId t
+      then syntaxError "syntax/type-variable-case"
+        ("a type variable starts with a lower case letter: `fn f<a>(x: a): a`; `" <> tokText t <> "` is the name of a type")
+      else unexpected "a type variable"
 
 checkTyVarName :: Token -> P ()
 checkTyVarName t = when (tokText t `elem` ["family", "role"]) $
@@ -891,7 +909,7 @@ checkResults isNewtype = do
                  "either every constructor states its result type or none does")
           (take 1 [sp | k <- cons, not (hasResult k), Just sp <- [nodeSpan k]])
         mapM_ (\sp -> softError "syntax/constructor-result" sp
-                 "a constructor with a result type takes no type parameters: its type variables are those of its type")
+                 "a constructor with a result type takes no list of type parameters: the type variables of its fields and of its result need no declaration")
           [sp | k <- cons, g <- childNodes k, nodeKind g == KGenerics, Just sp <- [nodeSpan g]]
       when (isNewtype && length cons /= 1) $ case nodeSpan l of
         Just sp -> softError "syntax/newtype-constructors" (pointSpan (spanStart sp)) "a `newtype` has exactly one constructor"
@@ -1315,7 +1333,7 @@ pBlock ctx = node KEBlock $ do
   let sp = maybe (tokSpan open) tokSpan closer
   when (n1 == n0 && lastTag `notElem` [StExpr, StAssign] && tokMatch open >= 0) $
     softError "syntax/block-must-end-with-expression" sp
-      (if count == 0 then "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (to do nothing, write `pure(())`)"
+      (if count == 0 then "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (an action that does nothing is `pure(())`)"
        else "the last statement of a block must be an expression, which is the block's value")
   where
     -- the parameters of a trailing block: everything up to the `}` is the
@@ -1511,6 +1529,8 @@ checkAfterExpr = do
             "a comma or operator is missing here: an opening bracket at the start of a line is not a call or trailing block of the previous line"
       | startsOperand t && lineStartInBrackets -> syntaxError "syntax/missing-comma-or-operator"
           "a comma or operator is missing here: two operands cannot be separated by a line break alone"
+      | isK TkOpenBracket t, not (tokWsBefore t) -> syntaxError "syntax/juxtaposition"
+          "there is no index notation: the element of a list at a position is `xs !! i`; a call is written `f(x)`"
       | startsOperand t || isEscapedName t ->
           syntaxError "syntax/juxtaposition" "juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`"
       | otherwise -> pure ()
@@ -1823,7 +1843,14 @@ pPrimary = do
       | isPrefixSym "." t -> syntaxError "syntax/section" "a field selector is written as a lambda: `p => p.name`"
       | isOpTok t -> syntaxError "syntax/section"
           ("expected an expression, found the operator `" <> tokText t <> "`; operator sections are not available: write `x => x " <> tokText t <> " 1`")
-      | otherwise -> syntaxError "syntax/expected-expression" ("expected an expression, found " <> describe t)
+      | isPrefixSym "!" t -> syntaxError "syntax/expected-expression"
+          "expected an expression, found `!`: `!x` is not logical negation, which is the function `not(x)`"
+      | otherwise -> do
+          before <- prevToken
+          case before of
+            Just p | isSym "++" p, not (tokWsBefore p) -> syntaxError "syntax/expected-expression"
+              ("expected an expression, found " <> describe t <> ": `++` joins two lists; to add one to a variable write `i = i + 1`")
+            _ -> syntaxError "syntax/expected-expression" ("expected an expression, found " <> describe t)
   where
     interpolated = do
       open <- cur

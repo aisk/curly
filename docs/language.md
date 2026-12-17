@@ -87,6 +87,8 @@ export data Queue<a> { front: [a], back: [a] }
   `import Data.Map.Strict as Map { Map }` gives `Map` and `Map.insert`.
 - Imports come before the other declarations.
 - An operator is written in parentheses in a list: `import Data.Function { (&) }`.
+  An operator of types has `type` in front:
+  `import GHC.TypeLits { type (+) }`.
 
 ### Exports
 
@@ -614,6 +616,10 @@ printAll entries = do
 - The other parts are conditions as in a [guard](#conditions): an element for
   which one fails is skipped. A second generator is a second, inner `for`.
 - `break` ends the loop, `continue` the current turn, `return` the function.
+  With a second generator the loop is still one loop: `break` ends all of
+  it, not only the turns of the inner generator, and `continue` goes on with
+  the next element of the inner one. Write two `for`, one inside the other,
+  where `break` should leave the inner one only.
 - In a function that is not an action, the statements of the body are
   definitions, assignments and jumps: there is nothing else a pure function
   could do.
@@ -679,7 +685,12 @@ From this follow the rules:
 - A variable keeps its type and is evaluated at every assignment.
 - The name cannot be defined again while the variable is in scope
   (`syntax/variable-shadowed`).
-- `var` takes a name, optionally with a type: `var seen: [Int] = []`.
+- `var` takes a name, optionally with a type: `var seen: [Int] = []`. With
+  the type, a wrong assignment is reported where it stands; without, GHC
+  may report it at another use of the variable.
+- The value of `var x = e` is computed before the variable exists, so an
+  `x` in it is the one from outside: `var n = n + 1` in a function with a
+  parameter `n` starts from the parameter.
 - `while (True) { ... }` ends with `break` or `return`.
 
 `break`, `continue` and `return` are as in `for`.
@@ -970,6 +981,12 @@ ages = map (\p -> p.age) [ann]
   fields; a path such as `city.zip` reaches into a field. `name` alone is
   short for `name = name`.
 - `p.name` reads a field. Different types can have fields of the same name.
+  An update of such a field needs the type of the record to be known (give
+  the function a signature), and even then GHC warns under `-Wall` that a
+  future version will not accept it (`-Wambiguous-fields`). No annotation
+  takes the warning away. Give the fields that are updated names of their
+  own, define the two types in different modules, or build the record anew:
+  `City { name = c.name, zip = zip }`.
   There are no methods: `xs.map(f)` is the field `map` of `xs`.
 - A function body that is an update needs the `=`: `fn f(p) = { ...p, a = 1 }`.
 - There are no anonymous records (`syntax/object-literal`).
@@ -989,8 +1006,10 @@ without parentheses.
 
 ### Constructors with their own types
 
-A constructor can have type parameters and constraints of its own, and give
-the result type (a GADT):
+A constructor can have type parameters and constraints of its own, or give
+the result type (a GADT). One that gives its result type takes no list of
+type parameters (`syntax/constructor-result`): the type variables of its
+fields and of its result need no declaration, as `a` in `If` below.
 
 ```curly
 data Expr<a> {
@@ -1036,6 +1055,7 @@ eval e = case (e) of
 | `forall<a> a -> a` | `forall a. a -> a` | |
 | `Show<a> => a -> String` | `Show a => a -> String` | inside of a type |
 | `Proxy<True>`, `Vec<3, a>`, `'[Int, Bool]` | `Proxy True`, ... | types from values |
+| `'[a, ...as]` | `a ': as` | a list of types with its rest |
 | `a ~ b` | the same | equal types |
 | `(e : T)` | `(e :: T)` | an expression with its type |
 
@@ -1132,7 +1152,11 @@ instance Container [Int] where
   find xs k = if (elem k xs) then Just k else Nothing
 ```
 
-A family without braces is open, and `type instance F<Int> = Bool` adds to it.
+A `type family` lists all its equations between the braces. A family that
+other modules add to is the associated `type` of a class, as `Key` above.
+`type instance F<Int> = Bool` adds an equation to an open family of a Haskell
+module, such as `Rep` of `GHC.Generics`; there are no data families
+(`syntax/data-family`).
 
 ## Attributes
 

@@ -13,7 +13,7 @@ import qualified Data.Text.Encoding as TE
 import qualified Data.Text.Encoding.Error as TE
 import qualified Data.Text.IO as TIO
 import System.Environment (getArgs)
-import System.Exit (exitFailure, ExitCode (..))
+import System.Exit (exitFailure, exitWith, ExitCode (..))
 import System.IO (hPutStr, hPutStrLn, hSetEncoding, stderr, stdout, utf8)
 import System.Process (readProcessWithExitCode)
 
@@ -44,7 +44,8 @@ main = do
     ("to-hs" : rest) -> go False Nothing [] rest
     _ -> usageError
   where
-    usageError = hPutStr stderr usage >> exitFailure
+    -- 2, as `curly` has it; 1 is for a file that cannot be translated
+    usageError = hPutStr stderr usage >> exitWith (ExitFailure 2)
     go pretty formatter files args = case args of
       ("--pretty" : r) -> go True formatter files r
       ("--ormolu" : r) -> go True (Just "ormolu") files r

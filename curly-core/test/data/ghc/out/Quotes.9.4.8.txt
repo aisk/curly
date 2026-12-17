@@ -1,0 +1,8 @@
+[1 of 1] Compiling Quotes           ( gen/Quotes.hs, /tmp/ghc1891720_0/ghc_2.o, /tmp/ghc1891720_0/ghc_2.dyn_o )
+
+src/Quotes.curly:3:41: error:
+    • Not in scope: ‘hello'’
+    • In the Template Haskell quotation 'hello'
+  |
+3 | export fn greet(name: String): String = 'hello' ++ name
+  |                                         ^^^^^^^

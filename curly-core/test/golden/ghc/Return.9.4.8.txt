@@ -1,0 +1,2 @@
+src/Return.curly:5:23-5:24 error | • Couldn't match expected type ‘IO Int’ with actual type ‘Int’
+    hint/return-value: `return` gives the result of the function as it is, and the result of this function is an action: write `return pure(n)`.

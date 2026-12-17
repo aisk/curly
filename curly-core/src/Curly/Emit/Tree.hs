@@ -76,7 +76,9 @@ emitModuleTree overloadedStrings filePragma root = do
   let items = [k | k <- childNodes root, nodeKind k `notElem` [KFilePragma, KModuleHeader, KExportList]]
       (imports, decls) = span ((== KImport) . nodeKind) items
   helpers <- asks envHelpers
-  let support = [importText "Data.Text" | overloadedStrings]
+  -- Of "Data.Text" only the type is imported: its @foldr@ and @null@ would
+  -- collide with those of "Data.Foldable" under the same alias.
+  let support = [importText "Data.Text" <> " (Text)" | overloadedStrings]
         ++ [importText "Data.Foldable" | any (`S.member` helpers) ["for", "null"]]
         ++ [importText "Data.Monoid" | S.member "append" helpers]
         ++ [importText "Control.Applicative" | S.member "pure" helpers]
@@ -352,7 +354,7 @@ classLike n = do
   let heads = [c | c <- childNodes n, isTypeKind (nodeKind c)]
       inside = if nodeKind n == KDClass then ClassBody else InstanceBody
       overlap = [T.toUpper a | (a, _) <- attributes n, a `elem` ["overlapping", "overlappable", "overlaps"]]
-      minimal = [trail ("{-# MINIMAL " <> formula a <> " #-}") | ("minimal", a) <- attributes n]
+      minimal = [minimalPragma a | ("minimal", a) <- attributes n]
   mapM_ tok (childTokens n)
   mapM_ (\o -> trail ("{-# " <> o <> " #-}")) overlap
   context (kindsOf [KWhereConstraints] n)
@@ -361,13 +363,17 @@ classLike n = do
     Just b -> withTyVars (freeTyVars heads) (whereBody (minimal ++ map (decl inside) (childNodes b)) b)
     Nothing -> unless (null minimal) (trail "where {" >> semicolons minimal >> trail "}")
   where
-    -- the argument of `@minimal`, parentheses included
-    formula a = T.concat (map spaced (drop 1 (dropWhile (not . tokIs TkOpenParen) (concatMap (nodeTokens' ) [a]))))
-    nodeTokens' a = take (length (nodeTokens a) - 1) (nodeTokens a)
-    spaced t | tokIsSym "|" t = " | "
-             | isComma t = ", "
-             | tokKind t == TkBacktick = backtickBody t
-             | otherwise = respell t
+    -- `@minimal(a | b)` stands in front of the class and the pragma in its
+    -- body; the names keep the places they have in the attribute, so that a
+    -- misspelt one is reported there
+    minimalPragma a = do
+      let inner = drop 1 (dropWhile (not . tokIs TkOpenParen) (nodeTokens a))
+          formula = take (length inner - 1) inner
+      case nodeTokens a of
+        (at : _) -> anchoredAt (tokenPos at) "{-# MINIMAL"
+        [] -> trail "{-# MINIMAL"
+      mapM_ (\t -> if tokKind t == TkBacktick then tokAs (backtickBody t) t else tok t) formula
+      trail "#-}"
 
 -- `let pat [: type] = e`.  With an annotation, a variable becomes a
 -- signature followed by the binding; any other pattern becomes a pattern
@@ -1210,14 +1216,27 @@ fieldAccess n = case nodeChildren n of
     mapM_ (\c -> case c of { CTok t -> nameTok t; CNode m -> emitName m }) rest
   _ -> copyChildren expr n
 
--- `e<T, U>` is `e @T @U`.
+-- `e<T, U>` is `e @T @U`.  The `@` stands where the `<` or the comma was.
+-- It has to touch what follows, so a type directly behind it is reported one
+-- column to the right of where it is; inside parentheses the type can have
+-- its own column, and where columns are kept it is written `e @(T) @(U)`.
 typeApp :: Node -> E ()
 typeApp n = forM_ (childNodes n) $ \m ->
   if nodeKind m /= KTypeArgs then (if nodeKind m == KETypeApp then expr m else callee m) else do
+    let marks = map Just (filter (not . tokIsSym ">") (childTokens m)) ++ repeat Nothing
     dropTokens m
-    forM_ (childNodes m) $ \ty -> do
-      emitPiece (leadPiece "@") { pcPrefix = True, pcGlueNext = True, pcAttach = Trail }
-      emitType TyArg ty
+    columns <- asks envColumns
+    forM_ (zip (childNodes m) marks) $ \(ty, mark) -> do
+      emitPiece $ case mark of
+        Just t -> (piece "@" (tokenPos t)) { pcPrefix = True, pcGlueNext = True }
+        Nothing -> (leadPiece "@") { pcPrefix = True, pcGlueNext = True, pcAttach = Trail }
+      -- a type in brackets, its own or those of `emitType`, is in its place already
+      if not columns || nodeKind ty `notElem` [KTCon, KTVar, KTLit, KTWild]
+        then emitType TyArg ty
+        else do
+          emitPiece (trailPiece "(") { pcGlue = True }
+          emitType TyAny ty
+          trail ")"
 
 -- > "a ${x} b"                    ("a " Curly.<> x Curly.<> " b")
 --

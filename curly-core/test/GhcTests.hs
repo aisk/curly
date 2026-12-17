@@ -154,7 +154,7 @@ textFormat diagnostics versions =
                in do
                  assertBool (name ++ " has diagnostics") (not (null (starts "9.6.6")))
                  mapM_ (\v -> assertEqual (name ++ " " ++ v) (starts "9.6.6") (starts v)) versions)
-            ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"]
+            ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Interp", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Quotes", "Return", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"]
   , testCase "forms of the position" $ do
       shape (one "a.curly:3:5: error:\n    m\n") @?= ((3, 5), Nothing, False, GhcError, Nothing, [])
       shape (one "a.curly:3:5-9: error: m\n") @?= ((3, 5), Just (3, 10), False, GhcError, Nothing, [])
@@ -314,6 +314,9 @@ capturedHints sources diagnostics versions =
       , ("Stock", [(3, "not-stock-derivable"), (5, "not-stock-derivable")])
       , ("LetPattern", [(4, "failed-pattern")])
       , ("TupleParam", [(3, "tuple-parameter")])
+      , ("Interp", [(3, "interpolation"), (5, "interpolation")])
+      , ("Return", [(5, "return-value")])
+      , ("Quotes", [(3, "single-quotes")])
       , ("Synth", [])
       , ("Synth2", [])
       , ("Tabs", [])
@@ -348,7 +351,36 @@ hintCases =
       sort hintRules @?= sort (map ("hint/" <>)
         [ "let-bind", "empty-call", "field-access", "operator-name", "string-plus", "constraint-arrow", "kind-annotation"
         , "binder-list", "trailing-block", "hole", "extension", "not-stock-derivable", "failed-pattern", "tuple-parameter"
-        , "generated-signature" ])
+        , "interpolation", "return-value", "single-quotes", "generated-signature" ])
+  , testCase "interpolation" $ do
+      let src = "fn f(n: Int, s: String): String = \"n = ${n}, ${shout(s, n)}\" ++ show(n)\n"
+          msg = "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: String\n    Actual: Int\n• In the second argument of ‘(<>)’, namely ‘n’"
+      fired src (diag 1 42 (Just 83865) msg) @?= ["interpolation"]
+      fired src (diag 1 48 (Just 83865) msg) @?= ["interpolation"]
+      assertBool "the text" ("`${show(n)}`" `T.isInfixOf` hintText' src (diag 1 42 Nothing msg))
+      -- inside an inserted expression; outside of the string; another message
+      fired src (diag 1 54 (Just 83865) msg) @?= []
+      fired src (diag 1 68 (Just 83865) msg) @?= []
+      fired src (diag 1 42 (Just 83865) (mismatchMsg "String" "Int")) @?= []
+  , testCase "return-value" $ do
+      let src = "fn f(n: Int): IO<Int> {\n  if (n > 3) { return 0 }\n  if (n > 2) { return n + 1 }\n  pure(n)\n}\n"
+          number = "• No instance for ‘Num (IO Int)’ arising from the literal ‘0’\n• In the expression: 0"
+      fired src (diag 2 23 (Just 39999) number) @?= ["return-value"]
+      fired src (diag 2 23 Nothing "• No instance for (Num (IO Int)) arising from the literal ‘0’") @?= ["return-value"]
+      fired src (diag 3 23 (Just 83865) (mismatchMsg "IO Int" "Int")) @?= ["return-value"]
+      assertBool "the text" ("`return pure(n + 1)`" `T.isInfixOf` hintText' src (diag 3 23 Nothing (mismatchMsg "IO Int" "Int")))
+      -- a number where no action is expected; types that are not `m a` and `a`; not at a `return`
+      fired src (diag 2 23 (Just 39999) "• No instance for ‘Num Bool’ arising from the literal ‘0’") @?= []
+      fired src (diag 3 23 (Just 83865) (mismatchMsg "Maybe Int" "Bool")) @?= []
+      fired src (diag 4 8 (Just 83865) (mismatchMsg "IO Int" "Int")) @?= []
+  , testCase "single-quotes" $ do
+      let src = "let a = 'hello' ++ \"x\"\nlet b = 'show\nlet c = ''Int\n"
+          msg = "• Not in scope: ‘hello'’\n• In the Template Haskell quotation 'hello'"
+      fired src (diag 1 9 (Just 76037) msg) @?= ["single-quotes"]
+      assertBool "the text" ("`\"hello\"`" `T.isInfixOf` hintText' src (diag 1 9 Nothing msg))
+      -- a quotation of a name that has no tick at its end; of a type
+      fired src (diag 2 9 (Just 76037) "• Not in scope: ‘show’\n• In the Template Haskell quotation 'show") @?= []
+      fired src (diag 3 9 (Just 76037) "• Not in scope: type constructor or class ‘Int’\n• In the Template Haskell quotation ''Int") @?= []
   , testCase "let-bind" $ do
       let src = "fn main(): IO<()> {\n  let line = getLine()\n  let n = length(line)\n  let w = words\n  putStrLn(line)\n  print(n)\n  print(w)\n}\n"
           expectedActual e a = "• Couldn't match type: " <> a <> "\n                 with: " <> e <> "\n  Expected: " <> e <> "\n    Actual: " <> a
@@ -386,6 +418,8 @@ hintCases =
       fired src (diag 1 36 (Just 39999) missing) @?= ["field-access"]
       assertBool "the text" ("`length(xs)`" `T.isInfixOf` hintText' src (diag 1 24 Nothing missing))
       -- another instance; not at a field access
+      -- a receiver in brackets: the span begins one column early
+      fired "let n = [1, 2, 3].length\n" (diag 1 8 (Just 39999) missing) @?= ["field-access"]
       fired src (diag 1 24 (Just 39999) "• No instance for ‘Show (Int -> Int)’") @?= []
       fired "fn n(xs: [Int]): Int = getField(xs)\n" (diag 1 24 (Just 39999) missing) @?= []
   , testCase "operator-name" $ do

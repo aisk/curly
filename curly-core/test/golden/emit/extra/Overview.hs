@@ -142,7 +142,7 @@ infixl 6 <+>;
   print(viaT (\{-# COLUMN 14 #-}p -> fst p)  'a'  'b');
   putStrLn(cond(Just 4)  2  ++ cond Nothing  0);
   print [a * b |     a <- [1 .. (3 ::Int)],let {b = a + 1 },{-# COLUMN 60 #-}odd a ];
-  print(read @Int "3"  + maxBound @Int);
+  print(read{-# COLUMN 13 #-}@({-# COLUMN 14 #-}Int) "3"  + maxBound{-# COLUMN 34 #-}@({-# COLUMN 35 #-}Int));
   print(map Char.toUpper  "abc");
   print (1 :2 :   [(3 ::Int)]);
   print(case  (length "a",  'x') of {{-# COLUMN 36 #-}(1, ch) -> ch; _ -> ' ' });

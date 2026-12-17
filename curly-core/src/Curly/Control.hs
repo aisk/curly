@@ -157,7 +157,7 @@ controlChecks = expression (Ctx (Just inExpression) (Just noLoop) M.empty)
 
 inExpression, noLoop :: Text
 inExpression = "`return` is a statement of a block: it cannot stand inside an expression"
-noLoop = "there is no loop around this"
+noLoop = "there is no loop around it; `break` and `continue` are statements of the body of a `for` or a `while`"
 
 -- A node that is not a statement.
 expression :: Ctx -> Node -> [Diagnostic]
@@ -167,7 +167,7 @@ expression cx n = case nodeKind n of
   KETrailing -> case childNodes n of
     [f, b] -> expression cx f ++ statements (trailingCtx f) Result (blockStatements b)
     cs -> concatMap (expression cx) cs
-  KEBlock -> statements (inner cx { cxReturn = Just "this block is part of an expression, and `return` leaves a function: only the block of a function, a lambda or a call can use it" })
+  KEBlock -> statements (inner cx { cxReturn = Just "this block is part of an expression, and `return` leaves a function: only the block of a function, a lambda or a call can use it (a function `fn f(x) = match (x) { … }` can be written `fn f(x) { match (x) { … } }`)" })
                         Result (blockStatements n)
   KEReturn -> at n "syntax/misplaced-return" inExpression ++ below
   KEIf | length (childNodes n) == 2 ->
@@ -194,7 +194,8 @@ expression cx n = case nodeKind n of
 -- the variables of the outside can only be read.
 inner :: Ctx -> Ctx
 inner cx = cx
-  { cxLoop = Just "`break` and `continue` belong to a loop in the same block, and this is another function or a block of its own"
+  { cxLoop = Just (if cxLoop cx == Just noLoop then noLoop
+                   else "`break` and `continue` belong to a loop in the same block, and this is another function or a block of its own")
   , cxVars = M.map (const (Just "it is a variable of the code around this block, which gets its own copy: it can be read here but not changed; let the block return the new value")) (cxVars cx) }
 
 at :: Node -> Text -> Text -> [Diagnostic]
@@ -208,7 +209,10 @@ statements cx0 need ss0 = earlier ss0 ++ go cx0 ss0
       statement cx (if null rest then need else Nothing_) s
       ++ (case rest of
             next : _ | ends [s] == 0 ->
-              at next "syntax/unreachable" "this is never reached: every path through the statement before it leaves"
+              at next "syntax/unreachable"
+                (if nodeKind s == KEWhile
+                   then "this is never reached: the `while` before it has no end, its condition is `True` and there is no `break` in it"
+                   else "this is never reached: every path through the statement before it leaves")
             _ -> [])
       ++ shadowed s rest
       ++ [ d | Value False <- [need], null rest, ends [s] > 0, any isAction (init ss0)

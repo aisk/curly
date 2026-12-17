@@ -90,6 +90,12 @@ negativeCases =
       "if (let Just(x) = m, x > k)" "if (let Just(x) = m, y > k)" 21
   , Negative "n32" "undefined name in a spread pattern's branch" "Statements"
       "print(sum(xs))" "print(sum(ys))" 10
+  , Negative "n33" "type misspelt in a type argument" "Classes"
+      "toL(fromL<Stack>([4, 5]))" "toL(fromL<Stak>([4, 5]))" 10
+  , Negative "n34" "type mismatch at a type argument" "Classes"
+      "toL(fromL<Stack>([4, 5]))" "toL(fromL<Bool>([4, 5]))" 10
+  , Negative "n35" "method misspelt in a minimal attribute" "Classes"
+      "@minimal(empty, insert, toL)" "@minimal(empty, insrt, toL)" 16
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

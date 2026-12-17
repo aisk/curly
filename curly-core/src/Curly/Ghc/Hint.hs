@@ -74,7 +74,13 @@ siteOf :: ParseResult -> GhcDiagnostic -> Site
 siteOf parsed d = Site d token (maybe [] (pathTo (parseTree parsed)) token)
   where
     (line, col) = ghcStart d
-    token = find covers (nodeTokens (parseTree parsed))
+    -- a span can begin a column early, in the blank in front of its first
+    -- token: then that token is the one
+    token = case find covers (nodeTokens (parseTree parsed)) of
+      Just t -> Just t
+      Nothing -> find (startsAt (line, col + 1)) (nodeTokens (parseTree parsed))
+    startsAt at t =
+      let Span s _ = tokSpan t in tokKind t /= TkEOF && not (tokAuto t) && (posLine s, posCol s) == at
     covers t =
       let Span s e = tokSpan t
       in tokKind t /= TkEOF && not (tokAuto t)
@@ -153,6 +159,9 @@ rules =
   , ("hint/not-stock-derivable", notStockDerivable)
   , ("hint/failed-pattern", failedPattern)
   , ("hint/tuple-parameter", tupleParameter)
+  , ("hint/interpolation", interpolation)
+  , ("hint/return-value", returnValue)
+  , ("hint/single-quotes", singleQuotes)
   ]
 
 -- A mismatch between @m a@ and @a@ at a use of a variable that
@@ -177,13 +186,15 @@ letBind s = do
       , [call] <- childNodes r, nodeKind call == KECall
       = Just (text call)
       | otherwise = Nothing
-    -- the actual type is some `m` applied to the expected one; with type
-    -- synonyms in the way (String, [Char]) an action in IO is still taken
-    wraps expected actual = case topWords actual of
-      ws@(_ : _ : _) -> unparen (last ws) == unparen expected
-                          || (listToMaybe ws == Just "IO" && listToMaybe (topWords expected) /= Just "IO")
-      _ -> False
-    unparen t = maybe t T.strip (T.stripPrefix "(" t >>= T.stripSuffix ")")
+
+-- The second type is some `m` applied to the first one; with type synonyms
+-- in the way (String, [Char]) an action in IO is still taken.
+wraps :: Text -> Text -> Bool
+wraps plain action = case topWords action of
+  ws@(_ : _ : _) -> unparen (last ws) == unparen plain
+                      || (listToMaybe ws == Just "IO" && listToMaybe (topWords plain) /= Just "IO")
+  _ -> False
+  where unparen t = maybe t T.strip (T.stripPrefix "(" t >>= T.stripSuffix ")")
 
 -- | The words of a type at its top level: @IO (Maybe a)@ is @IO@ and
 -- @(Maybe a)@.  A function type is one word.
@@ -256,7 +267,57 @@ operatorNames =
   ] ++ [(op, assignment) | op <- ["+=", "-=", "*=", "&&=", "||=", "??=", "++="]]
   where
     notEqual = "inequality is `!=`."
-    assignment = "there is no assignment: a binding never changes. Bind the new value to a new name with `let`, or keep the state in a reference such as `IORef` and use `modifyIORef`."
+    assignment = "there are no compound assignments: a variable declared with `var x = …` gets a new value with `x = x + 1`, written out."
+
+-- An inserted expression of a string that has another type than the string.
+interpolation :: Site -> Maybe Text
+interpolation s = do
+  if isJust (mismatch s) && (says "‘(<>)’" s || says "`(<>)'" s) then Just () else Nothing
+  whole <- enclosing KEInterp s
+  part <- find (startsAtSite s) (childNodes whole)
+  pure (T.concat
+    [ "`${", text part, "}` is put into the string as it is and has to have the type of the string; there is no conversion. "
+    , "For a number or another value that can be shown write `${show(", text part, ")}`." ])
+
+-- `return e` in a function whose result is an action, with a plain value.
+returnValue :: Site -> Maybe Text
+returnValue s = do
+  ret <- enclosing KEReturn s
+  value <- find (startsAtSite s) (childNodes ret)
+  if plainForAction || numberForAction then Just () else Nothing
+  pure (T.concat
+    [ "`return` gives the result of the function as it is, and the result of this function is an action: write `return pure("
+    , text value, ")`." ])
+  where
+    plainForAction = case mismatch s of
+      Just (Just (expected, actual)) -> wraps actual expected
+      _ -> False
+    -- No instance for ‘Num (IO Int)’ arising from the literal ‘0’
+    numberForAction = says "arising from the literal" s
+      && case T.breakOn "No instance for " (message s) of
+           (_, rest) | Just c <- instanceText (T.drop 16 rest), [_, t] <- topWords c -> length (topWords (unparens t)) > 1
+           _ -> False
+    -- ‘Num (IO Int)’, and (Num (IO Int)) as GHC 9.4 writes it
+    instanceText t = case T.uncons t of
+      Just ('(', _) -> Just (unparens (T.pack (matching (0 :: Int) (T.unpack t))))
+      Just _ -> listToMaybe (quoted (T.takeWhile (/= '\n') t))
+      Nothing -> Nothing
+    matching _ [] = []
+    matching n (c : cs)
+      | c == '(' = c : matching (n + 1) cs
+      | c == ')' = if n == 1 then [c] else c : matching (n - 1) cs
+      | otherwise = c : matching n cs
+    unparens t = maybe t T.strip (T.stripPrefix "(" t >>= T.stripSuffix ")")
+
+-- 'text', which is the quotation of the name text'.
+singleQuotes :: Site -> Maybe Text
+singleQuotes s = do
+  if says "ot in scope" s && says "Template Haskell quotation" s then Just () else Nothing
+  quote <- enclosing KENameQuote s
+  name <- T.stripSuffix "'" (T.drop 1 (text quote))
+  if "'" `T.isPrefixOf` text quote && not ("'" `T.isPrefixOf` T.drop 1 (text quote)) then Just () else Nothing
+  pure (T.concat
+    [ "a string is written with double quotes: `\"", name, "\"`. Single quotes are for one character, `'a'`, and `'name` is the Template Haskell name of a value." ])
 
 -- `+` on strings or lists.
 stringPlus :: Site -> Maybe Text

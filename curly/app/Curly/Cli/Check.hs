@@ -8,13 +8,14 @@
 --
 -- With @--gen-dir DIR@ the command also verifies, for every file it checks,
 -- that the generated directory holds an output made from this very content
--- (a stale @gen/@ is otherwise silent).  It looks the file up
+-- and with the settings of its @curly.toml@ (a stale @gen/@ is otherwise
+-- silent).  It looks the file up
 -- in the manifest of the directory and compares the source hash recorded in
 -- the last line of the output; nothing is translated.  Rule identifiers:
 --
 -- [@gen/no-manifest@]  the directory has no manifest
 -- [@gen/missing@]      the manifest does not list the file, or its output does not exist
--- [@gen/stale@]        the output was generated from other content
+-- [@gen/stale@]        the output was generated from other content or with other settings
 module Curly.Cli.Check
   ( checkCommand
   ) where
@@ -124,14 +125,14 @@ check opts manifest file = do
   when (optDumpCst opts) $ TIO.putStr (dumpNode defaultDumpOptions { dumpPositions = True } (parseTree result))
   printDiagnostics file src diags
   stale <- case manifest of
-    Just (Just entries) -> outputProblem entries file bytes
+    Just (Just entries) -> outputProblem entries file (outputHash config bytes)
     _ -> pure False
   pure (not valid || any isError diags || stale)
 
 -- | Report the file if the generated directory has no output made from
 -- these bytes.
-outputProblem :: [(FilePath, FilePath, Text)] -> FilePath -> BS.ByteString -> IO Bool
-outputProblem entries file bytes = do
+outputProblem :: [(FilePath, FilePath, Text)] -> FilePath -> Text -> IO Bool
+outputProblem entries file hash = do
   absolute <- normalise <$> makeAbsolute file
   case [(out, h) | (src, out, h) <- entries, src == absolute] of
     [] -> problem "gen/missing" "the manifest of the generated directory does not list this file: no Haskell has been generated for it yet; run `curly build`"
@@ -140,9 +141,9 @@ outputProblem entries file bytes = do
       case content of
         Left _ -> problem "gen/missing" ("the generated file `" ++ out ++ "` does not exist; run `curly build`")
         Right hs
-          | recordedHash hs == Just (sourceHash bytes) -> pure False
+          | recordedHash hs == Just hash -> pure False
           | otherwise -> problem "gen/stale"
-              ("`" ++ out ++ "` was generated from another version of this file (the source hash differs), so GHC is compiling stale code; run `curly build` (`curly build --watch` during development)")
+              ("`" ++ out ++ "` was generated from another version of this file or with other settings of `curly.toml` (the source hash differs), so GHC is compiling stale code; run `curly build` (`curly build --watch` during development)")
   where
     problem rule msg = do
       hPutStrLn stderr (file ++ ":1:1: error: [" ++ rule ++ "]\n    " ++ msg)

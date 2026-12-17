@@ -15,7 +15,10 @@ in a project. The language itself is described in [language.md](language.md).
 | `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output, for GHC or, with `--pretty`, for readers |
 
 Every program and every subcommand prints its usage with `--help` or `-h`, on
-standard output and with exit code 0.
+standard output and with exit code 0. A command line that `curly` or
+`curly-tools` cannot make sense of (an unknown option, a missing or a
+surplus argument) is a usage error: the usage goes to standard error and the
+exit code is 2.
 
 `curly` and `curly-lsp` depend only on libraries that ship with GHC.
 `curly-tools` uses the `ghc` library and has to be built with GHC 9.6.
@@ -73,16 +76,32 @@ it, a `String`.
   directory or one above it. Usually there is one, in the package root.
 - `overloaded-strings` is the only key, and `true` and `false` are its
   values. Blank lines and comments with `#` are allowed; anything else is an
-  error, and the command stops:
+  error, and the command stops (a running `curly build --watch` reports it
+  and waits for the correction):
 
   ```text
   /work/wordfreq/curly.toml:1:1: error: [config]
       `overloaded-strings` is `true` or `false`
   ```
 
-- With the setting on, the generated files import `Data.Text` and have a
-  `default` declaration, which lets `print("a")` choose `Text`. The package
-  has to depend on `text`.
+- With the setting on, the generated files import the type `Text` of
+  `Data.Text` and have a `default` declaration, which lets `print("a")`
+  choose `Text`. The package has to depend on `text`.
+- Where a literal gets its type from that declaration, GHC says so under
+  `-Wall`, as it does for the number in `print(2 ^ 10)`:
+
+  ```text
+  src/Main.curly:2:3: warning: [GHC-18042] [-Wtype-defaults]
+      • Defaulting the type variable ‘a0’ to type ‘Text’ in the following constraints
+  ```
+
+  The warning is at the function that leaves the type open (`print`,
+  `show`), not at the literal. It goes away when the literal has a type,
+  `print(("a" : Text))`, when the function asks for one, `putStrLn("a")`, or
+  with `-Wno-type-defaults` in the `ghc-options` of the package.
+- A literal that is the argument of a function over any container has no
+  type at all, and that is an error: `length("abc")` is `length(("abc" :
+  String))` with the setting on.
 - List `curly.toml` in `extra-source-files` when the source distribution
   needs curly to build.
 - What the cabal file says about extensions (`default-extensions`,
@@ -176,10 +195,14 @@ cabal build curly --constraint='curly +fsnotify'
 `curly build --help` says which of the two a binary uses. `--watch` cannot be
 combined with `--check`.
 
-It watches the `.curly` files and nothing else. After a change of
-`curly.toml`, of the command line options or of curly itself, restart it: a
-running watch would use a new `curly.toml` only for the files that change
-from then on, and it ends when that file has a mistake in it.
+It watches the `.curly` files and the `curly.toml` that applies to them.
+When that file changes, appears or disappears, every source it applies to is
+translated again. A mistake in it is reported once, the sources it applies
+to count as failed and keep their outputs, and the watch goes on; they are
+translated when the file is corrected. Built with `fsnotify`, the watch
+notices a `curly.toml` outside the source directories within a few seconds
+rather than at once. After a change of the command line options or of curly
+itself, restart it.
 
 ## `curly fmt`
 
@@ -337,10 +360,10 @@ Limits:
   text next to errors from the old code. Run `curly build --watch` while
   developing, and `curly build --check` in CI. `curly check --gen-dir gen FILE`
   answers the narrower question whether the output for `FILE` was generated
-  from its current content (it compares the recorded source hash and reports
-  `gen/stale`, `gen/missing` or `gen/no-manifest`); unlike
-  `curly build --check` it does not notice a hand-edited output, a different
-  curly version, a change of `curly.toml` or different options.
+  from its current content and with the current settings of `curly.toml` (it
+  compares the recorded hash and reports `gen/stale`, `gen/missing` or
+  `gen/no-manifest`); unlike `curly build --check` it does not notice a
+  hand-edited output, a different curly version or different options.
 - In GHCi, `:reload` only rereads the files in `gen/`; keep
   `curly build --watch` running next to it.
 - Coverage with hpc needs a build with `--line-target=self` (see above).
@@ -690,7 +713,7 @@ changes nothing either.
 | L7 | `nullary-lambda` | warning | `() => e`, which is `e` |
 | L10 | `js-operator` | warning | the operators `!==` and `===`, and a prefix `!` where an expression is expected |
 | L11 | `tuple-param-lambda` | info | `(a, b) => e` as an argument of a call that has a list of tuples of that size among its other arguments, written out or made by `zip`, `zip3`, `toList`, `assocs`, `toAscList`, `toDescList` or `indexed` (qualified or not): the lambda takes two arguments; one that takes a pair apart is `((a, b)) => e` |
-| L12 | `pure-block-statement` | info | an expression statement that is not the last statement of the body block of a function with inline annotations, when the block has no `let p <- e` and the result type is not a type application (`IO<()>`, `m<a>`) or a type variable: a block in a pure function is a `let ... in` |
+| L12 | `pure-block-statement` | info | an expression statement that is not the last statement of the body block of a function with inline annotations, when the block has no `let p <- e` and the result type is not a type application (`IO<()>`, `m<a>`) or a type variable: a block in a pure function is a `let ... in`. Also an expression statement in the body of a `for` or `while` of such a function: its value is thrown away |
 | L14 | `pun-in-trailing-block` | warning | `p { age }`: a trailing block that passes `age` to `p`, not a record update |
 | L16 | `constraint-in-return-type` | warning | `=>` at the top of an inline result type: constraints go in the `where` clause |
 | L17 | `glued-operator` | warning | an operator that starts with `=>`, `->`, `<-` or `=`, as in `x=>-x`, and is neither defined in the file nor a well-known one: a space is probably missing |
@@ -700,7 +723,9 @@ changes nothing either.
 | L21 | `comparison-as-type-arguments` | warning | `f(a<b, c>(d))`: `<b, c>` is read as the type arguments of `a`, not as two comparisons |
 | L22 | `return-nothing` | warning | `return []` and `return mempty`: the empty list is the result of the whole function |
 | L23 | `return-last` | warning | `return e` as the last statement of a function: the value alone says the same |
-| N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression: not a call of the previous line |
+| L24 | `lowercase-type` | warning | a type variable with the name of a well-known type in another language, such as `int`, `string` or `bool`: the type is `Int`, `String`, `Bool` |
+| L25 | `literal-guard` | warning | a guard that is a literal, `0 \| 1 -> e`: several patterns for one branch are separated by commas, `0, 1 -> e` |
+| N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression, a definition or an assignment: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-` or `!` on a new line: not a binary operator |
 
 L11 and L12 are heuristics. L11 does not know what the function does with
@@ -847,6 +872,9 @@ The hints, by their identifiers:
 | `hint/not-stock-derivable` | a class that `deriving` cannot write an instance of by itself |
 | `hint/failed-pattern` | a `let` whose pattern does not match every value |
 | `hint/tuple-parameter` | a function of two parameters where a function of one tuple is expected, or the other way round |
+| `hint/interpolation` | a type that is not a string at `${e}` in a string: the expression needs `show(e)` |
+| `hint/return-value` | a number or another plain value after `return` in an action: the result is `return pure(e)` |
+| `hint/single-quotes` | a name that is not in scope at `'word'`: a string has double quotes, single quotes are for one character |
 | `hint/generated-signature` | a message that quotes a signature assembled from the inline annotations of a `fn` or `let`, when no other hint applies |
 
 The hints are decided from GHC's error code, the wording of the message and

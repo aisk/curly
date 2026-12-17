@@ -1,0 +1,4 @@
+src/Interp.curly:3:42-3:43 error GHC-83865 | • Couldn't match type ‘Int’ with ‘[Char]’
+    hint/interpolation: `${n}` is put into the string as it is and has to have the type of the string; there is no conversion. For a number or another value that can be shown write `${show(n)}`.
+src/Interp.curly:5:54-5:55 error GHC-83865 | • Couldn't match type ‘Int’ with ‘[Char]’
+    hint/interpolation: `${n + 1}` is put into the string as it is and has to have the type of the string; there is no conversion. For a number or another value that can be shown write `${show(n + 1)}`.

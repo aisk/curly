@@ -61,7 +61,7 @@ libModules = ["Data" </> "Queue.curly", "Powers.curly"]
 
 -- | The programs written for @overloaded-strings = true@.
 textPrograms :: [String]
-textPrograms = ["Texts"]
+textPrograms = ["Inventory", "Texts"]
 
 -- Scratch space: inside dist-newstyle, removed at the start of every run.
 workDir :: FilePath
@@ -149,7 +149,10 @@ dropped =
   , "ControlFlow.curly:101:10 True", "Variables.curly:77:10 True"
   , "Conveniences.curly:12:10 \"math.h sin\"", "Conveniences.curly:12:32 x"
   , "Conveniences.curly:13:10 \"stdlib.h abs\"", "Conveniences.curly:14:9 x"
-  , "Conveniences.curly:35:3 addr", "Conveniences.curly:36:3 addr", "Conveniences.curly:36:8 city" ]
+  , "Conveniences.curly:35:3 addr", "Conveniences.curly:36:3 addr", "Conveniences.curly:36:8 city"
+  , "Classes.curly:9:11 x", "Classes.curly:24:13 x", "Classes.curly:24:25 c", "Classes.curly:25:10 c"
+  , "Classes.curly:19:2 minimal"
+  , "Jumps.curly:196:10 True", "Jumps.curly:244:27 x" ]
 
 -- | Compare the identifiers and literals of a source with what GHC's lexer
 -- reports for the translation.

@@ -29,6 +29,8 @@
 -- [@L21 comparison-as-type-arguments@] @f(a\<b, c>(d))@: two comparisons without white space
 -- [@L22 return-nothing@]         @return []@, @return mempty@: the empty result, not "no result"
 -- [@L23 return-last@]            @return e@ as the last statement of a function
+-- [@L24 lowercase-type@]         @x: int@: a type variable with the name of a well-known type
+-- [@L25 literal-guard@]          @0 | 1 -> e@: a guard that is a literal
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 --
@@ -109,6 +111,8 @@ lintRules =
   , LintRule "L21" "comparison-as-type-arguments" SevWarning "f(a<b, c>(d)) reads a<b, c> as type arguments"
   , LintRule "L22" "return-nothing" SevWarning "return [] gives the empty list as the result of the function"
   , LintRule "L23" "return-last" SevWarning "return at the end of a function does nothing: write the value"
+  , LintRule "L24" "lowercase-type" SevWarning "x: int has a type variable, the type is Int"
+  , LintRule "L25" "literal-guard" SevWarning "0 | 1 -> e has the guard 1; several patterns are 0, 1 -> e"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   ]
@@ -325,6 +329,8 @@ localRules ctx n = case nodeKind n of
   KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n
   KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n
   KModule -> newlineStatements n
+  KTVar -> lowercaseType n
+  KGuardAlt -> literalGuard n
   KDeclBody -> newlineStatements n
   _ -> []
 
@@ -372,7 +378,32 @@ returnLast :: Node -> [Finding]
 returnLast fn =
   [ Finding "return-last" (spanOf s)
       "the last statement of a block is its value already: remove `return`, whose operand is the result itself and not a value to be wrapped (that is `pure(…)`)"
-  | b <- childNodes fn, nodeKind b == KEBlock, s <- take 1 (reverse (childNodes b)), nodeKind s == KEReturn ]
+  | b <- childNodes fn, nodeKind b == KEBlock, s <- take 1 (reverse (childNodes b)), nodeKind s == KEReturn
+    -- the parser has an error of its own for these two
+  , not (null (childNodes s))
+  , not (nodeKind fn == KETrailing && fmap tokText (firstToken fn) `elem` map Just ["when", "unless"]) ]
+
+-- L24: a type variable that has the name of a type of another language.
+lowercaseType :: Node -> [Finding]
+lowercaseType n =
+  [ Finding "lowercase-type" (tokSpan t)
+      ("`" <> tokText t <> "` is a type variable, which stands for any type: the type is `" <> ty <> "`")
+  | [t] <- [childTokens n]
+  , Just ty <- [lookup (tokText t) wellKnown] ]
+  where
+    wellKnown =
+      [ ("int", "Int"), ("integer", "Integer"), ("string", "String"), ("str", "String"), ("bool", "Bool")
+      , ("boolean", "Bool"), ("double", "Double"), ("float", "Float"), ("char", "Char"), ("text", "Text")
+      , ("number", "Int` or `Double"), ("void", "()"), ("unit", "()") ]
+
+-- L25: a guard that is a literal, which is what an alternative of several
+-- patterns looks like in other languages.
+literalGuard :: Node -> [Finding]
+literalGuard g =
+  [ Finding "literal-guard" (spanOf c)
+      ("`| " <> nodeText c <> "` is a guard, a condition on the pattern in front of it, and `" <> nodeText c
+        <> "` is no condition: several patterns for one branch are separated by commas, `0, 1 -> e`")
+  | (c : _ : _) <- [childNodes g], nodeKind c == KELit ]
 
 -- L6: @e()()@, and @()@ after a constructor or a literal.
 emptyParens :: Node -> [Finding]
@@ -438,11 +469,26 @@ pureBlockStatement fn =
   , not (any ((== KError) . nodeKind) (childNodes body))
   , (stmt : _) <- [[s | s <- drop 1 (reverse (childNodes body)), isExprKind (nodeKind s), isPlain s, nodeKind s `notElem` [KError, KEFor, KEWhile]]]
   ]
+  ++
+  [ Finding "pure-block-statement" (spanOf stmt)
+      ("the result type `" <> nodeText ty <> "` does not look like the type of an action, and in a function that is not an action the body of a loop consists of definitions, assignments, `if` and jumps: this expression has nothing it could do")
+  | Just ann <- [firstOfKind KTypeAnn fn]
+  , (ty : _) <- [[c | c <- childNodes ann, isTypeKind (nodeKind c)]]
+  , not (applied ty)
+  , Just body <- [bodyBlock]
+  , not (any ((== KSBind) . nodeKind) (childNodes body))
+  , not (any ((== KError) . nodeKind) (universe body))
+  , stmt <- take 1 (loopStatements body) ]
   where
     bodyBlock = case [c | c <- childNodes fn, nodeKind c `elem` [KEBlock, KEqRhs]] of
       (b : _) | nodeKind b == KEBlock -> Just b
               | [e] <- exprChildren b, nodeKind e == KEBlock -> Just e
       _ -> Nothing
+    -- the expression statements of the loops of a block, those of the loops in them included
+    loopStatements b =
+      [ s | l <- childNodes b, nodeKind l `elem` [KEFor, KEWhile], lb <- drop 1 (childNodes l), nodeKind lb == KEBlock
+          , s <- [x | x <- childNodes lb, isExprKind (nodeKind x), isPlain x
+                    , nodeKind x `notElem` [KError, KEFor, KEWhile, KEIf, KEMatch]] ++ loopStatements lb ]
     -- the result of the type, behind `forall`, a context, arrows and parentheses
     applied ty = case nodeKind ty of
       KTApp -> True
@@ -571,8 +617,9 @@ gluedOperators ctx n =
 -- N1, N2: in a sequence of statements, one that starts on a new line with
 -- @(@ or with a prefix operator, after an automatic semicolon.  After an
 -- expression statement or a bind that is always suspicious; after a
--- declaration only if the line is indented deeper than the declaration (the
--- value of a pure block is often a tuple or a negation).
+-- declaration, a `var` or an assignment only if the line is indented deeper
+-- than that statement (the value of a pure block is often a tuple or a
+-- negation).
 newlineStatements :: Node -> [Finding]
 newlineStatements container = go Nothing False (nodeChildren container)
   where
@@ -594,8 +641,8 @@ newlineStatements container = go Nothing False (nodeChildren container)
       | otherwise = []
     suspicious p t
       | isExprKind (nodeKind p) && nodeKind p `notElem` [KError, KEFor, KEWhile] = True
-      | nodeKind p `elem` [KSBind, KSVar, KSAssign, KSLetElse] = True
-      | isDeclStmtKind (nodeKind p) = posCol (spanStart (tokSpan t)) > startCol p
+      | nodeKind p `elem` [KSBind, KSLetElse] = True
+      | isDeclStmtKind (nodeKind p) || nodeKind p `elem` [KSVar, KSAssign] = posCol (spanStart (tokSpan t)) > startCol p
       | otherwise = False
 
 tokenAt :: Ctx -> Int -> Maybe Token

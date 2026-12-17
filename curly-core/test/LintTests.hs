@@ -124,6 +124,9 @@ ruleCases =
       ]
       [ block ["if (c) { return 1 }", "2"]
       , block ["if (c) { return 1 } else { return 2 }"]
+        -- the parser reports these two itself
+      , block ["when(c) { return pure(1) }", "x"]
+      , block ["return"]
       ]
   , RuleCase "empty-parens"
       [ ("let v = f()()\n", [(1, 12)])
@@ -218,6 +221,9 @@ ruleCases =
       , ("fn f(x: Int): Int {\n  let y = x\n  log(y)\n  y\n}\n", [(3, 3)])
       , ("fn f(x: Int): (Int, Int) {\n  check(x)\n  (x, x)\n}\n", [(2, 3)])
       , ("fn f(x: Int): Int -> Bool {\n  check(x)\n  even\n}\n", [(2, 3)])
+        -- in the body of a loop the last statement is no value either
+      , ("fn f(xs: [Int]): Int {\n  for (let x <- xs) {\n    x + 1\n  }\n  0\n}\n", [(3, 5)])
+      , ("fn f(n: Int): Int {\n  var i = 0\n  while (i < n) {\n    for (let x <- [i]) { log(x) }\n    i = i + 1\n  }\n  i\n}\n", [(4, 26)])
       ]
       [ "fn f(x: Int): IO<Int> {\n  print(x)\n  pure(x + 1)\n}\n"
       , "fn f<m>(x: Int): m<Int> where Monad<m> {\n  step(x)\n  pure(x)\n}\n"
@@ -233,6 +239,9 @@ ruleCases =
       , "fn f(x: Int): Int {\n  let y = g x\n  y\n}\n"
         -- a nested block is somebody else's
       , "fn f(x: Int): Int = run {\n  step(x)\n  done\n}\n"
+        -- a loop of an action; a loop of definitions, assignments and jumps
+      , "fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    print(x)\n  }\n}\n"
+      , "fn f(xs: [Int]): Int {\n  var t = 0\n  for (let x <- xs) {\n    if (x > 1) { continue }\n    let y = x\n    t = t + y\n  }\n  t\n}\n"
       ]
   , RuleCase "no-exports"
       [ ("module M\nlet x = 1\n", [(1, 8)]) ]
@@ -265,15 +274,34 @@ ruleCases =
       , "let v = f(read<Int>(d))\n"
       , "let v = a<b, c>(d)\n"
       ]
+  , RuleCase "lowercase-type"
+      [ ("fn f(x: int): string = show(x)\n", [(1, 9), (1, 15)])
+      , ("let v: [bool] = []\n", [(1, 9)])
+      ]
+      [ "fn f(x: Int): String = show(x)\n"
+      , "fn f<a>(x: a, y: integral): [a] = [x]\n"
+      , "let int = 1\nlet v = int + 1\n"
+      ]
+  , RuleCase "literal-guard"
+      [ ("let v = match (x) { 0 | 1 -> 1; _ -> 3 }\n", [(1, 25)])
+      , ("let v = match (c) {\n  'a' | 'b' -> 1\n  _ -> 3\n}\n", [(2, 9)])
+      ]
+      [ "let v = match (x) { n | n > 1 -> 1; _ -> 3 }\n"
+      , "let v = match (x) { 0, 1 -> 1; _ -> 3 }\n"
+      , "let v = match (x) { n | True -> 1 }\n"
+      ]
   , RuleCase "newline-open-paren"
       [ (block ["foo(1)", "(a, b)"], [(3, 3)])
       , (block ["let x <- get", "(put)(x)"], [(3, 3)])
         -- after a declaration only when it is indented like a continuation
       , (block ["let x = f", "  (1, 2)", "x"], [(3, 5)])
+      , (block ["var x = 1", "x = f", "  (1, 2)", "x"], [(4, 5)])
       ]
       [ block ["foo(1)", "pure((a, b))"]
         -- the value of a pure block
       , block ["let a = 1", "(a, a)"]
+      , block ["var a = 1", "(a, a)"]
+      , block ["var a = 1", "a = 2", "(a, a)"]
         -- an explicit semicolon says it is meant
       , block ["foo(1);", "(a, b)"]
       , block ["let x = f(", "  1, 2)", "x"]
@@ -319,7 +347,8 @@ lintTests examples programs = testGroup "lint"
         , ("L17", "glued-operator", SevWarning), ("L18", "no-exports", SevWarning)
         , ("L19", "curried-call", SevInfo), ("L20", "piped-division", SevWarning)
         , ("L21", "comparison-as-type-arguments", SevWarning)
-        , ("L22", "return-nothing", SevWarning), ("L23", "return-last", SevWarning) ]
+        , ("L22", "return-nothing", SevWarning), ("L23", "return-last", SevWarning)
+        , ("L24", "lowercase-type", SevWarning), ("L25", "literal-guard", SevWarning) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

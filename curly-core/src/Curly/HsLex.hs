@@ -16,8 +16,8 @@
 -- @RecursiveDo@ (@rec@ also under @Arrows@, which reserves @proc@ as well);
 -- in every other file they are ordinary identifiers.
 --
--- A @SPECIALIZE@ pragma, whose content is translated from curly, is not one
--- token: the opening @{-\# NAME@
+-- A @SPECIALIZE@ or @MINIMAL@ pragma, whose content is translated from curly,
+-- is not one token: the opening @{-\# NAME@
 -- and the closing @\#-}@ are 'HsPragma' tokens and the content between
 -- them is lexed, as GHC does it, so that the positions inside can be
 -- checked.
@@ -196,7 +196,7 @@ contentPragma :: Text -> Maybe Int
 contentPragma text =
   let ws = T.takeWhile isSpace (T.drop 3 text)
       word = T.takeWhile isAlpha (T.drop (3 + T.length ws) text)
-  in if T.toUpper word `elem` ["SPECIALIZE", "SPECIALISE"] then Just (3 + T.length ws + T.length word) else Nothing
+  in if T.toUpper word `elem` ["SPECIALIZE", "SPECIALISE", "MINIMAL"] then Just (3 + T.length ws + T.length word) else Nothing
 
 hsLex :: HsLexOptions -> Text -> [HsToken]
 hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' True Nothing False)

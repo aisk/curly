@@ -88,7 +88,7 @@ data P ={-# COLUMN 6 #-}P               { x::Int, y::Int, inner::Maybe P  } deri
 );
    sumP :: P ->Int;{-# COLUMN 4 #-}sumP p          = case  (p) of {{-# COLUMN 34 #-}P { x, y = 2 } -> x; P { x = a, y = b } -> a + b };
 
-   typed :: Int;{-# COLUMN 4 #-}typed        = (3 ::Int) + read @Int "4"  + fromIntegral(maxBound @Word - maxBound);
+   typed :: Int;{-# COLUMN 4 #-}typed        = (3 ::Int) + read{-# COLUMN 35 #-}@({-# COLUMN 36 #-}Int) "4"  + fromIntegral(maxBound{-# COLUMN 69 #-}@({-# COLUMN 70 #-}Word) - maxBound);
 
    pipeline ::  [Int] ->[Int];{-# COLUMN 4 #-}pipeline xs                =
   xs & filter even  & map (\{-# COLUMN 27 #-}x -> x * 2) & sortOn negate;

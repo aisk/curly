@@ -55,7 +55,10 @@ instance Container [a] where {
 };
 
 
-class Described a where { {-# MINIMAL describe | name' #-};
+class Described a where {
+{-# LINE 56 "Types.curly" #-}
+{-# MINIMAL{-# COLUMN 10 #-}describe | name' #-};
+
      describe :: a ->String;{-# COLUMN 6 #-}describe x             = "<" ++ name' x  ++ ">";
      name' :: a ->String;{-# COLUMN 6 #-}name' x             = describe x
 };

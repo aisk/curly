@@ -1,0 +1,145 @@
+// A small library of classes: containers, monoids, pretty printing.
+import Data.Kind { Type }
+import Data.List { intercalate }
+import Data.Monoid { Sum(..) }
+import Data.Proxy { Proxy(..) }
+
+/// Things with a size.
+class Sized<a> {
+  fn size(x: a): Int
+  /// Empty means size zero.
+  fn isEmpty(x: a): Bool = size(x) == 0
+}
+
+class Describe<a> where Show<a>, Sized<a> {
+  fn describe(x: a): String = "${show(x)} of size ${show(size(x))}"
+  let label: Proxy<a> -> String
+}
+
+@minimal(empty, insert, toL)
+class Collection<f: Type -> Type> {
+  type Elem<f>: Type
+  type Elem<f> = Int
+  let empty: f<Elem<f>>
+  fn insert(x: Elem<f>, c: f<Elem<f>>): f<Elem<f>>
+  fn toL(c: f<Elem<f>>): [Elem<f>]
+  fn fromL(xs: [Elem<f>]): f<Elem<f>> = foldr(insert, empty, xs)
+}
+
+newtype Stack<a>([a]) deriving Show, Eq deriving newtype Semigroup, Monoid
+
+newtype Bag<a> deriving Show { items: [a] }
+
+newtype MaxI(Int) deriving Show, Eq, Ord deriving newtype Num
+
+newtype Total(Int) deriving (Semigroup, Monoid) via Sum<Int> deriving Show
+
+data Shape deriving Show, Eq, Ord, Enum, Bounded { Tri, Sq, Pent }
+
+data Tree<a> deriving Show, Functor, Foldable, Traversable {
+  Leaf,
+  Node(Tree<a>, a, Tree<a>),
+}
+
+data Wrap<f: Type -> Type, a> { Wrap(f<a>) }
+
+instance deriving Show<Wrap<f, a>> where Show<f<a>>
+
+instance Sized<[a]> { fn size(xs) = length(xs) }
+
+instance Sized<Stack<a>> {
+  fn size(Stack(xs)) = length(xs)
+  fn isEmpty(Stack(xs)) = null(xs)
+}
+
+instance Sized<Tree<a>> { fn size(t) = length(t) }
+
+instance Sized<Shape> {
+  fn size(s: Shape): Int = fromEnum(s) + 3
+}
+
+instance Sized<(a, b)> where Sized<a>, Sized<b> {
+  fn size((a, b)) = size(a) + size(b)
+}
+
+instance Describe<Shape> { let label = _ => "shape" }
+
+instance Describe<[a]> where Show<a> {
+  fn describe(xs) = "list " ++ show(xs)
+  fn label(_) = "list"
+}
+
+instance Collection<Stack> {
+  let empty = Stack([])
+  fn insert(x, Stack(xs)) = Stack([x, ...xs])
+  fn toL(Stack(xs)) = xs
+}
+
+instance Collection<Bag> {
+  type Elem<Bag> = String
+  let empty = Bag { items = [] }
+  fn insert(x, b) = { ...b, items = b.items ++ [x] }
+  fn toL(b) = b.items
+  fn fromL(xs) = Bag(reverse(xs))
+}
+
+type family Unwrapped<a> {
+  Unwrapped<MaxI> = Int
+  Unwrapped<Stack<a>> = [a]
+  Unwrapped<a> = a
+}
+
+class HasOpen<a> { type Open<a>: Type }
+instance HasOpen<Int> { type Open<Int> = Bool }
+instance HasOpen<Bool> { type Open<Bool> = Int }
+
+type ShowSized<a> = (Show<a>, Sized<a>)
+
+fn flipOpen(n: Int): Open<Int> = n > 0
+
+fn unwrapMax(m: MaxI): Unwrapped<MaxI> = match (m) { MaxI(n) -> n }
+
+fn report<a>(x: a): String where ShowSized<a> = "${show(x)}#${show(size(x))}"
+
+fn insertAll<f>(xs: [Elem<f>], c: f<Elem<f>>): f<Elem<f>> where Collection<f> =
+  foldr(insert, c, xs)
+
+fn depth<a>(t: Tree<a>): Int = match (t) {
+  Leaf -> 0
+  Node(l, _, r) -> 1 + max(depth(l), depth(r))
+}
+
+fn build(xs: [Int]): Tree<Int> = foldr(ins, Leaf, xs)
+
+fn ins(x: Int, t: Tree<Int>): Tree<Int> = match (t) {
+  Leaf -> Node(Leaf, x, Leaf)
+  Node(l, v, r) | x < v -> Node(ins(x, l), v, r)
+                | x > v -> Node(l, v, ins(x, r))
+                | otherwise -> t
+}
+
+fn main(): IO<()> {
+  putStrLn(describe(Sq))
+  putStrLn(describe([1, 2, (3 : Int)]))
+  putStrLn(label((Proxy : Proxy<Shape>)) ++ "/" ++ label((Proxy : Proxy<[()]>)))
+  print(isEmpty(Stack(([] : [Int]))))
+  print(isEmpty("x"))
+  print(size(("ab", [Tri, Pent])))
+  print(toL(insertAll([1, 2, 3], (empty : Stack<Int>))))
+  print(toL(fromL<Stack>([4, 5])))
+  print(toL(fromL<Bag>(["a", "b"])))
+  print(insert("z", fromL<Bag>(["a", "b"])))
+  print(Stack([1, (2 : Int)]) <> Stack([3]) <> mempty)
+  print(MaxI(3) + 4)
+  print(Total(3) <> Total(4) <> mempty)
+  print([minBound .. (maxBound : Shape)])
+  let t = build([5, 2, 8, 1, 9, 3])
+  print(sum(t))
+  print(depth(t))
+  print(fmap(x => x * 2, t) |> foldr((x, acc) => [x, ...acc], []))
+  let _ <- traverse(x => if (x > 8) print(x) else pure(()), t)
+  print(Wrap(Just('c')))
+  print((flipOpen(3), unwrapMax(MaxI(7))))
+  putStrLn(report(t) ++ " " ++ report(Pent))
+  putStrLn(intercalate(", ", map(report, [[Tri], [], [Sq, Sq]])))
+}

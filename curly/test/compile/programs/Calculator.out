@@ -1,0 +1,14 @@
+1 + 2 * 3 => 7.0
+(1 + 2) * 3 => 9.0
+2 ^ 3 ^ 2 => 512.0
+let x = 10 / 4 => x = 2.5
+x * -2 => -5.0
+max(1, x, sqrt(16)) + sum() => 4.0
+1 / (x - x) => error: division by zero
+y + 1 => error: unbound: y
+3 $ 4 => lex error: unexpected '$' at 2
+let = 3 => parse error: name expected after let
+1 2 => parse error: trailing 1 token(s)
+foo(1) => error: bad call: foo/1
+(1 + 2 => parse error: expected TRParen, got Nothing
+x

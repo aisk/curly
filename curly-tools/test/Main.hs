@@ -76,9 +76,9 @@ commandLineTests = testGroup "command line"
       rs <- mapM tool [["--help"], ["-h"], ["to-hs", "--help"], ["to-hs", "-h"], ["to-hs", "X.curly", "--help"]]
       assertBool (show rs) (all (\(code, out, err) -> code == ExitSuccess && "usage: curly-tools to-hs" `isPrefixOf` out && null err) rs)
       assertBool (show rs) (all (\(_, out, _) -> "--pretty" `isInfixOf` out && "--ormolu" `isInfixOf` out) rs)
-  , testCase "a usage error: on standard error, with a failing exit code" $ do
+  , testCase "a usage error: on standard error, exit code 2" $ do
       rs <- mapM tool [["to-hs", "--prety", "x.curly"], ["to-hs", "-X", "CPP", "x.curly"], ["to-hs"], ["to-hs", "a.curly", "b.curly"], ["from-hs", "X.hs"], []]
-      assertBool (show rs) (all (\(code, out, err) -> code /= ExitSuccess && null out && "usage: curly-tools" `isInfixOf` err) rs)
+      assertBool (show rs) (all (\(code, out, err) -> code == ExitFailure 2 && null out && "usage: curly-tools" `isInfixOf` err) rs)
   ]
 
 -- ---------------------------------------------------------------------------

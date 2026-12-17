@@ -33,6 +33,7 @@ module Curly.Cli.Build
   , runBuild
   , curlyFiles
   , sourceHash
+  , outputHash
   , Manifest (..)
   , readManifest
   , manifestPath
@@ -42,7 +43,7 @@ import Control.Exception (IOException, try)
 import Control.Monad (filterM, forM, forM_, unless, when)
 import Data.Bits (xor)
 import qualified Data.ByteString as BS
-import Data.List (isPrefixOf, sort)
+import Data.List (isPrefixOf, nub, sort)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
@@ -60,7 +61,7 @@ import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
 import Curly.Check (sourceHashPrefix)
 import Curly.Cli.Common
 import Curly.Cli.Watch
-import Curly.Config (Config (..))
+import Curly.Config (Config (..), configFor, defaultConfig, findConfig)
 import Curly.Emit
 import Curly.Lint
 import Paths_curly (version)
@@ -157,7 +158,7 @@ buildCommand args
             if optWatch opts
               then watch opts
               else do
-                ok <- build opts
+                ok <- build False opts
                 unless ok (exitWith (ExitFailure 1))
 
 -- | What is wrong with these arguments of @curly build@, if anything.
@@ -167,7 +168,7 @@ buildArgumentsProblem args = either Just (const Nothing) (parseOptions args defa
 -- | One build with arguments that 'buildArgumentsProblem' accepts, for
 -- another command; False if a file failed.
 runBuild :: [String] -> IO Bool
-runBuild args = either (const (pure False)) build (parseOptions args defaultOptions)
+runBuild args = either (const (pure False)) (build False) (parseOptions args defaultOptions)
 
 -- | One source file and where it goes.
 data Unit = Unit
@@ -188,16 +189,31 @@ clashes units =
   [ (out, sort srcs)
   | (out, srcs) <- M.toList (M.fromListWith (++) [(uOutput u, [uSource u]) | u <- units]), length srcs > 1 ]
 
+-- | The settings of the files.  A @curly.toml@ with a mistake is reported
+-- once.  It ends the program, unless the build is the one of @--watch@:
+-- there the files it applies to count as failed (Nothing) until it is
+-- corrected.
+settings :: Bool -> [Unit] -> IO [(Unit, Maybe Config)]
+settings watching units = do
+  found <- forM units $ \u -> do
+    r <- try (configFor (uSource u)) :: IO (Either IOException (Either String Config))
+    pure (u, either (\e -> Left ("curly: " ++ show e)) id r)
+  let mistakes = nub [msg | (_, Left msg) <- found]
+  mapM_ (hPutStrLn stderr) mistakes
+  unless (watching || null mistakes) (exitWith (ExitFailure 1))
+  pure [(u, either (const Nothing) Just c) | (u, c) <- found]
+
 -- | One run over all files; False if a file failed or (with @--check@) the
--- output directory is not up to date.
-build :: Options -> IO Bool
-build opts = do
+-- output directory is not up to date.  The argument says whether this is the
+-- first build of @--watch@.
+build :: Bool -> Options -> IO Bool
+build watching opts = do
   units <- listUnits opts
   forM_ (clashes units) $ \(out, srcs) ->
     die' ("build: " ++ unwords srcs ++ " would all be written to " ++ optOutDir opts </> out)
 
   old <- readManifest (optOutDir opts)
-  results <- forM units (generate opts)
+  results <- settings watching units >>= mapM (generate opts)
   let failed = length [() | (_, Nothing) <- results]
       generated = [(u, h, text) | (u, Just (h, text)) <- results]
       wanted = M.fromList [(uOutput u, ()) | u <- units]
@@ -263,9 +279,11 @@ writeManifest opts entries = do
   current <- readIfExists (manifestPath (optOutDir opts))
   when (current /= Just manifest) (writeAtomically (manifestPath (optOutDir opts)) manifest)
 
--- | Translate one file; Nothing if it has errors (they have been printed).
-generate :: Options -> Unit -> IO (Unit, Maybe (Text, BS.ByteString))
-generate opts u = do
+-- | Translate one file with its settings; Nothing if it has errors or if its
+-- settings could not be read (that has been printed).
+generate :: Options -> (Unit, Maybe Config) -> IO (Unit, Maybe (Text, BS.ByteString))
+generate _ (u, Nothing) = pure (u, Nothing)
+generate opts (u, Just config) = do
   (bytes, src, valid) <- readSource (uSource u)
   let target = case optLineTarget opts of
         TargetSource -> uSource u
@@ -273,9 +291,8 @@ generate opts u = do
   linePath <- case optLinePath opts of
     LineRelative -> pure target
     LineAbsolute -> toPosix <$> makeAbsolute target
-  config <- projectConfig (uSource u)
   let emitOpts = (defaultEmitOptions (T.pack linePath)) { eoPositions = optPositions opts, eoOverloadedStrings = cfgOverloadedStrings config }
-      hash = sourceHash bytes
+      hash = outputHash config bytes
   result <- translate (optLint opts) (optCheckOutput opts) (uSource u) emitOpts (src, valid)
   pure $ case result of
     Failed -> (u, Nothing)
@@ -284,16 +301,26 @@ generate opts u = do
 -- ---------------------------------------------------------------------------
 -- --watch
 
--- | What a source file looked like: modification time and size.
-type Stamp = (UTCTime, Integer)
+-- | What a file looked like: modification time and size.
+type FileStamp = (UTCTime, Integer)
+
+-- | What a source file looked like, and the @curly.toml@ that applies to it:
+-- a source is translated again when its settings change.
+type Stamp = (FileStamp, Maybe (FilePath, FileStamp))
 
 snapshot :: Options -> IO (M.Map FilePath (Unit, Stamp))
 snapshot opts = do
   units <- listUnits opts
   stamped <- forM units $ \u -> do
-    r <- try ((,) <$> getModificationTime (uSource u) <*> getFileSize (uSource u)) :: IO (Either IOException Stamp)
-    pure [(uSource u, (u, st)) | Right st <- [r]]
+    r <- try (stamp (uSource u)) :: IO (Either IOException FileStamp)
+    config <- try (findConfig (uSource u)) :: IO (Either IOException (Maybe FilePath))
+    configStamp <- case config of
+      Right (Just path) -> either (const Nothing) (\st -> Just (path, st)) <$> (try (stamp path) :: IO (Either IOException FileStamp))
+      _ -> pure Nothing
+    pure [(uSource u, (u, (st, configStamp))) | Right st <- [r]]
   pure (M.fromList (concat stamped))
+  where
+    stamp f = (,) <$> getModificationTime f <*> getFileSize f
 
 -- | Build once, then translate the files that change, until the process is
 -- killed.  Errors are printed and the loop goes on: neither a file that does
@@ -304,7 +331,7 @@ watch opts = do
   withWakeups (optSourceDirs opts) $ \wait -> do
     -- taken before the build: a change during the build is seen afterwards
     before <- snapshot opts
-    _ <- build opts
+    _ <- build True opts
     putStrLn ("curly: watching " ++ unwords (optSourceDirs opts) ++ " (" ++ watchBackend ++ "); Ctrl-C to stop")
     let loop seen = do
           wait
@@ -325,8 +352,9 @@ rebuildChanged opts seen now = unless (null changed && null gone) $ do
   forM_ bad $ \u -> warn $
     "build: " ++ unwords (M.findWithDefault [] (uOutput u) clashing) ++ " would all be written to "
     ++ optOutDir opts </> uOutput u ++ "; " ++ uSource u ++ " is not translated"
-  results <- forM good $ \u -> do
-    r <- try (generate opts u) :: IO (Either IOException (Unit, Maybe (Text, BS.ByteString)))
+  configured <- settings True good
+  results <- forM configured $ \(u, config) -> do
+    r <- try (generate opts (u, config)) :: IO (Either IOException (Unit, Maybe (Text, BS.ByteString)))
     case r of
       Right x -> pure x
       Left e -> warn (uSource u ++ ": " ++ show e) >> pure (u, Nothing)
@@ -369,6 +397,14 @@ sourceHash bytes =
   let h = BS.foldl' (\acc b -> (acc `xor` fromIntegral b) * 1099511628211) (14695981039346656037 :: Word64) bytes
       hex = showHex h ""
   in T.pack (replicate (16 - length hex) '0' ++ hex)
+
+-- | The hash recorded in a generated file: the one of its source and of the
+-- settings it was translated with, so that an output made before a change of
+-- @curly.toml@ is known to be stale.  Without settings it is 'sourceHash'.
+outputHash :: Config -> BS.ByteString -> Text
+outputHash config bytes
+  | config == defaultConfig = sourceHash bytes
+  | otherwise = sourceHash (bytes <> BS.pack [0] <> TE.encodeUtf8 (T.pack (show config)))
 
 -- ---------------------------------------------------------------------------
 -- Manifest
