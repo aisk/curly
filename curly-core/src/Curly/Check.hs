@@ -90,7 +90,7 @@ endOf t = let p = spanEnd (tokSpan t) in (posLine p, posCol p)
 
 facts :: ParseResult -> Facts
 facts parsed = Facts
-  { fTokens = [t | n <- nodes, nodeKind n `notElem` keywordKinds, jumpName n == Nothing, t <- childTokens n, checked t]
+  { fTokens = [t | n <- nodes, nodeKind n `notElem` keywordKinds, jumpName n == Nothing, t <- childTokens n, checked t, not (S.member (tokIndex t) outer)]
   , fQuasi = [(startOf t, endOf t) | t <- toks, tokKind t == TkQuasiQuote]
   , fDocs = S.fromList
       [ (posLine p, posCol p)
@@ -103,6 +103,9 @@ facts parsed = Facts
   }
   where
     toks = elems (parseTokenArray parsed)
+    -- `{ ...p, a.b = 1, a.c = 2 }`: the two `a` become one
+    outer = S.fromList [ tokIndex t | n <- nodes, nodeKind n == KFieldBind
+                       , f <- drop 1 (reverse [c | c <- childNodes n, nodeKind c == KName]), t <- childTokens f ]
     checked t = isIdentKind (tokKind t) || isLiteralKind (tokKind t) || tokKind t == TkBacktick
     -- the identifiers directly below these are contextual keywords
     keywordKinds = [KModuleHeader, KModifiers, KAttribute, KImport, KDeriving, KDDeriving, KDTypeFamily, KEFor, KSVar]

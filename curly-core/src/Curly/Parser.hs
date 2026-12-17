@@ -1380,7 +1380,6 @@ pStmt ctx = do
           pure StOther
       | isK TkPragma t -> syntaxError "syntax/pragma" (pragmaAdvice t) >> pure StOther
       | isVName t, isSym ":" t1 -> do
-          ahead <- lookahead
           let untilSemi = takeWhile (not . isK TkSemi) ahead
           if any (isK TkComma) (take 1 untilSemi) || not (any (isSym "=") untilSemi) && ctx == BlockPlain
             then syntaxError "syntax/object-literal"
@@ -1394,9 +1393,20 @@ pStmt ctx = do
     signature = syntaxError "syntax/signature"
       "there are no separate type signatures: write the types in the definition, `fn f(x: A): B = …` or `let x: A = …`"
     exprStmt m = do
+      before <- prevToken
       pExpr
-      assigned <- pAssignment m
+      ahead <- lookahead
+      -- `p { age = 2 }`, `{ a = 1, ...p }`: meant as a record
+      let end = separator ahead
+          record = any (isK TkComma) end
+            || ctx == BlockTrailing && any (isK TkOpenBrace) before && maybe True (isK TkCloseBrace) end
+      assigned <- if record then pure False else pAssignment m
       if assigned then pure StAssign else leftover >> pure StExpr
+    separator ts = case ts of
+      (t : rest) | isOpener (tokKind t), tokMatch t > tokIndex t -> separator (dropWhile ((<= tokMatch t) . tokIndex) rest)
+                 | isK TkComma t || isK TkSemi t || isK TkCloseBrace t -> Just t
+                 | otherwise -> separator rest
+      [] -> Nothing
     leftover = do
       t <- cur
       when (isSym "=" t) $ do

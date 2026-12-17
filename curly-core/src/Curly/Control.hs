@@ -170,7 +170,7 @@ expression cx n = case nodeKind n of
   KEBlock -> statements (inner cx { cxReturn = Just "this block is part of an expression, and `return` leaves a function: only the block of a function, a lambda or a call can use it" })
                         Result (blockStatements n)
   KEReturn -> at n "syntax/misplaced-return" inExpression ++ below
-  KEIf | length (childNodes n) < 3 ->
+  KEIf | length (childNodes n) == 2 ->
     at n "syntax/if-without-else" "an `if` inside an expression needs an `else`; without one it can only be a statement of a block" ++ below
   KEFor -> loopError ++ below
   KEWhile -> loopError ++ below

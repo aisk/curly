@@ -28,9 +28,17 @@ fn kind(n: Int): String {
   "kind ${k}"
 }
 
-fn older(p: Person): Person = { ...p, age = p.age + 1, addr.city.name = map(toUpper, p.addr.city.name), addr.street = "x", addr.city.zip = 7 }
+fn older(p: Person): Person = {
+  ...p,
+  age = p.age + 1,
+  addr.city.name = map(toUpper, p.addr.city.name),
+  addr.street = "x",
+  addr.city.zip = 7
+}
 
-fn mk(): IO<Person> = pure(Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } })
+fn mk(): IO<Person> = pure(
+  Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } }
+)
 
 fn main(): IO<()> {
   let who = "ann"

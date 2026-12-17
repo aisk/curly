@@ -48,10 +48,10 @@ cases =
   , only "lex/doc-comment-form" 1 1 "/** block */\nlet x = 1\n"
   , only "lex/unicode-syntax" 1 11 "let f = a \8594 b\n"
   , only "syntax/juxtaposition" 2 8 "fn f(x) {\n  pure x\n}\n"
-  , only "syntax/if-without-else" 1 17 "let x = if (c) a\n"
+  , only "syntax/if-without-else" 1 9 "let x = if (c) a\n"
   , only "syntax/record-update-haskell-style" 1 17 "let q = p { age = 2 }\n"
   , only "syntax/missing-let" 1 1 "x = 1\n"
-  , only "syntax/missing-let" 2 5 "fn f() {\n  y = 2\n  y\n}\n"
+  , only "syntax/missing-let" 2 3 "fn f() {\n  y = 2\n  y\n}\n"
   , only "syntax/record-colon" 1 18 "let p = Person { name: \"a\" }\n"
   , only "syntax/record-colon" 1 17 "let q = { ...p, age: 2 }\n"
   , only "syntax/object-literal" 1 11 "let p = { name: \"a\", age: 1 }\n"
@@ -313,7 +313,7 @@ negativeTests = testGroup "targeted diagnostics"
   , testGroup "recovery: several errors in one run"
       [ testCase "one error per broken declaration, the rest is parsed" $
           diagAt "let a = f x\nlet b = 1\nlet c: Map k = 1\nfn g(y) = if (y) 1\nlet d = 2\n"
-            @?= [("syntax/juxtaposition", 1, 11), ("syntax/type-juxtaposition", 3, 12), ("syntax/if-without-else", 4, 19)]
+            @?= [("syntax/juxtaposition", 1, 11), ("syntax/type-juxtaposition", 3, 12), ("syntax/if-without-else", 4, 11)]
       , testCase "errors in separate statements of one block" $
           diagAt "fn f() {\n  g x\n  let a = 1\n  k y\n  z\n}\n"
             @?= [("syntax/juxtaposition", 2, 5), ("syntax/juxtaposition", 4, 5)]

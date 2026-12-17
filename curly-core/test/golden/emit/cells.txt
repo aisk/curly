@@ -118,6 +118,84 @@ let v = match { Just(x) -> x; Nothing -> 0 }
 {-# LINE 1 "cell.curly" #-}
 {-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = \case { Just x  -> x; Nothing -> 0 }
 }
+==== strings: "a ${b} c"
+let v = "a ${b} c"
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{ import qualified Data.Monoid as Curly;{-# COLUMN 5 #-}v =("a " Curly.<>{-# COLUMN 14 #-}b Curly.<>{-# COLUMN 15 #-}" c")
+}
+==== strings: "${a}${b}"
+let v = "${a}${b}"
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{ import qualified Data.Monoid as Curly;{-# COLUMN 5 #-}v =("" Curly.<>{-# COLUMN 12 #-}a Curly.<>{-# COLUMN 16 #-}b)
+}
+==== strings: "${f(x) ++ y}"
+let v = "${f(x) ++ y}"
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{ import qualified Data.Monoid as Curly;{-# COLUMN 5 #-}v =("" Curly.<> ({-# COLUMN 12 #-}f x  ++ y))
+}
+==== strings: "\${a} $5"
+let v = "\${a} $5"
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = "${a} $5"
+}
+==== strings: """one "line" only"""
+let v = """one "line" only"""
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = "one \"line\" only"
+}
+==== control flow: fn t() { if (a) { return b }; c }
+fn t() { if (a) { return b }; c }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}t =  (if (a) then     b else{-# COLUMN 31 #-}c )
+}
+==== control flow: fn t() { let Just(x) = m else { return 0 }; x }
+fn t() { let Just(x) = m else { return 0 }; x }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}t = (case           m of {{-# COLUMN 14 #-}Just x ->                      x; _ ->{-# COLUMN 40 #-}0 }    )
+}
+==== control flow: fn t() { for (let x <- xs, let Just(y) = x, y > 1) { f(y) }; g }
+fn t() { for (let x <- xs, let Just(y) = x, y > 1) { f(y) }; g }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{ import qualified Data.Foldable as Curly; import qualified Control.Applicative as Curly;{-# COLUMN 4 #-}t = do { curly'for  xs (\{-# COLUMN 19 #-}x curly'next1 -> case  x of {{-# COLUMN 32 #-}Just y | Curly.null [] -> if{-# COLUMN 45 #-}y > 1 then do { _ <-{-# COLUMN 54 #-}f y; curly'next1 } else curly'next1; _ -> curly'next1 }) (Curly.pure ());{-# COLUMN 62 #-}g }; curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}
+}
+==== control flow: fn t() { var n = 0; while (n < 9) { n = n + 1 }; n }
+fn t() { var n = 0; while (n < 9) { n = n + 1 }; n }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns -Wno-name-shadowing #-}{{-# COLUMN 4 #-}t = (case     0 of { !n -> curly'while (\curly'next1 !n -> if{-# COLUMN 27 #-}(n < 9) then case curly'set n ({-# COLUMN 41 #-}n + 1) of { !n -> curly'next1 n } else{-# COLUMN 50 #-}n) n }{-# COLUMN 52 #-}); curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}
+}
+==== control flow: fn t() { var n = 0; if (a) { n = 1 } else { if (b) { return 2 } }; n }
+fn t() { var n = 0; if (a) { n = 1 } else { if (b) { return 2 } }; n }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns -Wno-name-shadowing #-}{{-# COLUMN 4 #-}t = (case     0 of { !n -> curly'join (\ !n ->                  n) (\curly'k1 ->{-# COLUMN 21 #-}if (a) then case curly'set n{-# COLUMN 34 #-}1 of { !n -> curly'k1 n }{-# COLUMN 38 #-}else   if (b) then     2 else curly'k1 n) }{-# COLUMN 70 #-}); curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}
+}
+==== control flow: fn t() { for (let x <- xs) { if (x) { break } else if (y) { continue }; f(x) }; g }
+fn t() { for (let x <- xs) { if (x) { break } else if (y) { continue }; f(x) }; g }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{ import qualified Data.Foldable as Curly; import qualified Control.Applicative as Curly;{-# COLUMN 4 #-}t = do { curly'for  xs (\{-# COLUMN 19 #-}x curly'next1 ->{-# COLUMN 30 #-}if (x) then Curly.pure (){-# COLUMN 47 #-}else if (y) then curly'next1 else do { _ <-{-# COLUMN 73 #-}f x; curly'next1 }) (Curly.pure ());{-# COLUMN 81 #-}g }; curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}
+}
+==== control flow: fn t() { let v = match (m) { A(x), B(x) -> x; C -> return 1 }; v }
+fn t() { let v = match (m) { A(x), B(x) -> x; C -> return 1 }; v }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}t = (curly'join (\{-# COLUMN 14 #-}v ->                                              v) (\curly'k1 ->{-# COLUMN 18 #-}case  (m) of {{-# COLUMN 30 #-}A x        -> curly'k1 ({-# COLUMN 44 #-}x);{-# COLUMN 36 #-}B x  -> curly'k1 ({-# COLUMN 44 #-}x);C ->        1 })   ); curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}
+}
+==== control flow: fn t() { let v <- match (m) { Just(x) -> f(x); Nothing -> return g }; h(v) }
+fn t() { let v <- match (m) { Just(x) -> f(x); Nothing -> return g }; h(v) }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 4 #-}t = (curly'join (\{-# COLUMN 14 #-}v ->                                                     h v) (\curly'k1 ->{-# COLUMN 19 #-}case  (m) of {{-# COLUMN 31 #-}Just x  -> do { curly'v1 <-{-# COLUMN 42 #-}f x; curly'k1 (curly'v1) };{-# COLUMN 48 #-}Nothing ->        g })      ); curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}
+}
 ==== braces: { let y = f(x); y + 1 }
 let v = { let y = f(x); y + 1 }
 ---- haskell
@@ -153,6 +231,30 @@ let v = { ...p.addr, city = "x" }
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
 {-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v =      p.addr {city = "x" }
+}
+==== braces: { ...p, addr.city = "x", age = 1, addr.zip.code = 2 }
+let v = { ...p, addr.city = "x", age = 1, addr.zip.code = 2 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v =      p {addr ={-# COLUMN 14 #-}p.addr {city = "x",               zip ={-# COLUMN 14 #-}p.addr.zip {                          code = 2 } },{-# COLUMN 34 #-}age = 1 }
+}
+==== braces: { ...f(x), a.b = 1 }
+let v = { ...f(x), a.b = 1 }
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v = (case{-# COLUMN 14 #-}f x of { curly'r1 -> curly'r1 {{-# COLUMN 20 #-}a = curly'r1.a {{-# COLUMN 22 #-}b = 1 } } })
+}
+==== expressions: x |> f(a) |> g
+let v = x |> f(a) |> g
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v =              g ({-# COLUMN 14 #-}f a{-# COLUMN 9 #-}x)
+}
+==== expressions: a + b |> (y => y)
+let v = a + b |> (y => y)
+---- haskell
+{-# LINE 1 "cell.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{{-# COLUMN 5 #-}v =          (\{-# COLUMN 19 #-}y -> y) ({-# COLUMN 9 #-}a + b)
 }
 ==== expressions: if (c) a else b
 let v = if (c) a else b
