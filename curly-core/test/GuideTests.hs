@@ -38,7 +38,7 @@ curlyBlocks = go . zip [1 ..] . T.lines
       | otherwise = go rest
 
 pendingGuides :: [FilePath]
-pendingGuides = ["language.md", "tooling.md"]
+pendingGuides = []
 
 guideTests :: [(FilePath, Text)] -> TestTree
 guideTests guides = testGroup "code blocks of the documentation"

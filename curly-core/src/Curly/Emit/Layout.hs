@@ -48,7 +48,7 @@ import Curly.Lexer (isSymChar)
 
 -- | Which position pragmas are written (@--positions@).
 data Positions
-  = PositionsFull    -- ^ the file header, every @COLUMN@, and @LINE@ inside synthesized signatures
+  = PositionsFull    -- ^ the file header, and @LINE@ and @COLUMN@ wherever the output leaves the source position
   | PositionsHeader  -- ^ the file header only: columns are approximate
   deriving (Eq, Show)
 

@@ -12,9 +12,7 @@ in a project. The language itself is described in [language.md](language.md).
 | `curly fmt` | `curly` | format curly source files |
 | `curly migrate` | `curly` | move a package from the generated-directory layout to the preprocessor layout, or back |
 | `curly-lsp` | `curly-lsp` | language server: curly's diagnostics in an editor, the outline of a file, formatting; if that is switched on, GHC's diagnostics from the build, or types, hover, completion and definitions from a haskell-language-server it runs |
-| `curly-tools from-hs` | `curly-tools` | translate Haskell source to curly |
 | `curly-tools to-hs` | `curly-tools` | translate one curly file to Haskell on standard output, for GHC or, with `--pretty`, for readers |
-| `curly-tools corpus` | `curly-tools` | try `from-hs` on many Haskell files and count what converts |
 
 Every program and every subcommand prints its usage with `--help` or `-h`, on
 standard output and with exit code 0.
@@ -28,6 +26,9 @@ output: `curly diag` on the command line, and `curly-lsp` when it is told to.
 `curly-lsp` can also start a haskell-language-server for the generated
 Haskell and pass on what it knows. Nothing else runs a compiler, and neither
 of the two does unless it is switched on.
+
+The one setting a project has is in a file [`curly.toml`](#curlytoml). Every
+command reads it.
 
 ## `curly check`
 
@@ -45,38 +46,49 @@ UTF-8.
 | `--dump-tokens` | print the token stream, one token per line: index, span, kind, text, then for a whitespace-sensitive symbol its class (`prefix`, `tight`, `loose`) and the flags `ws-before`, `ws-after`, `first-on-line`. Automatic semicolons appear as `TkSemi auto`. |
 | `--dump-cst` | print the syntax tree, one node or token per line, indented |
 | `--gen-dir DIR` | also check that `DIR`, the output directory of `curly build`, holds output generated from the current content of each file (see below) |
-| `-X EXT` | an extension that is on without being named in the files; see [Extensions from the cabal file](#extensions-from-the-cabal-file) |
-| `--lint=...`, `--no-lint=...`, `--lint-warn=...`, `--lint-error=...` | see [Lint](#lint) |
+| `--lint=...`, `--no-lint=...`, `--lint-info=...`, `--lint-warn=...`, `--lint-error=...` | see [Lint](#lint) |
 
 `--dump-tokens` is the quickest way to see how a line was split into
 statements or whether a `-` was read as prefix or infix.
 
 `curly check` reports what `curly build` would report. A few errors are
-found only when a file is translated (`emit/...`, `raw/...`), so a file
-without a syntax or lint error is translated too and the result is thrown
-away. `curly-lsp` does the same.
+found only when a file is translated (`emit/...`), so a file without a
+syntax or lint error is translated too and the result is thrown away.
+`curly-lsp` does the same.
 
-### Extensions from the cabal file
+## `curly.toml`
 
-Some extensions change how curly splits a file into tokens: `TemplateHaskell`,
-`TemplateHaskellQuotes`, `QuasiQuotes`, `MagicHash`, `UnboxedTuples`,
-`UnboxedSums`, `OverloadedLabels`, `ImplicitParams`, `LinearTypes`, `CPP`,
-`MultilineStrings`, `Arrows`, `StaticPointers`, `TransformListComp`. curly
-reads them from the header of each file. One that the cabal file turns on
-for the whole package (`default-extensions`) is not in the file, so it has
-to be given on the command line:
-
-```sh
-curly build -X TemplateHaskell -X MagicHash
-curly check -XQuasiQuotes src/Queries.curly
+```toml
+# the settings of the project
+overloaded-strings = true
 ```
 
-`-X EXT` and `-XEXT` are the same; `-X NoEXT` switches an extension off; the
-option may be repeated. `curly check`, `curly build`, `curly-lsp` and the
-`-pgmF` preprocessor (`-optF -XEXT`) take it. A pragma in the file comes
-after the command line and wins. Any extension name is accepted, and the
-ones that do not concern the lexer are ignored. `curly build` records the
-list in its manifest.
+The set of language extensions is the same for every curly file and cannot be
+changed, neither by a `LANGUAGE` pragma nor by an option. The type of string
+literals is the one choice there is: with `overloaded-strings = true` a
+literal has the type `IsString a => a`, so that it can be a `Text`; without
+it, a `String`.
+
+- The file that counts for a source is the first `curly.toml` in its own
+  directory or one above it. Usually there is one, in the package root.
+- `overloaded-strings` is the only key, and `true` and `false` are its
+  values. Blank lines and comments with `#` are allowed; anything else is an
+  error, and the command stops:
+
+  ```text
+  /work/wordfreq/curly.toml:1:1: error: [config]
+      `overloaded-strings` is `true` or `false`
+  ```
+
+- With the setting on, the generated files import `Data.Text` and have a
+  `default` declaration, which lets `print("a")` choose `Text`. The package
+  has to depend on `text`.
+- List `curly.toml` in `extra-source-files` when the source distribution
+  needs curly to build.
+- What the cabal file says about extensions (`default-extensions`,
+  `default-language`) does not change a curly module. Each generated file
+  names its extensions, and those that would change the meaning of a program
+  are named with `No` in front.
 
 ## `curly build`
 
@@ -108,6 +120,8 @@ curly: 1 file(s) translated, 1 written, 0 unchanged, 0 removed
   removed; other files in the output directory are left alone.
 - Each generated file ends with a comment line `-- curly-source-hash: ...`,
   a hash of the bytes of its source.
+- The compiler options of a file go into `{-# OPTIONS_GHC ... #-}` in front
+  of its module header, and are copied to the output.
 
 | Option | |
 |---|---|
@@ -117,7 +131,7 @@ curly: 1 file(s) translated, 1 written, 0 unchanged, 0 removed
 | `--check-output` | run the invariant checker on every generated file (see [Emission invariants](#emission-invariants)); a violation fails the file |
 | `--line-path=relative\|absolute` | how the `LINE` pragmas spell the path: relative to the current directory (default) or absolute |
 | `--line-target=source\|self` | which file the `LINE` pragmas name: the `.curly` file (default) or the generated file itself |
-| `--positions=full\|header` | `full` (default): exact lines and columns. `header`: only the `LINE` pragma at the top of the file. |
+| `--positions=full\|header` | `full` (default): pragmas wherever they are needed to keep lines and columns. `header`: only the `LINE` pragma at the top of the file. |
 | `-q`, `--quiet` | do not list the files written |
 | lint options | see [Lint](#lint) |
 
@@ -134,9 +148,8 @@ default `gen` is the one to build and distribute.
   price is that GHC's messages say `gen/Foo.hs`.
 - `--positions=header` is meant for documentation builds: Haddock's
   hyperlinked source loses its links in files with `COLUMN` pragmas. With it,
-  columns in GHC's messages are approximate, and a generated signature is not
-  on the line of its annotations. Multi-line raw blocks keep their `COLUMN`
-  pragmas even in this mode, because Haskell layout depends on them.
+  columns in GHC's messages are approximate, and so is the line where the
+  translation has to put something in another order than the source.
 
 ### `--watch`
 
@@ -161,8 +174,12 @@ cabal build curly --constraint='curly +fsnotify'
 ```
 
 `curly build --help` says which of the two a binary uses. `--watch` cannot be
-combined with `--check`, and it does not notice a change of the command line
-options or of curly itself: restart it.
+combined with `--check`.
+
+It watches the `.curly` files and nothing else. After a change of
+`curly.toml`, of the command line options or of curly itself, restart it: a
+running watch would use a new `curly.toml` only for the files that change
+from then on, and it ends when that file has a mistake in it.
 
 ## `curly fmt`
 
@@ -178,9 +195,7 @@ starts with a dot are skipped. `-w` (`--write`) prints the files it changed
 and leaves a file that is formatted already untouched, modification time
 included. `--check` prints the files that `-w` would change and exits with 1
 if there is one, which is what a CI job wants. `--stdin --check` prints
-`<stdin>` in that case. `-X EXT` names extensions that are on without being
-named in the files, as for `curly check`, and `--width N` changes the width
-the formatter aims at.
+`<stdin>` in that case. `--width N` changes the width the formatter aims at.
 
 | Exit code | |
 |---|---|
@@ -200,22 +215,19 @@ lines: where you break a line is yours to decide, and it only adds breaks to
 lines that are too wide.
 
 ```curly
-module Tidy (area, describe)
+module Tidy
 
-data Shape = Circle { radius: Double } | Square { side: Double }
+export data Shape { Circle { radius: Double }, Square { side: Double } }
 
-fn area(s: Shape): Double = match (s) {
+export fn area(s: Shape): Double = match (s) {
   Circle { radius } -> pi * radius * radius
   Square { side } -> side * side
 }
 
-fn describe(shapes: [Shape]): String =
-  "areas: "
-    ++ show(map(area, shapes))
-    ++ ", the largest: "
-    ++ show(maximum(map(area, shapes)))
-    ++ ", in all: "
-    ++ show(sum(map(area, shapes)))
+export fn describe(shapes: [Shape]): String {
+  let areas = shapes |> map(area)
+  "areas: ${show(areas)}, the largest: ${show(maximum(areas))}, in all: ${show(sum(areas))}"
+}
 ```
 
 The style:
@@ -228,12 +240,12 @@ The style:
   does: none inside `( )`, `[ ]` and `< >`, one inside `{ }`; none between a
   function, a constructor or a type and its `(` or `<`; none before `,` and
   `;`; `x: T` for the annotation of a parameter, a result, a binding and a
-  field, ` : ` in a signature, a kind annotation and `(e : T)`.
+  field, ` : ` in `(e : T)`.
 - Operators keep the blanks that give them their meaning. `a - b`, `-x`,
-  `r.field`, `f . g`, `f@Int`, `x @y`, `!x` and `$(splice)` are different
-  tokens to curly depending on the blanks around them, so a blank next to
-  one of these symbols is never added or taken away; only a run of several
-  blanks becomes one. The same holds around `..` in a range.
+  `r.field` and `f . g` are different tokens to curly depending on the
+  blanks around them, so a blank next to one of these symbols is never added
+  or taken away; only a run of several blanks becomes one. The same holds
+  around `..` in a range.
 - At most one empty line in a row, none after an opening bracket or before a
   closing one, none at the start of the file, one line break at its end. No
   blanks at the end of a line.
@@ -245,22 +257,18 @@ The style:
   helps: behind the `=`, `->` or `=>` that starts a right-hand side; at the
   commas of a bracketed list, one item to a line, the closing bracket on a
   line of its own; in front of the operators of a chain, those that bind
-  loosest first; in front of the arrows of a type; in front of the `|` of a
-  data declaration; in front of `else`; in a comprehension in front of the
-  `|` and behind every comma after it. A line is only broken where the break
-  cannot end a statement: an operator or an arrow goes to the start of the
-  new line and an opening bracket never does.
+  loosest first; in front of the arrows of a type; in front of `else`; in a
+  comprehension in front of the `|` and behind every comma after it. A line
+  is only broken where the break cannot end a statement: an operator or an
+  arrow goes to the start of the new line and an opening bracket never does.
 - The guards of an alternative that follow the first one on lines of their
   own stand under it.
 - Trailing commas are not added. One that is followed by a line break is
   kept.
-- Not touched at all: string and character literals, quasi-quotes, raw
-  blocks `[hs| ... |]`, preprocessor directives, pragmas. A line on which a
-  raw block starts that goes on over several lines keeps its indentation and
-  everything in front of the block as well, because the layout of the
-  Haskell inside depends on the column where it starts.
-- Nothing is rewritten: a signature stays a signature and an inline
-  annotation stays inline, `f()` stays `f()`, `{}` and `{ }` both stay, and
+- Not touched at all: string and character literals, quasi-quotes, pragmas.
+  A line is never broken inside a string, also not in the expressions of
+  `${...}`.
+- Nothing is rewritten: `f()` stays `f()`, `{}` and `{ }` both stay, and
   parentheses are neither added nor removed.
 
 Formatting is idempotent, and it cannot change the program: before the
@@ -270,7 +278,7 @@ of the input. If that comparison failed the file would be reported with
 `[internal/format]` and left alone, which is a bug to report.
 
 The formatter is the function `formatSource` of the module `Curly.Format` in
-curly-core; `curly-lsp` and `curly-tools from-hs` use it too.
+curly-core; `curly-lsp` uses it too.
 
 ## Using curly in a cabal project
 
@@ -299,6 +307,7 @@ and cabal builds an ordinary package from `gen/`.
 
 ```cabal
 extra-source-files:
+    curly.toml
     src/Main.curly
     src/WordFreq/Count.curly
 
@@ -306,7 +315,7 @@ executable wordfreq
     hs-source-dirs:   gen
     main-is:          Main.hs
     other-modules:    WordFreq.Count
-    build-depends:    base, containers
+    build-depends:    base, containers, text
 ```
 
 ```sh
@@ -331,14 +340,16 @@ Limits:
   from its current content (it compares the recorded source hash and reports
   `gen/stale`, `gen/missing` or `gen/no-manifest`); unlike
   `curly build --check` it does not notice a hand-edited output, a different
-  curly version or different options.
+  curly version, a change of `curly.toml` or different options.
 - In GHCi, `:reload` only rereads the files in `gen/`; keep
   `curly build --watch` running next to it.
 - Coverage with hpc needs a build with `--line-target=self` (see above).
-- HLS on its own sees the generated files, not the `.curly` files, and what
-  it says about `gen/Foo.hs` is in the lines and columns of `src/Foo.curly`.
-  Do not attach it to this layout directly: let `curly-lsp` run it, which
-  gives hover, completion and go-to-definition in the `.curly` files (see
+- HLS on its own sees the generated files, not the `.curly` files. Its
+  diagnostics for `gen/Foo.hs` are in the lines and columns of
+  `src/Foo.curly`, and most of its hovers and definitions there are missing,
+  because it looks at the text of the generated file in those places. Do not
+  attach it to this layout directly: let `curly-lsp` run it, which gives
+  hover, completion and go-to-definition in the `.curly` files (see
   [Types from haskell-language-server](#types-from-haskell-language-server)).
 
 ### `-pgmF` preprocessor
@@ -356,8 +367,8 @@ a minimal package set up this way.
 GHC calls `curly ORIGINAL INPUT OUTPUT`. The `LINE` pragma of the output names
 `ORIGINAL` exactly as GHC passed it, and so do curly's own diagnostics. The
 `-F`, `-pgmF` and `-optF` flags are removed from the `OPTIONS_GHC` pragma in
-the output. Options are passed with `-optF`: `--positions=header`,
-`--check-output` and the lint options.
+the output; other options of the pragma stay. Options for curly are passed
+with `-optF`: `--positions=header`, `--check-output` and the lint options.
 
 ```text
 {-# OPTIONS_GHC -F -pgmF curly -optF --no-lint=nullary-lambda #-}
@@ -368,13 +379,12 @@ Limits:
 - `curly` must be on the `PATH` of whatever runs GHC: cabal, GHCi, HLS. Every
   environment that compiles the package needs it, which makes this layout
   unsuitable for a library that is published as source.
-- No CPP. cpp would run before the preprocessor and damage curly source;
-  curly refuses input that starts with a cpp line marker, and a file that
-  switches `CPP` on (`pgmf/cpp`). Such a file needs `curly build`, whose
-  output GHC then preprocesses.
-- The `OPTIONS_GHC` pragma, and any `LANGUAGE` pragma, must come before the
-  first curly comment. GHC reads the file header with Haskell's lexical
-  rules, stops at `//`, and would not call the preprocessor at all.
+- No `CPP` in `default-extensions` or `ghc-options` either. cpp would run
+  before the preprocessor and damage curly source; curly refuses input that
+  starts with a cpp line marker (`pgmf/cpp`).
+- The `OPTIONS_GHC` pragma must come before the first curly comment. GHC
+  reads the file header with Haskell's lexical rules, stops at `//`, and
+  would not call the preprocessor at all.
 - Enable it per file. `-F -pgmF curly` in `ghc-options` would send every
   `.hs` file of the component through curly.
 - The extension says Haskell and the content is not: editors highlight the
@@ -448,15 +458,11 @@ change in `hs-source-dirs`, `extra-source-files`, `build-tool-depends` and
 - Run a second time, either direction finds nothing to convert and does
   nothing. Converting to the preprocessor layout and back gives the tree the
   first conversion started from, generated files and manifest included.
-- The options that `curly build` recorded in the manifest (`-X`,
-  `--positions=header`) become `-optF` arguments of the new line, and
-  `--to=gen` gives the `-optF` arguments of the files to `curly build` and
-  prints the command to use from then on. `curly build` has one set of
-  options for all files, so files that pass different arguments are not
-  converted until they agree.
-- A `.curly` file that uses CPP is not converted by `--to=pgmf`, because the
-  preprocessor layout cannot have it. It stays a generated module, the
-  manifest keeps its entry, and the command says that `gen` stays.
+- `--positions=header`, if `curly build` recorded it in the manifest, becomes
+  an `-optF` argument of the new line, and `--to=gen` gives the `-optF`
+  arguments of the files to `curly build` and prints the command to use from
+  then on. `curly build` has one set of options for all files, so files that
+  pass different arguments are not converted until they agree.
 - `--to=gen` recognises an `OPTIONS_GHC` pragma that stands alone on one
   line at the top of the file, after blank lines and other one-line pragmas
   at most. A file that names curly as its preprocessor in another shape is
@@ -488,6 +494,7 @@ the same four things in the cabal file:
 ```cabal
 build-type:         Custom
 extra-source-files:
+    curly.toml
     src/**/*.curly
 
 custom-setup
@@ -516,9 +523,8 @@ What they have in common with each other and not with the two layouts above:
   directory.
 - In GHCi the translation happens when the session starts. `:reload` after an
   edit compiles the old translation again.
-- The translation goes through the `-pgmF` entry point, so a module cannot
-  use CPP. Options for curly are written into the setup program
-  (`curlyOptions`).
+- The translation goes through the `-pgmF` entry point. Options for curly are
+  written into the setup program (`curlyOptions`).
 - HLS cannot open the translated modules.
 
 Where they differ:
@@ -551,38 +557,48 @@ The message text is GHC's and uses Haskell notation; the position and the
 excerpt are curly's. (`curly diag` and `curly-lsp` show the types of such a
 message in curly notation.)
 
-This works because the translator rewrites the source in place instead of
-pretty-printing a syntax tree. Each token stays on its line; text that is
-removed (`fn`, `let`, the parentheses and commas of a call, a parameter's
-annotation) is replaced by white space; and where a replacement has a
-different width, a `COLUMN` pragma puts the next token back on its column.
-The start of a generated file looks like this:
+Every token of the output that comes from the source carries its source
+position, and the translator writes `LINE` and `COLUMN` pragmas where GHC
+would otherwise count a different one. Text that has no Haskell counterpart
+(`fn`, `let`, the parentheses and commas of a call) is replaced by white
+space, so most lines need few pragmas or none. The start of a generated file
+looks like this (the two long pragmas are shortened):
 
 ```haskell
 {-# LINE 1 "src/Data/Shape.curly" #-}
-{-# LANGUAGE LexicalNegation #-}{-# COLUMN 1 #-}module Data.Shape (area, total) where {
+{-# LANGUAGE GHC2021, LambdaCase, ... #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}{-# COLUMN 1 #-}module Data.Shape (Data.Shape.Shape(..), Data.Shape.area) where {
 
-data Shape = Circle Double  | Rect Double  Double;
+       data Shape = Circle Double | Rect Double  Double;
 
-   area :: Shape ->Double;{-# COLUMN 4 #-}area s                 = case  (s) of {
+          area :: Shape ->Double;{-# COLUMN 11 #-}area s                 = case  (s) of {
   Circle r  -> pi * r * r;
   Rect w  h  -> w * length h
-};
+}
 ```
 
-- The first physical line is the `LINE` pragma. The automatic `LANGUAGE`
-  pragma is on the second physical line, which is source line 1, followed by
-  `COLUMN 1`, so it takes up no line of its own.
+- The first physical line is the `LINE` pragma. The extensions and compiler
+  options are on the second physical line, which is source line 1, followed
+  by `COLUMN 1`.
+- The compiler options are those curly sets and after them those of the
+  source file. curly sets `-Wincomplete-uni-patterns`, and
+  `-Wno-name-shadowing` in a file that uses `var`, because an assignment
+  becomes a new binding of the same name.
+- The export list is made from the `export` declarations.
 - All layout is explicit braces and semicolons, so the columns of the output
   are free to follow the source.
-- A signature generated from inline annotations is placed on the line of the
-  function head, and each of its type tokens is mapped back to the token in
-  the annotation it came from. A misspelt type in an annotation is reported
-  where you wrote it. When the head spans several lines, the signature is
-  split over several physical lines with a `LINE` pragma of its own for each
-  change of line; after such a head, physical line numbers of the generated
-  file no longer equal source line numbers (the mapped ones still do).
-- Raw blocks are copied to the same lines and columns.
+- A token that belongs further down is reached with line breaks, one that
+  belongs further up with a `LINE` pragma on a physical line of its own. A
+  signature made from inline annotations stands in front of the function, and
+  each of its types keeps the position of the annotation it came from. A
+  misspelt type is reported where you wrote it. After such a place the
+  physical line numbers of the generated file no longer equal the source
+  line numbers; the mapped ones still do.
+- Loops, assignments and some uses of `return` become calls of small
+  functions that stand at the end of the file, each with its signature and an
+  `INLINE` pragma: `curly'for`, `curly'while`, `curly'join` and `curly'set`. Only
+  those a file uses are there. Where the translation needs something from a
+  library it imports it under the alias `Curly`. Names that begin with
+  `curly'` and that alias are curly's own.
 
 Conventions, which are GHC's:
 
@@ -593,100 +609,63 @@ Conventions, which are GHC's:
 - curly's own diagnostics use the same conventions and the same
   `file:line:col:` shape.
 
-What is guaranteed, and checked by the invariant checker and the test suite:
-every identifier, every literal, every operator (backtick operators
-included) and every reserved symbol of the source starts, in the generated
-file, at its source line and column. The reserved symbols are `=`, `|`,
-`<-`, `->`, `=>`, `@`, `..` and `:`. Three of the symbols come out under
-another spelling, at the same place: `:` is written `::`, the list cons `::`
-is written `:`, and the `=>` of a lambda is written `->`.
+What you can rely on:
 
-Two kinds of symbol have no counterpart in the output, so there is nothing
-to compare:
+- **Lines are exact.** Every identifier and every literal of the source is on
+  its source line in the generated file. `curly build --check-output` and the
+  test suite check this.
+- **Columns are exact nearly everywhere.** The translator puts every
+  identifier, literal and operator at its column if a pragma can stand in
+  front of it. The test suite compares the columns with those of GHC's lexer,
+  but there is no promise for a single token.
 
-- the `:` of an inline annotation in a function head (`fn f(x: A): R`). The
-  head becomes a signature and a clause; the types move into the signature,
-  which has a `::` and arrows of its own, and the colons are dropped;
-- the `=>` of a lambda without parameters (`() => e`), which is just `e`.
+Where a column can be off:
 
-Punctuation that the translation removes or supplies is not part of the
-guarantee either: commas, the parentheses of calls and parameter lists, the
-braces and semicolons of blocks, the angle brackets of type arguments, the
-`...` of a spread, and keywords (`fn`, `let` and `match` have no Haskell
-token at their position).
-
-What is not guaranteed:
-
+- A token that directly follows a whitespace-sensitive symbol, as in `r.x`,
+  `-x` or `x@p`, when the operand in front had to be parenthesised. No pragma
+  can be placed between the two without changing the meaning.
 - The *end* of a span can be a column short, for example for an expression
   that ends with a call, whose `)` is not in the output.
-- A token that directly follows a whitespace-sensitive symbol can be off by a
-  column or so when the operand in front of the symbol had to be
-  parenthesised. No pragma can be placed between the two without changing
-  the meaning.
-- A diagnostic about a generated signature as a whole has the right line and
-  an approximate column range.
+- A diagnostic about a generated signature as a whole, or about a whole loop,
+  has the right line and an approximate column range.
 - With `--positions=header`, columns are not exact at all.
 
 ## Emission invariants
 
 The translator's output has to satisfy the rules below. `Curly.Check`, a
-checker that shares no code with the emitter, verifies most of them on a
+checker that shares no code with the emitter, verifies a part of them on a
 generated file by lexing it again and comparing it with the source;
 `curly build --check-output` runs it. A violation is a bug in curly and is
 reported as `internal/invariant` with the rule identifiers.
 
-- **E1** One file name, lines preserved. The first line is
-  `{-# LINE 1 "path" #-}`. Every source token is on its source line. Further
-  `LINE` pragmas appear only inside the head of a function or binding with
-  inline annotations; each stands alone on its physical line and carries the
-  same path as the header. The mapped start positions of the declarations of
-  a body do not decrease. In a file that switches `CPP` on, the preprocessor
-  would not leave a pragma on its line, so `#line n "path"` directives take
-  the place of the `LINE` pragmas: the automatic `LANGUAGE` pragma has the
-  first line to itself, `#line 1 "path"` follows, and a later `#line` may
-  also stand directly in front of a directive of the source, which is on a
-  line of its own in the first column. *Checked.*
-- **E2** Columns preserved. Every identifier and literal of the source is at
-  its source column, restored with `COLUMN n` (n ≥ 1) where needed, with the
-  exception for tokens that touch a sensitive symbol described above. Nothing
-  stands between a layout keyword (`where`, `of`, `do`, `let`; `mdo` and
-  `rec` in a file with `RecursiveDo` on, `rec` and `proc ... do` with
-  `Arrows`) and its `{`.
-  *Checked.*
-- **E3** No comments and no glued symbols. The output contains no comment
-  other than the documentation comments of the source and what a raw block
-  contains, and rewriting never makes two symbols run together into another
-  operator or into `--`, `{-` or `-}` (`{-1}` is written `{ -1}`). *Checked.*
-- **E4** Occurrence classes preserved. Every whitespace-sensitive symbol
-  (`-`, `!`, `~`, `@`, `$`, `$$`, `.`, `%`, `?`, `#`) is prefix, tight or
-  loose in the output as it is in the source. Where removing a call's `)`
-  would change that, the operand is parenthesised: `f(x)-y` becomes
-  `(f x)-y`, `f(x).y` becomes `(f x).y`. The one intended change is the `@`
-  of a type application, tight in the source and prefix in the output.
-  *Checked;* whether an `@` is a type application is taken from the source
-  tree.
-- **E5** Negation is parenthesised where GHC needs it: `-f(x)` becomes
-  `-(f x)`, `(* -x)` becomes `(* (-x))`, and a negative literal in a pattern
-  becomes `(-1)`. *Not checked lexically; covered by compile tests.*
-- **E6** A raw declaration block gets the semicolons that GHC's layout
-  algorithm would have inserted at its outermost level. *Not checked
-  lexically; covered by compile tests.*
-- **E7** Placeholder parameters are named `__arg1`, `__arg2`, ..., numbered
-  once per file, so no two bind the same name. *Checked.*
-- **E8** The emitter's own additions cause no warning under `-Wall`. *Covered
-  by compiling the test programs with `-Wall -Werror`.*
-- **E9** A record update `{ ...e, fields }` is written `e { fields }` when
-  `e` is a variable or a chain of field accesses on one, and `(e) { fields }`
-  otherwise; it never turns into a record construction. *Checked.*
-- **E10** Statements, declarations and alternatives are separated by `;`
-  inside explicit braces, and no `;` stands directly before the `|` of a
-  guard. *Checked.*
-- **E11** A first lambda parameter named `cases` is parenthesised
-  (`\ (cases) -> ...`), so that it is not read as `\cases`. *Checked.*
+Checked in every file:
 
-With `--positions=header` the column checks and the checks that locate
-output tokens by position are skipped, and E4 is compared for the file as a
-whole.
+| Rule | |
+|---|---|
+| `E1/header` | the first line is `{-# LINE 1 "path" #-}` with the expected path |
+| `E1/line-own-line` | every other `LINE` pragma stands alone on its physical line |
+| `E1/line-path` | and has the path of the header |
+| `E1/token-line` | every identifier and literal of the source is on its source line |
+| `E2/column-number` | a `COLUMN` pragma is well formed and its number is at least 1 |
+| `E2/layout-brace` | every layout keyword (`where`, `of`, `do`, `let`) is followed by `{`, with nothing between the two |
+| `E3/comment` | the output contains no comment other than the documentation comments of the source |
+| `E9/record-update` | a record update `{ ...e, fields }` is written `e { fields }` when `e` is a variable or a chain of field accesses on one, and `(e) { fields }` otherwise; it never turns into a record construction |
+| `E11/cases` | a first lambda parameter named `cases` is parenthesised, so that it is not read as `\cases` |
+
+Not looked for by the checker, but covered by the test programs, which are
+compiled with `-Wall -Werror` and run:
+
+- Rewriting never makes two symbols run together into another operator or
+  into `--`, `{-` or `-}` (`{-1}` is written `{ -1}`).
+- A whitespace-sensitive symbol keeps its meaning. Where removing a call's
+  `)` would change it, the operand is parenthesised: `f(x)-y` becomes
+  `(f x)-y`, `f(x).y` becomes `(f x).y`.
+- A negation is parenthesised where Haskell needs it, as a negative literal
+  in a pattern is: `(-1)`.
+- What the emitter adds causes no warning under `-Wall`.
+
+With `--positions=header` the checks that locate output tokens by position
+are skipped.
 
 ## Lint
 
@@ -704,27 +683,25 @@ changes nothing either.
 |---|---|---|---|
 | L1 | `cons-as-annotation` | error | a pattern signature `(x : xs)` whose type is a lone type variable that is not bound explicitly: cons is `::` |
 | L2 | `let-call-unit` | warning | `let x = action()` as a statement of a block: this names the action, `let x <- action()` runs it |
-| L3 | `unit-call-pure` | error | `pure()`, `return()`: that is the function itself; unit is `pure(())` |
+| L3 | `unit-call-pure` | error | `pure()`: that is the function itself; unit is `pure(())` |
 | L4 | `shadowing-let` | error | `let x = ... x ...` where an `x` was bound earlier in the same function: the new `x` refers to itself |
-| L5 | `return-not-last` | warning | `return(...)` or `pure(...)` as a statement that is not the last of its block: it does not exit |
+| L5 | `pure-not-last` | warning | `pure(...)` as a statement that is not the last of its block: it does not leave the function, `return` does |
 | L6 | `empty-parens` | warning | empty parentheses that do nothing: `e()()`, `Nothing()`, `3()` |
 | L7 | `nullary-lambda` | warning | `() => e`, which is `e` |
-| L8 | `hole-in-operator-arg` | warning | `_` as an operand inside an argument, as in `map(_ + 1, xs)`: a typed hole, not a placeholder |
-| L9 | `tuple-trailing-comma` | warning | a comma before the `)` of a tuple that spans several lines, as in `(a,⏎ b,⏎)`: that is a tuple section, a function, and not a tuple with a trailing comma |
-| L10 | `js-operator` | warning | the operators `!=`, `!==`, `===`, and a prefix `!` where an expression is expected |
+| L10 | `js-operator` | warning | the operators `!==` and `===`, and a prefix `!` where an expression is expected |
 | L11 | `tuple-param-lambda` | info | `(a, b) => e` as an argument of a call that has a list of tuples of that size among its other arguments, written out or made by `zip`, `zip3`, `toList`, `assocs`, `toAscList`, `toDescList` or `indexed` (qualified or not): the lambda takes two arguments; one that takes a pair apart is `((a, b)) => e` |
 | L12 | `pure-block-statement` | info | an expression statement that is not the last statement of the body block of a function with inline annotations, when the block has no `let p <- e` and the result type is not a type application (`IO<()>`, `m<a>`) or a type variable: a block in a pure function is a `let ... in` |
-| L13 | `negation-precedence` | warning | a negation directly followed by `^`, `^^`, `**` or a backtick operator: `-x ^ 2` is `(-x) ^ 2` |
 | L14 | `pun-in-trailing-block` | warning | `p { age }`: a trailing block that passes `age` to `p`, not a record update |
-| L15 | `trailing-lambda-scope` | warning | a trailing block that starts with a lambda and has more statements: the lambda ends at the first |
 | L16 | `constraint-in-return-type` | warning | `=>` at the top of an inline result type: constraints go in the `where` clause |
 | L17 | `glued-operator` | warning | an operator that starts with `=>`, `->`, `<-` or `=`, as in `x=>-x`, and is neither defined in the file nor a well-known one: a space is probably missing |
-| L18 | `export-doc-heading` | warning | a `///` comment in the export list that starts with `*` or `$`: Haddock's section headings and named chunks have no curly notation, and the comment is written as an ordinary documentation comment |
-| L19 | `export-qualified-module` | warning | `module F` in the export list where every import that goes by the name `F` is qualified, as `import M as F` is: the entry exports nothing |
+| L18 | `no-exports` | warning | a module with a header, other than `Main`, that has declarations and exports nothing; a module with an instance is left alone |
+| L19 | `curried-call` | info | `g(a)(b)`, which is `g(a, b)` |
+| L20 | `piped-division` | warning | `n \|> div(2)`, which is `div(2, n)` because the piped value comes last; also with `mod`, `quot`, `rem`, `divMod`, `quotRem`, `shiftL` and `shiftR` |
+| L21 | `comparison-as-type-arguments` | warning | `f(a<b, c>(d))`: `<b, c>` is read as the type arguments of `a`, not as two comparisons |
+| L22 | `return-nothing` | warning | `return []` and `return mempty`: the empty list is the result of the whole function |
+| L23 | `return-last` | warning | `return e` as the last statement of a function: the value alone says the same |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression: not a call of the previous line |
-| N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-`, `!` or `~` on a new line: not a binary operator |
-| N6 | `newline-pragma` | warning | a line break directly after `UNPACK`, `NOUNPACK`, `SCC`, `OVERLAPPING`, `OVERLAPPABLE`, `OVERLAPS`, `INCOHERENT`, `SOURCE` and similar pragmas, which ends the statement |
-| N8 | `newline-backtick` | warning | an escaped name at the start of a line that looks like the start of a statement: it is read as an infix operator |
+| N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-` or `!` on a new line: not a binary operator |
 
 L11 and L12 are heuristics. L11 does not know what the function does with
 its arguments (`foldl((acc, p) => ..., z, [(1, 2)])` is reported although it
@@ -732,10 +709,12 @@ is right), and L12 takes a result type that is a bare name for the type of a
 value, which is wrong for a synonym of a monadic type (`type App = ...`).
 That is why they are remarks; `// curly-ignore:` silences one.
 
+A code that is missing in the table is not in use.
+
 The N rules belong to the automatic semicolon rules of
-[language.md](language.md#automatic-semicolons). N1 and N2 stay silent when
-the previous statement is a declaration and the line is not indented deeper
-than it, which is how the value of a pure block is normally written.
+[language.md](language.md#line-breaks). N1 and N2 stay silent when the
+previous statement is a declaration and the line is not indented deeper than
+it, which is how the value of a pure block is normally written.
 
 A rule can be named by its name (`shadowing-let`), its code (`L4`, in any
 case) or its full identifier (`lint/shadowing-let`).
@@ -760,11 +739,11 @@ a usage error (exit code 2).
 In a source file, a line comment turns rules off for one line:
 
 ```curly
-fn square(x) {
-  let neg = -x ^ 2 // curly-ignore: negation-precedence
-  // curly-ignore: L13, L2
-  let pos = -x ^ 2
-  neg * pos
+fn twice(x) {
+  let first = () => x // curly-ignore: nullary-lambda
+  // curly-ignore: L7, L2
+  let second = () => x
+  first + second
 }
 ```
 
@@ -786,22 +765,20 @@ bad.curly:7:11: error: [syntax/juxtaposition]
   |           ^
 ```
 
-The word after the position is `error`, `warning` or `info` (a remark of
-the lint); the identifier in
-brackets names the rule. The message texts are in English. The
-rule identifiers are stable, and are what tests, `curly-ignore` comments and
-editor integrations should rely on. They fall into families:
+The word after the position is `error`, `warning` or `info` (a remark of the
+lint); the identifier in brackets names the rule. The message texts are in
+English. The rule identifiers are stable, and are what tests, `curly-ignore`
+comments and editor integrations should rely on. They fall into families:
 
 | Family | Reported by | Examples |
 |---|---|---|
-| `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/unicode-syntax`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/angle-in-expression`, `syntax/brace-on-new-line`, `syntax/partial-annotation`, `syntax/infix-definition`, `syntax/haskell-syntax` |
-| `cpp/...` | the lexer, for preprocessor directives | `cpp/directive-position` |
+| `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/cpp-directive`, `lex/tab` (warning) |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax` |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
-| `emit/...` | the emitter | `emit/escaped-keyword`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
-| `raw/...` | the emitter, for raw declaration blocks | `raw/dedent`, `raw/code-after-block` |
+| `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
 | `pgmf/...`, `io/...` | the command line tool | `pgmf/cpp`, `io/invalid-utf8` |
+| `config` | every command, for a mistake in [`curly.toml`](#curlytoml) | |
 | `internal/...` | a bug in curly | `internal/invariant`, `internal/token-coverage` |
 
 The parser reports at most one syntax error per statement (declaration, block
@@ -815,10 +792,10 @@ GHC reports a type error at the right place in the `.curly` file, but in
 Haskell's terms, and some mistakes that are natural in curly come out as
 messages that do not point at the cause. For a number of them curly has a
 hint. `curly diag` runs a build command and prints its output with two
-changes to GHC's diagnostics about curly sources: the types in a message are
-written in curly notation (see [below](#types-in-curly-notation)), and a line
-that starts with `curly:` is added after the message of a diagnostic that has
-a hint:
+changes to GHC's diagnostics about curly sources: the message is put into the
+terms of the source (see [types](#types-in-curly-notation) and
+[loops](#loops-return-and-var-in-messages) below), and a line that starts
+with `curly:` is added after the message of a diagnostic that has a hint:
 
     curly diag -- cabal build
 
@@ -829,6 +806,8 @@ src/Main.curly:5:12: error: [GHC-83865]
       Expected: String
         Actual: IO<String>
     • In the first argument of ‘putStrLn’, namely ‘line’
+      In the expression: putStrLn line
+      In the expression: let line = getLine in putStrLn line
     curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`.
   |
 5 |   putStrLn(line)
@@ -844,8 +823,6 @@ src/Main.curly:5:12: error: [GHC-83865]
   current directory, which should be the directory the build runs in, and in
   the packages below it (cabal prints paths relative to the package it is
   building). A diagnostic whose file is not found is printed as it is.
-- `-X EXT` names an extension that is on without being named in the files, as
-  for `curly check`.
 - `--raw-messages` prints GHC's messages as GHC wrote them; the hints are
   still added.
 - Every other line of the output is passed through as it is. So are the
@@ -865,9 +842,11 @@ The hints, by their identifiers:
 | `hint/kind-annotation` | a kind error at `a: K` in a list of type parameters |
 | `hint/binder-list` | a type variable that the type parameter list of a `fn` does not name |
 | `hint/trailing-block` | a value applied to a block: `p { ... }` meant as a record update |
-| `hint/hole-in-argument` | a typed hole that comes from a `_` inside an argument |
-| `hint/extension` | a message that asks for a language extension: where to switch it on |
-| `hint/placeholder` | a message that shows the parameter generated for a `_` placeholder: the lambda the call stands for |
+| `hint/hole` | a typed hole that comes from a `_` in an expression |
+| `hint/extension` | a message that asks for a language extension curly does not have on; for `OverloadedStrings`, the line for `curly.toml` |
+| `hint/not-stock-derivable` | a class that `deriving` cannot write an instance of by itself |
+| `hint/failed-pattern` | a `let` whose pattern does not match every value |
+| `hint/tuple-parameter` | a function of two parameters where a function of one tuple is expected, or the other way round |
 | `hint/generated-signature` | a message that quotes a signature assembled from the inline annotations of a `fn` or `let`, when no other hint applies |
 
 The hints are decided from GHC's error code, the wording of the message and
@@ -893,9 +872,9 @@ src/Types.curly:7:77: error: [GHC-83865]
 
 GHC wrote `Maybe (a -> b)`, `m :: Map String [a]` and `f :: Maybe (a -> b)`
 there. The notation is that of [language.md](language.md#types): `T<a, b>`
-for an application, `:` for `::` in a kind annotation and in `name : type`,
-`'::` for the promoted cons; the kind `*` is written `Type`. Lists, tuples,
-arrows, `forall` and contexts look the same in both.
+for an application, `:` for `::` in a kind annotation and in `name : type`;
+the kind `*` is written `Type`, and the tick of a promoted constructor is
+left out. Lists, tuples, arrows, `forall` and contexts look the same in both.
 
 Only types are rewritten, and a fragment is taken for a type because of
 where it stands, never because of what it looks like (`f x y` could be
@@ -932,9 +911,32 @@ Everything else stays as GHC printed it:
 - Messages about Haskell modules of the package, curly's own diagnostics, and
   diagnostics written as JSON or with colour escapes are not looked into.
 
+### Loops, `return` and `var` in messages
+
+Loops, assignments and some uses of `return` are translated to calls of
+functions that are not in the source (see [Position mapping](#position-mapping)). A
+message does not show their names:
+
+```text
+src/Limit.curly:5:29: error: [GHC-83865]
+    • Couldn't match expected type ‘Maybe<Int>’ with actual type ‘Int’
+    • In the expression: x
+  |
+5 |     if (x > limit) { return x }
+  |                             ^
+```
+
+GHC's own message goes on with two more items, `In the expression: if (x >
+limit) then x else curly'next1` and one about an argument of `curly'for`.
+An item of the context or a binding that mentions such a name is left out.
+Elsewhere the name is replaced by what it stands for: a `for` loop, a `while`
+loop, an assignment, the rest of the block.
+
+### Switching the rewriting off
+
 `curly diag --raw-messages`, `curly-lsp --raw-messages` and the editor setting
-`curly.build.rawMessages` switch the rewriting off. A plain `cabal build`
-never has it: there the message is GHC's.
+`curly.build.rawMessages` show the messages as GHC wrote them. A plain `cabal
+build` always does.
 
 ## `curly-lsp` and editors
 
@@ -951,8 +953,8 @@ syntax tree; the first three work on files with syntax errors:
 - `textDocument/documentSymbol`: the outline. Functions (a signature and the
   clauses that follow it are one symbol, local definitions are its children),
   `let` bindings, data types with their constructors and fields, type
-  synonyms and families, classes and instances with their methods, pattern
-  synonyms, foreign imports.
+  synonyms and families, classes and instances with their methods, derived
+  instances, foreign imports.
 - `textDocument/foldingRange`: brackets that span lines, declarations that
   span lines, block comments, runs of line comments, and the imports.
 - `textDocument/selectionRange`: from the token at the cursor outwards
@@ -975,6 +977,9 @@ With the `-pgmF` layout HLS can run next to it.
   file header.
 - Diagnostics carry the rule identifier as their `code` and `curly` as their
   `source`.
+- The [`curly.toml`](#curlytoml) of a file is applied. If there is a mistake
+  in it, the server goes on as if there were none; `curly check` shows the
+  mistake.
 - Text synchronisation is full-document. Positions are sent in UTF-16 code
   units, or in code points if the client offers the `utf-32` position
   encoding.
@@ -1115,15 +1120,14 @@ Haskell, has none of that, and adds nothing.
 
 How it works, as far as it explains the limits:
 
-- The Haskell given to HLS is what `curly build --line-target=self
-  --line-path=absolute` writes: its `LINE` pragmas name the generated file
-  itself. Every position HLS reports is then a line and column of the curly
-  text, and every file it names is a generated file, which the server maps
-  back. Only the column is converted (HLS sends GHC's columns, which count
-  code points and tabs as GHC does).
-- A completion is the exception. HLS reads the word in front of the cursor
-  out of the generated text, so the server works out where that text has the
-  position of the cursor.
+- The Haskell given to HLS is the output of `curly build` without its `LINE`
+  and `COLUMN` pragmas, under the name of the generated file. HLS looks at
+  the text of a document as well as at what GHC says about it, and with the
+  pragmas the two would disagree.
+- The server keeps a table of which token of that text stands for which token
+  of the curly text. With it every position is converted, in both directions:
+  those of requests and answers, and those inside messages
+  (`Shape.hs:7:21`), where the file name is replaced as well.
 - All curly modules of the project are opened in HLS, not just those open in
   the editor, with the text of the files; those of the editor follow every
   change. The project is looked at again when a document is opened, saved or
@@ -1136,8 +1140,7 @@ What is not there:
 
 - **No rename, no code actions, no formatting through HLS**, and no other
   request that returns an edit: an edit of HLS is an edit of the generated
-  file, in line numbers that are not even the lines of that file. Such
-  requests are answered with "method not found", HLS is told that its
+  file. Such requests are answered with "method not found", HLS is told that its
   client applies no edits, and the import that HLS would add with a
   completion item is dropped. Formatting is `curly fmt`, as before.
 - hlint and stan are switched off in HLS (they would judge the style of
@@ -1149,8 +1152,7 @@ What is not there:
   names in scope of the module, not the local variables around the cursor.
 - A position between two tokens, on punctuation that the translation
   removes, is only roughly the same place for HLS. Hover and definitions on
-  names, operators and literals are exact wherever the
-  [position mapping](#position-mapping) is.
+  names, operators and literals are exact.
 - Go to definition for a name from another package does what HLS does
   without the proxy: usually nothing. Locations in ordinary Haskell modules
   of the project are passed on as they are.
@@ -1181,280 +1183,52 @@ The process:
   about 0.7 GB; a real project takes what HLS takes for it.
 
 On [examples/gen-dir](../examples/gen-dir), two modules, on a small ARM
-board with a cold cache: the first hover was answered 4 seconds after the
+board with a cold cache: the first hover was answered 6 seconds after the
 file was opened; after that a hover, a definition and the references took
-between 5 and 20 milliseconds, a completion 20 to 250 (the first one close
-to a second), and a type error was there 15 to 100 milliseconds after the
-change that caused it.
+about 5 milliseconds each, the first completion a second, and a type error
+was there some 30 milliseconds after the change that caused it.
 
 [editors/README.md](../editors/README.md) has the setup for Neovim, a VS Code
 extension with a syntax highlighting grammar, and notes for other editors.
 
-## `curly-tools from-hs`
+## `curly-tools to-hs`
 
-```sh
-curly-tools from-hs [OPTIONS] FILE.hs...
-```
-
-Translates Haskell modules to curly, writing `FILE.curly` next to each
-`FILE.hs`. It parses with GHC's own parser, so it accepts what GHC 9.6
-accepts.
-
-| Option | |
-|---|---|
-| `--stdout` | write the curly text to standard output (one input file) |
-| `-o FILE` | write to `FILE` (one input file) |
-| `-X EXT` | an extension in force in addition to the file's own pragmas; repeatable |
-| `--language LANG` | `Haskell98`, `Haskell2010` or `GHC2021` (default: from the cabal file, else `GHC2021`) |
-| `--no-cabal` | do not read `default-language` and `default-extensions` from the nearest `.cabal` file |
-| `--fixities FILE` | a file of fixity declarations, one per line (`infixl 6 +.`), that take precedence over the built-in table |
-| `--verify` | translate the result back to Haskell and compare the two syntax trees (for a module with CPP: after the preprocessor has run on both) |
-
-Besides the token-level rewriting (calls, lambdas, `match`, blocks for
-`let ... in` and pure `do`, spread updates, the swapped colons, backtick
-escapes), it does the following:
-
-- A signature directly in front of a single-clause definition is merged into
-  inline annotations when that is possible, and kept as a standalone
-  signature otherwise.
-- Comments are kept: `-- |` becomes `///`, `-- ^` becomes `//^`, `{-| -}`
-  becomes `/** */`, other comments become `//` and `/* */`. A comment inside
-  an expression moves to the end of its declaration or statement.
-- Negation is rewritten for `LexicalNegation`. In Haskell 2010 a prefix minus
-  has the precedence of binary minus (`- a * b` is `-(a * b)`), while curly's
-  binds tightest. `from-hs` works out the scope of each negation from the
-  fixities of the operators after it and adds parentheses (see
-  [Fixities](#fixities) below).
-
-A top-level declaration that `from-hs` cannot translate is kept, as Haskell,
-in a raw block `[hs| ... |]`, and a line on standard error says how many,
-on which lines, and why. An unsupported construct inside an expression takes
-its whole top-level declaration with it. Everything curly has a notation for
-is translated:
-
-- declarations: functions and values, `data` and `newtype` in both styles,
-  type synonyms, classes and instances with associated types and defaults,
-  families and their instances (closed families too, also without
-  equations; an operator family written in prefix form), standalone
-  deriving, pattern synonyms (the infix head comes out in prefix form,
-  `pattern (:>)(x, y)`), `foreign` and `default` declarations, role
-  annotations, kind signatures, fixity declarations;
-- pragmas: `INLINE` and its relatives, `SPECIALIZE`, `WARNING`,
-  `DEPRECATED`, `MINIMAL`, `COMPLETE` (with a result type too), `ANN`,
-  `RULES` (phases, type and term binders), `SCC` in expressions, overlap
-  pragmas, `UNPACK`;
-- expressions and patterns: `mdo` and `rec` blocks, qualified `do`, parallel
-  list comprehensions, typed holes, type arguments of constructor patterns,
-  view patterns, tuple sections (unboxed ones too);
-- types: visible kind applications (`T @k a` becomes `T@k<a>`), promoted
-  constructors and operators, linear arrows, implicit parameters;
-- the constructs of the extensions that change the lexing: `MagicHash` names
-  and literals, unboxed tuples and sums, overloaded labels, quasi-quotes
-  (copied as they stand), and Template Haskell splices, quotations and name
-  quotes. A declaration splice written without `$` gets one.
-
-What stays raw is what curly has no notation for:
-
-| Construct | Example |
-|---|---|
-| an operator constructor declared in prefix form, an operator as a field name | `data T = (:+) Int Int` |
-| `type data`, datatype contexts | `data Eq a => T a = ...` |
-| the kind `*` | `type T = Type -> *` |
-| inferred type variables in a `forall`, an explicit `forall` in a data instance | `forall {k} (a :: k). ...` |
-| a family whose result is named without an injectivity annotation | `type family F a = r` |
-| n+k patterns | `f (n + 1) = ...` |
-| arrow notation, `static`, `TransformListComp` qualifiers | `proc x -> ...` |
-| a `let` that binds several implicit parameters at once | `let { ?x = 1; ?y = 2 } in ...` |
-| a name quote of built-in syntax | `'[]` |
-| a rule that is never active | `{-# RULES "r" [~] ... #-}` |
-| `CTYPE` pragmas | `data {-# CTYPE "unsigned" #-} T = ...` |
-| a qualified `mdo`, `OverloadedRecordUpdate` | `M.mdo { ... }` |
-
-When a lexical extension comes from the cabal file and not from the module,
-the converted file needs it too: pass it to curly with `-X`.
-
-Documentation comments keep their place: `-- |` becomes `///`, and a `-- ^`
-after a constructor, a field or an argument of a signature becomes `//^`
-after the same item. A signature whose arguments are documented is kept as a
-signature, one argument a line, and is not folded into the annotations of
-the `fn`. The section headings (`-- * ...`) and named chunks of an export
-list become ordinary comments, since curly has no notation for them.
-
-#### Fixities
-
-The scope of a Haskell 2010 negation depends on the fixity of the operators
-after it. `from-hs` takes the fixity of an operator from, in this order:
-
-1. `--fixities`;
-2. a fixity declaration of the module (a local one inside its `where` or
-   `let`); a binding of the module without a declaration is `infixl 9`;
-3. a built-in table of the operators of well-known modules (the Prelude,
-   `base`, `containers`, `filepath`, `lens`, `aeson`, QuickCheck and
-   others), each entry with the modules that export the operator.
-
-The table is read through the imports of the module. An entry applies when
-an import can bring the operator into scope from one of its modules: the
-import is not `hiding` it, has no import list or names it there, and is
-unqualified for an unqualified use or carries the qualifier of a qualified
-one. So `\\` is `infix 5` next to `import Data.List` and `infixl 9` next to
-`import Data.Map`, and `import Prelude hiding ((^))` takes the `^` of the
-Prelude out of the picture. An import of a module the table does not know
-may re-export anything; next to one, an operator that the table knows under
-one fixity only keeps that fixity.
-
-`from-hs` does not guess. The module is not converted, and the message names
-the operator and the position, when the scope of a negation depends on an
-operator
-
-- that is in no table and comes from an import (give the fixity with
-  `--fixities`);
-- that two imported modules of the table declare on different sides of the
-  negation (`.=` of `lens` and of `aeson`); modules that agree on the side
-  are no conflict;
-- that the module hides from its well-known home and takes from elsewhere;
-- that no import can bring into scope.
-
-There is no way to write the negation so that it is right under every
-fixity: under `LexicalNegation`, which every curly file has on, a prefix
-minus always binds tighter than any operator, so parentheses have to go
-either around the operand alone or around the whole operator expression,
-and which of the two is the question.
-
-`--verify` cannot catch a wrong fixity. GHC's parser does not resolve
-fixities, so the two syntax trees are compared after `from-hs` has applied
-its own reading to both. What does catch one is compiling and running both
-sides, which the test suite does for its own programs.
-
-#### Modules with CPP
-
-A module that uses the preprocessor is converted around its directives.
-curly accepts a directive between declarations, between the members of a
-class, instance or `where` body, between statements and between the
-alternatives of a `match`, and reads the items of every branch; `from-hs`
-produces exactly that. The file is cut at its directive lines, every part in
-between is parsed with GHC's parser, and the directive lines are copied to
-where they stood:
-
-```haskell
-{-# LANGUAGE CPP #-}
-f :: Int
-#if MIN_VERSION_base(4,8,0)
-f = 1
-#else
-f = 2
-#endif
-
-g x = case x of
-#ifdef WINDOWS
-  '\\' -> True
-#endif
-  '/' -> True
-  _ -> False
-```
-
-```curly
-{-# LANGUAGE CPP #-}
-f : Int
-#if MIN_VERSION_base(4,8,0)
-let f = 1
-#else
-let f = 2
-#endif
-
-fn g(x) = match (x) {
-#ifdef WINDOWS
-  '\\' -> True
-#endif
-  '/' -> True
-  _ -> False
-}
-```
-
-Every branch is converted, not only the one the preprocessor would select.
-The rest follows from what is Haskell before the preprocessor has run:
-
-- A directive anywhere else in a declaration (inside an expression, between
-  the constructors of a `data` declaration, between guards) keeps that
-  declaration as raw Haskell, directives included.
-- A top-level item that GHC's parser refuses because its branches do not
-  read as one declaration is kept as raw Haskell in the same way.
-- A declaration that uses a macro which is not a single token (one with
-  parameters, or one whose body is more than a name or a literal) is kept as
-  raw Haskell. The macros are those the file defines with `#define` and
-  those of the files it includes with `#include "file.h"`, looked up next to
-  the module and in the `include-dirs` of the cabal file. A macro from a
-  header that is not found is not known and is read as the name it looks
-  like.
-- An import that follows declarations of another branch is kept as raw
-  Haskell: curly takes an import after a declaration only in that form.
-- An unqualified import with an alias (`import M as N`, with or without a
-  list) is kept as raw Haskell: in curly an alias makes the import
-  qualified. `import qualified M as N` without a list is written
-  `import M as N`.
-- In a `let` block, bindings on the two sides of a directive do not see each
-  other in curly; a group whose bindings do is kept raw with its
-  declaration.
-
-The module is not converted, with the reason and the line on standard
-error, when
-
-- a directive stands inside the module header (an export list with
-  conditional entries) or inside an import;
-- a conditional begins between two declarations and ends inside one, or the
-  other way round;
-- the module header is written in more than one branch;
-- the file includes Haskell source (`#include "Common.hs"`);
-- a directive stands inside a comment, or a part is not lexically Haskell
-  before the preprocessor has run.
-
-`--verify` runs `ghc -E` on the original and on the Haskell generated from
-the curly file, and compares the two syntax trees. `ghc` has to be on the
-`PATH`; the `MIN_VERSION_` and `VERSION_` macros of packages that `ghc` does
-not define itself are taken as satisfied. This checks the branches that the
-default settings select and no others; a branch that is not selected has
-been converted with the same code, but is compared with nothing. When the
-preprocessor fails on the original (a system header that is missing), the
-result is reported as converted and not compared.
-
-#### Modules that are not converted
-
-Besides the cases of the two sections above, a module is left alone, with a
-reason on standard error and exit code 2, when it is literate Haskell; when
-GHC's parser rejects it or does not know one of its extensions; when it has
-`LINE` or `COLUMN` pragmas (a generated file); or when a declaration that
-has to go into a raw block contains a negation that reads differently under
-`LexicalNegation`.
-
-Limits:
-
-- An operator that reaches the module through an import the table does not
-  know, and that shares its name with a well-known operator of another
-  fixity, gives a wrong negation scope without any message.
-- A negative literal changes from `negate (fromInteger 5)` to
-  `fromInteger (-5)`. The standard numeric types cannot tell; a `Num`
-  instance that builds syntax trees can.
-- `--verify` compares syntax trees after normalising the intended
-  differences. It does not compare documentation comments and compiles
-  nothing.
-- The output goes through curly's formatter (`curly fmt`), which breaks the
-  lines that are too wide. The comments of the Haskell file are carried
-  over, but a comment in the middle of an expression can end up in front of
-  its declaration.
-
-### `to-hs`
-
-`curly-tools to-hs FILE.curly` is the other direction: it prints the Haskell
-that `curly build` would generate for one file, position pragmas included, on
-standard output. That text is for GHC.
+`curly-tools to-hs FILE.curly` prints the Haskell that `curly build` would
+generate for one file, position pragmas included, on standard output. That
+text is for GHC.
 
 `curly-tools to-hs --pretty FILE.curly` prints the translation for a reader
 instead: without position pragmas, and with layout in place of the braces
-and semicolons.
+and semicolons. From
+
+```curly
+module Main
+
+import Data.List { sort }
+
+data Shape { Circle { radius: Double }, Square { side: Double } }
+
+/// The area.
+fn area(s: Shape): Double = match (s) {
+  Circle { radius } -> pi * radius * radius
+  Square { side } -> side * side
+}
+
+export fn main(): IO<()> {
+  let xs = sort(map(area, [Circle { radius = 1 }, Square { side = 2 }]))
+  if (not(null(xs))) { print(xs) }
+  putStrLn(if (length(xs) > 1) "several" else "one")
+}
+```
+
+it makes this (the `LANGUAGE` pragma is shortened here):
 
 ```haskell
-{-# LANGUAGE LexicalNegation, NamedFieldPuns #-}
-module Main (main) where
+{-# LANGUAGE GHC2021, LambdaCase, ... #-}
+{-# OPTIONS_GHC -Wincomplete-uni-patterns #-}
+module Main (Main.main) where
 
+import qualified Control.Applicative as Curly
 import Data.List (sort)
 
 data Shape = Circle {radius :: Double} | Square {side :: Double}
@@ -1467,48 +1241,29 @@ area s = case (s) of
 
 main :: IO ()
 main = do
-    let xs = sort (map area [Circle {radius = 1}, Square {side = 2}])
-    unless (null xs) (do
-        print xs)
-    putStrLn (if (length xs > 1) then "several" else "one")
-  where
-    unless :: Bool -> IO () -> IO ()
-    unless c act = if (c) then pure () else act
+  let xs = sort (map area [Circle {radius = 1}, Square {side = 2}])
+  if (not (null xs)) then do
+      print xs
+    else Curly.pure ()
+  putStrLn (if (length xs > 1) then "several" else "one")
 ```
 
 It is the emitter's output rewritten token by token, not a pretty-printed
 syntax tree: the tokens and the line breaks inside a declaration are those
 of the plain translation, so the parentheses the emitter writes to be safe
-are still there, and lines are not wrapped. Every block gets its
-indentation, a blank is set or removed between tokens where that cannot
-matter, and the blanks next to an operator stay as they are.
+are still there, and lines are not wrapped. The functions that loops,
+`return` and assignments are translated to stand at the end.
 
 - Before the text is printed, GHC's parser reads it and the plain
-  translation, and the two syntax trees are compared (with the comparer of
-  `from-hs --verify`). Only a text that passes is printed with layout.
-  Otherwise the braces and semicolons stay, only the position pragmas go,
-  and a note on standard error says why; the exit code is still 0.
-- A file with preprocessor directives always keeps its braces, and is not
-  compared: it cannot be parsed before the preprocessor has run.
-- A declaration that contains Haskell layout of its own, from a raw block,
-  keeps its lines and the columns of its tokens, and with them the braces
-  and blanks the emitter wrote in that declaration.
-- An empty block keeps its braces (`where {}`, `case x of {}`).
+  translation, and the two syntax trees are compared. Only a text that passes
+  is printed with layout. Otherwise the braces and semicolons stay, only the
+  position pragmas go, and a note on standard error says why; the exit code
+  is still 0.
+- An empty block keeps its braces (`case (x) of {}`).
 - Positions are gone: an error GHC reports for this text does not point into
   the curly file. Do not build from it.
-- `-X EXT` names an extension that is on without being named in the file.
 
 `--ormolu[=PROGRAM]` does the same and then sends the text through the
 Haskell formatter [ormolu](https://github.com/tweag/ormolu), or through
 `PROGRAM`, which has to read standard input and write standard output. The
 formatter is not part of curly and has to be installed.
-
-`curly-tools corpus [--details] PATH...` measures `from-hs` on existing code
-and writes nothing. For every `.hs` file below the paths (files or
-directories, with the settings of the nearest `.cabal` file) it runs `from-hs`
-and the round trip of `--verify`, and prints one summary: how many files were
-converted, how many of the results curly accepts, how many are equivalent
-after the round trip, how many declarations stayed raw blocks, and the
-reasons for whatever failed. Modules with CPP are compared after `ghc -E`,
-one run of it per side and file. `--details` adds, on standard error, each file that did
-not pass with its reason.
