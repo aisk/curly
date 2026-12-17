@@ -113,11 +113,11 @@ typeCase (hs, expected) = testCase (T.unpack hs) $ do
 -- | Without the ticks of promotion, which curly does not write, and with one
 -- pair of parentheses around a parameter that is a tuple.
 plain :: [Text] -> [Text]
-plain = once . filter (/= "'")
+plain = single . filter (/= "'")
   where
-    once ts = case ts of
-      ("(" : rest@("(" : _)) | (inner, ")" : after) <- splitAt (end rest) rest -> once (inner ++ after)
-      (t : rest) -> t : once rest
+    single ts = case ts of
+      ("(" : rest@("(" : _)) | (inner, ")" : others) <- splitAt (end rest) rest -> single (inner ++ others)
+      (t : rest) -> t : single rest
       [] -> []
     end ts = 1 + length (takeWhile (> (0 :: Int)) (drop 1 (scanl depth 0 ts)))
     depth n t = case t of { "(" -> n + 1; ")" -> n - 1; _ -> n }
@@ -192,7 +192,34 @@ same name ls = (name, ls, ls)
 
 messageCases :: [(String, [Text], [Text])]
 messageCases =
-  [ ( "expected type and actual type"
+  [ ( "context that shows the translation of a loop"
+    , [ "t.curly:16:25: error: [GHC-83865]"
+      , "    • Couldn't match expected type ‘Maybe Int’ with actual type ‘Int’"
+      , "    • In the expression: x"
+      , "      In the expression: if (x > 3) then x else curly'next1"
+      , "      In the second argument of ‘curly'for’, namely"
+      , "        ‘(\\ x curly'next1 -> if (x > 3) then x else curly'next1)’"
+      , "    • Relevant bindings include"
+      , "        curly'next1 :: Maybe Int (bound at t.curly:15:3)"
+      , "        x :: Maybe Int (bound at t.curly:15:12)" ]
+    , [ "t.curly:16:25: error: [GHC-83865]"
+      , "    • Couldn't match expected type ‘Maybe<Int>’ with actual type ‘Int’"
+      , "    • In the expression: x"
+      , "    • Relevant bindings include"
+      , "        x : Maybe<Int> (bound at t.curly:15:12)" ] )
+  , ( "the bullet goes to the next item"
+    , ["    • Wrong", "    • In the expression: curly'next1", "      In an equation for ‘f’: f = 1"]
+    , ["    • Wrong", "    • In an equation for ‘f’: f = 1"] )
+  , ( "a list of nothing but names of the translation"
+    , ["    • Wrong", "    • Relevant bindings include", "        curly'k1 :: Int (bound at t.curly:1:1)"]
+    , ["    • Wrong"] )
+  , ( "a use of a loop"
+    , ["    • No instance for ‘Foldable Maybe1’ arising from a use of ‘curly'for’"]
+    , ["    • No instance for ‘Foldable<Maybe1>’ arising from a `for` loop"] )
+  , ( "a qualified name of the translation"
+    , ["    • No instance for ‘Semigroup Int’ arising from a use of ‘Curly.<>’"]
+    , ["    • No instance for ‘Semigroup<Int>’ arising from a use of ‘<>’"] )
+  , ( "expected type and actual type"
     , ["    • Couldn't match expected type ‘Map k [v]’ with actual type ‘Maybe (a -> b)’"]
     , ["    • Couldn't match expected type ‘Map<k, [v]>’ with actual type ‘Maybe<a -> b>’"] )
   , ( "Couldn't match type ... with ..."

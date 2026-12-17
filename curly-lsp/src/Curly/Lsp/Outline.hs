@@ -68,6 +68,7 @@ declSymbols functionKind d = case nodeKind d of
   -- a class and an instance are named by their whole head
   KDClass -> headed kInterface ""
   KDInstance -> headed kObject "instance "
+  KDDeriving -> headed kObject "instance deriving "
   _ -> []
   where
     named kind children = [Symbol (tokText t) kind sp (tokSpan t) children | Just sp <- [nodeSpan d], Just t <- [declName d]]

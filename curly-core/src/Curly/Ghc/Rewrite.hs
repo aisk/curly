@@ -33,6 +33,11 @@
 --   scope:@, @Top-level binding with no type signature:@ and @In the type
 --   signature:@.  The @::@ becomes curly's @:@ there.
 --
+-- The names the translation of loops, @return@ and assignments adds do not
+-- appear: an item of the context (@In the expression: ...@) or a binding
+-- that mentions one is left out, and a use of one is called what it is in
+-- curly, a @for@ loop for example.
+--
 -- The operator @\/=@ on its own in quotation marks becomes curly's @!=@.
 -- Everything else is left alone, and that includes every expression
 -- (@In the expression: f x y@, @namely ‘length h’@): reading an expression
@@ -71,9 +76,50 @@ rewriteMessage = T.intercalate "\n" . rewriteMessageLines . T.splitOn "\n"
 
 -- | The same for the lines of a message, which may be indented and may
 -- start with the header line of the diagnostic (@file:line:col: error:@).
--- The number of lines and the indentation of every line stay as they are.
+-- The indentation of every line stays as it is.
 rewriteMessageLines :: [Text] -> [Text]
-rewriteMessageLines ls = go Nothing (zip ls (drop 1 (map Just ls) ++ [Nothing]))
+rewriteMessageLines = rewriteTypes . withoutHelpers
+
+-- | A message without the names of the translation.
+withoutHelpers :: [Text] -> [Text]
+withoutHelpers ls
+  | any (\l -> T.any (== '\ESC') l || "{" `T.isPrefixOf` l) ls || not (any (\l -> any (`T.isInfixOf` l) ["curly'", "Curly."]) ls) = ls
+  | otherwise = map named (items False ls)
+  where
+    -- Lines with what belongs to each: the lines behind it that are
+    -- indented further.  The flag: the item in front, which had the
+    -- bullet, is gone.
+    items _ [] = []
+    items bulletLost (l : rest)
+      | isHeaderLine l || T.null (T.strip l) = l : items False rest
+      | otherwise =
+          let (inner, others) = span (\x -> not (T.null (T.strip x)) && column x > column l) rest
+              (lead, content) = splitLead l
+              bullet = T.any (not . isSpace) lead
+              helper = any (T.isInfixOf "curly'")
+              lost = bullet || bulletLost
+              shown | bulletLost && not bullet = T.dropEnd 2 lead <> "• " <> content
+                    | otherwise = l
+              gone = items lost others
+          in if "In " `T.isPrefixOf` content && helper (l : inner) || "curly'" `T.isPrefixOf` content then gone
+             else if any (`T.isSuffixOf` T.stripEnd content) listHeaders
+               then case items False inner of
+                 [] | not (null inner) -> gone
+                 inner' -> shown : inner' ++ items False others
+             else shown : inner ++ items False others
+    column l = T.length (fst (splitLead l))
+
+    named l = unqualified (foldl (\t (name, what) -> T.replace ("‘" <> name <> "’") what (T.replace ("a use of ‘" <> name <> "’") what t)) l
+      [ ("curly'for", "a `for` loop"), ("curly'while", "a `while` loop")
+      , ("curly'set", "an assignment"), ("curly'join", "the rest of the block") ])
+    unqualified t = case T.breakOn "Curly." t of
+      (before, after)
+        | T.null after -> t
+        | maybe True (\(_, c) -> not (isAlphaNum c || c `elem` ("_'./" :: String))) (T.unsnoc before) -> before <> unqualified (T.drop 6 after)
+        | otherwise -> before <> "Curly." <> unqualified (T.drop 6 after)
+
+rewriteTypes :: [Text] -> [Text]
+rewriteTypes ls = go Nothing (zip ls (drop 1 (map Just ls) ++ [Nothing]))
   where
     go _ [] = []
     go list ((l, next) : rest)

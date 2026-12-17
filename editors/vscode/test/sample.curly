@@ -31,4 +31,20 @@ let op = a <//> b != `match`
 let q = [sql|select * from t|]
 let via = stock + exported
 fn class'(all@[x, ...xs]) = all
+fn loops(xs: [Int]): Int {
+  var total = 0
+  for (let x <- xs) {
+    if (x > 9) { break }
+    if (x < 0) { continue }
+    total = total + x
+  }
+  while (total > 99) { total = total - 1 }
+  return total
+}
+let var = break + 1
+let shown = "sum ${f(Pair { a = 1, b = "x ${y}" })} \${no} // not" ++ " end"
+let long = """
+  usage "quoted" ${name}
+    more
+  """
 let after = 1

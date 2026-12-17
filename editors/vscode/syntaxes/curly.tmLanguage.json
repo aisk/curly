@@ -104,14 +104,65 @@
     "strings": {
       "patterns": [
         {
+          "name": "string.quoted.triple.curly",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
           "name": "string.quoted.double.curly",
           "begin": "\"",
           "end": "\"|(?<!\\\\)$",
           "patterns": [
             {
               "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
             }
           ]
+        }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.embedded.expression.curly",
+      "begin": "\\$\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.begin.curly"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.end.curly"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "$self"
         }
       ]
     },
@@ -229,7 +280,19 @@
       "patterns": [
         {
           "name": "keyword.control.curly",
-          "match": "(?<![A-Za-z0-9_'.])(?:if|else|then|match|case|of|do|in|where)(?![A-Za-z0-9_'])"
+          "match": "(?<![A-Za-z0-9_'.])(?:if|else|then|match|case|of|do|in|where|return|while|for)(?![A-Za-z0-9_'])"
+        },
+        {
+          "name": "keyword.control.curly",
+          "match": "(?<![A-Za-z0-9_'.])(?:break|continue)(?=\\s*(?:[;}]|$|//|/\\*))"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_'.])(var)(?=\\s+[a-z_(])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.curly"
+            }
+          }
         },
         {
           "name": "keyword.other.curly",

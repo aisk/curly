@@ -89,6 +89,7 @@ function expand(patterns, seen) {
   const out = [];
   for (const rule of patterns || []) {
     if (rule.include !== undefined) {
+      if (rule.include === '$self') { out.push(...expand(grammar.patterns, seen)); continue; }
       if (!rule.include.startsWith('#')) continue;          // another grammar: not here
       const name = rule.include.slice(1);
       const target = grammar.repository[name];
@@ -261,6 +262,19 @@ isNot("fn class'(all", 'all@', 'storage');
 isNot('let via', 'via', 'keyword');
 isNot('let via', 'stock', 'keyword');
 isNot('let via', 'exported', 'storage');
+is('var total', 'var', 'keyword.other');
+is('for (let x', 'for', 'keyword.control');
+is('while (', 'while', 'keyword.control');
+is('return total', 'return', 'keyword.control');
+is('{ break }', 'break', 'keyword.control');
+is('{ continue }', 'continue', 'keyword.control');
+isNot('let var', 'break + 1', 'keyword.control');
+is('let shown', '"sum ', 'string.quoted.double');
+is('let shown', 'f', 'meta.embedded.expression');
+is('let shown', '" end"', 'string.quoted.double');
+is('let shown', '// not', 'string.quoted.double');
+isNot('let shown', '// not', 'comment');
+is('usage "quoted"', 'usage "quoted"', 'string.quoted.triple');
 is('let after', 'let', 'keyword.other');
 is('let after', '1', 'constant.numeric.integer');
 

@@ -163,9 +163,9 @@ data Bracket = Round | Square | Curly | Angle deriving (Eq, Show)
 
 -- N2: can the token end a statement?  @condParen@: it is the parenthesis
 -- that closes `if (` or `match (`; @inFixity@: it is on the line of a fixity
--- declaration; @afterDot@: it directly follows a field access dot.
-endsStatement :: Bool -> Bool -> Bool -> Token -> Bool
-endsStatement condParen inFixity afterDot t = case tokKind t of
+-- declaration.
+endsStatement :: Bool -> Bool -> Token -> Bool
+endsStatement condParen inFixity t = case tokKind t of
   k | isIdentKind k || isLiteralKind k -> True
   TkUnderscore -> True
   TkCloseParen -> not condParen
@@ -219,8 +219,7 @@ places = go [] False False Nothing
             k | k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose] ->
                   (drop 1 stack, maybe False snd (safeHead stack))
             _ -> (stack, False)
-          afterDot = maybe False (\p -> tokText p == "." && tokOcc p == OccTight) prev
-          ends = endsStatement condParen fixity' afterDot t
+          ends = endsStatement condParen fixity' t
       in (t, here) : go stack' fixity' ends (Just t) rest
     safeHead xs = case xs of { (x : _) -> Just x; [] -> Nothing }
 
