@@ -1,30 +1,35 @@
 -- |
 -- Module      : Curly.Lsp.SourceMap
--- Description : From a position in a curly source to the place in its generated file
+-- Description : Between positions of a curly source and of its Haskell
 --
--- The generated Haskell carries @LINE@ and @COLUMN@ pragmas, so everything
--- GHC says about it is in the lines and columns of the curly source, and a
--- position can be handed to a Haskell tool as it is.  The one exception is
--- a tool that reads the /text/ of the generated file at a position, as a
--- completion does to find the word in front of the cursor: it needs the
--- physical line and column, which differ from the mapped ones after every
--- pragma.
+-- The generated Haskell carries @LINE@ and @COLUMN@ pragmas, which is how
+-- GHC reports positions in the curly source.  A language server works on
+-- the text of a document as well as on what GHC says about it, and many of
+-- its features are lost where the two disagree.  The server for Haskell is
+-- therefore given the generated text without these pragmas, and this module
+-- converts its positions.
 --
--- The map is made from the generated text alone.  "Curly.HsLex" lexes it and
--- counts positions the way GHC does, pragmas included, so every token is
--- known with its mapped position and with its offset in the text.  A source
--- position inside a token, or at its end, is the same distance into that
--- token in the generated file.  Between tokens there is no exact answer
--- (the punctuation that stood there in the source is gone), and the result
--- is a place in the white space between the neighbours.
+-- The map is made from the generated text with the pragmas.  "Curly.HsLex"
+-- lexes it and counts positions the way GHC does, so for every token both
+-- the place in the source and the place in the text without pragmas are
+-- known.  The emitter writes some tokens more than once, and others that
+-- are not in the source at all: a token /stands for/ the source at its
+-- place if the source has the same text there.  Positions are converted
+-- with the tokens that do, and fall back to the others.
 module Curly.Lsp.SourceMap
   ( SourceMap
   , sourceMap
-  , physicalOffset
-  , physicalPosition
+  , plainText
+  , toGenerated
+  , toSource
+  , rangeToSource
   ) where
 
+import Data.Array (Array, bounds, listArray, (!))
+import Data.List (minimumBy)
 import qualified Data.Map.Strict as M
+import Data.Maybe (fromMaybe)
+import Data.Ord (comparing)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -32,21 +37,30 @@ import Curly.HsLex
 import Curly.Lsp.Position
 import Curly.Pragma (extensionSwitches, switchedOn)
 
--- | The tokens of a generated file by the line they are mapped to, in the
--- order of the text, and the text itself.
-data SourceMap = SourceMap
-  { smLines :: M.Map Int [HsToken]
-  , smText  :: !Text
-  , smIndex :: LineIndex
+-- | A token of the generated text.
+data Place = Place
+  { plOffset :: !Int        -- ^ in the text without pragmas
+  , plText   :: !Text
+  , plLine   :: !Int        -- ^ in the source, from 1
+  , plCol    :: !Int        -- ^ from 1, as GHC counts
+  , plExact  :: !Bool       -- ^ the source has this text there
+  , plName   :: !Bool
   }
 
--- | The map for a generated text.  Its header says which extensions that
--- change the tokens are on.
-sourceMap :: Text -> SourceMap
-sourceMap text = SourceMap
-  { smLines = M.fromListWith (flip (++)) [(hsLine t, [t]) | t <- tokens, not (hsIsTrivia t), hsKind t /= HsPragma]
-  , smText = text
-  , smIndex = lineIndex text
+data SourceMap = SourceMap
+  { smPlain  :: !Text
+  , smIndex  :: LineIndex
+  , smPlaces :: Array Int Place          -- in the order of the text
+  , smLines  :: M.Map Int [Place]        -- by the line of the source
+  }
+
+-- | The map for a curly source and the Haskell generated from it.
+sourceMap :: Text -> Text -> SourceMap
+sourceMap source text = SourceMap
+  { smPlain = plain
+  , smIndex = lineIndex plain
+  , smPlaces = listArray (0, length places - 1) places
+  , smLines = M.fromListWith (flip (++)) [(plLine p, [p]) | p <- places]
   }
   where
     switches = concat
@@ -55,42 +69,98 @@ sourceMap text = SourceMap
       , hsKind t == HsPragma ]
     tokens = hsLex defaultHsLexOptions
       { hsQuasiQuotes = switchedOn "QuasiQuotes" switches, hsThQuotes = switchedOn "TemplateHaskell" switches } text
+    sourceLines = M.fromDistinctAscList (zip [1 ..] (documentLines source))
 
--- | The code point offset in the generated text that corresponds to a line
+    (plain, places) = go 0 tokens [] []
+    go _ [] done found = (T.concat (reverse done), reverse found)
+    go offset (t : rest) done found
+      | isPosition t =
+          -- a `LINE` pragma takes its line with it
+          let rest' = case rest of
+                (n : more) | isLine t, Just after <- T.stripPrefix "\n" (hsText n) -> [n { hsText = after } | not (T.null after)] ++ more
+                _ -> rest
+          in go offset rest' done found
+      | otherwise =
+          let found' | hsIsTrivia t || hsKind t == HsPragma = found
+                     | otherwise = place offset t : found
+          in go (offset + T.length (hsText t)) rest (hsText t : done) found'
+    isPosition t = hsKind t == HsPragma && any (`T.isPrefixOf` hsText t) ["{-# LINE ", "{-# COLUMN "]
+    isLine t = "{-# LINE " `T.isPrefixOf` hsText t
+    place offset t = Place
+      { plOffset = offset, plText = hsText t, plLine = hsLine t, plCol = hsCol t
+      , plExact = hsText t `T.isPrefixOf` T.drop (columnIndex line (hsCol t)) line
+      , plName = hsKind t `elem` [HsVarId, HsConId, HsKeyword] }
+      where line = fromMaybe "" (M.lookup (hsLine t) sourceLines)
+    columnIndex line column = columnToCharacter Utf32 line column
+
+-- | The generated text without position pragmas.
+plainText :: SourceMap -> Text
+plainText = smPlain
+
+plEnd, plEndCol :: Place -> Int
+plEnd p = plOffset p + T.length (plText p)
+plEndCol p = plCol p + T.length (plText p)
+
+-- | The place in the generated text (line from 0, UTF-16 units) for a line
 -- and column of the source (both from 1, a column as GHC counts it).
-physicalOffset :: SourceMap -> (Int, Int) -> Int
-physicalOffset sm (line, column) = case M.lookup line (smLines sm) of
-  Just tokens
-    -- in a token or at its end: a word that is being typed ends at the cursor
-    | (t : _) <- filter word touching ++ touching -> hsOffset t + (column - hsCol t)
-    | (t : _) <- [t | t <- tokens, hsCol t >= column] ->
-        let gap = hsCol t - column
-            between = T.take gap (T.drop (hsOffset t - gap) (smText sm))
-        in if hsOffset t >= gap && T.all (== ' ') between then hsOffset t - gap else hsOffset t
-    | otherwise ->
-        let t = last tokens
-        in min (endOfLine (hsEndOffset t)) (hsEndOffset t + (column - endColumn t))
-  -- a line without a token: as far below the last line that has one as it is in the source
-  _ -> case M.lookupLT line (smLines sm) of
-    Just (above, tokens) -> inLine (hsPhysLine (last tokens) + (line - above))
-    Nothing -> inLine (line + 1)
+toGenerated :: SourceMap -> (Int, Int) -> (Int, Int)
+toGenerated sm (line, column) = offsetToLsp Utf16 (smIndex sm) offset
   where
-    touching = [t | t <- maybe [] id (M.lookup line (smLines sm)), hsCol t < column, column <= endColumn t]
-    -- a name before a symbol: the `::` of a generated signature can stand
-    -- at the columns of a parameter
-    word t = hsKind t `elem` [HsVarId, HsConId, HsKeyword]
-    endColumn t = hsCol t + T.length (hsText t)
-    endOfLine offset = offset + T.length (T.takeWhile (/= '\n') (T.drop offset (smText sm)))
-    physical = T.splitOn "\n" (smText sm)
-    -- column - 1 code points into a physical line (from 1), or its end
-    inLine n =
-      let before = take (n - 1) physical
-          start = sum (map ((+ 1) . T.length) before)
-      in if length before < n - 1 then T.length (smText sm)
-         else start + min (column - 1) (maybe 0 T.length (lookup n (zip [1 ..] physical)))
+    here = fromMaybe [] (M.lookup line (smLines sm))
+    touching = [p | p <- here, plCol p <= column, column <= plEndCol p]
+    inside p = plOffset p + (column - plCol p)
+    -- in a token or at its end: a word that is being typed ends at the cursor
+    offset = case [p | p <- touching, plExact p, plName p] ++ [p | p <- touching, plExact p] ++ touching of
+      (p : _) -> inside p
+      [] -> case [p | p <- here, plExact p] of
+        -- between two tokens: the end of the one before, or the start of the next
+        exact@(_ : _)
+          | before@(_ : _) <- [p | p <- exact, plEndCol p < column] ->
+              let p = minimumBy (comparing (\x -> column - plEndCol x)) before
+                  end = plEnd p
+                  blanks = T.length (T.takeWhile (== ' ') (T.drop end (smPlain sm)))
+              in end + min blanks (column - plEndCol p)
+          | p : _ <- exact -> plOffset p
+        _ -> case M.lookupLT line (smLines sm) of
+          Just (_, above) -> plEnd (last above)
+          Nothing -> 0
 
--- | 'physicalOffset' as a position in the generated text: the line from 0
--- and the offset into it in UTF-16 code units, which is what a language
--- server for Haskell expects for a document it holds.
-physicalPosition :: SourceMap -> (Int, Int) -> (Int, Int)
-physicalPosition sm = offsetToLsp Utf16 (smIndex sm) . physicalOffset sm
+-- | The line (from 0) and column (from 1) of the source for a place in the
+-- generated text (line from 0, UTF-16 units).
+toSource :: SourceMap -> (Int, Int) -> (Int, Int)
+toSource sm at = fst (rangeToSource sm (at, at))
+
+-- | The range of the source for a range of the generated text.
+rangeToSource :: SourceMap -> ((Int, Int), (Int, Int)) -> ((Int, Int), (Int, Int))
+rangeToSource sm (from, to) = (start, max start end)
+  where
+    a = positionToOffset Utf16 (smIndex sm) from
+    b = positionToOffset Utf16 (smIndex sm) to
+    places = smPlaces sm
+    (lo, hi) = bounds places
+    -- the first token that ends behind the offset
+    search o = bisect lo (hi + 1)
+      where bisect l h | l >= h = l
+                       | plEnd (places ! m) > o = bisect l m
+                       | otherwise = bisect (m + 1) h
+              where m = (l + h) `div` 2
+    first = search a
+    final = max first (search (max a (b - 1)))
+    covered = [p | i <- [first .. min hi final], let p = places ! i, plOffset p < max b (a + 1)]
+    -- the tokens of the range that are in the source; if there is none, the
+    -- closest one in front of it
+    real = case filter plExact covered of
+      [] | covered' : _ <- covered -> [covered']
+         | otherwise -> take 1 ([p | i <- [first - 1, first - 2 .. lo], let p = places ! i, plExact p] ++ [places ! i | i <- [lo .. hi]])
+      ps -> ps
+    start = case real of
+      [] -> (0, 1)
+      ps -> let p = minimumBy (comparing (\x -> (plLine x, plCol x))) ps
+            in (plLine p - 1, plCol p + within p a)
+    end = case real of
+      [] -> (0, 1)
+      ps -> let p = minimumBy (comparing (\x -> (negate (plLine x), negate (plEndCol x)))) ps
+            in (plLine p - 1, if b > plOffset p && b < plEnd p then plCol p + (b - plOffset p)
+                              else if a == b then snd start else plEndCol p)
+    within p o | o > plOffset p && o <= plEnd p = o - plOffset p
+               | otherwise = 0
