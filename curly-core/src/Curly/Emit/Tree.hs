@@ -33,6 +33,7 @@ import Curly.Diagnostic (mkError)
 import Curly.Emit.Monad
 import Curly.Emit.Piece
 import Curly.Emit.Type
+import Curly.StringLit
 import Curly.Token
 
 -- ---------------------------------------------------------------------------
@@ -77,6 +78,7 @@ emitModuleTree overloadedStrings filePragma root = do
   helpers <- asks envHelpers
   let support = [importText "Data.Text" | overloadedStrings]
         ++ [importText "Data.Foldable" | any (`S.member` helpers) ["for", "null"]]
+        ++ [importText "Data.Monoid" | S.member "append" helpers]
         ++ [importText "Control.Applicative" | S.member "pure" helpers]
       defaults = ["default (Integer, Double, Curly.Text)" | overloadedStrings]
   mapM_ dropNode (kindsOf [KExportList] root)
@@ -122,7 +124,7 @@ semicolons = sepByTrail ";"
 -- The names carry the name of their module, because a name that is defined
 -- here and also comes from the Prelude would be ambiguous.
 moduleHead :: Node -> E ()
-moduleHead root = asks (S.null . envHelpers) >>= moduleHeadWith root
+moduleHead root = asks (null . helperCode . envHelpers) >>= moduleHeadWith root
 
 -- A module that exports everything lists its declarations if helper
 -- functions, which must stay private, are added to it.
@@ -443,6 +445,8 @@ fnDecl place n = do
           kindVars = maybe [] (\g -> [v | v <- freeTyVars [k | b <- childNodes g, k <- drop 1 (childNodes b)], v `notElem` own]) generics
       extra <- filterFree kindVars
       inSignature $ do
+        forM_ [t | ("foreign", a) <- attributes n, t <- childTokens a, tokKind t == TkString] $ \t ->
+          trail ("foreign import ccall " <> respell t)
         mapM_ emitName name
         trail "::"
         case generics of
@@ -1002,7 +1006,7 @@ atomic n = case nodeKind n of
   KEBlock -> isPureBlock n && null (kindsOf [KBlockParams] n)
   k -> k `elem`
     [ KEVar, KECon, KELit, KEWild, KEParen, KETyped, KETuple, KEUnit, KETupleCon, KEOpRef
-    , KEList, KERange, KEListComp, KERecordCon, KERecordUpdate, KEField
+    , KEList, KEInterp, KERange, KEListComp, KERecordCon, KERecordUpdate, KEField
     , KEQuasiQuote, KESplice, KEQuote, KENameQuote ]
 
 callArgs :: Node -> [Node]
@@ -1028,6 +1032,7 @@ expr n = case nodeKind n of
   KEVar -> mapM_ nameTok (childTokens n)
   KECon -> mapM_ nameTok (childTokens n)
   KEOpSeq -> opSeq (nodeChildren n)
+  KEInterp -> interpolation n
   KENameQuote -> copyChildren emitName n
   KEQuote | any ((== "[t|") . tokText) (childTokens n) -> copyChildren (emitType TyAny) n
   KENeg -> mapM_ tok (childTokens n) >> mapM_ argument (childNodes n)
@@ -1084,9 +1089,24 @@ recordPart c = case nodeKind c of
 -- A flat operator sequence: operands and operators in order, fixity left to
 -- GHC.  Operators are written with blanks on both sides, so that none of
 -- them can be read as a prefix or a field access.
+--
+-- `x |> f(a) |> g` is `g (f a x)`.  The operator of this name that a library
+-- may have is written in backticks.
 opSeq :: [Child] -> E ()
-opSeq = mapM_ part
+opSeq cs = case break pipe (reverse cs) of
+  (f, CTok t : x) -> do
+    dropTok t
+    case f of
+      [CNode e] -> callee e
+      _ -> parens (opSeq (reverse f))
+    case x of
+      [CNode e] -> argument e
+      _ -> parens (opSeq (reverse x))
+  _ -> mapM_ part cs
   where
+    pipe c = case c of
+      CTok t -> tokKind t == TkVarSym && tokText t == "|>"
+      _ -> False
     part c = case c of
       CNode e -> expr e
       CTok t -> operator t
@@ -1192,18 +1212,75 @@ typeApp n = forM_ (childNodes n) $ \m ->
       emitPiece (leadPiece "@") { pcPrefix = True, pcGlueNext = True, pcAttach = Trail }
       emitType TyArg ty
 
+-- > "a ${x} b"                    ("a " Curly.<> x Curly.<> " b")
+--
+-- The first text is written even if it is empty, so that the result has the
+-- type of a string literal whatever is in it.
+interpolation :: Node -> E ()
+interpolation n = do
+  needHelper "append"
+  let texts = haskellStrings (map tokText (childTokens n))
+      part c (ts, acc) = case c of
+        CNode e -> (ts, (if atomic e || nodeKind e == KECall then expr e else parens (expr e)) : acc)
+        CTok t -> (drop 1 ts, case ts of
+          (s : more) | s == "\"\"" && not (null more) -> dropped t acc
+                     | otherwise -> tokAs s t : acc
+          [] -> dropped t acc)
+      -- an empty text: the token goes with what comes after it
+      dropped t acc = case acc of
+        (e : es) -> (dropTok t >> e) : es
+        [] -> [dropTok t]
+      -- walked from the end, with the texts in that order
+      items = snd (foldr part (reverse texts, []) (nodeChildren n))
+  case (items, reverse (childTokens n)) of
+    (_ : _, t : _) | take 1 (reverse texts) == ["\"\""], length texts > 1 ->
+      parens (sepByTrail "Curly.<>" (init items) >> dropTok t)
+    _ -> parens (sepByTrail "Curly.<>" items)
+
+-- `{ ...p, a.b = x, a.c = y }` is `p { a = p.a { b = x, c = y } }`.
+--
 -- E9: `{ ...e, fs }` is `e { fs }` when `e` is a variable or a field access
 -- chain of one, and `(e) { fs }` otherwise.
 recordUpdate :: Node -> E ()
 recordUpdate n = case childNodes n of
   (src : fs) -> do
     dropTokens n
-    if simpleSource src then expr src else parens (expr src)
-    trail "{"
-    sepByTrail "," (map recordPart fs)
-    trail "}"
+    depth <- asks envDepth
+    let nested = any ((> 1) . length . kindsOf [KName]) fs
+        source = "curly'r" <> T.pack (show depth)
+    case () of
+      _ | simpleSource src -> update (expr src) [(kindsOf [KName] f, f) | f <- fs]
+        | nested -> do
+            trail "(case" >> expr src >> trail ("of { " <> source <> " ->")
+            local (\env -> env { envDepth = depth + 1 }) $ update (trail source) [(kindsOf [KName] f, f) | f <- fs]
+            trail "})"
+        | otherwise -> parens (expr src) >> update (pure ()) [(kindsOf [KName] f, f) | f <- fs]
   [] -> copyChildren expr n
   where
+    -- the fields with what is left of their paths
+    update base fs = base >> trail "{" >> sepByTrail "," (map (field_ base) (grouped fs)) >> trail "}"
+    field_ base g = case g of
+      [([_], f)] -> do
+        let inner = length (kindsOf [KName] f) > 1
+        if inner
+          then do
+            mapM_ dropTok (takeWhile (not . tokIsSym "=") (childTokens f))
+            mapM_ emitName (take 1 (reverse (kindsOf [KName] f)))
+            mapM_ tok (dropWhile (not . tokIsSym "=") (childTokens f))
+            mapM_ expr [e | e <- childNodes f, nodeKind e /= KName]
+          else recordPart f
+      _ -> forM_ (take 1 (concatMap (take 1 . fst) g)) $ \name -> do
+        mapM_ (\(ns, _) -> mapM_ dropNode (take 1 ns)) g
+        emitName name
+        trail "="
+        update (base >> emitPiece (leadPiece ".") { pcPrefix = False, pcGlue = True, pcGlueNext = True, pcAttach = Trail } >> emitName name)
+               [(drop 1 ns, f) | (ns, f) <- g]
+    -- the fields with the same first name, at the place of the first of them
+    grouped fs = case fs of
+      [] -> []
+      (f : more) -> let same = [x | x <- more, first x == first f]
+                    in (f : same) : grouped [x | x <- more, first x /= first f]
+    first (ns, _) = T.concat (map nameText (take 1 ns))
     simpleSource e = case nodeKind e of
       KEVar -> True
       KEField -> maybe False simpleSource (listToMaybe (childNodes e))
@@ -1227,20 +1304,27 @@ matchWith n branch = do
 alternatives :: (Node -> E ()) -> Node -> E ()
 alternatives branch n = do
   trail "{"
-  semicolons (map (alternative branch) (kindsOf [KAlt] n))
+  semicolons (concatMap (alternative branch) (kindsOf [KAlt] n))
   mapM_ (\t -> anchoredAt (tokenPos t) "}") (take 1 (reverse (childTokens n)))
 
-alternative :: (Node -> E ()) -> Node -> E ()
-alternative branch n = forM_ (childNodes n) $ \c -> case nodeKind c of
-  KArrowRhs -> copyChildren branch c
-  KGuardAlt -> do
-    let parts = childNodes c
-    dropTokens c
-    trail "|"
-    qualifiers Condition (init parts)
-    trail "->"
-    branch (last parts)
-  _ -> pattern_ PatAny c
+-- An alternative with several patterns becomes several with one:
+--
+-- > A(x), B(x) -> e          A x -> e; B x -> e
+alternative :: (Node -> E ()) -> Node -> [E ()]
+alternative branch n =
+  [ when first (dropTokens n) >> pattern_ PatAny p >> mapM_ right [c | c <- childNodes n, not (isPatKind (nodeKind c))]
+  | (p, first) <- zip (filter (isPatKind . nodeKind) (childNodes n)) (True : repeat False) ]
+  where
+    right c = case nodeKind c of
+      KArrowRhs -> copyChildren branch c
+      KGuardAlt -> do
+        let parts = childNodes c
+        dropTokens c
+        trail "|"
+        qualifiers Condition (init parts)
+        trail "->"
+        branch (last parts)
+      _ -> pattern_ PatAny c
 
 -- ---------------------------------------------------------------------------
 -- Patterns

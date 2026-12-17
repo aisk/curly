@@ -50,6 +50,7 @@ import Curly.HsLex
 import Curly.Parser
 import Curly.Position
 import Curly.Pragma (extensionSwitches, switchedOn)
+import Curly.StringLit
 import Curly.Token
 
 data Violation = Violation
@@ -113,7 +114,8 @@ facts parsed = Facts
     unnamed n c = nodeKind c == KParamList && nodeKind n == KDFn
       && not (any ((`elem` [KEqRhs, KEBlock]) . nodeKind) (childNodes n))
     update n = case nodeChildren n of
-      (CTok _ : CTok _ : CNode src : rest) | nodeKind n == KERecordUpdate ->
+      (CTok _ : CTok _ : CNode src : rest)
+       | nodeKind n == KERecordUpdate, all ((< 2) . length . filter ((== KName) . nodeKind) . childNodes) [f | CNode f <- rest] ->
         case [t | CNode f <- rest, nodeKind f == KFieldBind, Just t <- [firstToken f]] of
           (t : _) -> Just (simple src, startOf t)
           [] -> Nothing
@@ -198,6 +200,7 @@ checkOutput opts source output = concat
             k = tokKind t
             (l, c) = startOf t
             texts | k == TkBacktick = [backtickBody t]
+                  | k == TkString = haskellStrings [tokText t]
                   | otherwise = [tokText t]
             describe = "`" <> tokText t <> "` (source " <> T.pack (show l) <> ":" <> T.pack (show c) <> ")"
 

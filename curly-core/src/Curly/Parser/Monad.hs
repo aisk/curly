@@ -53,6 +53,7 @@ module Curly.Parser.Monad
   , getLast
     -- * Groups, sequences, recovery
   , group
+  , groupOpen
   , inBrackets
   , pSeqWith
   , skipToSync
@@ -283,6 +284,14 @@ inBrackets = psInBrackets <$> get
 -- closer.
 group :: P () -> P a -> P a
 group leftover body = do
+  closed <- (tokMatch <$> cur)
+  a <- groupOpen leftover body
+  when (closed >= 0) bump
+  pure a
+
+-- | 'group' without reading the closer.
+groupOpen :: P () -> P a -> P a
+groupOpen leftover body = do
   open <- cur
   bump
   s0 <- get
@@ -302,7 +311,6 @@ group leftover body = do
         leftover
         skipRange m
       modify $ \s -> s { psLimit = psLimit s0, psInBrackets = psInBrackets s0, psPanic = False }
-      bump
       pure a
 
 -- Wrap the tokens from the cursor up to (not including) index @m@ in a KError node.

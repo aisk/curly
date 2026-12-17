@@ -38,6 +38,7 @@ module Curly.Cst
   , declName
   , patBinders
   , isVarPat
+  , freeUses
     -- * Stable text form
   , DumpOptions (..)
   , defaultDumpOptions
@@ -140,7 +141,8 @@ data NodeKind
   | KBlockParams       -- ^ @x =>@ or @(params) =>@ at the start of a trailing block
   | KEMatch            -- ^ @match (es) { alts }@
   | KEMatchLambda      -- ^ @match { alts }@
-  | KAlt               -- ^ @pat rhs@
+  | KEInterp           -- ^ @"text ${expr} text"@
+  | KAlt               -- ^ @pat {, pat} rhs@
   | KArrowRhs          -- ^ @-> expr@
   | KGuardAlt          -- ^ @| quals -> expr@
   | KPatList           -- ^ @( pats , )@
@@ -282,6 +284,29 @@ patBinders p = case nodeKind p of
 -- | Is the pattern just a variable?
 isVarPat :: Node -> Bool
 isVarPat p = nodeKind p == KPVar
+
+-- | The variables a part of the tree uses and does not bind itself.  A name
+-- that a block binds is left out for all of the block.
+freeUses :: Node -> [Token]
+freeUses n = case nodeKind n of
+  KEVar -> [t | t <- childTokens n, tokKind t == TkVarId]
+  -- a pun: `C { x }`
+  KFieldBind | [f] <- childNodes n -> [t | t <- childTokens f, tokKind t == TkVarId]
+  k | isPatKind k || isTypeKind k -> []
+  _ -> filter ((`notElem` map tokText (bound n)) . tokText) (concatMap freeUses (childNodes n))
+  where
+    pats x = concatMap patBinders [p | p <- childNodes x, isPatKind (nodeKind p)]
+    quals x = concatMap pats [q | q <- childNodes x, nodeKind q `elem` [KQBind, KQLet]]
+    below ks x = [c | c <- childNodes x, nodeKind c `elem` ks]
+    bound x = case nodeKind x of
+      KELambda -> pats x ++ params x
+      KDFn -> params x
+      KAlt -> pats x
+      KGuardAlt -> quals x
+      KEBlock -> concatMap pats (below [KDLet, KSBind, KSVar, KSLetElse, KBlockParams] x)
+        ++ concatMap params (below [KBlockParams] x) ++ [t | f <- below [KDFn] x, Just t <- [declName f]]
+      _ -> concatMap quals (below [KECond, KQuals] x)
+    params x = concatMap pats (concatMap (below [KParam]) (below [KParamList] x) ++ below [KParam] x)
 
 -- ---------------------------------------------------------------------------
 -- Stable text form (used by golden tests and @curly check --dump-cst@)

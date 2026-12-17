@@ -1,0 +1,166 @@
+module Main
+
+import Data.Map as Map { Map }
+
+import Control.Monad.State { State, get, put, runState, modify }
+
+data Account deriving Show { owner: String, balance: Int }
+data TxError deriving Show { NotFound(String), Insufficient(String, Int) }
+data Point { Point(Int, Int) }
+
+fn withdraw(
+  bank: Map<String, Account>, who: String, amount: Int,
+): Either<TxError, Map<String, Account>> {
+  let Just(acc) = Map.lookup(who, bank) else { return Left(NotFound(who)) }
+  if (acc.balance < amount) {
+    return Left(Insufficient(who, acc.balance))
+  }
+  Right(Map.insert(who, { ...acc, balance = acc.balance - amount }, bank))
+}
+
+fn total(bank: Map<String, Account>): Int {
+  var sum = 0
+  for (let acc <- Map.elems(bank)) {
+    if (acc.balance < 0) { continue }
+    sum = sum + acc.balance
+  }
+  sum
+}
+
+fn collatz(start: Int): Int {
+  var n = start
+  var count = 0
+  while (n != 1) {
+    count = count + 1
+    if (even(n)) {
+      n = div(n, 2)
+      continue
+    }
+    n = 3 * n + 1
+  }
+  count
+}
+
+fn find2(xs: [Int], ys: [Int], want: Int): Maybe<(Int, Int)> {
+  for (let x <- xs, odd(x), let y <- ys, let s = x + y, s == want) {
+    return Just((x, y))
+  }
+  Nothing
+}
+
+fn sumPoints(ps: [Point]): Int {
+  var t: Int = 0
+  for (let Point(x, y) <- ps) { t = t + x * y }
+  t
+}
+
+fn justs(ms: [Maybe<Int>]): Int {
+  var t = 0
+  var seen = 0
+  for (let Just(x) <- ms) {
+    seen = seen + 1
+    if (x > 100) { break }
+    t = t + x
+  }
+  t * 1000 + seen
+}
+
+fn parse(s: String): Either<String, Int> {
+  let n = match (s) {
+    "" -> return Left("empty")
+    "one" -> 1
+    _ -> { let k = length(s); k * 2 }
+  }
+  if (n > 8) { return Left("long") } else if (n == 4) { return Left("four") }
+  Right(n)
+}
+
+fn act(m: Maybe<Int>): IO<Int> {
+  let v <- match (m) {
+    Just(x) -> pure(x)
+    Nothing -> { putStrLn("none"); return pure(-1) }
+  }
+  putStrLn("got")
+  print(v)
+  pure(v + 1)
+}
+
+fn st(): State<Int, String> {
+  let s <- get
+  if (s > 3) { return pure("big") }
+  for (let i <- [1, 2, 3]) {
+    if (i == 3) { break }
+    modify(x => x + i)
+  }
+  put(99)
+  pure("small")
+}
+
+fn guess(): Int {
+  var i = 0
+  while (True) {
+    i = i + 1
+    if (i * i > 200) { return i }
+  }
+}
+
+fn both(c: Bool, d: Bool): Int {
+  var x = 1
+  if (c) { x = 2 } else { if (d) { x = x + 10 } }
+  var y = x
+  if (let Just(z) = lookup(x, [(2, 5)]), z > 1) { y = z }
+  x * 100 + y
+}
+
+fn popAll(q0: [Int]): [Int] {
+  var q = q0
+  var out = []
+  while (let [x, ...rest] = q) {
+    q = rest
+    if (x == 0) { continue }
+    out = [x, ...out]
+  }
+  out
+}
+
+fn main(): IO<()> {
+  let bank = Map.fromList([("ann", Account { owner = "Ann", balance = 100 })])
+  for (let (who, n) <- [("ann", 30), ("bob", 5), ("ann", 500)]) {
+    match (withdraw(bank, who, n)) {
+      Left(e) -> putStrLn("failed: " ++ show(e))
+      Right(b) -> putStrLn("left: " ++ show(total(b)))
+    }
+  }
+  print(collatz(27))
+  print(find2([2, 3, 5], [4, 6, 8], 11))
+  print(sumPoints([Point(1, 2), Point(3, 4)]))
+  print(justs([Just(1), Nothing, Just(5), Just(101), Just(7)]))
+  print(map(parse, ["", "one", "ab", "abc", "abcdefgh"]))
+  let a <- act(Just(3))
+  print(a)
+  let b <- act(Nothing)
+  print(b)
+  print(runState(st, 2))
+  print(runState(st, 7))
+  print(guess)
+  print((both(True, False), both(False, True), both(False, False)))
+  print(popAll([1, 0, 2, 3]))
+  for (let x <- [1, 2, 3, 4]) {
+    if (x == 2) { continue }
+    for (let y <- "ab") {
+      if (y == 'b') { break }
+      print((x, y))
+    }
+    if (x == 3) { break }
+    pure(x)
+  }
+  if (a > 100) { putStrLn("never") }
+  var i = 0
+  while (i < 3) {
+    putStr(show(i))
+    i = i + 1
+  }
+  putStrLn("")
+  if (i == 3) { return putStrLn("done") }
+  putStrLn("not reached")
+}

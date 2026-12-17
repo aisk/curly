@@ -29,7 +29,7 @@ module Curly.Parser
 import Control.Monad (unless, void, when)
 import Data.Array (Array, elems)
 import Data.Char (isUpper)
-import Data.List (sortOn)
+import Data.List (isPrefixOf, sort, sortOn)
 import qualified Data.Map.Strict as M
 import Data.Maybe (isJust, listToMaybe)
 import Data.Text (Text)
@@ -122,7 +122,7 @@ isTySym t = tokKind t `elem` [TkVarSym, TkConSym, TkQVarSym, TkQConSym] || escap
 startsOperand :: Token -> Bool
 startsOperand t = case tokKind t of
   TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True; TkUnderscore -> True
-  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
+  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True; TkStrOpen -> True
   TkOpenBracket -> True; TkTick -> True; TkQuasiQuote -> True; TkSplice -> True
   TkThOpen -> True
   TkKeyword -> tokText t `elem` ["if", "match", "fn", "return", "while"]
@@ -479,7 +479,7 @@ pAttribute = node KAttribute $ do
   t <- cur
   let name = tokText t
       sp = Span (spanStart (tokSpan at)) (spanEnd (tokSpan t))
-  if not (isK TkVarId t) then unexpected "the name of an attribute" else do
+  if not (isK TkVarId t || isKw "foreign" t) then unexpected "the name of an attribute" else do
     bumpAs KName
     case lookup name attributeArgs of
       Nothing -> softError "syntax/unknown-attribute" sp
@@ -497,6 +497,7 @@ attributeArgs =
   [ ("inline", Nothing), ("noinline", Nothing), ("inlinable", Nothing)
   , ("specialize", Just pType)
   , ("deprecated", Just text)
+  , ("foreign", Just text)
   , ("overlapping", Nothing), ("overlappable", Nothing), ("overlaps", Nothing)
   , ("minimal", Just formula)
   , ("role", Just role)
@@ -543,7 +544,7 @@ checkMods what attrs canExport canOpaque mods = do
 -- ---------------------------------------------------------------------------
 -- Declarations shared by all declaration contexts
 
-data Where = AtTop | InClass | InInstance | InBlock
+data Where = AtTop | AtForeign | InClass | InInstance | InBlock
   deriving Eq
 
 -- | @letdecl | fndecl | fixity@.  Returns False (and
@@ -558,8 +559,8 @@ pCommonDecl place m mods = do
           void (pLet place m)
           pure True
       | isKw "fn" t -> do
-          checkMods (item "function") valueAttrs (place == AtTop) False mods
-          pFn place m
+          checkMods (item "function") (["foreign" | place == AtTop] ++ valueAttrs) (place == AtTop) False mods
+          pFn (if place == AtTop && any ((== "foreign") . fst) (mAttrs mods) then AtForeign else place) m
           pure True
       | tokKind t == TkKeyword, tokText t `elem` ["infix", "infixl", "infixr"] -> do
           checkMods "a fixity declaration" [] False False mods
@@ -682,7 +683,9 @@ pFn place m = do
       t1 <- peek 1
       t2 <- peek 2
       case () of
-        _ | isSym "=" t, isK TkOpenBrace t1, not (isK TkSpread t2) -> do
+        _ | place == AtForeign, isSym "=" t || opensHere TkOpenBrace t -> syntaxError "syntax/foreign-body"
+              "a function with `@foreign` is defined elsewhere and has no body here"
+          | isSym "=" t, isK TkOpenBrace t1, not (isK TkSpread t2) -> do
               softError "syntax/equals-block" (tokSpan t)
                 "a function whose body is a block has no `=`: `fn f(x) { … }`"
               node KEqRhs (bump >> pExpr)
@@ -701,7 +704,7 @@ pFn place m = do
                 "the `{` of a function body cannot start a new line: put it on the same line as the function head"
               bump
               pBlock BlockBody
-          | place == InClass -> pure ()
+          | place `elem` [InClass, AtForeign] -> pure ()
           | otherwise -> unexpected "a function body (`=` or `{`)"
 
 -- @'where' ctxlist@; the cursor is on the @where@.
@@ -784,7 +787,7 @@ checkFnAnnotations place = do
           others = [k | k <- kids, nodeKind k `elem` [KGenerics, KWhereConstraints]]
           missing = [p | p <- params, nodeKind p == KParam, not (annotated p)]
           nameSpan = listToMaybe [sp | k <- kids, nodeKind k `elem` [KName, KParenOp], Just sp <- [nodeSpan k]]
-          bodyless = place == InClass && not (any ((`elem` [KEqRhs, KEBlock, KERecordUpdate]) . nodeKind) kids)
+          bodyless = place `elem` [InClass, AtForeign] && not (any ((`elem` [KEqRhs, KEBlock, KERecordUpdate]) . nodeKind) kids)
       in case (missing, nameSpan) of
            (p : _, _) | hasRet || not (null others) || bodyless, Just sp <- nodeSpan p -> softError "syntax/partial-annotation" sp
              "this parameter needs a type: a function with a return type, type parameters or constraints has the types of all its parameters"
@@ -1357,8 +1360,9 @@ pStmt ctx = do
   t <- cur
   t1 <- peek 1
   t3 <- peek 3
+  ahead <- lookahead
   case () of
-    _ | isCtxKw "var" t, isVName t1, not (tokFirstOnLine t1) -> do
+    _ | isCtxKw "var" t, not (tokFirstOnLine t1), isVName t1 || tokWsBefore t1 && isJust (bareBinding (drop 1 ahead)) -> do
           checkMods "a variable" [] False False mods
           bump
           pPat
@@ -1414,7 +1418,7 @@ pExpr :: P ()
 pExpr = do
   m <- mark
   n <- exprSeq
-  when (n > 0) (wrapFrom m KEOpSeq)
+  when (n > 0) (wrapFrom m KEOpSeq >> checkPipe)
   setLast LExpr
 
 -- Returns the number of operators read.
@@ -1435,6 +1439,22 @@ exprSeq = go 0
               then sectionError t >> pure (n + 1)
               else go (n + 1)
           else checkAfterExpr >> pure n
+
+-- | @x |> f(a)@ is @f(a, x)@ and binds weaker than every operator.
+isPipe :: Token -> Bool
+isPipe t = tokKind t == TkVarSym && tokText t == "|>"
+
+-- Operators that are read together with their whole right side in practice:
+-- next to a pipe the reader cannot tell which comes first.
+checkPipe :: P ()
+checkPipe = do
+  c <- lastNode
+  case c of
+    Just n | nodeKind n == KEOpSeq, any isPipe (childTokens n)
+           , (t : _) <- [t | t <- childTokens n, tokText t `elem` [">>=", ">>", "=<<", "&", "<&>", ">>>", "<<<", ">=>", "<=<"]] ->
+      softError "syntax/pipe-mix" (tokSpan t)
+        ("`" <> tokText t <> "` next to `|>` needs parentheses: `|>` binds weaker than every operator, so this would be `(a " <> tokText t <> " b) |> f`")
+    _ -> pure ()
 
 -- Operators that are not available, or not in this position.
 checkOperator :: Token -> P ()
@@ -1702,6 +1722,7 @@ pRecordUpdate = do
               | isK TkComma c -> bump >> fields
               | otherwise -> pure ()
   checkSpreadSource
+  checkPaths
   where
     fields = do
       t <- cur
@@ -1713,16 +1734,35 @@ pRecordUpdate = do
           | isSym ".." t -> syntaxError "syntax/record-wildcard" wildcardText
           | isQVName t, isSym ":" t1 -> syntaxError "syntax/record-colon"
               "record construction and update use `=`: `{ ...p, steps = 0 }`; `:` is only for declaring a field's type"
-          | isQVName t, isTightSym "." t1 -> syntaxErrorAt "syntax/nested-field-update" (tokSpan t1)
-              "a record update names one field at a time: nest the updates, `{ ...r, a = { ...r.a, b = v } }`"
           | isQVName t -> do
               node KFieldBind $ do
                 bumpAs KName
+                path
                 e <- cur
-                when (isSym "=" e) (bump >> pExpr)
+                if isSym "=" e then bump >> pExpr
+                else when (isTightSym "." t1) $ unexpected "`=` and the new value of the field"
               c <- cur
               when (isK TkComma c) (bump >> fields)
           | otherwise -> unexpected "a field name"
+    -- the fields of `addr.city = …` after the first
+    path = do
+      d <- cur
+      f <- peek 1
+      when (isTightSym "." d) $ do
+        bump
+        if isVName f then bumpAs KName >> path else unexpected "a field name"
+    -- `addr` together with `addr.city`, or the same field twice
+    checkPaths = do
+      c <- lastNode
+      let binds = [ (map nodeName ns, b) | Just u <- [c], b <- childNodes u, nodeKind b == KFieldBind
+                  , let ns = [x | x <- childNodes b, nodeKind x == KName] ]
+          nodeName = T.concat . map tokText . nodeTokens
+      sequence_
+        [ softError "syntax/overlapping-update" sp
+            ("this update changes `" <> T.intercalate "." p <> "` twice: " <> (if p == q then "name every field once" else "either replace `" <> T.intercalate "." (shorter p q) <> "` or change fields inside of it"))
+        | ((p, b), i) <- zip binds [0 :: Int ..], Just sp <- [nodeSpan b]
+        , (q : _) <- [[q | (q, _) <- take i binds, p `isPrefixOf` q || q `isPrefixOf` p]] ]
+    shorter p q = if length p < length q then p else q
     -- post-parse check: a constructor is not a spread source
     checkSpreadSource = do
       c <- lastNode
@@ -1744,6 +1784,7 @@ pPrimary = do
     TkUnderscore -> bumpAs KEWild
     TkBacktick | not (escapedOperator t) -> bumpAs (if backtickIsCon t then KECon else KEVar)
     k | isLiteralKind k -> bumpAs KELit
+    TkStrOpen -> node KEInterp interpolated
     TkQuasiQuote -> bumpAs KEQuasiQuote
     TkSplice -> pSplice KESplice
     TkThOpen -> pQuote
@@ -1772,6 +1813,17 @@ pPrimary = do
           ("expected an expression, found the operator `" <> tokText t <> "`; operator sections are not available: write `x => x " <> tokText t <> " 1`")
       | otherwise -> syntaxError "syntax/expected-expression" ("expected an expression, found " <> describe t)
   where
+    interpolated = do
+      open <- cur
+      next <- peek 1
+      if tokKind next `elem` [TkStrMid, TkStrClose]
+        then bump >> syntaxErrorAt "syntax/empty-interpolation" (tokSpan next) "`${}` needs an expression: `${name}`; for the characters `${` in a string write `\\${`"
+        else groupOpen (unexpected "`}`") pExpr
+      end <- cur
+      case tokKind end of
+        TkStrMid | tokMatch open >= 0 -> interpolated
+        TkStrClose -> bump
+        _ -> pure ()
     -- Haskell notation where an expression is expected
     haskellForm x x1
       | isSym "\\" x, isKw "case" x1 = Just "Haskell's `\\case` is written `match { pat -> e }`"
@@ -1820,10 +1872,31 @@ pMatch = do
       wrapFrom m KEMatch
   where alts = pBraced pAlt
 
--- @alt ::= pat altrhs@
+-- @alt ::= pat {',' pat} altrhs@
 pAlt :: P ()
-pAlt = node KAlt $ do
-  pPat
+pAlt = do
+  node KAlt $ do
+    pPat
+    morePats
+    altRhs
+  c <- lastNode
+  case c of
+    Just n | (p : qs@(_ : _)) <- [x | x <- childNodes n, isPatKind (nodeKind x)] ->
+      let vars = sort . map tokText . patBinders
+      in sequence_
+           [ softError "syntax/alternative-variables" sp
+               "the patterns of one alternative have to bind the same variables, because the right side uses them whichever matches"
+           | q <- qs, vars q /= vars p, Just sp <- [nodeSpan q] ]
+    _ -> pure ()
+
+-- @{',' pat}@
+morePats :: P ()
+morePats = do
+  t <- cur
+  when (isK TkComma t) (bump >> pPat >> morePats)
+
+altRhs :: P ()
+altRhs = do
   t <- cur
   case () of
     _ | isSym "=>" t -> syntaxError "syntax/fat-arrow-in-alt" "a `match` alternative uses `->`: `pat -> e`; `=>` is only for lambdas"
@@ -1901,21 +1974,6 @@ checkSelf = do
       in mapM_ (\t -> softError "syntax/self-reference" (tokSpan t)
                   ("`" <> tokText t <> "` is the variable being defined here; give the new value another name")) (take 1 uses)
     Nothing -> pure ()
-
--- The variables an expression uses and does not bind itself, for plain
--- lambdas and alternatives.
-freeUses :: Node -> [Token]
-freeUses n = case nodeKind n of
-  KEVar -> [t | t <- childTokens n, tokKind t == TkVarId]
-  KELambda -> without (concatMap patBinders (concatMap paramPats (childNodes n))) (concatMap freeUses (childNodes n))
-  KAlt -> without (concatMap patBinders [p | p <- childNodes n, isPatKind (nodeKind p)]) (concatMap freeUses (childNodes n))
-  k | isPatKind k || isTypeKind k -> []
-  _ -> concatMap freeUses (childNodes n)
-  where
-    without bs = filter ((`notElem` map tokText bs) . tokText)
-    paramPats c | nodeKind c == KParamList = [p | q <- childNodes c, p <- childNodes q, isPatKind (nodeKind p)]
-                | isPatKind (nodeKind c) = [c]
-                | otherwise = []
 
 -- The `<-` or `=` of a qualifier, if the tokens run into one before the
 -- qualifier ends; bracket groups are skipped as a whole.

@@ -218,7 +218,9 @@ structure toks ctx = listArray (bounds toks) (go [(-1, 0)] Nothing (elems toks))
     go stack prev (t : rest) =
       let k = tokIndex t
           closes = isCloser (tokKind t) && tokMatch t >= 0
-          stack1 = if closes then popTo (tokMatch t) stack else stack
+          stack1 | closes = popTo (tokMatch t) stack
+                 | tokKind t == TkStrMid, (_ : outer@(_ : _)) <- stack = outer
+                 | otherwise = stack
           (o, item) = case stack1 of
             (f : _) -> f
             [] -> (-1, 0)
@@ -316,6 +318,7 @@ tokSpace ctx ws a b
       | ka == TkComma = Just (not (kb `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle]))
       | ka == TkSemi = Just True
       | ka == TkSpread = Just False
+      | ka `elem` [TkStrOpen, TkStrMid] || kb `elem` [TkStrMid, TkStrClose] = Just False
       | ka == TkThOpen || kb == TkThClose = Just True
       | ka `elem` [TkOpenParen, TkOpenBracket, TkTightLt] = Just False
       | kb `elem` [TkCloseParen, TkCloseBracket, TkCloseAngle] = Just False
@@ -626,7 +629,7 @@ layout opts normalise pr
             let back x | x > 0, eCom (els ! (x - 1)) == 2, not (IS.member x brks) = back (x - 1)
                        | otherwise = x
                 j = back i0
-            in if j <= 0 || IS.member j brks || not (breakSafe k) then Nothing else Just j
+            in if j <= 0 || IS.member j brks || not (breakSafe k) || any ((== KEInterp) . anKind) (cxAnc (ctx ! k)) then Nothing else Just j
         fresh ks = mapMaybe breakPoint ks
         candidates = filter (\(_, _, _, _, new) -> not (null new)) (lists ++ chains ++ typeChains ++ rhss ++ alternatives ++ elses)
 

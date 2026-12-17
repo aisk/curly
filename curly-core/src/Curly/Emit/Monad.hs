@@ -50,6 +50,7 @@ import Curly.Diagnostic
 import Curly.Emit.Piece
 import Curly.Lexer (isSymChar)
 import Curly.Position
+import Curly.StringLit
 import Curly.Token
 
 data EmitEnv = EmitEnv
@@ -197,6 +198,7 @@ respell t = case tokKind t of
   TkVarSym | tokText t == "!=" -> "/="
   TkQVarSym | ".!=" `T.isSuffixOf` tokText t -> T.dropEnd 2 (tokText t) <> "/="
   TkBacktick | symbolic (backtickBody t) -> backtickBody t
+  TkString -> T.concat (haskellStrings [tokText t])
   _ -> tokText t
   where
     -- a possibly qualified operator: the part after the last module qualifier

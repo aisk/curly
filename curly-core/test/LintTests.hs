@@ -68,10 +68,9 @@ ruleCases =
       ]
   , RuleCase "unit-call-pure"
       [ (block ["pure()"], [(2, 3)])
-      , ("fn f() = return()\n", [(1, 10)])
       ]
       [ block ["pure(())"]
-      , block ["return(x)"]
+      , block ["pure(x)"]
       , block ["M.pure()"]
       , block ["purely()"]
       ]
@@ -101,14 +100,30 @@ ruleCases =
         -- a field name is not a use
       , "fn f(x) {\n  let x = P { x = 1 }\n  x\n}\n"
       ]
-  , RuleCase "return-not-last"
-      [ (block ["return(1)", "pure(2)"], [(2, 3)])
+  , RuleCase "pure-not-last"
+      [ (block ["pure(1)", "pure(2)"], [(2, 3)])
       , (block ["when(c) {", "  pure(0)", "  log(1)", "}", "pure(2)"], [(3, 5)])
       ]
-      [ block ["step()", "return(1)"]
+      [ block ["step()", "pure(1)"]
       , block ["let x <- pure(1)", "pure(x)"]
-      , block ["M.return(1)", "pure(2)"]
-      , block ["returning(1)", "pure(2)"]
+      , block ["M.pure(1)", "pure(2)"]
+      , block ["purely(1)", "pure(2)"]
+      , block ["if (c) { return pure(1) }", "pure(2)"]
+      ]
+  , RuleCase "return-nothing"
+      [ (block ["if (c) { return [] }", "[x]"], [(2, 12)])
+      , (block ["if (c) { return mempty }", "x"], [(2, 12)])
+      ]
+      [ block ["if (c) { return [[]] }", "[x]"]
+      , block ["if (c) { return pure([]) }", "x"]
+      ]
+  , RuleCase "return-last"
+      [ (block ["step()", "return pure(1)"], [(3, 3)])
+      , ("let v = f(x => { return x })\n", [(1, 18)])
+      , (block ["forM_(xs) { x => return x }", "y"], [(2, 20)])
+      ]
+      [ block ["if (c) { return 1 }", "2"]
+      , block ["if (c) { return 1 } else { return 2 }"]
       ]
   , RuleCase "empty-parens"
       [ ("let v = f()()\n", [(1, 12)])
@@ -297,13 +312,14 @@ lintTests examples programs = testGroup "lint"
       [(lrCode r, lrName r, lrSeverity r) | r <- lintRules, "L" `T.isPrefixOf` lrCode r] @?=
         [ ("L1", "cons-as-annotation", SevError), ("L2", "let-call-unit", SevWarning)
         , ("L3", "unit-call-pure", SevError), ("L4", "shadowing-let", SevError)
-        , ("L5", "return-not-last", SevWarning), ("L6", "empty-parens", SevWarning)
+        , ("L5", "pure-not-last", SevWarning), ("L6", "empty-parens", SevWarning)
         , ("L7", "nullary-lambda", SevWarning), ("L10", "js-operator", SevWarning)
         , ("L11", "tuple-param-lambda", SevInfo), ("L12", "pure-block-statement", SevInfo)
         , ("L14", "pun-in-trailing-block", SevWarning), ("L16", "constraint-in-return-type", SevWarning)
         , ("L17", "glued-operator", SevWarning), ("L18", "no-exports", SevWarning)
         , ("L19", "curried-call", SevInfo), ("L20", "piped-division", SevWarning)
-        , ("L21", "comparison-as-type-arguments", SevWarning) ]
+        , ("L21", "comparison-as-type-arguments", SevWarning)
+        , ("L22", "return-nothing", SevWarning), ("L23", "return-last", SevWarning) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

@@ -127,7 +127,8 @@ ends ss = case reverse ss of
     KEIf -> sum (map (ends . branchStatements) bs) + (if length bs < 2 then 1 else 0)
       where bs = drop 1 (childNodes s)
     KEWhile | isForever s, not (or [efBreaks (effects (blockStatements b)) | b <- drop 1 (childNodes s)]) -> 0
-    KEMatch -> sum [ends (branchStatements b) | a <- childNodes s, nodeKind a == KAlt, b <- altBranches a]
+    -- an alternative with several patterns is written once for each
+    KEMatch -> sum [ends (branchStatements b) * length (filter (isPatKind . nodeKind) (childNodes a)) | a <- childNodes s, nodeKind a == KAlt, b <- altBranches a]
     _ -> 1
 
 -- | @while (True)@: it ends only with @break@.
@@ -240,7 +241,7 @@ statements cx0 need ss0 = earlier ss0 ++ go cx0 ss0
                 ("`" <> tokText t <> "` is defined below, and this is the one from outside: move the definition up, or choose another name")
             | nodeKind s `elem` [KSVar, KSLetElse] || nodeKind s == KDLet
             , let names = map tokText (concatMap patBinders (take 1 (childNodes s)))
-            , d <- g, u <- universe d, nodeKind u == KEVar, t <- childTokens u, tokText t `elem` names ]
+            , d <- g, t <- freeUses d, tokText t `elem` names ]
             ++ earlier rest
       (_ : rest) -> earlier rest
 
@@ -277,7 +278,7 @@ statement cx need s = case nodeKind s of
       [ mkError "syntax/used-before-definition" (tokSpan t)
           ("`" <> tokText t <> "` is being defined here: choose another name for the one or the other")
       | let names = map tokText (concatMap patBinders (filter (isPatKind . nodeKind) (childNodes s)))
-      , u <- universe e, nodeKind u == KEVar, t <- childTokens u, tokText t `elem` names ]
+      , t <- freeUses e, tokText t `elem` names ]
     expression' = concatMap (expression cx)
     conditions r = take (length (childNodes r) - 1) (childNodes r)
     branch b | nodeKind b == KEBlock = statements cx need (blockStatements b)

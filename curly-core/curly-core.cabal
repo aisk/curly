@@ -26,6 +26,7 @@ library
         Curly.Config
         Curly.Diagnostic
         Curly.Token
+        Curly.StringLit
         Curly.Lexer
         Curly.Cst
         Curly.Control

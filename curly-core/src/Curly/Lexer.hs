@@ -55,12 +55,13 @@ import Data.Array (Array, listArray, (!))
 import Data.Char
 import qualified Data.IntMap.Strict as IM
 import qualified Data.IntSet as IS
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
 import Curly.Diagnostic
 import Curly.Position
+import Curly.StringLit (isMultiline)
 import Curly.Token
 
 data LexResult = LexResult
@@ -111,7 +112,7 @@ isClosingToken :: Token -> Bool
 isClosingToken t = case tokKind t of
   TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True
   TkKeyword -> True; TkUnderscore -> True
-  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
+  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True; TkStrClose -> True
   TkCloseParen -> True; TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
   TkBacktick -> True
   TkQuasiQuote -> True; TkThClose -> True
@@ -209,7 +210,8 @@ step st = case T.uncons inp of
     | isSymChar c -> symbol st
     | isIdentStart c -> identifier st
     | isDigit c -> number st
-    | c == '"' -> stringLit st
+    | c == '"' -> let quotes = if "\"\"\"" `T.isPrefixOf` inp then "\"\"\"" else "\""
+                  in stringPart quotes (TkString, TkStrOpen) (T.length quotes) st
     | c == '\'' -> tickOrChar st
     | c == '`' -> backtick st
     | c == '(' -> emitTok TkOpenParen 1 st
@@ -217,6 +219,7 @@ step st = case T.uncons inp of
     | c == '[' -> emitTok TkOpenBracket 1 st
     | c == ']' -> emitTok TkCloseBracket 1 st
     | c == '{' -> emitTok TkOpenBrace 1 st
+    | c == '}', Just quotes <- interpolation st -> stringPart quotes (TkStrClose, TkStrMid) 1 st
     | c == '}' -> emitTok TkCloseBrace 1 st
     | c == ',' -> emitTok TkComma 1 st
     | c == ';' -> emitTok TkSemi 1 st
@@ -485,15 +488,32 @@ scanNumber t = case T.unpack (T.take 2 t) of
            (Just n, Nothing) -> (TkFloat, n)
            _ -> (TkInteger, n1)
 
-stringLit :: LS -> LS
-stringLit st = go 1 (T.drop 1 (lsInput st))
+-- The quotes of the string literal whose @${@ the next @}@ closes.
+interpolation :: LS -> Maybe Text
+interpolation st = case dropWhile ((`notElem` [TkOpenBrace, TkStrOpen]) . oKind) (lsStack st) of
+  (o : _) | oKind o == TkStrOpen -> Just (if isMultiline (oText o) then "\"\"\"" else "\"")
+  _ -> Nothing
+
+-- A string literal up to its end or to the next @${@, after the opening
+-- quotes or the @}@, which are @start@ characters.  The kinds are the ones
+-- for either end.
+stringPart :: Text -> (TokenKind, TokenKind) -> Int -> LS -> LS
+stringPart quotes (whole, part) start st = go start (T.drop start (lsInput st))
   where
-    unterminated n = emitTok TkString n $
-      addDiag (mkError "lex/unterminated-string" (spanOfLen st 1) "string literal has no closing `\"`") st
+    long = isMultiline quotes
+    outOfString s
+      | whole == TkString, Just "\"" <- interpolation s
+      , (above, o : rest) <- break ((== TkStrOpen) . oKind) (lsStack s) =
+          foldr reportUnclosed (s { lsStack = rest }) (o : filter ((/= TkTightLt) . oKind) above)
+      | otherwise = s
+    -- inside of a `${`, the quotes most likely were the end of the string around it
+    unterminated n = emitTok whole n $ outOfString $
+      addDiag (mkError "lex/unterminated-string" (spanOfLen st start) ("string literal has no closing `" <> quotes <> "`")) st
     go !n t = case T.uncons t of
       Nothing -> unterminated n
-      Just ('"', _) -> emitTok TkString (n + 1) st
-      Just ('\n', _) -> unterminated n
+      Just ('"', _) | quotes `T.isPrefixOf` t -> emitTok whole (n + T.length quotes) st
+      Just ('$', r) | "{" `T.isPrefixOf` r -> emitTok part (n + 2) st
+      Just ('\n', _) | not long -> unterminated n
       Just ('\\', r) -> case T.uncons r of
         Just (c, r')
           | isSpace c ->                                 -- string gap: \ whitespace \
@@ -577,7 +597,7 @@ backtickIsOperator t = maybe False (isSymChar . snd) (T.unsnoc (T.dropEnd 1 t))
 endsStatement :: LS -> Token -> Bool
 endsStatement st a = case tokKind a of
   TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True; TkUnderscore -> True
-  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
+  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True; TkStrClose -> True
   TkCloseParen -> not (IS.member (tokIndex a) (lsCondClose st))
   TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
   TkPragma -> True; TkQuasiQuote -> True; TkThClose -> True
@@ -595,7 +615,7 @@ continuesStatement kind text occ = case kind of
   TkComma -> True; TkSemi -> True; TkSpread -> True
   TkBacktick -> backtickIsOperator text
   TkCloseParen -> True; TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
-  TkThClose -> True
+  TkThClose -> True; TkStrMid -> True; TkStrClose -> True
   TkKeyword -> text `elem` ["else", "where", "deriving"]
   _ -> False
 
@@ -652,6 +672,9 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
   TkTightLt -> push (Open TkTightLt idx False (tokSpan tok) "<")
   TkThOpen -> push (Open TkThOpen idx False (tokSpan tok) (tokText tok))
   TkThClose -> close TkThOpen
+  TkStrOpen -> push string
+  TkStrMid -> let s = close TkStrOpen in s { lsStack = string { oText = quotes } : lsStack s }
+  TkStrClose -> close TkStrOpen
   TkCloseAngle -> case lsStack st of
     (o : rest) -> pair o (setStack rest st)
     [] -> st
@@ -664,6 +687,8 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
   _ -> st
   where
     idx = tokIndex tok
+    string = Open TkStrOpen idx False (tokSpan tok) (tokText tok)
+    quotes = maybe "" oText (listToMaybe (filter ((== TkStrOpen) . oKind) (lsStack st)))
     push o = st { lsStack = o : lsStack st }
     pair o s = s { lsMatch = IM.insert (oIndex o) idx (IM.insert idx (oIndex o) (lsMatch s))
                  , lsCondClose = if oCond o then IS.insert idx (lsCondClose s) else lsCondClose s }
@@ -672,7 +697,7 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
     close want =
       let st1 = popAngles st
           (above, found) = break ((== want) . oKind) (lsStack st1)
-          crossable = want == TkOpenBrace || all ((/= TkOpenBrace) . oKind) above
+          crossable = want `elem` [TkOpenBrace, TkStrOpen] || all ((`notElem` [TkOpenBrace, TkStrOpen]) . oKind) above
       in case found of
            (o : rest) | crossable -> pair o (setStack rest (foldr unclosed st1 above))
            _ -> addDiag (mkError "lex/unmatched-bracket" (tokSpan tok)
@@ -682,7 +707,7 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
       | otherwise = reportUnclosed o s
 
 reportUnclosed :: Open -> LS -> LS
-reportUnclosed o = addDiag (mkError "lex/unclosed-bracket" (oSpan o) ("`" <> oText o <> "` has no matching closing bracket"))
+reportUnclosed o = addDiag (mkError "lex/unclosed-bracket" (oSpan o) (if oKind o == TkStrOpen then "a `${` in this string has no matching `}`" else "`" <> oText o <> "` has no matching closing bracket"))
 
 -- ---------------------------------------------------------------------------
 -- End of input and the post-pass (matching table, LAM, wsAfter)

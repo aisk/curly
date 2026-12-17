@@ -55,7 +55,10 @@ data TokenKind
   | TkInteger
   | TkFloat
   | TkChar
-  | TkString
+  | TkString         -- ^ also in triple quotes; a literal with @${e}@ is the three kinds below
+  | TkStrOpen        -- ^ from the opening quote to the first @${@
+  | TkStrMid         -- ^ from a @}@ to the next @${@; closes and opens
+  | TkStrClose       -- ^ from the last @}@ to the closing quote
   | TkVarSym         -- ^ operator not starting with @:@ (including @-@, @.@, @!@, @~@)
   | TkConSym         -- ^ operator starting with @:@
   | TkReservedOp     -- ^ @=  :  |  <-  ->  =>  \@  \\  ..@
@@ -134,10 +137,10 @@ isLiteralKind :: TokenKind -> Bool
 isLiteralKind k = k `elem` [TkInteger, TkFloat, TkChar, TkString]
 
 isCloser :: TokenKind -> Bool
-isCloser k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose]
+isCloser k = k `elem` [TkStrClose, TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose]
 
 isOpener :: TokenKind -> Bool
-isOpener k = k `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkThOpen]
+isOpener k = k `elem` [TkStrOpen, TkStrMid, TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkThOpen]
 
 tokIs :: TokenKind -> Token -> Bool
 tokIs k t = tokKind t == k

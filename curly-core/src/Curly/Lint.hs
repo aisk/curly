@@ -25,7 +25,7 @@
 -- [@L17 glued-operator@]         an unknown operator that starts with @=>@, @->@, @<-@ or @=@: @x=>-x@
 -- [@L18 no-exports@]             a module with a header that exports nothing
 -- [@L19 curried-call@]           (info) @g(a)(b)@
--- [@L20 piped-division@]         @n & div(2)@: the piped value is the last argument
+-- [@L20 piped-division@]         @n |> div(2)@: the piped value is the last argument
 -- [@L21 comparison-as-type-arguments@] @f(a\<b, c>(d))@: two comparisons without white space
 -- [@L22 return-nothing@]         @return []@, @return mempty@: the empty result, not "no result"
 -- [@L23 return-last@]            @return e@ as the last statement of a function
@@ -68,7 +68,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 
 import Curly.Control (isPlain)
-import Curly.Cst
+import Curly.Cst hiding (freeUses)
 import Curly.Diagnostic
 import Curly.Parser
 import Curly.Position
@@ -105,7 +105,7 @@ lintRules =
   , LintRule "L17" "glued-operator" SevWarning "x=>-x has the operator =>-, not a lambda: a space is missing"
   , LintRule "L18" "no-exports" SevWarning "a module without any export is of no use to other modules"
   , LintRule "L19" "curried-call" SevInfo "g(a)(b) is g(a, b)"
-  , LintRule "L20" "piped-division" SevWarning "n & div(2) is div(2, n): the piped value comes last"
+  , LintRule "L20" "piped-division" SevWarning "n |> div(2) is div(2, n): the piped value comes last"
   , LintRule "L21" "comparison-as-type-arguments" SevWarning "f(a<b, c>(d)) reads a<b, c> as type arguments"
   , LintRule "L22" "return-nothing" SevWarning "return [] gives the empty list as the result of the function"
   , LintRule "L23" "return-last" SevWarning "return at the end of a function does nothing: write the value"
@@ -484,9 +484,9 @@ pipedDivision :: Node -> [Finding]
 pipedDivision sq =
   [ Finding "piped-division" (spanOf call)
       ("the piped value is the last argument: this is `" <> nodeText f <> "(" <> nodeText a <> ", x)`, not `" <> nodeText f <> "(x, "
-        <> nodeText a <> ")`; write `& (x => " <> nodeText f <> "(x, " <> nodeText a <> "))`")
+        <> nodeText a <> ")`; write `|> (x => " <> nodeText f <> "(x, " <> nodeText a <> "))`")
   | (CTok op, CNode call) <- zip (nodeChildren sq) (drop 1 (nodeChildren sq))
-  , tokText op `elem` ["&", "<&>"]
+  , tokText op `elem` ["|>", "&", "<&>"]
   , Just (f, _, [a]) <- [callParts call]
   , Just t <- [plainVar f], tokText t `elem` ["div", "mod", "quot", "rem", "divMod", "quotRem", "shiftL", "shiftR"]
   ]
