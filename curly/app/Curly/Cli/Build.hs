@@ -60,9 +60,9 @@ import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
 import Curly.Check (sourceHashPrefix)
 import Curly.Cli.Common
 import Curly.Cli.Watch
+import Curly.Config (Config (..))
 import Curly.Emit
 import Curly.Lint
-import Curly.Pragma (extensionOption, extensionOptionHelp)
 import Paths_curly (version)
 
 data LinePath = LineRelative | LineAbsolute deriving Eq
@@ -79,11 +79,10 @@ data Options = Options
   , optPositions   :: Positions
   , optQuiet       :: Bool
   , optLint        :: LintConfig
-  , optExtensions  :: [Text]      -- ^ @-X@, in the order given
   }
 
 defaultOptions :: Options
-defaultOptions = Options [] "gen" False False False LineRelative TargetSource PositionsFull False defaultLintConfig []
+defaultOptions = Options [] "gen" False False False LineRelative TargetSource PositionsFull False defaultLintConfig
 
 usage :: String
 usage = unlines $
@@ -107,15 +106,11 @@ usage = unlines $
   , "                           full: exact lines and columns (default); header: only the"
   , "                           LINE pragma at the top (for haddock's hyperlinked source)"
   , "  -q, --quiet              do not list the files written"
-  ] ++ extensionOptionHelp ++ lintOptionsHelp
+  ] ++ lintOptionsHelp
 
 parseOptions :: [String] -> Options -> Either String Options
 parseOptions args o = case args of
-  [] -> Right o { optSourceDirs = if null (optSourceDirs o) then ["src"] else reverse (optSourceDirs o)
-                , optExtensions = reverse (optExtensions o) }
-  _ | Just result <- extensionOption args -> case result of
-        Right (e, r) -> parseOptions r o { optExtensions = e : optExtensions o }
-        Left msg -> Left msg
+  [] -> Right o { optSourceDirs = if null (optSourceDirs o) then ["src"] else reverse (optSourceDirs o) }
   ("--check" : r) -> parseOptions r o { optCheck = True }
   ("--watch" : r) -> parseOptions r o { optWatch = True }
   ("--check-output" : r) -> parseOptions r o { optCheckOutput = True }
@@ -140,11 +135,11 @@ parseOptions args o = case args of
     stripPrefix' p s = if p `isPrefixOf` s then Just (drop (length p) s) else Nothing
 
 optionsLine :: Options -> Text
-optionsLine o = T.unwords $
+optionsLine o = T.unwords
   [ "line-path=" <> (if optLinePath o == LineRelative then "relative" else "absolute")
   , "line-target=" <> (if optLineTarget o == TargetSource then "source" else "self")
   , "positions=" <> (if optPositions o == PositionsFull then "full" else "header")
-  ] ++ [ "extensions=" <> T.intercalate "," (optExtensions o) | not (null (optExtensions o)) ]
+  ]
 
 -- ---------------------------------------------------------------------------
 
@@ -278,7 +273,8 @@ generate opts u = do
   linePath <- case optLinePath opts of
     LineRelative -> pure target
     LineAbsolute -> toPosix <$> makeAbsolute target
-  let emitOpts = (defaultEmitOptions (T.pack linePath)) { eoPositions = optPositions opts, eoExtensions = optExtensions opts }
+  config <- projectConfig (uSource u)
+  let emitOpts = (defaultEmitOptions (T.pack linePath)) { eoPositions = optPositions opts, eoOverloadedStrings = cfgOverloadedStrings config }
       hash = sourceHash bytes
   result <- translate (optLint opts) (optCheckOutput opts) (uSource u) emitOpts (src, valid)
   pure $ case result of

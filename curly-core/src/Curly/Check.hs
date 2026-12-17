@@ -11,16 +11,12 @@
 -- What is checked, by rule identifier:
 --
 -- [@E1/header@]            the first physical line is the @LINE 1@ pragma with the expected path
---                          (under @CPP@ a @\#line 1@ directive, which the line of the automatic
---                          @LANGUAGE@ pragma may precede)
 -- [@E1/line-own-line@]     a @LINE@ pragma shares its physical line with something else
 -- [@E1/line-path@]         a @LINE@ pragma has another path than the header, or is malformed
 -- [@E1/token-line@]        an identifier or literal of the source is nowhere on its source line
 -- [@E2/column-number@]     @COLUMN n@ with @n < 1@, or a malformed @COLUMN@ pragma
 -- [@E2/layout-brace@]      something stands between a layout keyword and its @{@, or there is no @{@
---                          (@mdo@ and @rec@ are layout keywords only if the file header of the output
---                          switches on @RecursiveDo@, or @Arrows@ for @rec@; elsewhere they are names)
--- [@E3/comment@]           a comment that is neither a Haddock comment of the source nor inside a raw block
+-- [@E3/comment@]           a comment that is not a documentation comment of the source
 -- [@E9/record-update@]     a record update of a non-variable without parentheses, or one that became a construction
 -- [@E11/cases@]            a lambda parameter named @cases@ directly after the backslash
 --
@@ -36,7 +32,6 @@ module Curly.Check
   ( Violation (..)
   , CheckOptions (..)
   , checkOutput
-  , checkOutputWith
   , renderViolation
   , sourceHashPrefix
   ) where
@@ -80,11 +75,10 @@ sourceHashPrefix = "-- curly-source-hash: "
 -- Facts about the source
 
 data Facts = Facts
-  { fTokens      :: [Token]
-  , fRaw         :: [((Int, Int), (Int, Int))]   -- mapped [start, end) of raw blocks
-  , fDocs        :: S.Set (Int, Int)             -- positions of Haddock comments
+  { fTokens      :: [Token]                      -- identifiers and literals the output has too
+  , fQuasi       :: [((Int, Int), (Int, Int))]   -- [start, end) of quasi-quotes
+  , fDocs        :: S.Set (Int, Int)             -- positions of documentation comments
   , fUpdates     :: [(Bool, (Int, Int))]         -- record updates: simple source?, first field name
-  , fFnCases     :: !Int                         -- number of `fn { }` expressions
   }
 
 startOf, endOf :: Token -> (Int, Int)
@@ -93,20 +87,25 @@ endOf t = let p = spanEnd (tokSpan t) in (posLine p, posCol p)
 
 facts :: ParseResult -> Facts
 facts parsed = Facts
-  { fTokens = toks
-  , fRaw = [(startOf t, endOf t) | t <- toks, tokKind t `elem` [TkRawHs, TkQuasiQuote]]
+  { fTokens = [t | n <- nodes, nodeKind n `notElem` keywordKinds, t <- childTokens n, checked t]
+  , fQuasi = [(startOf t, endOf t) | t <- toks, tokKind t == TkQuasiQuote]
   , fDocs = S.fromList
       [ (posLine p, posCol p)
-      | t <- toks, tr <- tokLeading t ++ tokTrailing t
-      , triviaKind tr `elem` [TrDocLine, TrDocAfter, TrDocBlock]
+      | t <- toks, tr <- tokLeading t ++ tokTrailing t, triviaKind tr == TrDocLine
       , let p = spanStart (triviaSpan tr) ]
   , fUpdates = mapMaybe update nodes
-  , fFnCases = length [() | n <- nodes, nodeKind n == KEFnCases]
   }
   where
     toks = elems (parseTokenArray parsed)
+    checked t = isIdentKind (tokKind t) || isLiteralKind (tokKind t) || tokKind t == TkBacktick
+    -- the identifiers directly below these are contextual keywords
+    keywordKinds = [KModuleHeader, KModifiers, KAttribute, KImport, KDeriving, KDDeriving, KDTypeFamily]
     nodes = allNodes (parseTree parsed)
-    allNodes n = n : concatMap allNodes (childNodes n)
+    -- attributes become pragmas, whose arguments are not looked for
+    allNodes n = n : concatMap allNodes [c | c <- childNodes n, nodeKind c /= KAttribute, not (unnamed n c)]
+    -- a method without a body is a signature, and that does not name the parameters
+    unnamed n c = nodeKind c == KParamList && nodeKind n == KDFn
+      && not (any ((`elem` [KEqRhs, KEBlock]) . nodeKind) (childNodes n))
     update n = case nodeChildren n of
       (CTok _ : CTok _ : CNode src : rest) | nodeKind n == KERecordUpdate ->
         case [t | CNode f <- rest, nodeKind f == KFieldBind, Just t <- [firstToken f]] of
@@ -124,44 +123,29 @@ facts parsed = Facts
 -- The checker
 
 checkOutput :: CheckOptions -> Text -> Text -> [Violation]
-checkOutput = checkOutputWith []
-
--- | 'checkOutput' for a file that was translated with extensions given from
--- outside (@-X@ on the command line).
-checkOutputWith :: [Text] -> CheckOptions -> Text -> Text -> [Violation]
-checkOutputWith given opts source output = concat
-  [ header, linePragmas, lineDirectives, columnPragmas, tokenPositions, layoutBraces, comments
-  , updates, casesParams ]
+checkOutput opts source output = concat
+  [ header, linePragmas, columnPragmas, tokenPositions, layoutBraces, comments, updates, casesParams ]
   where
-    parsed = parseModuleWith given source
+    parsed = parseModule source
     f = facts parsed
-    on e = S.member e (parseExtensions parsed)
-    cpp = on "CPP"
-    -- the lexical modes of the output are those of the source
-    lexOptions = defaultHsLexOptions
-      { hsCpp = cpp, hsQuasiQuotes = on "QuasiQuotes"
-      , hsThQuotes = on "TemplateHaskell" || on "TemplateHaskellQuotes"
-      , hsUnboxed = on "UnboxedTuples" || on "UnboxedSums", hsMultiline = on "MultilineStrings"
-      , hsMagicHash = on "MagicHash" }
     full = coPositions opts == PositionsFull
     outLines = T.splitOn "\n" output
     physLine n = case drop (n - 1) outLines of
       (l : _) -> l
       [] -> ""
 
-    -- The extensions of the output's own header decide which words are
-    -- reserved: its LANGUAGE pragmas and -X options, as GHC reads them, up
-    -- to the first token of the module.
+    -- The header of the output says which extensions that change the tokens
+    -- are on.
     switches = concat
       [ extensionSwitches (hsText t)
-      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex lexOptions output)
+      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex defaultHsLexOptions output)
       , hsKind t == HsPragma ]
-    allToks = hsLex lexOptions
-      { hsRecursiveDo = switchedOn "RecursiveDo" switches, hsArrows = switchedOn "Arrows" switches } output
-    inRaw t = any (\(s, e) -> (hsLine t, hsCol t) >= s && (hsLine t, hsCol t) < e) (fRaw f)
-    -- what GHC's parser sees, with the raw blocks taken out
+    allToks = hsLex defaultHsLexOptions
+      { hsQuasiQuotes = switchedOn "QuasiQuotes" switches, hsThQuotes = switchedOn "TemplateHaskell" switches } output
+    inQuasi t = any (\(s, e) -> (hsLine t, hsCol t) >= s && (hsLine t, hsCol t) < e) (fQuasi f)
+    -- what GHC's parser sees, with the quasi-quotes taken out
     code = [t | t <- allToks, not (hsIsTrivia t)]
-    codeOut = filter (not . inRaw) code
+    codeOut = filter (not . inQuasi) code
     at = M.fromListWith (++) [((hsLine t, hsCol t), [t]) | t <- code]
     byLine = M.fromListWith S.union [(hsLine t, S.singleton (hsText t)) | t <- code]
     indexOf = M.fromList (zip (map hsOffset codeOut) [0 :: Int ..])
@@ -172,24 +156,11 @@ checkOutputWith given opts source output = concat
     special s t = hsKind t == HsSpecial && hsText t == s
     violation rule t msg = Violation rule (hsPhysLine t) msg
 
-    expectedHeader
-      | cpp = "#line 1 \"" <> coLinePath opts <> "\""
-      | otherwise = "{-# LINE 1 \"" <> coLinePath opts <> "\" #-}"
-    -- under CPP the automatic LANGUAGE pragma has the first line to itself
-    headerLine
-      | cpp, "{-# LANGUAGE " `T.isPrefixOf` physLine 1, "#-}" `T.isSuffixOf` physLine 1 = 2
-      | otherwise = 1 :: Int
+    expectedHeader = "{-# LINE 1 \"" <> coLinePath opts <> "\" #-}"
 
     -- E1 -------------------------------------------------------------------
 
-    header = [ Violation "E1/header" 1 ("the first line must be " <> expectedHeader) | physLine headerLine /= expectedHeader ]
-    lineDirectives = concat
-      [ case hsLineDirective t of
-          Just (_, path) -> concat
-            [ [ violation "E1/line-path" t "the path of `#line` differs from the file header" | path /= coLinePath opts ]
-            ]
-          Nothing -> [violation "E1/line-path" t "malformed `#line` directive (it must be a line number followed by a quoted file name)"]
-      | t <- allToks, hsKind t == HsCppLine, "line" `T.isPrefixOf` T.stripStart (T.drop 1 (hsText t)) ]
+    header = [ Violation "E1/header" 1 ("the first line must be " <> expectedHeader) | physLine 1 /= expectedHeader ]
 
     linePragmas = concat
       [ concat
@@ -215,15 +186,12 @@ checkOutputWith given opts source output = concat
     tokenPositions = concatMap one (if full then fTokens f else [])
       where
         one t
-          | not (isIdentKind k || isLiteralKind k || k `elem` [TkBacktick, TkLabel, TkImplicitParam]) = []
           | any (`S.member` M.findWithDefault S.empty l byLine) texts = []
           | otherwise = [Violation "E1/token-line" 0 (describe <> " is not on its source line")]
           where
             k = tokKind t
             (l, c) = startOf t
             texts | k == TkBacktick = [backtickBody t]
-                  -- the name of a label or an implicit parameter follows its symbol
-                  | k `elem` [TkLabel, TkImplicitParam] = [T.drop 1 (tokText t)]
                   | otherwise = [tokText t]
             describe = "`" <> tokText t <> "` (source " <> T.pack (show l) <> ":" <> T.pack (show c) <> ")"
 
@@ -234,7 +202,7 @@ checkOutputWith given opts source output = concat
           _ | any (special "{") (take 1 (dropWhile hsIsTrivia rest)) ->
                 [violation "E2/layout-brace" t ("`" <> hsText t <> "` is separated from its `{` by a pragma or comment")]
             | otherwise -> [violation "E2/layout-brace" t ("`" <> hsText t <> "` is not followed by an explicit `{`")]
-      | (prev, t, rest) <- contexts allToks, not (inRaw t), not (hsIsTrivia t), hsLayoutKeyword prev t ]
+      | (prev, t, rest) <- contexts allToks, not (inQuasi t), not (hsIsTrivia t), hsLayoutKeyword prev t ]
 
     contexts ts = go Nothing ts
       where
@@ -248,12 +216,14 @@ checkOutputWith given opts source output = concat
     isDoc t
       | full = S.member (hsLine t, hsCol t) (fDocs f)
       | otherwise = S.member (hsLine t) (S.map fst (fDocs f))
+    -- the title of a section, which stands in the export list
+    isSection t = any (`T.isPrefixOf` hsText t) ["-- *", "{-*"]
     comments = concat
       [ [ violation "E3/comment" t "the output contains a comment that does not come from the source (two tokens formed a comment delimiter)"
-        | hsIsComment t, not (inRaw t), not (isDoc t)
+        | hsIsComment t, not (inQuasi t), not (isDoc t), not (isSection t)
         , not (sourceHashPrefix `T.isPrefixOf` hsText t && hsOffset t > lastCode) ]
         ++ [ violation "E3/comment" t "the output forms a `-}`"
-           | hsKind t `elem` [HsVarSym, HsConSym], "-" `T.isSuffixOf` hsText t, not (inRaw t)
+           | hsKind t `elem` [HsVarSym, HsConSym], "-" `T.isSuffixOf` hsText t, not (inQuasi t)
            , (n : _) <- [next], special "}" n, hsOffset n == hsEndOffset t ]
       | (_, t, next) <- contexts allToks ]
 
@@ -262,7 +232,7 @@ checkOutputWith given opts source output = concat
     updates
       | not full = []
       | otherwise = concat
-          [ case [t | t <- M.findWithDefault [] pos at, not (inRaw t)] of
+          [ case [t | t <- M.findWithDefault [] pos at, not (inQuasi t)] of
               (t : _) -> case (before t 1, before t 2) of
                 (Just b, Just s)
                   | not (special "{" b) -> []
@@ -276,10 +246,10 @@ checkOutputWith given opts source output = concat
 
     -- E11 ------------------------------------------------------------------
 
-    -- `\cases` may only come from `fn { }`: any other backslash that touches
-    -- an identifier `cases` is a lambda parameter GHC misreads.
+    -- curly never writes `\cases`: a backslash that touches an identifier
+    -- `cases` is a lambda parameter GHC misreads.
     casesParams =
       let glued = [ t | (Just p, t, _) <- contexts codeOut, hsText p == "\\", hsText t == "cases"
                       , hsEndOffset p == hsOffset t ]
       in [ violation "E11/cases" t "a lambda parameter named `cases` directly follows `\\`, which GHC reads as `\\cases`"
-         | t <- drop (fFnCases f) glued ]
+         | t <- glued ]

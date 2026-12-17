@@ -28,7 +28,6 @@ import System.IO (hPutStrLn, stderr)
 import Curly.Cli.Build (curlyFiles)
 import Curly.Cli.Common
 import Curly.Format
-import Curly.Pragma (extensionOption, extensionOptionHelp)
 
 data Mode = ToStdout | InPlace | Check
   deriving Eq
@@ -37,12 +36,11 @@ data Options = Options
   { optMode       :: Mode
   , optStdin      :: Bool
   , optPaths      :: [FilePath]
-  , optExtensions :: [Text]
   , optWidth      :: Int
   }
 
 usage :: String
-usage = unlines $
+usage = unlines
   [ "usage: curly fmt [OPTIONS] FILE|DIR..."
   , "       curly fmt --stdin [OPTIONS]"
   , ""
@@ -56,12 +54,12 @@ usage = unlines $
   , "      --stdin              read the source from standard input and write the"
   , "                           result to standard output (with --check: compare only)"
   , "      --width N            the line width to aim at (default: 100)"
-  ] ++ extensionOptionHelp
+  ]
 
 fmtCommand :: [String] -> IO ()
 fmtCommand args
   | any (`elem` ["--help", "-h"]) args = putStr usage
-  | otherwise = case parseOptions args (Options ToStdout False [] [] (fmtWidth defaultFormatOptions)) of
+  | otherwise = case parseOptions args (Options ToStdout False [] (fmtWidth defaultFormatOptions)) of
       Left bad -> die' ("fmt: " ++ bad)
       Right opts
         | optStdin opts, not (null (optPaths opts)) -> die' "fmt: --stdin takes no files"
@@ -86,11 +84,7 @@ fmtCommand args
             when (not (and oks)) (exitWith (ExitFailure 1))
 
 parseOptions :: [String] -> Options -> Either String Options
-parseOptions [] o = Right o { optPaths = reverse (optPaths o), optExtensions = reverse (optExtensions o) }
-parseOptions args o
-  | Just result <- extensionOption args = case result of
-      Right (e, r) -> parseOptions r o { optExtensions = e : optExtensions o }
-      Left msg -> Left msg
+parseOptions [] o = Right o { optPaths = reverse (optPaths o) }
 parseOptions (a : r) o
   | a `elem` ["-w", "--write"] = mode InPlace
   | a == "--check" = mode Check
@@ -111,7 +105,7 @@ one opts file (src, valid)
   | not valid = do
       hPutStrLn stderr (file ++ ":1:1: error: [io/invalid-utf8]\n    the source file is not valid UTF-8")
       pure False
-  | otherwise = case formatSource defaultFormatOptions { fmtExtensions = optExtensions opts, fmtWidth = optWidth opts } src of
+  | otherwise = case formatSource defaultFormatOptions { fmtWidth = optWidth opts } src of
       Left err -> TIO.hPutStr stderr (renderFormatError file src err) >> pure False
       Right out -> case optMode opts of
         ToStdout -> BS.putStr (TE.encodeUtf8 out) >> pure True

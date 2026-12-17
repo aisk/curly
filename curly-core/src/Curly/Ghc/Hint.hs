@@ -148,9 +148,11 @@ rules =
   , ("hint/kind-annotation", kindAnnotation)
   , ("hint/binder-list", binderList)
   , ("hint/trailing-block", trailingBlock)
-  , ("hint/hole-in-argument", holeInArgument)
+  , ("hint/hole", hole)
   , ("hint/extension", extension)
-  , ("hint/placeholder", placeholder)
+  , ("hint/not-stock-derivable", notStockDerivable)
+  , ("hint/failed-pattern", failedPattern)
+  , ("hint/tuple-parameter", tupleParameter)
   ]
 
 -- A mismatch between @m a@ and @a@ at a use of a variable that
@@ -228,8 +230,7 @@ fieldAccess s = do
     _ -> Nothing
   pure (T.concat
     [ "`", receiver, ".", name, "` is record field access: it needs a field `", name, "` in the type of `", receiver
-    , "`. There are no method calls; a function is applied as `", name, "(", receiver, ")`, or `", receiver, " & ", name
-    , "` with `&` from Data.Function." ])
+    , "`. There are no method calls; a function is applied as `", name, "(", receiver, ")`." ])
 
 -- An operator that is not in scope and has another name in Haskell.
 operatorName :: Site -> Maybe Text
@@ -242,18 +243,18 @@ operatorName s = do
 
 operatorNames :: [(Text, Text)]
 operatorNames =
-  [ ("!=", notEqual), ("!==", notEqual), ("<>=", notEqual)
+  [ ("!==", notEqual), ("<>=", notEqual)
   , ("===", "equality is `==`.")
-  , ("%", "the remainder is a function: ``a `mod` b`` or ``a `rem` b`` (they differ for negative numbers); `mod(a, b)` works too.")
+  , ("%", "the remainder is a function: `mod(a, b)` or `rem(a, b)` (they differ for negative numbers).")
   , ("<<", "a left shift is `shiftL(a, n)` from Data.Bits.")
   , (">>>", "a right shift is `shiftR(a, n)` from Data.Bits.")
   , ("??", "a default for a `Maybe` is `fromMaybe(def, m)` from Data.Maybe; the first of two `Maybe`s is `a <|> b` from Control.Applicative.")
   , ("?.", "there is no optional chaining; apply a function inside a `Maybe` with `fmap(f, m)` or `f <$> m`.")
   , ("|>", "the pipe that passes a value to a function is `&` from Data.Function.")
-  , ("<|", "application without parentheses is `$`.")
+  , ("<|", "a function is applied with parentheses: `f(x)`.")
   ] ++ [(op, assignment) | op <- ["+=", "-=", "*=", "&&=", "||=", "??=", "++="]]
   where
-    notEqual = "inequality is `/=`."
+    notEqual = "inequality is `!=`."
     assignment = "there is no assignment: a binding never changes. Bind the new value to a new name with `let`, or keep the state in a reference such as `IORef` and use `modifyIORef`."
 
 -- `+` on strings or lists.
@@ -330,8 +331,8 @@ binderList s = do
       name = maybe "" text (listToMaybe [c | c <- childNodes fn, nodeKind c == KName])
   if var `elem` bound then Nothing else Just ()
   pure (T.concat
-    [ "`fn ", name, "<", T.intercalate ", " bound, ">` has a binder list, so its signature starts with `forall` "
-    , "and the list has to name every type variable of the annotations. Add `", var, "`: `<"
+    [ "`fn ", name, "<", T.intercalate ", " bound, ">` declares its type variables, "
+    , "and the list has to name every one the types mention. Add `", var, "`: `<"
     , T.intercalate ", " (bound ++ [var]), ">`, or leave the list out." ])
 
 -- A value applied to a block: `p { ... }` meant as a record update.
@@ -348,91 +349,70 @@ trailingBlock s = do
     [ "`", text callee, " { ... }` is a call with a trailing block: the block is passed to `", text callee
     , "` as an argument. A record update is written `{ ...", text callee, ", field = value }`." ])
 
--- A typed hole from a `_` inside an argument.
-holeInArgument :: Site -> Maybe Text
-holeInArgument s = do
+-- A typed hole from a `_` in an expression.
+hole :: Site -> Maybe Text
+hole s = do
   if says "Found hole" s then Just () else Nothing
   tok <- siteToken s
   if tokKind tok == TkUnderscore then Just () else Nothing
-  case sitePath s of
-    (wild : parent : _)
-      | nodeKind wild == KEWild, nodeKind parent /= KArgList, isJust (enclosing KArgList s) ->
-          Just "`_` stands for a parameter only when it is a whole argument, as in `f(_, 1)`; inside a larger expression it is a typed hole. Write a section such as `(+ 1)` or a lambda such as `x => x + 1`."
-    _ -> Nothing
+  Just "`_` in an expression is a typed hole: GHC reports the type that is missing there. It does not stand for a parameter; write a lambda such as `x => x + 1`."
 
 -- A message that asks for a language extension.
 extension :: Site -> Maybe Text
 extension s = do
   ext <- listToMaybe (wanted (message s))
-  let construct
-        | ext /= "ScopedTypeVariables" = Nothing
-        | Just _ <- enclosing KPSig s = Just "a type annotation inside a pattern"
-        | Just _ <- enclosing KParam s, Just _ <- enclosing KELambda s = Just "a type annotation on a lambda parameter"
-        | otherwise = Nothing
-      included
-        | ext `elem` ghc2021 = " The language `GHC2021` includes it."
-        | otherwise = ""
-  pure (T.concat
-    [ maybe "this" id construct, " needs the extension `", ext, "`, which curly does not switch on by itself. "
-    , "Put `{-# LANGUAGE ", ext, " #-}` at the top of the file, or name it under `default-extensions` in the cabal file."
-    , included ])
+  if ext == "OverloadedStrings"
+    then Just "string literals have the type `String`. To use them as `Text` as well, put `overloaded-strings = true` into curly.toml."
+    else Just (T.concat
+      [ "the language extensions of curly are fixed and `", ext, "` is not one of them: write what needs it in a Haskell module of the same package." ])
   where
     -- the extension names in the sentences GHC uses to suggest one
     wanted m
-      | any (`T.isInfixOf` m) cues = [w | w <- map (T.dropAround (not . isAlphaNum)) (T.words m), isExtensionName w]
+      | any (`T.isInfixOf` m) cues = [w | w <- map (T.dropAround (not . isAlphaNum)) (T.words m), w `elem` extensionNames]
       | otherwise = []
     cues = ["intended to use", "Use ", "use ", "Enable ", "enable ", "enabling ", " with ", "extension"]
-    isExtensionName w = w `elem` extensionNames
-    ghc2021 = ["ScopedTypeVariables", "TypeApplications", "KindSignatures", "FlexibleContexts", "FlexibleInstances"
-              , "MultiParamTypeClasses", "RankNTypes", "TypeOperators", "ExistentialQuantification"
-              , "StandaloneKindSignatures", "ConstraintKinds", "DeriveFunctor", "DeriveGeneric", "DeriveTraversable"
-              , "DeriveFoldable", "GeneralizedNewtypeDeriving", "InstanceSigs", "PolyKinds", "ConstrainedClassMethods" ]
 
--- | The extensions curly leaves to the user (see the list of the automatic
--- @LANGUAGE@ pragma in the language description) and that GHC suggests in
--- its messages.
+-- | The extensions GHC suggests in its messages and curly does not have on.
 extensionNames :: [Text]
 extensionNames =
-  [ "ScopedTypeVariables", "RankNTypes", "GADTs", "TypeFamilies", "TypeFamilyDependencies", "DataKinds", "PolyKinds"
-  , "MultiParamTypeClasses", "FunctionalDependencies", "FlexibleInstances", "FlexibleContexts", "UndecidableInstances"
-  , "StandaloneKindSignatures", "RoleAnnotations", "OverloadedStrings", "OverloadedLists", "OverloadedLabels"
-  , "ConstraintKinds", "AllowAmbiguousTypes", "DeriveFunctor", "DeriveFoldable", "DeriveTraversable", "DeriveGeneric"
-  , "DeriveAnyClass", "DeriveDataTypeable", "DeriveLift", "GeneralizedNewtypeDeriving", "QuantifiedConstraints"
-  , "ImpredicativeTypes", "LiberalTypeSynonyms", "TypeSynonymInstances", "ConstrainedClassMethods", "NamedWildCards"
-  , "PartialTypeSignatures", "TemplateHaskell", "TemplateHaskellQuotes", "QuasiQuotes", "MagicHash", "UnboxedTuples"
-  , "UnboxedSums", "ImplicitParams", "LinearTypes", "Arrows", "StaticPointers", "CPP", "ForeignFunctionInterface"
-  , "CApiFFI", "UnliftedNewtypes", "UnliftedFFITypes", "NumDecimals", "NegativeLiterals", "DuplicateRecordFields"
+  [ "TypeFamilyDependencies", "FunctionalDependencies", "OverloadedStrings", "OverloadedLists", "OverloadedLabels"
+  , "DeriveDataTypeable", "QuantifiedConstraints", "ImpredicativeTypes", "LiberalTypeSynonyms", "NamedWildCards"
+  , "PartialTypeSignatures", "MagicHash", "UnboxedTuples", "UnboxedSums", "ImplicitParams", "LinearTypes", "Arrows"
+  , "StaticPointers", "CPP", "CApiFFI", "UnliftedNewtypes", "UnliftedFFITypes", "NumDecimals", "NegativeLiterals"
   , "NoFieldSelectors", "OverloadedRecordUpdate", "RebindableSyntax", "ApplicativeDo", "MonadComprehensions"
   , "TransformListComp", "Strict", "StrictData", "TypeAbstractions", "RequiredTypeArguments", "TypeData"
-  , "NullaryTypeClasses", "EmptyDataDeriving", "DefaultSignatures", "TypeInType", "TypeApplications", "KindSignatures"
-  , "TypeOperators", "ExistentialQuantification", "InstanceSigs", "PatternSynonyms", "ViewPatterns", "BangPatterns"
-  , "LambdaCase", "MultiWayIf", "TupleSections", "RecordWildCards", "NamedFieldPuns", "StandaloneDeriving"
-  , "DerivingStrategies", "DerivingVia", "ExplicitForAll", "ExplicitNamespaces", "PackageImports", "RecursiveDo"
-  , "ParallelListComp", "NumericUnderscores", "BinaryLiterals", "HexFloatLiterals", "EmptyCase", "GADTSyntax"
-  , "OverloadedRecordDot", "QualifiedDo", "MultilineStrings", "OrPatterns" ]
+  , "DefaultSignatures", "ViewPatterns", "MultiWayIf", "RecordWildCards", "PackageImports", "RecursiveDo"
+  , "ParallelListComp", "QualifiedDo", "MultilineStrings", "OrPatterns" ]
 
--- A message that shows a parameter generated for a `_` placeholder.
-placeholder :: Site -> Maybe Text
-placeholder s = do
-  if says "__arg" s then Just () else Nothing
-  call <- find hasPlaceholder [n | n <- sitePath s, nodeKind n == KECall]
+-- A class that `deriving` cannot write an instance of by itself.
+notStockDerivable :: Site -> Maybe Text
+notStockDerivable s = do
+  if says "is not a stock derivable class" s || says "is not a derivable class" s then Just () else Nothing
+  let name = maybe "the class" (\c -> "`" <> c <> "`") (listToMaybe (quoted (message s)))
   pure (T.concat
-    [ "`__arg1`, `__arg2`, ... in the message are the parameters curly generates for `_` placeholders: `", text call
-    , "` is a function of its `_` arguments, `", lambda call, "`." ])
-  where
-    hasPlaceholder call = any ((== KEWild) . nodeKind) (arguments call)
-    arguments call = concat [childNodes a | a <- childNodes call, nodeKind a == KArgList]
-    lambda call =
-      let wilds = length (filter ((== KEWild) . nodeKind) (arguments call))
-          params = take wilds (map T.singleton ['x', 'y', 'z'] ++ ["p" <> T.pack (show n) | n <- [4 :: Int ..]])
-          callee = maybe "" text (listToMaybe (childNodes call))
-          fill (p : ps) (a : as) | nodeKind a == KEWild = p : fill ps as
-          fill ps (a : as) = text a : fill ps as
-          fill _ [] = []
-          header = case params of
-            [p] -> p
-            _ -> "(" <> T.intercalate ", " params <> ")"
-      in header <> " => " <> callee <> "(" <> T.intercalate ", " (fill params (arguments call)) <> ")"
+    [ name, " cannot be derived this way. For a `newtype` write `deriving newtype C`, which reuses the instance of the type inside; "
+    , "`deriving (C) via T` reuses the instance of `T`; `deriving anyclass C` takes the default methods of the class." ])
+
+-- A refutable pattern on the left of a `let`.
+failedPattern :: Site -> Maybe Text
+failedPattern s = do
+  if "incomplete-uni-patterns" `elem` ghcFlags (siteDiag s) then Just () else Nothing
+  _ <- enclosing KDLet s
+  Just "this `let` fails at run time for the values its pattern does not match: use `match`, or `if (let P = e) … else …`."
+
+-- A function of one tuple where a function of two parameters is expected,
+-- or the other way round.
+tupleParameter :: Site -> Maybe Text
+tupleParameter s = do
+  Just (expected, actual) <- mismatch s
+  lam <- enclosing KELambda s
+  params <- listToMaybe [p | p <- childNodes lam, nodeKind p == KParamList]
+  let n = length (childNodes params)
+  if n >= 2 && any isTuple [expected, actual] then Just () else Nothing
+  pure (T.concat
+    [ "`", text params, " => …` is a function of ", T.pack (show n), " parameters. A function of one tuple is written `("
+    , text params, ") => …`." ])
+  where isTuple t = "(" `T.isPrefixOf` t && T.any (== ',') t
 
 -- A message that quotes a signature the user did not write as such: it was
 -- generated from the inline annotations of a `fn` or a `let`.
@@ -443,7 +423,7 @@ generatedSignature s = do
   tok <- siteToken s
   -- the position is in the head of the declaration, not in its body
   let bodyStart = listToMaybe
-        [ tokIndex f | c <- childNodes decl, nodeKind c `elem` [KEqRhs, KGuardRhs, KEBlock, KWhereClause]
+        [ tokIndex f | c <- childNodes decl, nodeKind c `elem` [KEqRhs, KEBlock]
         , Just f <- [firstToken c] ]
   if maybe True (tokIndex tok <) bodyStart then Just () else Nothing
   name <- case [c | c <- childNodes decl, nodeKind c `elem` [KName, KPVar]] of

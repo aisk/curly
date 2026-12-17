@@ -168,7 +168,7 @@ clientOf ps = Client
 -- | What the server knows when it calls the proxy.
 data Env = Env
   { envEncoding   :: !Encoding            -- ^ of the positions exchanged with the editor
-  , envExtensions :: [Text]               -- ^ extensions that are on from outside the files
+  , envOverloadedStrings :: Bool          -- ^ the setting of the project's curly.toml
   , envRaw        :: !Bool                -- ^ leave GHC's messages as they are
   , envRoot       :: !(Maybe FilePath)    -- ^ the workspace root
   , envSettings   :: !HlsSettings
@@ -395,7 +395,7 @@ sync env generation file unit
             Nothing -> (unit, [])
             Just (haskell, parsed) ->
               let new version = Sent version text haskell (M.fromDistinctAscList (zip [0 ..] (documentLines text))) parsed
-                                     (sourceMap (parseExtensions parsed) haskell)
+                                     (sourceMap haskell)
               in case uSent unit of
                    Nothing -> (unit { uSent = Just (new 1) }, [ToHls generation (didOpen (uOutput unit) haskell)])
                    Just sent
@@ -417,8 +417,8 @@ translate env output text
       Right result -> Just (erText result, parsed)
       Left _ -> Nothing
   where
-    parsed = parseModuleWith (envExtensions env) text
-    options = (defaultEmitOptions (T.pack output)) { eoExtensions = envExtensions env }
+    parsed = parseModule text
+    options = (defaultEmitOptions (T.pack output)) { eoOverloadedStrings = envOverloadedStrings env }
 
 -- | A curly document was saved: HLS brings its index of references up to
 -- date when a document is saved.

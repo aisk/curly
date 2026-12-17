@@ -8,6 +8,7 @@ module Curly.Cli.Common
   , die'
   , warn
   , toPosix
+  , projectConfig
   , Translated (..)
   , translate
   ) where
@@ -23,6 +24,7 @@ import System.IO (hPutStrLn, stderr)
 
 import Curly.Analyse
 import Curly.Check
+import Curly.Config
 import Curly.Diagnostic
 import Curly.Emit
 import Curly.Lint
@@ -51,6 +53,11 @@ die' msg = hPutStrLn stderr ("curly: " ++ msg) >> exitWith (ExitFailure 2)
 warn :: String -> IO ()
 warn msg = hPutStrLn stderr ("curly: " ++ msg)
 
+-- | The settings of the project a file belongs to; a @curly.toml@ with a
+-- mistake ends the program.
+projectConfig :: FilePath -> IO Config
+projectConfig file = configFor file >>= either (\msg -> hPutStrLn stderr msg >> exitWith (ExitFailure 1)) pure
+
 -- | Paths in @LINE@ pragmas and in the manifest use forward slashes.
 toPosix :: FilePath -> FilePath
 toPosix = map (\c -> if c == '\\' then '/' else c)
@@ -77,7 +84,7 @@ translate lint checkResult display opts (src, validUtf8) = do
         Nothing -> pure Failed
         Just r
           | checkResult
-          , vs@(_ : _) <- checkOutputWith (eoExtensions opts) (CheckOptions (eoLinePath opts) (eoPositions opts)) src (erText r) -> do
+          , vs@(_ : _) <- checkOutput (CheckOptions (eoLinePath opts) (eoPositions opts)) src (erText r) -> do
               mapM_ (TIO.hPutStrLn stderr . renderViolation (display ++ " (output)")) vs
               hPutStrLn stderr (display ++ ": error: [internal/invariant]\n    the generated Haskell violates the emit invariants (" ++ T.unpack (T.intercalate ", " (map vRule vs)) ++ "); this is a bug in curly, please report it")
               pure Failed

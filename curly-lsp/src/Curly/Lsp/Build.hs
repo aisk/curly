@@ -153,8 +153,8 @@ data FileItems = FileItems
 -- A diagnostic about a file that does not exist (any more) is dropped.
 -- The flag asks for GHC's messages as they are; without it their types are
 -- written in curly notation.
-fileItems :: Encoding -> [Text] -> Bool -> BuildResult -> M.Map FilePath FileItems
-fileItems enc exts raw result = M.mapWithKey items byFile
+fileItems :: Encoding -> Bool -> BuildResult -> M.Map FilePath FileItems
+fileItems enc raw result = M.mapWithKey items byFile
   where
     byFile = M.fromListWith (flip (++))
       [ (file, [d])
@@ -162,7 +162,7 @@ fileItems enc exts raw result = M.mapWithKey items byFile
       , Just file <- [locate (`M.member` resFiles result) (resDirectory result) (resPackages result) d] ]
     items file ds =
       let text = fromMaybe "" (M.lookup file (resFiles result))
-          parsed = parseModuleWith exts text
+          parsed = parseModule text
           textLines = M.fromDistinctAscList (zip [1 ..] (documentLines text))
       in FileItems text (map (item enc raw parsed textLines) ds)
 

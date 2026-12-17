@@ -8,23 +8,18 @@
 -- readers, token by token ("Curly.HsLex"), without parsing it:
 --
 -- * the position pragmas go;
--- * the braces and semicolons of a block behind @where@, @of@, @do@, @mdo@,
---   @rec@, @let@, @\\case@, @\\cases@ and of a multi-way @if@ become layout:
---   every item starts a line at the indentation of its block;
+-- * the braces and semicolons of a block behind @where@, @of@, @do@, @let@
+--   and @\\case@ become layout: every item starts a line at the indentation
+--   of its block;
 -- * the line breaks inside an item are kept, as continuation lines;
 -- * the blanks between two tokens are one or none, by the kind of the
 --   tokens; around an operator they are as the emitter wrote them, because
 --   they can decide what the operator means.
 --
--- Three things are left as they are.  An item that has Haskell layout of its
--- own, which comes from a raw block, keeps its lines and the columns of its
--- tokens ('faithful' for the item).  An empty block keeps its braces.  And a
--- file with preprocessor directives is not rewritten at all ('prettyLayout'
--- is 'Nothing'): what belongs to a block cannot be told from the tokens
--- when two branches of a conditional share it.
+-- An empty block keeps its braces.
 --
 -- The result is not checked here.  The caller parses it and compares the
--- tree with the one of the emitter's output ("Curly.FromHs").
+-- tree with the one of the emitter's output ("Curly.ToHs").
 module Curly.ToHs.Pretty
   ( prettyLayout
   , faithful

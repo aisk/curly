@@ -4,12 +4,12 @@
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 -- |
--- Module      : Curly.FromHs.Compare
--- Description : The round-trip comparer
+-- Module      : Curly.ToHs.Compare
+-- Description : Are two Haskell texts the same program?
 --
--- @H → curly → H'@: both Haskell files are parsed with GHC's parser and the
--- two trees are compared after the normalization below, with source
--- positions and exact-print annotations blanked ('showAstData').
+-- Both texts are parsed with GHC's parser and the two trees are compared
+-- after the normalization below, with source positions and exact-print
+-- annotations blanked ('showAstData').
 --
 -- The normalization follows the shape of what the emitter writes:
 --
@@ -25,20 +25,12 @@
 --   pattern synonym.
 -- * @import M qualified@ is @import qualified M@.
 -- * Layout information (virtual or explicit braces) is dropped.
---
--- The original file is read under Haskell 2010 negation and the generated
--- one under @LexicalNegation@.  Before comparing, the negations of the
--- original are rescoped with the decisions from-hs took (the comparer does
--- not redo the fixity analysis; the end-to-end tests check those decisions
--- against GHC itself).
-module Curly.FromHs.Compare
+module Curly.ToHs.Compare
   ( compareModules
   , normalizedAst
   ) where
 
-import Data.Data (Data, cast, dataTypeOf, fromConstr, gmapT, indexConstr, typeOf)
-import qualified Data.Map.Strict as M
-import Data.Maybe (fromMaybe)
+import Data.Data (Data, dataTypeOf, fromConstr, gmapT, indexConstr, typeOf)
 import Data.Typeable (Typeable, eqT, tyConName, typeRepTyCon, (:~:) (..))
 
 import GHC.Data.Bag (unionBags)
@@ -49,8 +41,6 @@ import GHC.Types.Fixity (LexicalFixity (..))
 import GHC.Types.SourceText
 import GHC.Types.SrcLoc
 import GHC.Utils.Outputable (showSDocUnsafe)
-
-import Curly.FromHs.Parse (spanStart)
 
 -- ---------------------------------------------------------------------------
 -- Generic traversals
@@ -72,46 +62,6 @@ blankAnns :: forall d. Data d => d -> d
 blankAnns x
   | tyConName (typeRepTyCon (typeOf x)) == "EpAnn" = fromConstr (indexConstr (dataTypeOf x) 2)
   | otherwise = gmapT blankAnns x
-
--- ---------------------------------------------------------------------------
--- Negation
-
-type Chain = (LHsExpr GhcPs, [(LHsExpr GhcPs, LHsExpr GhcPs)])
-
-flatten :: LHsExpr GhcPs -> Chain
-flatten e = case unLoc e of
-  OpApp _ l op r -> let (first, rest) = flatten l in (first, rest ++ [(op, r)])
-  _ -> (e, [])
-
-leftNest :: Chain -> LHsExpr GhcPs
-leftNest (first, rest) = foldl (\acc (op, r) -> noLocA (OpApp noAnn acc op r)) first rest
-
--- | Give every Haskell 2010 negation the scope from-hs decided for it: the
--- negation and the operators it takes become @-(…)@.
-rescope :: M.Map (Int, Int) Int -> (forall d. Data d => d -> d)
-rescope scopes = go
-  where
-    go :: forall d. Data d => d -> d
-    go x = case cast x of
-      Just (e :: LHsExpr GhcPs) -> fromMaybe x (cast (chain e))
-      Nothing -> gmapT go x
-    chain :: LHsExpr GhcPs -> LHsExpr GhcPs
-    chain e = case unLoc e of
-      OpApp{} -> leftNest (build (flatten e))
-      NegApp{} -> leftNest (build (e, []))
-      _ -> L (getLoc e) (gmapT go (unLoc e))
-    build :: Chain -> Chain
-    build (first, rest) = case unLoc first of
-      NegApp x inner s ->
-        let k = fromMaybe 0 (spanStart (getLocA first) >>= \p -> M.lookup p scopes)
-            (inside, after) = splitAt k rest
-            body = leftNest (build (inner, inside))
-            neg = L (getLoc first) (NegApp x (if k > 0 then par body else body) s)
-        in (neg, continue after)
-      _ -> (chain first, continue rest)
-    continue [] = []
-    continue ((op, e) : more) = let (e', more') = build (e, more) in (op, e') : more'
-    par b = noLocA (HsPar noAnn (L NoTokenLoc HsTok) b (L NoTokenLoc HsTok))
 
 -- ---------------------------------------------------------------------------
 -- Normalization
@@ -236,8 +186,8 @@ normToken _ = NoTokenLoc
 normArrow :: HsUniToken "->" "\8594" -> HsUniToken "->" "\8594"
 normArrow _ = HsNormalTok
 
-normalize :: Maybe (M.Map (Int, Int) Int) -> HsModule GhcPs -> HsModule GhcPs
-normalize scopes = pass2 . pass1 . maybe id rescope scopes . blankAnns
+normalize :: HsModule GhcPs -> HsModule GhcPs
+normalize = pass2 . pass1 . blankAnns
   where
     pass1 :: HsModule GhcPs -> HsModule GhcPs
     pass1 = everywhere (mkT markE . mkT markP . mkT markT)
@@ -245,23 +195,22 @@ normalize scopes = pass2 . pass1 . maybe id rescope scopes . blankAnns
     pass2 = everywhere (mkT normE . mkT normP . mkT normT . mkT normCtxt . mkT normPatSyn . mkT normImport
                         . mkT normSpliceDecl . mkT normLayout . mkT normSortKey . mkT normToken . mkT normArrow . mkT normComments)
 
--- | The text that is compared.  'Just' scopes: the module was read under
--- Haskell 2010 negation and is rescoped first.
-normalizedAst :: Maybe (M.Map (Int, Int) Int) -> HsModule GhcPs -> String
-normalizedAst scopes m = showSDocUnsafe (showAstData BlankSrcSpan BlankEpAnnotations (normalize scopes m))
+-- | The text that is compared.
+normalizedAst :: HsModule GhcPs -> String
+normalizedAst m = showSDocUnsafe (showAstData BlankSrcSpan BlankEpAnnotations (normalize m))
 
 -- | 'Nothing' if the two modules are equivalent, otherwise an excerpt of
 -- the two normalized trees around the first difference.
-compareModules :: Maybe (M.Map (Int, Int) Int) -> HsModule GhcPs -> HsModule GhcPs -> Maybe String
-compareModules scopes original generated
+compareModules :: HsModule GhcPs -> HsModule GhcPs -> Maybe String
+compareModules original generated
   | a == b = Nothing
   | otherwise = Just (excerpt (lines a) (lines b))
   where
-    a = normalizedAst scopes original
-    b = normalizedAst Nothing generated
+    a = normalizedAst original
+    b = normalizedAst generated
     excerpt as bs =
       let common = length (takeWhile id (zipWith (==) as bs))
           from = max 0 (common - 6)
           side name ls = (name ++ ":") : map ("  " ++) (take 14 (drop from ls))
       in unlines (("first difference at line " ++ show (common + 1) ++ " of the normalized tree")
-                  : side "original" as ++ side "round trip" bs)
+                  : side "first" as ++ side "second" bs)

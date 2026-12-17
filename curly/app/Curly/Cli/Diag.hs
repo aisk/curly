@@ -52,10 +52,9 @@ import Curly.Ghc.Locate
 import Curly.Ghc.Output
 import Curly.Ghc.Rewrite
 import Curly.Parser
-import Curly.Pragma (extensionOption, extensionOptionHelp)
 
 usage :: String
-usage = unlines $
+usage = unlines
   [ "usage: curly diag [OPTIONS] -- COMMAND [ARGUMENT...]"
   , "       curly diag [OPTIONS]"
   , ""
@@ -75,18 +74,18 @@ usage = unlines $
   , "should be the one the build runs in, and in the packages below it."
   , ""
   , "      --raw-messages       print GHC's messages unchanged, types in Haskell notation"
-  ] ++ extensionOptionHelp
+  ]
 
 diagCommand :: [String] -> IO ()
 diagCommand args
   | any (`elem` ["--help", "-h"]) options = putStr usage
-  | otherwise = case parseOptions (filter (/= "--raw-messages") options) [] of
-      Left bad -> die' ("diag: " ++ bad)
-      Right exts -> do
+  | otherwise = case filter (/= "--raw-messages") options of
+      (o : _) -> die' ("diag: unknown option " ++ o ++ " (the build command goes after `--`; see curly diag --help)")
+      [] -> do
         base <- getCurrentDirectory
         packages <- findPackages base
         cache <- newIORef M.empty
-        let run = annotate ("--raw-messages" `notElem` options) exts base packages cache
+        let run = annotate ("--raw-messages" `notElem` options) base packages cache
         case command of
           Nothing -> BL.getContents >>= run
           Just [] -> die' "diag: no command after `--` (usage: curly diag [OPTIONS] -- COMMAND [ARGUMENT...])"
@@ -107,18 +106,11 @@ diagCommand args
       (before, _ : after) -> (before, Just after)
       (before, []) -> (before, Nothing)
 
-parseOptions :: [String] -> [Text] -> Either String [Text]
-parseOptions [] exts = Right (reverse exts)
-parseOptions args@(o : _) exts = case extensionOption args of
-  Just (Right (e, rest)) -> parseOptions rest (e : exts)
-  Just (Left problem) -> Left problem
-  Nothing -> Left ("unknown option " ++ o ++ " (the build command goes after `--`; see curly diag --help)")
-
 -- | Copy build output to standard output, with the types of GHC's messages
 -- in curly notation if asked to, and with the hints.  The sources the
 -- diagnostics name are read once each.
-annotate :: Bool -> [Text] -> FilePath -> [Package] -> IORef (M.Map FilePath (Maybe Source)) -> BL.ByteString -> IO ()
-annotate rewrite exts base packages cache output = do
+annotate :: Bool -> FilePath -> [Package] -> IORef (M.Map FilePath (Maybe Source)) -> BL.ByteString -> IO ()
+annotate rewrite base packages cache output = do
   hSetBuffering stdout LineBuffering
   mapM_ chunk (buildOutputChunks' (TLE.decodeUtf8With TE.lenientDecode output))
   hFlush stdout
@@ -153,7 +145,7 @@ annotate rewrite exts base packages cache output = do
                 Left e -> const Nothing (e :: IOException)
                 Right b -> case TE.decodeUtf8' b of
                   Left _ -> Nothing
-                  Right text -> Just (Source (parseModuleWith exts text) (takeExtension file == ".curly" || preprocessed text))
+                  Right text -> Just (Source (parseModule text) (takeExtension file == ".curly" || preprocessed text))
           modifyIORef' cache (M.insert file result)
           pure result
 

@@ -21,7 +21,7 @@ import Data.Array (elems, (!))
 import Data.Function (on)
 import Data.List (groupBy, sortOn)
 import qualified Data.Set as S
-import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
+import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -30,7 +30,6 @@ import Curly.Json
 import Curly.Lsp.Position
 import Curly.Parser
 import Curly.Position
-import Curly.Syntax
 import Curly.Token
 
 -- ---------------------------------------------------------------------------
@@ -55,78 +54,44 @@ kMethod = 6
 kObject = 19
 kTypeParameter = 26
 
--- | The declarations of a file, in source order.  The clauses of a function
--- and its signature are one symbol; constructors, fields, methods and
--- local functions are children.
+-- | The declarations of a file, in source order; constructors, fields,
+-- methods and local functions are children.
 symbols :: ParseResult -> [Symbol]
-symbols parsed = declSymbols kFunction (moduleDecls (moduleView (parseTree parsed)))
+symbols parsed = concatMap (declSymbols kFunction) (childNodes (parseTree parsed))
 
-declSymbols :: Int -> [Decl] -> [Symbol]
-declSymbols functionKind = merge . concatMap one
+declSymbols :: Int -> Node -> [Symbol]
+declSymbols functionKind d = case nodeKind d of
+  KDFn -> named functionKind (locals d)
+  KDLet -> [Symbol (compact p) kVariable sp psp (locals d) | p <- take 1 [c | c <- childNodes d, isPatKind (nodeKind c)], Just sp <- [nodeSpan d], Just psp <- [nodeSpan p]]
+  k | k `elem` [KDData, KDNewtype, KDDataInstance] -> named kStruct (concatMap part (childNodes d))
+    | k `elem` [KDTypeAlias, KDTypeFamily] -> named kTypeParameter []
+  -- a class and an instance are named by their whole head
+  KDClass -> headed kInterface ""
+  KDInstance -> headed kObject "instance "
+  _ -> []
   where
-    one d = case d of
-      DSig n ns _ -> [Symbol (nameText name) functionKind sp (nameSpan name) [] | Just sp <- [nodeSpan n], name <- ns]
-      DDefaultSig n ns _ -> [Symbol (nameText name) functionKind sp (nameSpan name) [] | Just sp <- [nodeSpan n], name <- ns]
-      DPatSynSig n ns _ -> [Symbol (nameText name) kConstructor sp (nameSpan name) [] | Just sp <- [nodeSpan n], name <- ns]
-      DFn n fn -> [Symbol (nameText name) functionKind sp (nameSpan name) (locals n) | Just sp <- [nodeSpan n], Just name <- [fnName fn]]
-      DLet n pat _ _ -> case patNode pat of
-        Just p | Just sp <- nodeSpan n, Just psp <- nodeSpan p ->
-          [Symbol (compact p) kVariable sp psp (locals n)]
-        _ -> []
-      DData n dd -> typeSymbol kStruct n (dataHead dd) (dataChildren (dataBody dd))
-      DNewtype n dd -> typeSymbol kStruct n (dataHead dd) (dataChildren (dataBody dd))
-      DDataInstance n _ dd -> typeSymbol kStruct n (dataHead dd) (dataChildren (dataBody dd))
-      DTypeAlias n hd _ -> typeSymbol kTypeParameter n hd []
-      DTypeFamily n fam -> typeSymbol kTypeParameter n (famHead fam) []
-      DDataFamily n hd _ -> typeSymbol kStruct n hd []
-      DClass n cls -> headed kInterface "" n (classHead cls) (declSymbols kMethod (fromMaybe [] (classBody cls)))
-      DInstance n inst -> headed kObject "instance " n (instHead inst) (declSymbols kMethod (fromMaybe [] (instBody inst)))
-      DPatSyn n ps -> [Symbol (nameText name) kConstructor sp (nameSpan name) [] | Just sp <- [nodeSpan n], Just name <- [psName ps]]
-      DForeign n f -> [Symbol (nameText name) kFunction sp (nameSpan name) [] | Just sp <- [nodeSpan n], Just name <- [forName f]]
+    named kind children = [Symbol (tokText t) kind sp (tokSpan t) children | Just sp <- [nodeSpan d], Just t <- [declName d]]
+    headed kind prefix =
+      [ Symbol (prefix <> compact h) kind sp hsp (concat [declSymbols kMethod m | b <- childNodes d, nodeKind b == KDeclBody, m <- childNodes b])
+      | Just sp <- [nodeSpan d], h <- take 1 [c | c <- childNodes d, isTypeKind (nodeKind c)], Just hsp <- [nodeSpan h] ]
+    part n = case nodeKind n of
+      KConstrList -> concatMap constr (childNodes n)
+      KFieldDeclList -> concatMap fieldDecl (childNodes n)
       _ -> []
-
-    -- a type is named by its constructor; a class and an instance by their whole head
-    typeSymbol kind n hd children = case typeNode hd >>= headToken of
-      Just t | Just sp <- nodeSpan n -> [Symbol (tokText t) kind sp (tokSpan t) children]
-      _ -> []
-    headed kind prefix n hd children = case typeNode hd of
-      Just h | Just sp <- nodeSpan n, Just hsp <- nodeSpan h -> [Symbol (prefix <> compact h) kind sp hsp children]
-      _ -> []
-    headToken h = listToMaybe [t | t <- nodeTokens h, tokKind t `elem` [TkConId, TkQConId, TkConSym, TkVarSym, TkBacktick]]
-
-    dataChildren = \case
-      DataEmpty -> []
-      DataConstrs cs -> concatMap constr cs
-      DataShorthand _ fs -> concatMap fieldSymbols fs
-      DataGadt _ gs ->
-        [ Symbol (nameText name) kConstructor sp (nameSpan name) (case gcBody g of
-            GadtRecord fs _ -> concatMap fieldSymbols fs
-            GadtPrefix _ _ -> [])
-        | g <- gs, Just sp <- [nodeSpan (gcNode g)], name <- gcNames g ]
-    constr c = case (conBody c, nodeSpan (conNode c)) of
-      (ConPrefix name _, Just sp) -> [Symbol (nameText name) kConstructor sp (nameSpan name) []]
-      (ConRecord name fs, Just sp) -> [Symbol (nameText name) kConstructor sp (nameSpan name) (concatMap fieldSymbols fs)]
-      (ConInfix _ (op : _) _, Just sp) -> [Symbol (tokText op) kConstructor sp (tokSpan op) []]
-      _ -> []
-    fieldSymbols f = [Symbol (nameText name) kField sp (nameSpan name) [] | Just sp <- [nodeSpan (fdNode f)], name <- fdNames f]
-
-    -- the `fn`s defined anywhere inside a declaration, and the `let`s of its
-    -- where clause
-    locals n = declSymbols kFunction (concatMap nested (childNodes n))
+    constr c = [ Symbol (tokText t) kConstructor sp (tokSpan t) (concatMap part (childNodes c))
+               | Just sp <- [nodeSpan c], t <- take 1 (constrName c) ]
+    -- `Con(…)`, `(:+)(…)`, or the operator between two fields
+    constrName c = case childNodes c of
+      (n : _) | nodeKind n `elem` [KName, KParenOp] -> nameTokens n
+      _ -> [t | t <- childTokens c, isSymbolKind (tokKind t) || tokKind t == TkBacktick]
+    fieldDecl f = [ Symbol (tokText t) kField sp (tokSpan t) []
+                  | Just sp <- [nodeSpan f], n <- childNodes f, nodeKind n == KName, t <- nameTokens n ]
+    nameTokens n = [t | t <- childTokens n, tokKind t `notElem` [TkOpenParen, TkCloseParen]]
+    -- the functions defined anywhere inside a declaration
+    locals n = concatMap nested (childNodes n)
     nested c
-      | nodeKind c == KDFn = [declView c]
-      | nodeKind c == KWhereClause = [declView d | body <- childNodes c, d <- childNodes body, nodeKind d `elem` [KDFn, KDLet, KDSig]]
+      | nodeKind c == KDFn = declSymbols kFunction c
       | otherwise = concatMap nested (childNodes c)
-
-    -- symbols of one name that follow each other are one: a signature and
-    -- its definition, the clauses of a function
-    merge (a : b : rest)
-      | symName a == symName b, symKind a == symKind b, symKind a `elem` [kFunction, kMethod, kConstructor, kVariable] =
-          merge (a { symSpan = spanUnion (symSpan a) (symSpan b)
-                   , symNameSpan = symNameSpan b
-                   , symChildren = symChildren a ++ symChildren b } : rest)
-    merge (a : rest) = a : merge rest
-    merge [] = []
 
 -- | The source of a node on one line.
 compact :: Node -> Text
@@ -191,18 +156,18 @@ folds parsed = concatMap pick (groupBy ((==) `on` (foldStart . snd)) (sortOn (fo
       [ fold Nothing (startLine sp) (endLine sp)
       | n <- declNodes root, Just sp <- [nodeSpan n] ]
     declNodes n = concat [c : declNodes c | c <- childNodes n, nested (nodeKind c)]
-    nested k = isDeclKind k && k /= KImport || k `elem` [KDeclBody, KWhereClause, KGadtBody, KEBlock, KEqRhs]
+    nested k = isDeclKind k && k /= KImport || k `elem` [KDeclBody, KConstrList, KEBlock, KEqRhs]
 
     comments = blockComments ++ lineComments
     trivia = concat [tokLeading t ++ tokTrailing t | t <- elems tokens]
     blockComments =
       [ fold (Just "comment") (startLine (triviaSpan tr)) (endLine (triviaSpan tr))
-      | tr <- trivia, triviaKind tr `elem` [TrBlockComment, TrDocBlock] ]
+      | tr <- trivia, triviaKind tr == TrBlockComment ]
     -- line comments on consecutive lines, each alone on its line
     lineComments = [fold (Just "comment") a b | (a, b) <- runs (S.toAscList commentLines), b > a]
     commentLines = S.fromList
       [ line
-      | tr <- trivia, triviaKind tr `elem` [TrLineComment, TrDocLine, TrDocAfter]
+      | tr <- trivia, triviaKind tr `elem` [TrLineComment, TrDocLine]
       , let line = startLine (triviaSpan tr), line `S.notMember` tokenLines ]
     tokenLines = S.fromList (concat
       [ [startLine (tokSpan t) .. posLine (spanEnd (tokSpan t))]

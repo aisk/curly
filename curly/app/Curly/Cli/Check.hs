@@ -36,11 +36,11 @@ import Curly.Analyse
 import Curly.Check (sourceHashPrefix)
 import Curly.Cli.Build
 import Curly.Cli.Common
+import Curly.Config (Config (..))
 import Curly.Cst
 import Curly.Diagnostic
 import Curly.Emit (EmitOptions (..))
 import Curly.Lint
-import Curly.Pragma (extensionOption, extensionOptionHelp)
 import Curly.Parser
 import Curly.Position
 import Curly.Token
@@ -51,7 +51,6 @@ data Options = Options
   , optGenDir     :: Maybe FilePath
   , optLint       :: LintConfig
   , optFiles      :: [FilePath]
-  , optExtensions :: [Text]        -- ^ @-X@, in the order given
   }
 
 usage :: String
@@ -66,12 +65,12 @@ usage = unlines $
   , "                           has no output generated from the current content of a file"
   , "      --dump-tokens        print the token stream"
   , "      --dump-cst           print the syntax tree"
-  ] ++ extensionOptionHelp ++ lintOptionsHelp
+  ] ++ lintOptionsHelp
 
 checkCommand :: [String] -> IO ()
 checkCommand args
   | any (`elem` ["--help", "-h"]) args = putStr usage
-  | otherwise = case parseOptions args (Options False False Nothing defaultLintConfig [] []) of
+  | otherwise = case parseOptions args (Options False False Nothing defaultLintConfig []) of
       Right opts | not (null (optFiles opts)) -> do
         manifest <- traverse loadManifest (optGenDir opts)
         failed <- forM (optFiles opts) (check opts manifest)
@@ -80,11 +79,7 @@ checkCommand args
       Left bad -> die' ("check: " ++ bad)
 
 parseOptions :: [String] -> Options -> Either String Options
-parseOptions [] o = Right o { optFiles = reverse (optFiles o), optExtensions = reverse (optExtensions o) }
-parseOptions args o
-  | Just result <- extensionOption args = case result of
-      Right (e, r) -> parseOptions r o { optExtensions = e : optExtensions o }
-      Left msg -> Left msg
+parseOptions [] o = Right o { optFiles = reverse (optFiles o) }
 parseOptions ("--dump-tokens" : r) o = parseOptions r o { optDumpTokens = True }
 parseOptions ("--dump-cst" : r) o = parseOptions r o { optDumpCst = True }
 parseOptions ["--gen-dir"] _ = Left "--gen-dir needs a directory"
@@ -121,7 +116,8 @@ check opts manifest file = do
   (bytes, src, valid) <- readSource file
   -- still show what the lexer makes of it, with U+FFFD in place of the bad bytes
   unless valid $ hPutStrLn stderr (file ++ ":1:1: error: [io/invalid-utf8]\n    the source file is not valid UTF-8")
-  let analysis = analyseSource (optLint opts) checkEmitOptions { eoExtensions = optExtensions opts } src
+  config <- projectConfig file
+  let analysis = analyseSource (optLint opts) checkEmitOptions { eoOverloadedStrings = cfgOverloadedStrings config } src
       result = anParsed analysis
       diags = anDiagnostics analysis
   when (optDumpTokens opts) $ mapM_ (TIO.putStrLn . showToken) (elems (parseTokenArray result))
@@ -167,7 +163,7 @@ showToken t = T.intercalate " " $ filter (not . T.null)
       o -> T.toLower (T.drop 3 (T.pack (show o)))
   , flag "ws-before" (tokWsBefore t), flag "ws-after" (tokWsAfter t), flag "first-on-line" (tokFirstOnLine t)
   , if tokMatch t >= 0 then "match=" <> T.pack (show (tokMatch t)) else ""
-  , flag "LAM" (tokLam t), flag "VIEW" (tokView t), flag "COND" (tokCond t), flag "MISMATCHED" (tokMismatched t)
+  , flag "LAM" (tokLam t), flag "COND" (tokCond t), flag "MISMATCHED" (tokMismatched t)
   ]
   where
     pos p = T.pack (show (posLine p)) <> ":" <> T.pack (show (posCol p))

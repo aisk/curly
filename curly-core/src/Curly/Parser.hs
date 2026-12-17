@@ -1,53 +1,41 @@
 -- |
 -- Module      : Curly.Parser
--- Description : Recursive descent parser producing the lossless tree
+-- Description : The curly parser
 --
--- The grammar of curly on the token stream of "Curly.Lexer"
--- (semicolons inserted, brackets matched, @(@ marked).  There is no
--- backtracking; lookahead is at most four tokens.
+-- A hand-written recursive descent parser with bounded lookahead, no
+-- backtracking and no symbol table.  The result is a lossless
+-- syntax tree ("Curly.Cst").  Infrastructure (cursor, tree
+-- building, error recovery) is in "Curly.Parser.Monad".
 --
--- Scope: module header, imports and
--- exports; @let@, @fn@, signatures, @where@, fixity declarations;
--- the expression, pattern and type grammars (without Template
--- Haskell, quasi-quotes, implicit parameters and labels); @data@ (plain,
--- record, shorthand, strict fields, deriving), @newtype@, @type@ synonyms,
--- GADT-style declarations, kind signatures, type and data families and
--- their instances, role annotations; @class@ (functional dependencies,
--- associated types, default signatures) and @instance@, standalone deriving;
--- pattern synonyms; @foreign@ and @default@ declarations; declaration
--- pragmas, with the content of @SPECIALIZE@, @RULES@, @ANN@ and @COMPLETE@,
--- and raw blocks; and the constructs of the extensions that change the
--- lexing (Template Haskell, quasi-quotes, implicit parameters, labels,
--- unboxed tuples and sums, linear arrows, preprocessor directives), each
--- only when its extension is on: without it the construct is reported with
--- @syntax/extension-off@.
+-- The parser never fails: diagnostics are accumulated, after an error it
+-- resynchronises at a statement boundary (a @;@ on the same bracket level) or
+-- at the closer of the enclosing bracket group, and the skipped tokens stay
+-- in the tree.
 --
--- Syntax errors never stop the parser: it reports, skips to the
--- next statement boundary or closing bracket, and continues, so one run
--- reports several errors and the tree always covers the whole input.
+-- Infix expressions are kept as flat sequences ('KEOpSeq', 'KPInfix',
+-- 'KTInfix'): operator fixities of other modules are unknown.
 --
--- The post-parse checks (placeholder with trailing block, constructor
--- as spread source, shape of declaration heads, constructor-named @fn@,
--- all-or-nothing inline annotations, the body of a declaration with a kind
--- signature, the single constructor of a @newtype@) and the duplicate @let@ check
--- are done here as well.  Mistakes the parser can name (a habit from Haskell
--- or JavaScript that is not curly) get a message of their own under a
--- @syntax/...@ rule identifier.
+-- All diagnostics of this module have rule identifiers @syntax/...@.  The
+-- syntax that Haskell or an earlier version of curly has and curly has not
+-- is recognised where it is likely to be typed, and the message says what
+-- to write instead.
 module Curly.Parser
   ( ParseResult (..)
   , parseModule
-  , parseModuleWith
   , parseTokens
   , patBinders
+  , backtickIsCon
+  , declName
+  , modifiers
+  , isVarPat
   ) where
 
 import Control.Monad (unless, void, when)
 import Data.Array (Array, elems)
-import Data.Char (isAlpha, isUpper, toUpper)
+import Data.Char (isUpper)
 import Data.List (sortOn)
 import qualified Data.Map.Strict as M
-import Data.Maybe (mapMaybe)
-import qualified Data.Set as S
+import Data.Maybe (isJust, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -56,37 +44,29 @@ import Curly.Diagnostic
 import Curly.Lexer
 import Curly.Parser.Monad
 import Curly.Position
-import Curly.Pragma (extensionSwitches)
 import Curly.Token
 
 data ParseResult = ParseResult
   { parseTree        :: Node             -- ^ root, kind 'KModule'; lossless
   , parseTokenArray  :: Array Int Token
   , parseDiagnostics :: [Diagnostic]     -- ^ lexer and parser diagnostics in source order
-  , parseExtensions  :: S.Set Text       -- ^ the extensions on in the file: given from outside and by its header
   }
 
 -- | Lex and parse a source file.
 parseModule :: Text -> ParseResult
-parseModule = parseModuleWith []
-
--- | Lex and parse a source file with extensions given from outside (the
--- @-X@ options of the command line), written as in a @LANGUAGE@ pragma.
-parseModuleWith :: [Text] -> Text -> ParseResult
-parseModuleWith exts = parseTokens . lexSourceWith exts
+parseModule = parseTokens . lexSource
 
 -- | Parse an already lexed file.
 parseTokens :: LexResult -> ParseResult
 parseTokens lx =
   let toks = lexTokens lx
-      ((), children, diags) = runP (lexExtensions lx) toks pModule
+      ((), children, diags) = runP toks pModule
       eof = [CTok t | t <- elems toks, tokKind t == TkEOF]
       root = Node KModule (children ++ eof)
   in ParseResult
        { parseTree = root
        , parseTokenArray = toks
-       , parseDiagnostics = sortDiagnostics (lexDiagnostics lx ++ diags ++ duplicateLets root)
-       , parseExtensions = lexExtensions lx
+       , parseDiagnostics = sortDiagnostics (lexDiagnostics lx ++ diags ++ duplicates root ++ exportChecks root)
        }
 
 -- ---------------------------------------------------------------------------
@@ -109,9 +89,16 @@ isPrefixSym, isTightSym :: Text -> Token -> Bool
 isPrefixSym s t = isSym s t && tokOcc t == OccPrefix
 isTightSym s t = isSym s t && tokOcc t == OccTight
 
+-- A backtick token that escapes an identifier, as opposed to an operator.
+isEscapedName :: Token -> Bool
+isEscapedName t = isK TkBacktick t && not (escapedOperator t)
+
+escapedOperator :: Token -> Bool
+escapedOperator t = isK TkBacktick t && maybe False (isSymChar . snd) (T.unsnoc (backtickBody t))
+
 isVName, isQVName, isCon, isLiteral :: Token -> Bool
-isVName t = tokKind t `elem` [TkVarId, TkBacktick]
-isQVName t = tokKind t `elem` [TkVarId, TkQVarId, TkBacktick]
+isVName t = isK TkVarId t || isEscapedName t && not (backtickIsCon t)
+isQVName t = isVName t || isK TkQVarId t
 isCon t = tokKind t `elem` [TkConId, TkQConId]
 isLiteral t = isLiteralKind (tokKind t)
 
@@ -119,31 +106,36 @@ isLiteral t = isLiteralKind (tokKind t)
 -- sensitive symbols are not binary operators.
 isOpTok :: Token -> Bool
 isOpTok t = case tokKind t of
-  TkVarSym -> not (tokOcc t == OccPrefix && tokText t `elem` ["-", "!", "~", "."])
+  TkVarSym -> not (tokOcc t == OccPrefix && tokText t `elem` ["-", "!", "."])
   TkConSym -> True
   TkQVarSym -> True
   TkQConSym -> True
-  TkBacktick -> True
+  TkBacktick -> escapedOperator t
   _ -> False
 
 -- A constructor operator.
 isConOp :: Token -> Bool
-isConOp t = tokKind t `elem` [TkConSym, TkQConSym, TkBacktick]
+isConOp t = tokKind t `elem` [TkConSym, TkQConSym] || escapedOperator t && T.take 1 (backtickBody t) == ":"
 
--- An operator in a type, without the tick forms.
+-- An operator in a type.
 isTySym :: Token -> Bool
-isTySym t = tokKind t `elem` [TkVarSym, TkConSym, TkQVarSym, TkQConSym]
+isTySym t = tokKind t `elem` [TkVarSym, TkConSym, TkQVarSym, TkQConSym] || escapedOperator t
 
 -- Tokens that can only be the start of an operand (used to detect juxtaposition).
 startsOperand :: Token -> Bool
 startsOperand t = case tokKind t of
   TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True; TkUnderscore -> True
   TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True
-  TkOpenBracket -> True; TkRawHs -> True; TkTick -> True; TkQDo -> True
-  TkLabel -> True; TkImplicitParam -> True; TkQuasiQuote -> True; TkSplice -> True
-  TkThOpen -> True; TkOpenUnboxed -> True
-  TkKeyword -> tokText t `elem` ["if", "match", "fn", "mdo"]
+  TkOpenBracket -> True; TkTick -> True; TkQuasiQuote -> True; TkSplice -> True
+  TkThOpen -> True
+  TkKeyword -> tokText t `elem` ["if", "match", "fn"]
   _ -> False
+
+-- Is the name between the backticks a constructor name?
+backtickIsCon :: Token -> Bool
+backtickIsCon t = case T.uncons (T.takeWhileEnd (/= '.') (backtickBody t)) of
+  Just (c, _) -> isUpper c
+  Nothing -> False
 
 describe :: Token -> Text
 describe t = case tokKind t of
@@ -151,10 +143,6 @@ describe t = case tokKind t of
   TkSemi | tokAuto t -> "line break (the statement ends here)"
   TkKeyword -> "keyword `" <> tokText t <> "`"
   _ -> "`" <> T.take 40 (tokText t) <> "`"
-
-filePragmas, exprPragmas :: [Text]
-filePragmas = ["LANGUAGE", "OPTIONS_GHC", "OPTIONS_HADDOCK", "OPTIONS"]
-exprPragmas = ["SCC", "CORE", "GENERATED"]
 
 -- ---------------------------------------------------------------------------
 -- Generic error helpers
@@ -164,11 +152,14 @@ exprPragmas = ["SCC", "CORE", "GENERATED"]
 unexpected :: Text -> P ()
 unexpected what = do
   t <- cur
+  t1 <- peek 1
   l <- getLast
   let glued = [r | tokKind t `elem` [TkVarSym, TkConSym], r <- ["=>", "->", "<-", "="], r `T.isPrefixOf` tokText t]
   case () of
     _ | isKw "else" t -> syntaxError "syntax/else-without-if"
           "this `else` has no matching `if`: `when(c) { … }` takes no `else`; for two branches write `if (c) { … } else { … }`"
+      | isKw "where" t, isK TkOpenBrace t1 -> syntaxError "syntax/where-block"
+          "there is no `where { … }` block: put local definitions into the body, `{ let x = …; e }`; `where` is only followed by constraints"
       | l == LExpr, isSym "->" t -> syntaxError "syntax/thin-arrow-lambda"
           "a lambda uses `=>`: `x => e`; `->` is only for `match` alternatives and function types"
       | l == LExpr, isSym ":" t -> syntaxError "syntax/annotation-needs-parens"
@@ -188,112 +179,6 @@ expectSym s = do
 leftoverIn :: Text -> P ()
 leftoverIn closer = unexpected ("`,` or `" <> closer <> "`")
 
--- ---------------------------------------------------------------------------
--- Module level
-
-data TopState = TopState
-  { tsSeenDecl :: !Bool            -- a non-import, non-raw declaration has been seen
-  , tsPrev     :: !(Maybe NodeKind)
-  }
-
-pModule :: P ()
-pModule = do
-  headerPragmas
-  t <- cur
-  when (isKw "module" t) pModuleHeader
-  let start = if isKw "module" t then Just KModuleHeader else Nothing
-  void (pSeqWith (unexpected "`;` or a line break") pTopItem (TopState False start))
-  -- a stray closer or anything else the sequence could not place
-  rest <- atLimit
-  unless rest skipToSync
-
--- The file header: pragmas, and under CPP the directive lines among them.
--- In front of a module header every directive belongs to the file header.
--- Without one, the header ends after its last pragma and the directives
--- that close the conditionals still open there; a directive further down
--- stands between the declarations of the module body.
-headerPragmas :: P ()
-headerPragmas = do
-  toks <- lookahead
-  let isFilePragma x = isK TkPragma x && pragmaName x `elem` filePragmas
-      -- in front of a module header every pragma is one of the file, whatever its name
-      anyRun = takeWhile (\x -> isK TkSemi x || isK TkCppDirective x || isK TkPragma x) toks
-      beforeModule = any (isKw "module") (take 1 (drop (length anyRun) toks))
-      run | beforeModule = anyRun
-          | otherwise = takeWhile (\x -> isK TkSemi x || isK TkCppDirective x || isFilePragma x) toks
-      uptoPragma = length run - length (takeWhile (not . isFilePragma) (reverse run))
-      depthThere = sum (map cppDepth (take uptoPragma run)) :: Int
-      closing d xs = case xs of
-        (x : more) | d > 0 -> 1 + closing (d + cppDepth x) more
-        _ -> 0 :: Int
-      count | beforeModule = length run
-            | uptoPragma == 0 = 0
-            | otherwise = uptoPragma + closing depthThere (drop uptoPragma run)
-  mapM_ (const one) [1 .. count]
-  where
-    one = do
-      t <- cur
-      case tokKind t of
-        TkSemi -> bump
-        TkPragma -> checkHeaderExtensions t >> bumpAs KFilePragma
-        _ -> bumpAs KFilePragma
-    cppDepth x
-      | not (isK TkCppDirective x) = 0
-      | cppWord x `elem` ["if", "ifdef", "ifndef"] = 1
-      | cppWord x == "endif" = -1
-      | otherwise = 0
-    cppWord = T.takeWhile isAlpha . T.dropWhile (\c -> c == ' ' || c == '\t') . T.drop 1 . tokText
-
--- Switching LexicalNegation off is always an error; every other extension
--- of a header pragma is GHC's business (the lexer has read the ones that
--- change curly's lexing).
-checkHeaderExtensions :: Token -> P ()
-checkHeaderExtensions t = mapM_ check (extensionSwitches (tokText t))
-  where
-    check (e, on)
-      | e == "LexicalNegation", not on = softError "syntax/no-lexical-negation" (tokSpan t)
-          "curly's negation semantics are defined by `LexicalNegation`, which is unconditionally on in every file; `NoLexicalNegation` is not allowed"
-      | otherwise = pure ()
-
-thQuotesOn :: P Bool
-thQuotesOn = (||) <$> extOn "TemplateHaskell" <*> extOn "TemplateHaskellQuotes"
-
--- The message for a construct whose extension is off.
-extensionOff :: Text -> Text -> P ()
-extensionOff what ext = syntaxError "syntax/extension-off"
-  (what <> " needs the `" <> ext <> "` extension: switch it on with `{-# LANGUAGE " <> ext <> " #-}` in the file header or with `-X " <> ext <> "`")
-
-pModuleHeader :: P ()
-pModuleHeader = node KModuleHeader $ do
-  bump
-  pModId
-  t <- cur
-  when (isK TkPragma t) bump
-  t' <- cur
-  when (isK TkOpenParen t') pEntityList
-  w <- cur
-  when (isKw "where" w) $ do
-    softError "syntax/module-where" (tokSpan w)
-      "the module header has no `where`: the rest of the file is the module body"
-    node KError bump
-
-pModId :: P ()
-pModId = do
-  t <- cur
-  t1 <- peek 1
-  if isCon t then bumpAs KName
-  else if isK TkSemi t && tokAuto t && isCon t1
-    then do
-      -- a context keyword does not continue the previous line; the name on the next line is still read as the module name
-      softError "syntax/newline-before-context-keyword" (tokSpan t)
-        "no line break allowed here: the module name must be on the same line as the preceding keyword"
-      bump
-      bumpAs KName
-    else unexpected "a module name"
-
-pEntityList :: P ()
-pEntityList = node KEntityList $ group (leftoverIn ")") (commaList (isK TkCloseParen) pEntity)
-
 -- @list(x) ::= [x {',' x} [',']]@ up to a closer.
 commaList :: (Token -> Bool) -> P () -> P ()
 commaList isEnd item = loop
@@ -307,16 +192,118 @@ commaList isEnd item = loop
         -- without a comma the list ends here; the group reports what is left
         when (isK TkComma t') (bump >> loop)
 
-pEntity :: P ()
-pEntity = do
+-- A comma-separated list in brackets, as a node.
+pListNode :: NodeKind -> TokenKind -> P () -> P ()
+pListNode k close item = node k $ group (leftoverIn closer) (commaList (isK close) item)
+  where closer = case close of TkCloseParen -> ")"; TkCloseBracket -> "]"; _ -> "}"
+
+parenList, braceList :: NodeKind -> P () -> P ()
+parenList k = pListNode k TkCloseParen
+braceList k = pListNode k TkCloseBrace
+
+-- Statements in braces.
+pBraced :: P () -> P ()
+pBraced item = group (unexpected "`;`, a line break or `}`") $
+  pSeqWith (unexpected "`;` or a line break") (\() -> item) ()
+
+-- Is the token a @{@ (or another opener) that continues the line?
+opensHere :: TokenKind -> Token -> Bool
+opensHere k t = isK k t && not (tokFirstOnLine t)
+
+-- ---------------------------------------------------------------------------
+-- Module level
+
+data TopState = TopState
+  { tsSeenDecl :: !Bool            -- a declaration other than an import or an export list has been seen
+  , tsPrev     :: !(Maybe NodeKind)
+  }
+
+pModule :: P ()
+pModule = do
+  headerPragmas
   t <- cur
-  if isKw "module" t then node KEntityModule (bump >> pModId)
-  else node KEntity $ do
-    when (isKw "type" t || isKw "data" t || isKw "pattern" t) bump
-    ok <- pEntityName
-    t' <- cur
-    when (ok && isK TkOpenParen t') $ node KSubList $ group (leftoverIn ")") $
-      commaList (isK TkCloseParen) $ do
+  t1 <- peek 1
+  let hasHeader = isKw "module" t || isCtxKw "export" t && isKw "module" t1
+  when hasHeader (pModuleHeader (isKw "module" t))
+  void (pSeqWith (unexpected "`;` or a line break") pTopItem (TopState False (if hasHeader then Just KModuleHeader else Nothing)))
+  -- a stray closer or anything else the sequence could not place
+  rest <- atLimit
+  unless rest skipToSync
+
+-- The file header: @OPTIONS_GHC@ pragmas.
+headerPragmas :: P ()
+headerPragmas = do
+  t <- cur
+  case tokKind t of
+    TkSemi -> bump >> headerPragmas
+    TkPragma -> do
+      case pragmaName t of
+        "OPTIONS_GHC"
+          | any ("-X" `T.isPrefixOf`) (T.words (tokText t)) -> softError "syntax/language-pragma" (tokSpan t) fixedDialect
+          | otherwise -> pure ()
+        "LANGUAGE" -> softError "syntax/language-pragma" (tokSpan t) fixedDialect
+        _ -> softError "syntax/pragma" (tokSpan t) (pragmaAdvice t)
+      bumpAs KFilePragma
+      headerPragmas
+    _ -> pure ()
+  where
+    fixedDialect = "curly has one fixed set of language extensions, and a file does not choose its own: remove this; `OverloadedStrings` is the one switch, and it is set for the project in curly.toml (`overloaded-strings = true`)"
+
+pragmaAdvice :: Token -> Text
+pragmaAdvice t = case pragmaName t of
+  "INLINE" -> "write `@inline` in front of the definition"
+  "NOINLINE" -> "write `@noinline` in front of the definition"
+  "INLINABLE" -> "write `@inlinable` in front of the definition"
+  "INLINEABLE" -> "write `@inlinable` in front of the definition"
+  "SPECIALIZE" -> "write `@specialize(T)` in front of the definition"
+  "SPECIALISE" -> "write `@specialize(T)` in front of the definition"
+  "DEPRECATED" -> "write `@deprecated(\"…\")` in front of the declaration"
+  "MINIMAL" -> "write `@minimal(f | g)` in front of the class"
+  "OVERLAPPING" -> "write `@overlapping` in front of the instance"
+  "OVERLAPPABLE" -> "write `@overlappable` in front of the instance"
+  "OVERLAPS" -> "write `@overlaps` in front of the instance"
+  "UNPACK" -> "write `@unpack` in front of the field's type"
+  "LANGUAGE" -> "the set of language extensions is fixed; remove this pragma"
+  name -> "the pragma `" <> name <> "` is not available in curly; what needs it goes into a Haskell module of the same package"
+
+pModuleHeader :: Bool -> P ()
+pModuleHeader plain = node KModuleHeader $ do
+  unless plain bump
+  bump
+  pModId
+  t <- cur
+  when (isK TkOpenParen t) $ syntaxError "syntax/export-list"
+    "a module header has no export list: write `export` in front of each declaration that is public (`export fn f…`), or `export { a, b }` for other names"
+  w <- cur
+  when (isKw "where" w) $ do
+    softError "syntax/module-where" (tokSpan w)
+      "the module header has no `where`: the rest of the file is the module body"
+    node KError bump
+
+pModId :: P ()
+pModId = do
+  t <- cur
+  t1 <- peek 1
+  if isCon t then bumpAs KName
+  else if isK TkSemi t && tokAuto t && isCon t1
+    then do
+      softError "syntax/newline-before-context-keyword" (tokSpan t)
+        "no line break allowed here: the module name must be on the same line as the preceding keyword"
+      bump
+      bumpAs KName
+    else unexpected "a module name"
+
+-- @entity ::= name ['(' ('..' | names) ')'] | 'type' name | 'pattern' name@
+pEntity :: P ()
+pEntity = node KEntity $ do
+  t <- cur
+  if isKw "module" t
+    then syntaxError "syntax/export-module" "to export everything a module provides write `export import M`"
+    else do
+      when (isKw "type" t || isKw "pattern" t) bump
+      ok <- pEntityName
+      t' <- cur
+      when (ok && isK TkOpenParen t') $ parenList KSubList $ do
         d <- cur
         if isSym ".." d then bump else void pEntityName
 
@@ -333,157 +320,281 @@ pEntityName = do
 pParenOp :: P ()
 pParenOp = node KParenOp $ group (unexpected "`)`") $ do
   t <- cur
-  if isOpTok t || isK TkVarSym t || isSym "~" t then bump else unexpected "an operator"
+  if isOpTok t || isK TkVarSym t then bump else unexpected "an operator"
 
-pImport :: P ()
-pImport = node KImport $ do
+-- @['export'] 'import' modid ['as' modid] [['hiding'] '{' entities '}']@
+pImport :: Mark -> Mods -> P ()
+pImport m mods = do
   bump
-  opt (isK TkPragma)
-  opt (isCtxKw "safe")
-  qual <- isCtxKw "qualified" <$> cur
-  opt (isCtxKw "qualified")
-  opt (isK TkString)
+  t0 <- cur
+  t1 <- peek 1
+  case () of
+    _ | isCtxKw "qualified" t0 -> syntaxError "syntax/import-qualified"
+          "`qualified` is not used: `import M as N` is a qualified import (`import M as M` keeps the full name)"
+      | isCtxKw "safe" t0, isCon t1 -> syntaxError "syntax/import-form" "`safe` imports (Safe Haskell) are not available: remove `safe`"
+      | isK TkString t0 -> syntaxError "syntax/import-form"
+          "an import cannot name its package: choose the package in the .cabal file"
+      | otherwise -> pure ()
   pModId
   q <- cur
-  when (isCtxKw "qualified" q) $ syntaxError "syntax/import-qualified-post"
-    "`qualified` comes before the module name: `import M as N`, `import qualified M` or `import qualified M as N (…)` (the `import M qualified` order of `ImportQualifiedPost` is not available)"
-  t <- cur
-  when (isCtxKw "as" t) (bump >> pModId)
-  -- `import M as N` is a qualified import.  With a list it would read as one
-  -- to some and as Haskell's unqualified import to others, so it is refused.
+  when (isCtxKw "qualified" q) $ syntaxError "syntax/import-qualified"
+    "`qualified` is not used: `import M as N` is a qualified import"
+  a <- cur
+  when (isCtxKw "as" a) (bump >> pModId)
+  when (isCtxKw "as" a && isJust (mExport mods)) $ softError "syntax/export-import-alias" (tokSpan a)
+    "`export import` cannot rename the module: a qualified import brings no names that could be exported"
   h <- cur
-  let restricted = isCtxKw "hiding" h || isK TkOpenParen h && not (tokFirstOnLine h)
-  when (isCtxKw "as" t && not qual && restricted) $ softError "syntax/import-alias-list" (tokSpan h)
-    "`import M as N` is a qualified import and takes no list: write `import qualified M as N (…)` for a qualified import with a list (Haskell's unqualified `import M as N (…)` is written as a raw block)"
-  opt (isCtxKw "hiding")
-  t' <- cur
-  when (isK TkOpenParen t' && not (tokFirstOnLine t')) pEntityList
-  where opt p = cur >>= \t -> when (p t) bump
+  when (isCtxKw "hiding" h) bump
+  when (isCtxKw "hiding" h && isCtxKw "as" a) $ softError "syntax/import-alias-hiding" (tokSpan h)
+    "`as` and `hiding` do not go together: `import M as N` brings only qualified names, of which none need to be hidden"
+  b <- cur
+  case () of
+    _ | opensHere TkOpenBrace b -> braceList KEntityList pEntity
+      | opensHere TkOpenParen b -> syntaxError "syntax/import-list" "the list of an import is written in braces: `import M { a, B(..) }`"
+      | isCtxKw "hiding" h -> unexpected "`{`"
+      | otherwise -> pure ()
+  wrapFrom m KImport
 
 pTopItem :: TopState -> P TopState
 pTopItem st = do
+  m <- mark
+  start <- cur
+  mods <- pModifiers
   t <- cur
   t1 <- peek 1
-  t3 <- peek 3
   let afterImport = tsPrev st == Just KImport
       decl k = pure st { tsSeenDecl = True, tsPrev = Just k }
-      -- `(<+>) : T` and `(<+>), (<->) : T`: the signature of an operator, not a list of entities
-      operatorSig = isSym ":" t3 || isK TkComma t3
   case tokKind t of
     TkKeyword
       | isKw "import" t -> do
           when (tsSeenDecl st) $ softError "syntax/import-after-declaration" (tokSpan t)
-            "`import` must come before all declarations (raw blocks excepted)"
-          pImport
+            "`import` must come before all declarations"
+          checkMods "an import" [] True False mods
+          pImport m mods
           pure st { tsPrev = Just KImport }
       | isKw "module" t -> do
-          syntaxError "syntax/misplaced-module-header" "the module header `module M (…)` may only appear at the start of the file (after the file-header pragmas)"
+          syntaxError "syntax/misplaced-module-header" "the module header `module M` may only appear at the start of the file (after an `OPTIONS_GHC` pragma)"
           pure st
-      | isKw "data" t -> pData >> decl KDData
-      | isKw "newtype" t -> pNewtype >> decl KDNewtype
-      | isKw "type" t -> pTypeDecl >> decl KDTypeAlias
-      | isKw "class" t -> pClass >> decl KDClass
-      | isKw "instance" t -> pInstance >> decl KDInstance
-      | isKw "pattern" t -> pPattern >> decl KDPatSyn
-      | isKw "foreign" t -> pForeign >> decl KDForeign
-      | isKw "default" t -> pDefault >> decl KDDefault
+      | isKw "data" t, isKw "instance" t1 -> pDataInstance m mods >> decl KDDataInstance
+      | isKw "newtype" t, isKw "instance" t1 -> pDataInstance m mods >> decl KDDataInstance
+      | isKw "data" t -> pData m mods >> decl KDData
+      | isKw "newtype" t -> pData m mods >> decl KDNewtype
+      | isKw "type" t -> pTypeDecl m mods >> decl KDTypeAlias
+      | isKw "class" t -> pClass m mods >> decl KDClass
+      | isKw "instance" t -> pInstance m mods >> decl KDInstance
+      | isKw "pattern" t -> syntaxError "syntax/pattern-synonym"
+          "pattern synonyms are defined in a Haskell module of the same package; curly can import them (`import M { pattern X }`) and use them" >> pure st
+      | isKw "foreign" t -> syntaxError "syntax/foreign"
+          "a foreign function is declared in a Haskell module of the same package and imported from there" >> pure st
+      | isKw "default" t -> syntaxError "syntax/default" "`default` declarations are not available" >> pure st
       | isKw "deriving" t -> do
-          syntaxError "syntax/standalone-deriving" "standalone deriving is written `instance deriving …` (a line starting with `deriving` continues the previous declaration)"
+          syntaxError "syntax/standalone-deriving" "a separate instance is written `instance deriving C<T>`; the `deriving` of a type goes in its head, before the `{`: `data T deriving Show { … }`"
           pure st
-    TkRawHs -> bumpAs KDRaw >> pure st { tsPrev = Just KDRaw }
-    TkSplice -> node KDSplice (pSplice KESplice) >> decl KDSplice
-    TkQuasiQuote -> node KDSplice (bumpAs KEQuasiQuote) >> decl KDSplice
-    TkOpenParen | afterImport, tokFirstOnLine t, not operatorSig -> do
-      syntaxError "syntax/newline-before-context-keyword"
-        "the `(` of an import list cannot start a new line: put it on the same line as `import M`"
-      pure st
-    TkOpenParen | tsPrev st == Just KModuleHeader, tokFirstOnLine t, not operatorSig -> do
-      syntaxError "syntax/newline-before-context-keyword"
-        "the `(` of an export list cannot start a new line: put it on the same line as `module M`"
-      pure st
-    TkVarId | tokFirstOnLine t, afterImport, tokText t `elem` ["as", "hiding"], isCon t1 || isK TkOpenParen t1 -> do
+    TkOpenBrace | isJust (mExport mods) -> do
+      checkMods "an export list" [] True False mods
+      braceList KEntityList pEntity
+      wrapFrom m KExportList
+      pure st { tsPrev = Just KExportList }
+    TkSplice -> noMods mods >> pSplice KESplice >> wrapFrom m KDSplice >> decl KDSplice
+    TkQuasiQuote -> noMods mods >> bumpAs KEQuasiQuote >> wrapFrom m KDSplice >> decl KDSplice
+    TkVarId | tokFirstOnLine t, afterImport, tokText t `elem` ["as", "hiding"], isCon t1 || isK TkOpenBrace t1 -> do
       syntaxError "syntax/newline-before-context-keyword"
         ("`" <> tokText t <> "` cannot be preceded by a line break: put it on the same line as `import M`")
       pure st
-    TkVarId | tokText t == "via", tsPrev st `elem` [Just KDData, Just KDNewtype] -> do
-      syntaxError "syntax/newline-before-context-keyword" "no line break allowed before `via`: put it on the same line as `deriving (…)`"
-      pure st
     TkOpenBrace | tokFirstOnLine t -> do
       syntaxError "syntax/brace-on-new-line"
-        "`{` cannot start a new line: the `{` of a function, class or instance body must be on the same line as what precedes it"
+        "`{` cannot start a new line: the `{` of a list or a body must be on the same line as what precedes it"
       pure st
     _ -> do
-      handled <- pCommonDecl
-      if handled then decl KDSig else do
-        topLevelGarbage
+      handled <- pCommonDecl AtTop m mods
+      if handled then decl KDFn else do
+        if tokIndex t == tokIndex start then topLevelGarbage else unexpected "a declaration"
         pure st
+  where noMods mods = checkMods "a splice" [] False False mods
 
 -- Something at declaration level that is not a declaration.
 topLevelGarbage :: P ()
 topLevelGarbage = do
   t <- cur
+  t1 <- peek 1
+  t3 <- peek 3
   ahead <- lookahead
   let untilSemi = takeWhile (not . isK TkSemi) ahead
       hasEq = any (isSym "=") untilSemi
-  th <- extOn "TemplateHaskell"
   case () of
-    _ | isPrefixSym "$" t || isPrefixSym "$$" t -> extensionOff "a splice (`$name`, `$(…)`)" "TemplateHaskell"
-      | th, isQVName t, not hasEq -> syntaxError "syntax/bare-splice"
-          "a declaration splice at the top level is written with its `$`: `$(makeLenses(''T))`; a bare expression is not a declaration in curly"
+    _ | isVName t, isSym ":" t1 || isK TkComma t1 -> signature
+      | isK TkOpenParen t, isSym ":" t3 || isK TkComma t3 -> signature
+      | isK TkPragma t -> syntaxError "syntax/pragma" (pragmaAdvice t)
       | isQVName t, hasEq, (op : _) <- drop 1 untilSemi, isDefinedOp op -> infixDefinition op
       | isQVName t && hasEq -> syntaxError "syntax/missing-let"
           "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
+      | isQVName t, isK TkOpenParen t1 -> syntaxError "syntax/bare-splice"
+          "an expression is not a declaration; a declaration splice is written `$(makeLenses(''T))`"
       | isKw "let" t || isKw "fn" t -> pure ()
       | otherwise -> syntaxError "syntax/expected-declaration"
-          ("expected a declaration (`let`, `fn`, a signature, `data`, `class`, `instance`, …), found " <> describe t)
+          ("expected a declaration (`let`, `fn`, `data`, `class`, `instance`, …), found " <> describe t)
+  where
+    signature = syntaxError "syntax/signature"
+      "there are no separate type signatures: write the types in the definition, `fn f(x: A): B = …` or `let x: A = …`"
+
+-- ---------------------------------------------------------------------------
+-- Modifiers: attributes, export, opaque
+
+data Mods = Mods
+  { mAttrs  :: [(Text, Span)]
+  , mExport :: Maybe Span
+  , mOpaque :: Maybe Span
+  }
+
+-- @{attribute [';']} ['export'] ['opaque']@, as one 'KModifiers' node if there are any.
+pModifiers :: P Mods
+pModifiers = do
+  t <- cur
+  t1 <- peek 1
+  if not (isPrefixSym "@" t || isCtxKw "export" t || isCtxKw "opaque" t && isKw "data" t1 || isCtxKw "opaque" t && isKw "newtype" t1)
+    then pure (Mods [] Nothing Nothing)
+    else node KModifiers $ do
+      as <- attributes
+      e <- cur
+      when (isCtxKw "export" e) bump
+      o <- cur
+      when (isCtxKw "opaque" o) bump
+      let sp x w = if isCtxKw w x then Just (tokSpan x) else Nothing
+      a <- cur
+      when (isPrefixSym "@" a) $ syntaxError "syntax/attribute-order" "attributes come first: `@inline export fn f(…) = …`"
+      pure (Mods as (sp e "export") (sp o "opaque"))
+  where
+    attributes = do
+      t <- cur
+      if not (isPrefixSym "@" t) then pure [] else do
+        a <- pAttribute
+        s <- cur
+        when (isK TkSemi s && tokAuto s) bump
+        (a :) <$> attributes
+
+-- @'\@' name ['(' … ')']@; the cursor is on the @\@@.
+pAttribute :: P (Text, Span)
+pAttribute = node KAttribute $ do
+  at <- cur
+  bump
+  t <- cur
+  let name = tokText t
+      sp = Span (spanStart (tokSpan at)) (spanEnd (tokSpan t))
+  if not (isK TkVarId t) then unexpected "the name of an attribute" else do
+    bumpAs KName
+    case lookup name attributeArgs of
+      Nothing -> softError "syntax/unknown-attribute" sp
+        ("there is no attribute `@" <> name <> "`; the attributes are " <> T.intercalate ", " ["`@" <> a <> "`" | (a, _) <- attributeArgs])
+      Just Nothing -> pure ()
+      Just (Just item) -> do
+        p <- cur
+        if opensHere TkOpenParen p then group (leftoverIn ")") (commaList (isK TkCloseParen) item)
+        else unexpected ("`(`: the attribute `@" <> name <> "` takes an argument")
+  pure (name, sp)
+
+-- The attributes and what their arguments are.
+attributeArgs :: [(Text, Maybe (P ()))]
+attributeArgs =
+  [ ("inline", Nothing), ("noinline", Nothing), ("inlinable", Nothing)
+  , ("specialize", Just pType)
+  , ("deprecated", Just text)
+  , ("overlapping", Nothing), ("overlappable", Nothing), ("overlaps", Nothing)
+  , ("minimal", Just formula)
+  , ("role", Just role)
+  , ("unpack", Nothing)
+  ]
+  where
+    text = do
+      t <- cur
+      if isK TkString t then bump else unexpected "a string"
+    formula = do
+      atom
+      t <- cur
+      when (isSym "|" t) (bump >> formula)
+    atom = do
+      t <- cur
+      t1 <- peek 1
+      if isK TkOpenParen t && not (isOpTok t1)
+        then group (leftoverIn ")") (commaList (isK TkCloseParen) formula)
+        else void pEntityName
+    role = do
+      t <- cur
+      if isK TkUnderscore t || isK TkVarId t && tokText t `elem` ["nominal", "representational", "phantom"] then bump
+      else syntaxError "syntax/role-name" "a role is `nominal`, `representational`, `phantom` or `_`"
+
+-- Report the modifiers a declaration cannot have.
+checkMods :: Text -> [Text] -> Bool -> Bool -> Mods -> P ()
+checkMods what attrs canExport canOpaque mods = do
+  mapM_ attr [a | a <- mAttrs mods, fst a `notElem` attrs, isJust (lookup (fst a) attributeArgs)]
+  case mExport mods of
+    Just sp | not canExport -> softError "syntax/misplaced-export" sp ("`export` cannot stand in front of " <> what <> exportWhy)
+    _ -> pure ()
+  case mOpaque mods of
+    Just sp | not canOpaque -> softError "syntax/misplaced-export" sp "`opaque` is only for `export opaque data` and `export opaque newtype`: it exports the type without its constructors"
+            | Nothing <- mExport mods -> softError "syntax/misplaced-export" sp "`opaque` needs `export`: `export opaque data T { … }`"
+    _ -> pure ()
+  where
+    attr (a, sp) = softError "syntax/misplaced-attribute" sp ("`@" <> a <> "` cannot stand in front of " <> what)
+    exportWhy
+      | "an instance" `T.isPrefixOf` what = ": instances are always visible where the module is imported"
+      | "a data instance" `T.isPrefixOf` what = ": list its constructors in `export { T(A, B) }`"
+      | "a local" `T.isPrefixOf` what || "a member" `T.isPrefixOf` what = ": only declarations at the top level are exported"
+      | otherwise = ""
 
 -- ---------------------------------------------------------------------------
 -- Declarations shared by all declaration contexts
 
--- | @sig | letdecl | fndecl | fixity | pragma | rawhs@.  Returns False (and
--- consumes nothing) if the current token starts none of them.
-pCommonDecl :: P Bool
-pCommonDecl = do
+data Where = AtTop | InClass | InInstance | InBlock
+  deriving Eq
+
+-- | @letdecl | fndecl | fixity@.  Returns False (and
+-- consumes nothing) if the current token starts none of them.  The mark is
+-- that of the modifiers.
+pCommonDecl :: Where -> Mark -> Mods -> P Bool
+pCommonDecl place m mods = do
   t <- cur
-  t1 <- peek 1
-  t3 <- peek 3
-  case tokKind t of
-    TkKeyword
-      | isKw "let" t -> pLet False >> pure True
-      | isKw "fn" t -> pFn >> pure True
-      | tokText t `elem` ["infix", "infixl", "infixr"] -> pFixity >> pure True
-    TkPragma -> bumpAs KDPragma >> pure True
-    TkPragmaOpen -> pContentPragma >> pure True
-    TkRawHs -> bumpAs KDRaw >> pure True
-    _ | isVName t, isSym ":" t1 || isK TkComma t1 -> pSig >> pure True
-      | isK TkOpenParen t, isSym ":" t3 || isK TkComma t3 -> pSig >> pure True
+  case () of
+    _ | isKw "let" t -> do
+          checkMods (item "definition") valueAttrs (place == AtTop) False mods
+          void (pLet place m)
+          pure True
+      | isKw "fn" t -> do
+          checkMods (item "function") valueAttrs (place == AtTop) False mods
+          pFn place m
+          pure True
+      | tokKind t == TkKeyword, tokText t `elem` ["infix", "infixl", "infixr"] -> do
+          checkMods "a fixity declaration" [] False False mods
+          pFixity m
+          pure True
       | otherwise -> pure False
-
-pSig :: P ()
-pSig = node KDSig $ do
-  names
-  ok <- expectSym ":"
-  when ok pType
   where
-    names = do
-      pBinderName
-      t <- cur
-      when (isK TkComma t) (bump >> names)
+    valueAttrs | place == InClass = ["inline", "noinline", "inlinable"]
+               | place `elem` [InInstance, InBlock] = ["inline", "noinline", "inlinable", "specialize"]
+               | otherwise = ["inline", "noinline", "inlinable", "specialize", "deprecated"]
+    item w = case place of
+      AtTop -> "a " <> w
+      InBlock -> "a local " <> w
+      _ -> "a member of a class or an instance"
 
--- @name ::= vname | '(' op ')'@
+-- The name of a function: @vname | '(' op ')'@
 pBinderName :: P ()
 pBinderName = do
   t <- cur
-  if isVName t then bumpAs KName
-  else if isK TkOpenParen t then pParenOp
-  else unexpected "a name"
+  case () of
+    _ | isVName t -> bumpAs KName
+      | isK TkOpenParen t -> pParenOp
+      | isCon t -> do
+          softError "syntax/fn-constructor-name" (tokSpan t) "the name of a function starts with a lower-case letter"
+          bumpAs KName
+      | otherwise -> unexpected "a function name"
 
-pFixity :: P ()
-pFixity = node KDFixity $ do
+pFixity :: Mark -> P ()
+pFixity m = do
   bump
   t <- cur
   when (isK TkInteger t) bump
   ops
+  wrapFrom m KDFixity
   where
     ops = do
       t <- cur
@@ -494,282 +605,75 @@ pFixity = node KDFixity $ do
           when (isK TkComma t') (bump >> ops)
         else unexpected "an operator"
 
--- ---------------------------------------------------------------------------
--- Pragmas with content
-
--- | A declaration pragma whose content is written in curly notation; the
--- cursor is on its opening token.
---
--- > {-# SPECIALIZE [INLINE | NOINLINE] [phase] name : type {, type} #-}
--- > {-# SPECIALIZE instance type #-}
--- > {-# RULES seq(rule) #-}
--- > {-# ANN (name | type Con | module) expr #-}
--- > {-# COMPLETE con {, con} [: Con] #-}
-pContentPragma :: P ()
-pContentPragma = node KDPragma $ do
-  open <- cur
-  group (unexpected "`#-}`") $ case pragmaName open of
-    "RULES" -> void (pSeqWith (unexpected "`;`, a line break or `#-}`") (\() -> pRule) ())
-    "ANN" -> pAnn
-    "COMPLETE" -> pComplete
-    _ -> pSpecialize
-
--- `::` where the annotation colon of a pragma belongs: Haskell notation.
-pragmaColon :: P Bool
-pragmaColon = do
-  t <- cur
-  if isK TkConSym t && tokText t == "::"
-    then do
-      syntaxError "syntax/pragma-double-colon"
-        "the content of this pragma is written in curly notation: the type follows a single `:`, as in `{-# SPECIALIZE f : Map<Int, a> -> a #-}`"
-      pure False
-    else expectSym ":"
-
--- An activation phase: @[2]@ or @[~2]@.
-pPhase :: P ()
-pPhase = do
-  t <- cur
-  when (isK TkOpenBracket t) $ group (unexpected "`]`") $ do
-    a <- cur
-    when (isSym "~" a) bump
-    n <- cur
-    if isK TkInteger n then bump else unexpected "a phase number"
-
-pSpecialize :: P ()
-pSpecialize = do
-  t <- cur
-  t1 <- peek 1
-  when (tokKind t `elem` [TkConId, TkVarId] && T.map toUpper (tokText t) `elem` ["INLINE", "NOINLINE"]
-        && not (isSym ":" t1 || isK TkComma t1)) bump
-  pPhase
-  i <- cur
-  if isKw "instance" i then bump >> pType else do
-    pBinderName
-    ok <- pragmaColon
-    when ok types
-  where
-    types = do
-      pType
-      c <- cur
-      when (isK TkComma c) (bump >> types)
-
-pAnn :: P ()
-pAnn = do
-  t <- cur
-  t1 <- peek 1
-  case () of
-    _ | isKw "module" t -> bump >> pExpr
-      | isKw "type" t -> do
-          bump
-          if isK TkConId t1 then bumpAs KName >> pExpr else unexpected "a type name"
-      | isVName t || isK TkConId t -> bumpAs KName >> pExpr
-      | isK TkOpenParen t -> pParenOp >> pExpr
-      | otherwise -> unexpected "the name the annotation belongs to, `type Name` or `module`"
-
-pComplete :: P ()
-pComplete = do
-  names
-  t <- cur
-  end <- atLimit
-  unless end $ do
-    ok <- if isK TkConSym t || isSym ":" t then pragmaColon else pure False
-    c <- cur
-    when ok (if isCon c then bumpAs KTCon else unexpected "a type constructor")
-  where
-    names = do
-      t <- cur
-      case () of
-        _ | isCon t -> bumpAs KName
-          | isK TkOpenParen t -> pParenOp
-          | otherwise -> unexpected "a constructor or pattern synonym name"
-      p <- inPanic
-      c <- cur
-      when (isK TkComma c && not p) (bump >> names)
-
--- @rule ::= STRING [phase] {'forall' {binder} '.'} expr '=' expr@
-pRule :: P ()
-pRule = node KRule $ do
-  t <- cur
-  if not (isK TkString t) then unexpected "the name of a rule (a string literal)" else do
-    bump
-    lineBreak
-    pPhase
-    lineBreak
-    foralls
-    pExpr
-    ok <- expectSym "="
-    when ok pExpr
-  where
-    -- the name and the phase may stand on a line of their own
-    lineBreak = do
-      t <- cur
-      when (isK TkSemi t && tokAuto t) bump
-    foralls = do
-      t <- cur
-      when (isKw "forall" t) $ do
-        bump
-        binders
-        ok <- expectSym "."
-        when ok foralls
-    binders = do
-      t <- cur
-      case tokKind t of
-        k | k `elem` [TkVarId, TkBacktick] -> bumpAs KName >> binders
-        TkOpenParen -> do
-          node KRuleBinder $ group (unexpected "`)`") $ do
-            v <- cur
-            if isVName v then bumpAs KName else unexpected "a variable"
-            ok <- pragmaColon
-            when ok pType
-          binders
-        _ -> pure ()
-
--- | @let pat [: type] ...@.  In a block (@inBlock@) the continuation may be
+-- | @let pat [: type] ...@.  In a block the continuation may be
 -- @<-@ (a bind statement); returns True in that case.
-pLet :: Bool -> P Bool
-pLet inBlock = do
-  m <- mark
+pLet :: Where -> Mark -> P Bool
+pLet place m = do
   bump
-  t <- cur
-  if isK TkImplicitParam t
-    then do
-      if inBlock
-        then do
-          bump
-          ok <- expectSym "="
-          when ok pExpr
-          wrapFrom m KDImplicit
-        else do
-          syntaxError "syntax/implicit-param-binding"
-            "an implicit parameter is bound in a block, for the statements that follow it: `{ let ?x = e; body }`"
-          wrapFrom m KDLet
-      pure False
-  else if isPrefixSym "?" t || isSym "?" t
-    then do
-      extensionOff "an implicit-parameter binding (`let ?x = e`)" "ImplicitParams"
-      wrapFrom m KDLet
-      pure False
-  else if isPrefixSym "%" t
-    then do
-      syntaxError "syntax/linear-let"
-        "a multiplicity on a `let` binding (`let %1 x = e` under `LinearTypes`) has no curly notation: write the enclosing expression in a raw block `[hs| … |]`"
-      wrapFrom m KDLet
-      pure False
-    else do
-      pPat
-      pOptTypeAnn
-      t' <- cur
-      case () of
-        _ | isSym "<-" t' ->
-              if inBlock
-                then bump >> pExpr >> wrapFrom m KSBind >> pure True
-                else do
-                  syntaxError "syntax/bind-outside-block" "`let p <- e` may only appear in a block `{ … }`; a definition here uses `=`"
-                  wrapFrom m KDLet
-                  pure False
-          | isSym "=" t' || isSym "|" t' -> pRhs >> wrapFrom m KDLet >> pure False
-          | otherwise -> do
-              unexpected (if inBlock then "`=` or `<-`" else "`=`")
-              wrapFrom m KDLet
-              pure False
-
-pOptTypeAnn :: P ()
-pOptTypeAnn = do
+  pPat
   t <- cur
   when (isSym ":" t) $ node KTypeAnn (bump >> pType)
-
--- @rhs ::= '=' expr [wherec] | guardrhs {guardrhs} [wherec]@
-pRhs :: P ()
-pRhs = do
-  t <- cur
-  if isSym "=" t then node KEqRhs (bump >> pExpr) else guards
-  pOptWhere
+  checkAnnotation
+  t' <- cur
+  case () of
+    _ | isSym "<-" t', place == InBlock -> bump >> pExpr >> wrapFrom m KSBind >> pure True
+      | isSym "<-" t' -> do
+          syntaxError "syntax/bind-outside-block" "`let p <- e` may only appear in a block `{ … }`; a definition here uses `=`"
+          done
+      | isSym "=" t' -> node KEqRhs (bump >> pExpr) >> done
+      | isSym "|" t' -> syntaxError "syntax/definition-guard"
+          "a definition has no guards: write `let x = if (c) a else b`" >> done
+      | place == InClass -> done
+      | otherwise -> unexpected (if place == InBlock then "`=` or `<-`" else "`=`") >> done
   where
-    guards = do
-      t <- cur
-      when (isSym "|" t) $ do
-        node KGuardRhs (bump >> pQuals >> expectSym "=" >>= \ok -> when ok pExpr)
-        guards
+    done = wrapFrom m KDLet >> pure False
+    -- the constraints of a value belong on a function without parameters
+    checkAnnotation = do
+      c <- lastNode
+      case c of
+        Just (Node KTypeAnn (_ : CNode ty : _)) | nodeKind ty == KTQual, place /= InClass, Just sp <- nodeSpan ty ->
+          softError "syntax/let-constraint" sp
+            "a value with a constraint is written as a function without parameters: `fn x<a>(): T where C<a> = …`"
+        _ -> pure ()
 
-pOptWhere :: P ()
-pOptWhere = do
+-- @fndecl ::= 'fn' fname [generics] '(' list(param) ')' [':' type] ['where' ctxlist] [fnbody]@
+pFn :: Where -> Mark -> P ()
+pFn place m = do
+  bump
   t <- cur
-  when (isKw "where" t) $ node KWhereClause $ do
-    bump
-    t' <- cur
-    if isK TkOpenBrace t' then pDeclBody pWhereDecl
-    else unexpected "`{` (a declaration group is written `where { … }`)"
-
-pDeclBody :: P () -> P ()
-pDeclBody item = node KDeclBody $ group (unexpected "`;`, a line break or `}`") $
-  pSeqWith (unexpected "`;` or a line break") (\() -> item) ()
-
-pWhereDecl :: P ()
-pWhereDecl = do
-  handled <- pCommonDecl
-  unless handled $ do
-    t <- cur
-    ahead <- lookahead
-    if isQVName t && any (isSym "=") (takeWhile (not . isK TkSemi) ahead)
-      then case drop 1 ahead of
-        (op : _) | isDefinedOp op -> infixDefinition op
-        _ -> syntaxError "syntax/missing-let" "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
-      else syntaxError "syntax/expected-declaration"
-             ("expected a declaration (`let`, `fn`, a signature, fixity, pragma), found " <> describe t)
-
--- @fndecl ::= 'fn' fname [generics] '(' list(param) ')' [':' type ['where' ctxlist]] fnrhs@
-pFn :: P ()
-pFn = pFnNamed False
-
--- | With @builder@, the function is the builder of a pattern synonym: its
--- name is a constructor name.
-pFnNamed :: Bool -> P ()
-pFnNamed builder = do
-  node KDFn $ do
-    bump
-    t <- cur
-    case () of
-      _ | isVName t -> bumpAs KName
-        | isK TkConId t -> do
-            unless builder $ softError "syntax/fn-constructor-name" (tokSpan t)
-              "the name after `fn` must start with a lower-case letter; upper-case names can only be defined in `pattern … where { }`"
-            bumpAs KName
-        | isK TkOpenParen t -> pParenOp
-        | otherwise -> unexpected "a function name"
-    g <- cur
-    when (isK TkTightLt g) pGenerics
-    p <- cur
-    if isK TkOpenParen p && not (tokFirstOnLine p)
-      then pParamList
+  if isK TkOpenBrace t
+    then syntaxError "syntax/fn-cases"
+      "`fn { … }` is not available: write a lambda with a `match`, `(x, y) => match (x, y) { … }`"
+    else do
+      pBinderName
+      g <- cur
+      when (isK TkTightLt g) pGenerics
+      p <- cur
+      if opensHere TkOpenParen p then pParamList
       else if isDefinedOp p then infixDefinition p
       else unexpected "a parameter list `(`"
-    r <- cur
-    r1 <- peek 1
-    if isSym ":" r
-      then do
-        node KTypeAnn (bump >> pType)
-        w <- cur
-        when (isKw "where" w) $ node KWhereConstraints $ do
-          bump
-          constraints
-      else when (isKw "where" r && not (isK TkOpenBrace r1)) $
-        syntaxError "syntax/where-constraints-without-return-type"
-          "a `where` constraint clause can only follow the return type; for a function without inline annotations, put the constraints in a separate signature"
-    body
-    pOptWhere
-  checkFnAnnotations
+      r <- cur
+      when (isSym ":" r) $ node KTypeAnn (bump >> pType)
+      w <- cur
+      w1 <- peek 1
+      when (isKw "where" w && not (isK TkOpenBrace w1)) pWhereConstraints
+      body
+  wrapFrom m KDFn
+  checkFnAnnotations place
   where
-    constraints = do
-      pBType
-      t <- cur
-      when (isK TkComma t) (bump >> constraints)
     body = do
       t <- cur
       t1 <- peek 1
+      t2 <- peek 2
       case () of
-        _ | isSym "=" t -> node KEqRhs (bump >> pExpr)
-          | isSym "|" t -> guards
-          | isK TkOpenBrace t, not (tokFirstOnLine t) ->
+        _ | isSym "=" t, isK TkOpenBrace t1, not (isK TkSpread t2) -> do
+              softError "syntax/equals-block" (tokSpan t)
+                "a function whose body is a block has no `=`: `fn f(x) { … }`"
+              node KEqRhs (bump >> pExpr)
+          | isSym "=" t -> node KEqRhs (bump >> pExpr)
+          | isSym "|" t -> syntaxError "syntax/definition-guard"
+              "a function has no guards: write `if (c) a else if (d) b else e`, or a `match` with guards"
+          | opensHere TkOpenBrace t ->
               if isK TkSpread t1
                 then do
                   syntaxError "syntax/body-spread"
@@ -781,37 +685,35 @@ pFnNamed builder = do
                 "the `{` of a function body cannot start a new line: put it on the same line as the function head"
               bump
               pBlock BlockBody
-          | otherwise -> unexpected "a function body (`=`, `{` or a guard `|`)"
-    guards = do
+          | place == InClass -> pure ()
+          | otherwise -> unexpected "a function body (`=` or `{`)"
+
+-- @'where' ctxlist@; the cursor is on the @where@.
+pWhereConstraints :: P ()
+pWhereConstraints = node KWhereConstraints (bump >> constraints)
+  where
+    constraints = do
+      pBType
       t <- cur
-      when (isSym "|" t) $ do
-        node KGuardRhs (bump >> pQuals >> expectSym "=" >>= \ok -> when ok pExpr)
-        guards
+      t1 <- peek 1
+      -- a trailing comma before a body is not part of the list
+      when (isK TkComma t && not (isK TkOpenBrace t1)) (bump >> constraints)
 
 -- An operator between the operands of a definition head: Haskell's infix
 -- definition form.
 isDefinedOp :: Token -> Bool
 isDefinedOp t = tokKind t `elem` [TkVarSym, TkConSym, TkBacktick] && tokOcc t /= OccPrefix
 
--- Is the name between the backticks a constructor name (as opposed to a
--- function name)?
-backtickIsCon :: Token -> Bool
-backtickIsCon t = case T.uncons (T.takeWhileEnd (/= '.') (backtickBody t)) of
-  Just (c, _) -> isUpper c
-  Nothing -> False
-
 infixDefinition :: Token -> P ()
 infixDefinition op = syntaxErrorAt "syntax/infix-definition" (tokSpan op)
-  ("a function or an operator is defined in prefix form: " <> example <> "; the infix form of a definition (" <> infixForm <> ") is not available")
+  ("a function or an operator is defined in prefix form: " <> example <> "; the infix form of a definition is not available")
   where
     name = if tokKind op == TkBacktick then backtickBody op else tokText op
     example | tokKind op == TkBacktick = "`fn " <> name <> "(a, b) = …`"
             | otherwise = "`fn (" <> name <> ")(a, b) = …`"
-    infixForm | tokKind op == TkBacktick = "``a `" <> name <> "` b = …``"
-              | otherwise = "`a " <> name <> " b = …`"
 
 pGenerics :: P ()
-pGenerics = node KGenerics $ angleGroup $ loop
+pGenerics = node KGenerics $ angleGroup loop
   where
     loop = do
       pTvBind
@@ -843,335 +745,259 @@ angleGroup body = do
   group (unexpected "`,` or `>`") body
 
 pParamList :: P ()
-pParamList = node KParamList $ group (leftoverIn ")") $
-  commaList (isK TkCloseParen) (node KParam (pPat >> pOptTypeAnn))
+pParamList = parenList KParamList (node KParam (pPat >> pOptTypeAnn))
 
--- Post-parse check: inline annotations are all or nothing.
-checkFnAnnotations :: P ()
-checkFnAnnotations = do
-  c <- lastChild
-  n0 <- inPanic
+pOptTypeAnn :: P ()
+pOptTypeAnn = do
+  t <- cur
+  when (isSym ":" t) $ node KTypeAnn (bump >> pType)
+
+-- Post-parse check: a function with a return type, type parameters or
+-- constraints has the types of all its parameters.  Without them, only some
+-- parameters may have one.
+checkFnAnnotations :: Where -> P ()
+checkFnAnnotations place = do
+  c <- lastNode
+  panic <- inPanic
   case c of
-    Just (CNode fn) | nodeKind fn == KDFn, not n0 ->
+    Just fn | nodeKind fn == KDFn, not panic ->
       let kids = childNodes fn
           params = concat [childNodes pl | pl <- kids, nodeKind pl == KParamList]
           annotated p = any ((== KTypeAnn) . nodeKind) (childNodes p)
           hasRet = any ((== KTypeAnn) . nodeKind) kids
-          generics = [g | g <- kids, nodeKind g == KGenerics]
+          others = [k | k <- kids, nodeKind k `elem` [KGenerics, KWhereConstraints]]
           missing = [p | p <- params, nodeKind p == KParam, not (annotated p)]
-          anyAnn = hasRet || any annotated params || not (null generics)
-          complete = any ((`elem` [KEqRhs, KGuardRhs, KEBlock, KERecordUpdate]) . nodeKind) kids
-          nameSpan = case mapMaybe nodeSpan (take 1 kids) of
-            (sp : _) -> Just sp
-            [] -> nodeSpan fn
-      in when (complete && anyAnn && (not hasRet || not (null missing))) $
-           case (missing, nameSpan) of
-             (p : _, _) | Just sp <- nodeSpan p -> softError "syntax/partial-annotation" sp
-               ("inline annotations are all or nothing: this parameter has no type annotation"
-                <> (if hasRet then "" else ", and the return type is not annotated either")
-                <> "; to annotate only some, use a separate signature")
-             (_, Just sp) -> softError "syntax/partial-annotation" sp
-               "inline annotations are all or nothing: the return type annotation is missing (`fn f(x: A): R`); to annotate only some, use a separate signature"
-             _ -> pure ()
+          nameSpan = listToMaybe [sp | k <- kids, nodeKind k `elem` [KName, KParenOp], Just sp <- [nodeSpan k]]
+          bodyless = place == InClass && not (any ((`elem` [KEqRhs, KEBlock, KERecordUpdate]) . nodeKind) kids)
+      in case (missing, nameSpan) of
+           (p : _, _) | hasRet || not (null others) || bodyless, Just sp <- nodeSpan p -> softError "syntax/partial-annotation" sp
+             "this parameter needs a type: a function with a return type, type parameters or constraints has the types of all its parameters"
+           (_, Just sp) | not hasRet, not (null others) || bodyless -> softError "syntax/partial-annotation" sp
+             "the return type is missing (`fn f(x: A): R`): a function with type parameters or constraints, and a class method without a default, states it"
+           _ -> pure ()
     _ -> pure ()
 
 -- ---------------------------------------------------------------------------
 -- Type declarations
 
-pData :: P ()
-pData = do
-  t1 <- peek 1
-  case () of
-    _ | isCtxKw "family" t1 -> pDataFamily
-      | isKw "instance" t1 -> pDataInstance
-      | otherwise -> do
-          node KDData $ do
-            bump
-            headPragma
-            pBType
-            t <- cur
-            t' <- peek 1
-            case () of
-              _ | isSym "=>" t -> datatypeContext
-                | isSym "=" t -> bump >> pConstrs
-                | isKw "where" t -> pGadtWhere
-                | isSym ":" t -> pKindThenBody
-                | isK TkOpenBrace t, not (tokFirstOnLine t) -> pShorthand False t'
-                | otherwise -> pure ()
-            pDerivings
-          checkDataDecl
-
-pNewtype :: P ()
-pNewtype = do
-  t1 <- peek 1
-  if isKw "instance" t1 then pDataInstance else do
-    node KDNewtype $ do
-      bump
-      headPragma
-      pBType
-      t <- cur
-      t' <- peek 1
-      case () of
-        _ | isSym "=>" t -> datatypeContext
-          | isSym "=" t -> bump >> pConstr
-          | isKw "where" t -> pGadtWhere
-          | isSym ":" t -> pKindThenBody
-          | isK TkOpenBrace t, not (tokFirstOnLine t) -> pShorthand True t'
-          | otherwise -> unexpected "`=`, `{` or `where`"
-      pDerivings
-    checkDataDecl
-    checkNewtypeGadt
-
--- Two forms of Haskell's declaration head that have no curly notation.
-datatypeContext :: P ()
-datatypeContext = syntaxError "syntax/datatype-context"
-  "a datatype context (`data Eq a => T a`, the deprecated `DatatypeContexts`) is not supported: put the constraint on the functions that need it, or on a constructor (`data T<a> = Eq<a> => MkT(a)`)"
-
-headPragma :: P ()
-headPragma = do
-  t <- cur
-  when (isK TkPragma t) $ syntaxError "syntax/declaration-head-pragma"
-    ("a pragma between the keyword and the name of a type (`" <> pragmaName t <> "`) has no curly notation: write the declaration in a raw block `[hs| … |]`")
-
--- @':' kind ['where' '{' seq(gadtcon) '}']@: a declaration with a kind
--- signature has GADT-style constructors or none.
-pKindThenBody :: P ()
-pKindThenBody = do
-  pOptTypeAnn
-  t <- cur
-  case () of
-    _ | isKw "where" t -> pGadtWhere
-      | isSym "=" t || (isK TkOpenBrace t && not (tokFirstOnLine t)) -> syntaxError "syntax/kind-signature-body"
-          "a declaration with a kind signature takes its constructors in GADT form, `data T : K where { Con : … }`, or has none; `=` and the record shorthand cannot follow a kind"
-      | otherwise -> pure ()
-
--- @'where' '{' seq(gadtcon) '}'@; the cursor is on the @where@.
-pGadtWhere :: P ()
-pGadtWhere = do
-  bump
-  t <- cur
-  if isK TkOpenBrace t
-    then node KGadtBody $ group (unexpected "`;`, a line break or `}`") $
-           void (pSeqWith (unexpected "`;` or a line break") (\() -> pGadtCon) ())
-    else unexpected "`{` (GADT-style constructors are written `where { Con : … }`)"
-
--- @gadtcon ::= gname {',' gname} ':' ['forall' {tvb} '.'] [btype '=>'] gbody@
-pGadtCon :: P ()
-pGadtCon = node KGadtCon $ do
-  t0 <- cur
-  if isK TkVarId t0 || isKw "fn" t0 || isKw "let" t0
-    then syntaxError "syntax/expected-gadt-constructor"
-           "expected a constructor signature `Con : Type`: the body of `data … where { }` contains nothing else"
-    else do
-      names
-      ok <- expectSym ":"
-      when ok $ do
-        t <- cur
-        when (isKw "forall" t) $ do
-          bump
-          pForallBinders
-          void (expectSym ".")
-        body True
-  where
-    names = do
-      t <- cur
-      t1 <- peek 1
-      case () of
-        _ | isK TkConId t -> bumpAs KName
-          | isK TkOpenParen t, isK TkConSym t1 -> pParenOp
-          | otherwise -> unexpected "a constructor name"
-      p <- inPanic
-      c <- cur
-      when (isK TkComma c && not p) (bump >> names)
-    body ctxAllowed = do
-      t <- cur
-      case () of
-        _ | isK TkOpenBrace t -> do
-              node KFieldDeclList $ group (leftoverIn "}") $ commaList (isK TkCloseBrace) pFieldDecl
-              ok <- expectSym "->"
-              when ok pBType
-          | startsStrict t -> strict >> arrows
-          | otherwise -> do
-              m <- mark
-              pBType
-              a <- cur
-              if isSym "=>" a
-                then if ctxAllowed then bump >> wrapFrom m KContext >> body False
-                     else unexpected "`->` or the end of the constructor signature"
-                else arrows
-    arrows = do
-      m <- cur
-      linear <- extOn "LinearTypes"
-      -- a linear field: `a %1 -> T`
-      when (linear && isPrefixSym "%" m) $ node KTMult (bump >> pAType)
-      a <- cur
-      when (isSym "->" a) $ do
-        bump
-        t <- cur
-        if startsStrict t then strict else pBType
-        arrows
-    startsStrict t = isK TkPragma t || isPrefixSym "!" t || isPrefixSym "~" t
-    strict = node KStrictField $ do
-      t <- cur
-      when (isK TkPragma t) bump
-      t' <- cur
-      when (isPrefixSym "!" t' || isPrefixSym "~" t') bump
-      pBType
-
--- Post-parse check: a @newtype@ in GADT form has exactly one constructor.
-checkNewtypeGadt :: P ()
-checkNewtypeGadt = do
-  c <- lastChild
-  p <- inPanic
-  case c of
-    Just (CNode d) | not p, Just body <- firstOf KGadtBody d ->
-      let cons = [k | k <- childNodes body, nodeKind k == KGadtCon]
-          names = concat [[x | x <- childNodes k, nodeKind x `elem` [KName, KParenOp]] | k <- cons]
-      in when (length names /= 1) $ case nodeSpan body of
-           Just sp -> softError "syntax/newtype-constructors" (pointSpan (spanStart sp))
-             "a `newtype` has exactly one constructor"
-           Nothing -> pure ()
-    _ -> pure ()
-  where firstOf k d = case [x | x <- childNodes d, nodeKind x == k] of (x : _) -> Just x; [] -> Nothing
-
--- @'data' ['family'] tapp [':' kind]@: a data family, or an associated data
--- family in a class body (where @family@ is optional).
-pDataFamily :: P ()
-pDataFamily = do
-  node KDDataFamily $ do
-    bump
-    f <- cur
-    when (isCtxKw "family" f) bump
-    pBType
-    pOptTypeAnn
-  checkDataDecl
-
--- @('data' | 'newtype') ['instance'] btype [':' kind] ('=' constrs | 'where' '{' seq(gadtcon) '}') {deriving}@
-pDataInstance :: P ()
-pDataInstance = do
+-- @('data' | 'newtype') head ['(' fields ')'] {deriving} ['{' constructors | fields '}']@
+pData :: Mark -> Mods -> P ()
+pData m mods = do
   kw <- cur
-  node KDDataInstance $ do
-    bump
-    i <- cur
-    when (isKw "instance" i) bump
-    pBType
-    t <- cur
-    case () of
-      _ | isSym "=" t -> bump >> (if isKw "newtype" kw then pConstr else pConstrs)
-        | isKw "where" t -> pGadtWhere
-        | isSym ":" t -> pKindThenBody
-        | isK TkOpenBrace t, not (tokFirstOnLine t) -> syntaxError "syntax/instance-shorthand"
-            "data and newtype instances have no record shorthand: write the constructor, `data instance T<Int> = Con { field: Type }`"
-        | isKw "newtype" kw -> unexpected "`=` or `where`"
-        | otherwise -> pure ()
-    pDerivings
-  when (isKw "newtype" kw) checkNewtypeGadt
+  let isNewtype = isKw "newtype" kw
+      kind = if isNewtype then KDNewtype else KDData
+  checkMods "a type declaration" ["deprecated", "role"] True True mods
+  bump
+  f <- cur
+  f1 <- peek 1
+  if isCtxKw "family" f && isCon f1
+    then syntaxError "syntax/data-family"
+      "data families are defined in a Haskell module; use an associated `type` in a class, or a `type family`"
+    else do
+      pHead
+      p <- cur
+      let positional = opensHere TkOpenParen p
+      when positional pConFields
+      pDerivings
+      b <- cur
+      case () of
+        _ | opensHere TkOpenBrace b, positional -> syntaxError "syntax/data-body"
+              "a type has either positional fields, `data P(Int, Int)`, or a body in braces, not both"
+          | opensHere TkOpenBrace b -> pDataBody isNewtype True
+          | isSym "=" b -> syntaxError "syntax/data-equals"
+              "the constructors of a type are written in braces, separated by commas: `data Shape { Circle(Double), Square(Double) }`"
+          | isKw "where" b -> syntaxError "syntax/data-where"
+              "constructors with their own result types are written in braces like the others: `data Expr<a> { IntE(Int): Expr<Int>, … }`"
+          | isSym ":" b -> syntaxError "syntax/kind-signature"
+              "a type has no kind signature: write the kinds on its parameters, `data T<f: Type -> Type> { … }`"
+          | isSym "=>" b -> syntaxError "syntax/datatype-context"
+              "a type declaration has no context: put the constraint on the functions that need it, or on a constructor (`data T<a> { MkT(a) where (Eq<a>) }`)"
+          | isNewtype, not positional -> unexpected "`(` or `{`: a newtype has one constructor with one field, `newtype Age(Int)`"
+          | otherwise -> pure ()
+      afterBody
+  wrapFrom m kind
+  c <- lastNode
+  panic <- inPanic
+  case c of
+    Just d | not panic -> checkDeclHead d >> when isNewtype (checkNewtype d)
+    _ -> pure ()
 
--- The single-constructor record shorthand @data T { fields }@.
-pShorthand :: Bool -> Token -> P ()
-pShorthand isNewtype next = do
+-- A `deriving` behind the body, where Haskell has it.
+afterBody :: P ()
+afterBody = do
+  d <- cur
+  when (isKw "deriving" d) $ syntaxError "syntax/deriving-after-body"
+    "`deriving` stands in the head of the type, before the `{`: `data T deriving Show, Eq { … }`"
+
+-- The body in braces.  A lower-case name followed by `:` starts a field of
+-- the single constructor of the same name; anything else is a constructor.
+pDataBody :: Bool -> Bool -> P ()
+pDataBody isNewtype shorthand = do
   open <- cur
-  node KFieldDeclList $ group (leftoverIn "}") $ do
-    t <- cur
-    t1 <- peek 1
-    case () of
-      _ | isK TkCloseBrace t -> softError "syntax/empty-data-shorthand" (tokSpan open)
-            "the record shorthand needs at least one field; write an empty type with no constructors as `data T` and a nullary constructor as `data T = T`"
-        | isK TkConId t, isSym ":" t1 || isK TkComma t1 -> syntaxError "syntax/gadt-old-syntax"
-            "`data T { … }` is the record shorthand for a single constructor of the same name, and field names start with a lower-case letter; a GADT is written `data T where { Con : … }`"
-        | otherwise -> commaList (isK TkCloseBrace) pFieldDecl
-  when (isNewtype && not (isK TkCloseBrace next)) $ do
-    c <- lastChild
-    case c of
-      Just (CNode fl) ->
-        let fields = [f | f <- childNodes fl, nodeKind f == KFieldDecl]
-            names = concat [[n | n <- childNodes f, nodeKind n == KName] | f <- fields]
-        in when (length names /= 1 && not (null names)) $
-             softError "syntax/newtype-shorthand-fields" (tokSpan open)
-               "the `newtype` record shorthand takes exactly one field with one name"
-      _ -> pure ()
+  t1 <- peek 1
+  toks <- lookahead
+  let afterAttrs xs = case xs of
+        (a : _ : ys) | isPrefixSym "@" a -> afterAttrs (dropWhile (\x -> isK TkSemi x && tokAuto x) ys)
+        _ -> xs
+      record = case afterAttrs (drop 1 toks) of
+        (x : y : _) -> isVName x && (isSym ":" y || isK TkComma y)
+        _ -> False
+  case () of
+    _ | isK TkCloseBrace t1 -> do
+          softError "syntax/empty-braces" (tokSpan open)
+            "a type without constructors has no braces: `data T`; a constructor without fields is written `data T { T }`"
+          group (pure ()) (pure ())
+      | record, not shorthand -> do
+          syntaxError "syntax/instance-shorthand"
+            "a data instance names its constructor: `data instance T<Int> { Con { field: Type } }`"
+          skipGroupAsError
+      | record -> braceList KFieldDeclList pFieldDecl
+      | otherwise -> do
+          braceList KConstrList pConstr
+          checkResults isNewtype
 
-pConstrs :: P ()
-pConstrs = do
-  pConstr
-  t <- cur
-  when (isSym "|" t) (bump >> pConstrs)
+-- Post-parse check: either every constructor has a result type or none has.
+checkResults :: Bool -> P ()
+checkResults isNewtype = do
+  c <- lastNode
+  panic <- inPanic
+  case c of
+    Just l | nodeKind l == KConstrList, not panic -> do
+      let cons = [k | k <- childNodes l, nodeKind k == KConstr]
+          hasResult k = any ((== KTypeAnn) . nodeKind) (childNodes k)
+      when (any hasResult cons) $ do
+        mapM_ (\sp -> softError "syntax/constructor-result" sp
+                 "either every constructor states its result type or none does")
+          (take 1 [sp | k <- cons, not (hasResult k), Just sp <- [nodeSpan k]])
+        mapM_ (\sp -> softError "syntax/constructor-result" sp
+                 "a constructor with a result type takes no type parameters: its type variables are those of its type")
+          [sp | k <- cons, g <- childNodes k, nodeKind g == KGenerics, Just sp <- [nodeSpan g]]
+      when (isNewtype && length cons /= 1) $ case nodeSpan l of
+        Just sp -> softError "syntax/newtype-constructors" (pointSpan (spanStart sp)) "a `newtype` has exactly one constructor"
+        Nothing -> pure ()
+    _ -> pure ()
 
--- One constructor of a data declaration.
+-- Post-parse check: a newtype in one of the short forms has one field.
+checkNewtype :: Node -> P ()
+checkNewtype d = mapM_ check (childNodes d)
+  where
+    check n
+      | nodeKind n == KConFields, [_] <- childNodes n = pure ()
+      | nodeKind n == KFieldDeclList, [_] <- childNodes n = pure ()
+      | nodeKind n `elem` [KConFields, KFieldDeclList], Just sp <- nodeSpan n =
+          softError "syntax/newtype-fields" sp "a `newtype` has exactly one field"
+      | otherwise = pure ()
+
+-- @('data' | 'newtype') 'instance' type {deriving} ['{' constructors '}']@; in
+-- an instance body without the second keyword.
+pDataInstance :: Mark -> Mods -> P ()
+pDataInstance m mods = do
+  kw <- cur
+  checkMods "a data instance" [] False False mods
+  bump
+  i <- cur
+  when (isKw "instance" i) bump
+  pBTypeHead
+  pDerivings
+  b <- cur
+  case () of
+    _ | opensHere TkOpenBrace b -> pDataBody (isKw "newtype" kw) False
+      | opensHere TkOpenParen b -> syntaxError "syntax/instance-shorthand"
+          "a data instance names its constructor: `data instance T<Int> { Con(Field) }`"
+      | isSym "=" b -> syntaxError "syntax/data-equals" "the constructors are written in braces: `data instance T<Int> { Con(Field) }`"
+      | isKw "where" b -> syntaxError "syntax/data-where" "the constructors are written in braces: `data instance T<Int> { Con(Field) }`"
+      | isKw "newtype" kw -> unexpected "`{`"
+      | otherwise -> pure ()
+  afterBody
+  wrapFrom m KDDataInstance
+
+pConFields :: P ()
+pConFields = parenList KConFields pField
+
+-- @constr ::= [field conop] (conid [generics] | '(' consym ')') [fields] [':' type] ['where' '(' ctx ')']@
 pConstr :: P ()
 pConstr = node KConstr $ do
   t <- cur
-  when (isKw "forall" t) $ do
-    bump
-    pForallBinders
-    void (expectSym ".")
-  body True
+  t1 <- peek 1
+  toks <- lookahead
+  let own = outside (takeWhile (\x -> not (isK TkSemi x)) toks)
+      infixOp = any isConOp (takeWhile (\x -> not (isK TkComma x || isSym ":" x || isKw "where" x)) own)
+  case () of
+    _ | infixOp -> do
+          pOperandField
+          o <- cur
+          if isConOp o then bump else unexpected "a constructor operator"
+          pOperandField
+          pConContext
+      | isK TkConId t -> bumpAs KName >> rest
+      | isK TkOpenParen t, isConOp t1 -> pParenOp >> rest
+      | isSym "|" t -> syntaxError "syntax/data-equals" "constructors are separated by commas: `data T { A, B(Int) }`"
+      | otherwise -> unexpected "a constructor: `Con`, `Con(T, U)` or `Con { field: T }`"
   where
-    startsField t = isK TkPragma t || isPrefixSym "!" t || isPrefixSym "~" t
-    body ctxAllowed = do
-      t <- cur
-      if startsField t then pField True >> conop >> pField True else do
-        m <- mark
-        pTApp
-        t' <- cur
-        case () of
-          _ | isSym "=>" t' ->
-                if ctxAllowed then bump >> wrapFrom m KContext >> body False
-                else unexpected "a constructor"
-            | isConOp t' -> bump >> pField True
-            | otherwise -> do
-                c <- lastChild
-                case c of
-                  Just (CNode n) | nodeKind n == KTCon, [CTok ct] <- nodeChildren n, isK TkConId ct -> do
-                    relabelLast KName
-                    fields
-                  Just (CNode n) | Just sp <- nodeSpan n, nodeKind n /= KError ->
-                    softError "syntax/expected-constructor" sp
-                      "expected a constructor declaration: `Con`, `Con(field, …)`, `Con { field: Type }` or the infix form `a :+: b`"
-                  _ -> pure ()
-    conop = do
-      t <- cur
-      if isConOp t then bump else unexpected "a constructor operator"
-    fields = do
+    -- the tokens outside nested brackets
+    outside ts = case ts of
+      (x : xs) | isOpener (tokKind x), tokMatch x > tokIndex x -> outside (dropWhile ((<= tokMatch x) . tokIndex) xs)
+               | otherwise -> x : outside xs
+      [] -> []
+    rest = do
+      g <- cur
+      when (isK TkTightLt g) pGenerics
       t <- cur
       case tokKind t of
-        TkOpenParen -> node KConFields $ group (leftoverIn ")") $ commaList (isK TkCloseParen) (pField False)
-        TkOpenBrace -> node KFieldDeclList $ group (leftoverIn "}") $ commaList (isK TkCloseBrace) pFieldDecl
-        _ | isCon t || isK TkVarId t && not (tokFirstOnLine t) && not (isCtxKw "via" t) ->
-              syntaxError "syntax/constructor-juxtaposition"
-                "constructor fields go in parentheses, separated by commas: `Node(Tree<a>, a)`, not juxtaposition"
+        TkOpenParen -> pConFields
+        TkOpenBrace -> braceList KFieldDeclList pFieldDecl
+        _ | isCon t || isK TkVarId t -> syntaxError "syntax/constructor-juxtaposition"
+              "constructor fields go in parentheses, separated by commas: `Node(Tree<a>, a)`, not juxtaposition"
           | otherwise -> pure ()
+      r <- cur
+      when (isSym ":" r) $ node KTypeAnn (bump >> pType)
+      pConContext
+    pConContext = do
+      w <- cur
+      w1 <- peek 1
+      when (isKw "where" w) $
+        if isK TkOpenParen w1
+          then node KWhereConstraints (bump >> group (leftoverIn ")") (commaList (isK TkCloseParen) pBType))
+          else syntaxError "syntax/constructor-context"
+                 "the constraints of a constructor are written in parentheses: `Some<a>(a) where (Show<a>)`"
 
--- @field ::= [pragma] [! | ~] type@; with @small@, the type is a @tapp@.
-pField :: Bool -> P ()
-pField small = do
+-- @field ::= ['\@' 'unpack'] ['!'] type@
+pField :: P ()
+pField = pFieldWith pType
+
+-- An operand of an infix constructor declaration.
+pOperandField :: P ()
+pOperandField = pFieldWith pTApp
+
+pFieldWith :: P () -> P ()
+pFieldWith ty = do
   t <- cur
-  t1 <- peek 1
-  let strictMark x = isPrefixSym "!" x || isPrefixSym "~" x
-      ty = if small then pTApp else pType
-  if isK TkPragma t || strictMark t
-    then node KStrictField $ do
-      when (isK TkPragma t) bump
-      when (strictMark t || (isK TkPragma t && strictMark t1)) bump
-      ty
-    else ty
+  case () of
+    _ | isPrefixSym "@" t || isPrefixSym "!" t -> node KField $ do
+          when (isPrefixSym "@" t) $ do
+            m <- mark
+            (name, sp) <- pAttribute
+            wrapFrom m KModifiers
+            when (name /= "unpack") $ softError "syntax/misplaced-attribute" sp ("`@" <> name <> "` cannot stand in front of a field")
+          b <- cur
+          when (isPrefixSym "!" b) bump
+          ty
+      | isPrefixSym "~" t || isSym "~" t -> syntaxError "syntax/lazy-field" "fields are lazy unless they have a `!`: remove the `~`"
+      | otherwise -> ty
 
--- @fielddecl ::= vname {',' vname} ':' field@
+-- @fielddecl ::= vname ':' field@
 pFieldDecl :: P ()
 pFieldDecl = node KFieldDecl $ do
-  names
-  ok <- expectSym ":"
-  when ok (pField False)
-  where
-    names = do
-      t <- cur
-      if isVName t
-        then do
-          bumpAs KName
-          t' <- cur
-          when (isK TkComma t') (bump >> names)
-        else unexpected "a field name"
+  t <- cur
+  t1 <- peek 1
+  if isVName t then bumpAs KName else unexpected "a field name"
+  if isK TkComma t1
+    then syntaxError "syntax/field-names" "every field has its own type: `{ x: Double, y: Double }`"
+    else do
+      ok <- expectSym ":"
+      when ok pField
 
+-- @{'deriving' [strategy] (classes | '(' classes ')' 'via' type)}@
 pDerivings :: P ()
 pDerivings = do
   t <- cur
@@ -1179,36 +1005,33 @@ pDerivings = do
     node KDeriving $ do
       bump
       s <- cur
+      when (isCtxKw "stock" s) $ softError "syntax/deriving-stock" (tokSpan s)
+        "`stock` is what `deriving` does without a strategy: remove it"
       when (isCtxKw "stock" s || isCtxKw "anyclass" s || isKw "newtype" s) bump
       c <- cur
-      case () of
-        _ | isCon c -> bumpAs KTCon
-          | isK TkOpenParen c -> group (leftoverIn ")") (commaList (isK TkCloseParen) pType)
-          | isKw "instance" c -> syntaxError "syntax/standalone-deriving"
-              "standalone deriving is written `instance deriving …` (a line starting with `deriving` continues the previous declaration)"
-          | otherwise -> unexpected "a class name or `(`"
-      v <- cur
-      when (isCtxKw "via" v) (bump >> pTApp)
+      if isK TkOpenParen c
+        then do
+          group (leftoverIn ")") (commaList (isK TkCloseParen) pType)
+          v <- cur
+          if isCtxKw "via" v then bump >> pBTypeHead
+          else syntaxErrorAt "syntax/deriving-parentheses" (tokSpan c)
+                 "the classes of a `deriving` have no parentheses: `deriving Show, Eq`; only `deriving (A, B) via T` has them"
+        else do
+          classes
+          v <- cur
+          when (isCtxKw "via" v) $ syntaxError "syntax/deriving-via"
+            "the classes derived `via` a type are written in parentheses: `deriving (Semigroup, Monoid) via Sum<Int>`"
     pDerivings
+  where
+    classes = do
+      c <- cur
+      if isCon c then pTApp else unexpected "a class name"
+      k <- cur
+      when (isK TkComma k) (bump >> classes)
 
--- Post-parse checks: the shape of declaration heads and the restrictions of
--- the record shorthand.
-checkDataDecl :: P ()
-checkDataDecl = do
-  c <- lastChild
-  case c of
-    Just (CNode d) -> do
-      let kids = childNodes d
-          shorthand = any ((== KFieldDeclList) . nodeKind) kids
-      case kids of
-        (hd : _) | isTypeKind (nodeKind hd), nodeKind hd /= KError -> do
-          checkHead hd
-          when (shorthand && nodeKind hd == KTInfix) $ case nodeSpan hd of
-            Just sp -> softError "syntax/shorthand-infix-head" sp
-              "the head of the record shorthand must be in prefix form (`data T<a> { … }`); for an infix head write the full form `data a :+: b = Con { … }`"
-            Nothing -> pure ()
-        _ -> pure ()
-    _ -> pure ()
+-- Post-parse check: the shape of a declaration head.
+checkDeclHead :: Node -> P ()
+checkDeclHead d = mapM_ checkHead (take 1 [k | k <- childNodes d, isTypeKind (nodeKind k), nodeKind k /= KError])
 
 -- A declaration head: @Con@, @Con<tyvar [: kind], ...>@ or @tyvar op tyvar@.
 checkHead :: Node -> P ()
@@ -1239,379 +1062,215 @@ checkHead hd = case nodeKind hd of
         "a declaration head has the form `T<a, b: Kind>`: the arguments can only be type variables (optionally with a kind annotation)"
       Nothing -> pure ()
 
-pTypeDecl :: P ()
-pTypeDecl = do
+pTypeDecl :: Mark -> Mods -> P ()
+pTypeDecl m mods = do
   t1 <- peek 1
+  t2 <- peek 2
   case () of
-    _ | isCtxKw "family" t1 -> pTypeFamily
-      | isKw "instance" t1 -> pTypeInstance
-      | isCtxKw "role" t1 -> pRole
-      | isKw "data" t1 -> do
+    _ | isCtxKw "family" t1, isCon t2 || isK TkOpenParen t2 || isVName t2 -> pTypeFamily
+      | isKw "instance" t1 -> do
+          checkMods "a type instance" [] False False mods
           bump
-          syntaxError "syntax/type-data"
-            "`type data` declarations (the `TypeData` extension) have no curly notation: write the declaration in a raw block, `[hs| type data T = A | B |]`"
+          bump
+          pEquation
+          wrapFrom m KDTypeInstance
+      | isCtxKw "role" t1 -> bump >> syntaxError "syntax/role" "the roles of a type are an attribute of its declaration: `@role(nominal, _) data T<a, b> { … }`"
+      | isKw "data" t1 -> bump >> syntaxError "syntax/type-data" "`type data` declarations are not available"
       | otherwise -> do
-          m <- mark
+          checkMods "a type synonym" ["deprecated"] True False mods
           bump
-          pBType
+          pHead
           t <- cur
           case () of
-            _ | isSym "=" t -> bump >> pType >> wrapFrom m KDTypeAlias >> checkDataDecl
-              | isSym ":" t -> bump >> pType >> wrapFrom m KDKindSig >> checkKindSigHead
-              | otherwise -> unexpected "`=` or `:`" >> wrapFrom m KDTypeAlias
+            _ | isSym "=" t -> bump >> pType
+              | isSym ":" t -> syntaxError "syntax/kind-signature"
+                  "there are no separate kind signatures: write the kinds on the parameters, `data T<f: Type -> Type> { … }`"
+              | otherwise -> unexpected "`=`"
+          wrapFrom m KDTypeAlias
+          headOfLast
+  where
+    -- @'type' 'family' head [':' kind] '{' equations '}'@
+    pTypeFamily = do
+      checkMods "a type family" ["deprecated"] True False mods
+      bump
+      bump
+      pHead
+      pOptTypeAnn
+      b <- cur
+      case () of
+        _ | opensHere TkOpenBrace b -> node KDeclBody (pBraced (node KDTypeInstance pEquation))
+          | isKw "where" b -> syntaxError "syntax/body-where" "the equations of a type family are written in braces after its head: `type family F<a>: K { F<Int> = Bool }`"
+          | otherwise -> unexpected "`{`: a type family lists its equations here; one that other modules extend is an associated `type` of a class"
+      wrapFrom m KDTypeFamily
+      headOfLast
 
--- Post-parse check: a standalone kind signature names one type.
-checkKindSigHead :: P ()
-checkKindSigHead = do
-  c <- lastChild
+headOfLast :: P ()
+headOfLast = do
+  c <- lastNode
+  panic <- inPanic
   case c of
-    Just (CNode d) -> case childNodes d of
-      (hd : _) | nodeKind hd `notElem` [KTCon, KTOpRef, KError], Just sp <- nodeSpan hd ->
-        softError "syntax/kind-signature-head" sp
-          "a standalone kind signature names one type, without parameters: `type T : Type -> Type`"
-      _ -> pure ()
+    Just d | not panic -> checkDeclHead d
     _ -> pure ()
 
--- @'type' ['family'] tyhead [':' kind | '=' tvb '|' fundep] ['where' '{' seq(tyeqn) '}']@
-pTypeFamily :: P ()
-pTypeFamily = do
-  node KDTypeFamily $ do
-    bump
-    f <- cur
-    when (isCtxKw "family" f) bump
-    pBType
-    pFamilyResult
-    w <- cur
-    when (isKw "where" w) $ do
-      bump
-      b <- cur
-      if isK TkOpenBrace b then pDeclBody pTyEqn
-      else unexpected "`{` (the equations of a closed type family are written `where { … }`)"
-  checkDataDecl
-
--- @[':' kind | '=' tvb '|' fundep]@
-pFamilyResult :: P ()
-pFamilyResult = do
-  t <- cur
-  case () of
-    _ | isSym ":" t -> pOptTypeAnn
-      | isSym "=" t -> node KInjectivity $ do
-          bump
-          v <- cur
-          case tokKind v of
-            k | k `elem` [TkVarId, TkBacktick] -> checkTyVarName v >> bumpAs KTVar
-            TkOpenParen -> node KTvBinder $ group (unexpected "`)`") $ do
-              x <- cur
-              if isVName x then checkTyVarName x >> bumpAs KTVar else unexpected "a type variable"
-              ok <- expectSym ":"
-              when ok pType
-            _ -> unexpected "the result variable of an injectivity annotation: `= r | r -> a`"
-          ok <- expectSym "|"
-          when ok pFunDep
-      | otherwise -> pure ()
-
--- @fundep ::= {tyvar} '->' {tyvar}@
-pFunDep :: P ()
-pFunDep = node KFunDep $ do
-  vars
-  ok <- expectSym "->"
-  when ok vars
-  where
-    vars = do
-      t <- cur
-      when (isVName t) (checkTyVarName t >> bumpAs KTVar >> vars)
-
--- @tyeqn ::= ['forall' {tvb} '.'] btype '=' type@
-pTyEqn :: P ()
-pTyEqn = node KDTypeInstance pEquation
-
+-- @tyeqn ::= btype '=' type@
 pEquation :: P ()
 pEquation = do
-  f <- cur
-  when (isKw "forall" f) $ do
-    bump
-    pForallBinders
-    void (expectSym ".")
   pBType
   ok <- expectSym "="
   when ok pType
 
--- @'type' ['instance'] tyeqn@
-pTypeInstance :: P ()
-pTypeInstance = node KDTypeInstance $ do
+-- @'class' head ['where' ctx] ['{' members '}']@
+pClass :: Mark -> Mods -> P ()
+pClass m mods = do
+  checkMods "a class" ["deprecated", "minimal"] True False mods
   bump
-  i <- cur
-  when (isKw "instance" i) bump
-  pEquation
-
--- @'type' 'role' (conid | '(' tysym ')') {varid | '_'}@
-pRole :: P ()
-pRole = node KDRole $ do
-  bump
-  bump
-  t <- cur
+  pHead
+  d <- cur
   case () of
-    _ | isCon t -> bumpAs KTCon
-      | isK TkOpenParen t -> node KTOpRef $ group (unexpected "`)`") $ do
-          o <- cur
-          if isTySym o then bump else unexpected "a type operator"
-      | otherwise -> unexpected "a type constructor"
-  roles
-  where
-    roles = do
-      t <- cur
-      case () of
-        _ | isK TkUnderscore t -> bump >> roles
-          | isK TkVarId t, tokText t `elem` ["nominal", "representational", "phantom"] -> bump >> roles
-          | isK TkVarId t -> syntaxError "syntax/role-name"
-              "a role is `nominal`, `representational`, `phantom` or `_`"
-          | otherwise -> pure ()
+    _ | isSym "=>" d -> contextFirst "class Pretty<a> where Show<a> { … }"
+      | isSym "|" d -> syntaxError "syntax/functional-dependency"
+          "functional dependencies are not available in a class definition: use an associated type, `class Container<f> { type Elem<f>; … }`"
+      | otherwise -> pure ()
+  pBodyOf InClass pClassMember
+  wrapFrom m KDClass
+  headOfLast
+  checkClassVars
 
-pClass :: P ()
-pClass = do
-  node KDClass $ do
-    bump
-    m <- mark
-    pBType
-    t <- cur
-    when (isSym "=>" t) (bump >> wrapFrom m KContext >> pBType)
-    d <- cur
-    when (isSym "|" d) $ node KFunDeps $ do
-      bump
-      fundeps
-    t' <- cur
-    when (isKw "where" t') $ bodyWhere "class" "class C<a> { … }"
-    when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody pClassMember
-  checkClassHead
-  where
-    fundeps = do
-      pFunDep
-      c <- cur
-      when (isK TkComma c) (bump >> fundeps)
-    checkClassHead = do
-      c <- lastChild
-      case c of
-        Just (CNode d) -> case [k | k <- childNodes d, isTypeKind (nodeKind k), nodeKind k /= KError] of
-          (hd : _) -> checkHead hd
-          [] -> pure ()
-        _ -> pure ()
+-- Post-parse check: the type parameters of a method do not repeat those of
+-- the class, which would be other variables with the same names.
+checkClassVars :: P ()
+checkClassVars = do
+  c <- lastNode
+  panic <- inPanic
+  case c of
+    Just d | not panic, (h : _) <- [k | k <- childNodes d, isTypeKind (nodeKind k)] -> do
+      let classVars = [tokText t | t <- nodeTokens h, isVName t]
+      sequence_
+        [ softError "syntax/class-variable" (tokSpan t)
+            ("`" <> tokText t <> "` is a type parameter of the class and is not declared again by a method: leave it out of the `<…>`")
+        | b <- childNodes d, nodeKind b == KDeclBody, f <- childNodes b, nodeKind f == KDFn
+        , g <- childNodes f, nodeKind g == KGenerics, v <- childNodes g, t <- take 1 (nodeTokens v)
+        , tokText t `elem` classVars ]
+    _ -> pure ()
 
--- @cdecl ::= decl | 'default' sig | 'type' ['family'] tapp [':' kind] | 'data' tapp [':' kind]
---          | 'type' ['instance'] btype '=' type@
+contextFirst :: Text -> P ()
+contextFirst example = syntaxError "syntax/context-first" ("constraints are written after the head, with `where`: `" <> example <> "`")
+
+-- @['where' ctx] ['{' seq(member) '}']@
+pBodyOf :: Where -> P () -> P ()
+pBodyOf place member = do
+  w <- cur
+  w1 <- peek 1
+  if isKw "where" w && isK TkOpenBrace w1
+    then syntaxError "syntax/body-where" ("the body is written in braces directly after the head, without `where`: `" <> example <> "`")
+    else do
+      when (isKw "where" w) pWhereConstraints
+      b <- cur
+      b1 <- peek 1
+      when (opensHere TkOpenBrace b) $ do
+        when (isK TkCloseBrace b1) $ softError "syntax/empty-braces" (tokSpan b)
+          "a class or an instance without members has no braces"
+        node KDeclBody (pBraced member)
+  where example = if place == InClass then "class C<a> { … }" else "instance C<T> { … }"
+
+-- @cdecl ::= decl | 'type' tapp [':' kind] | 'type' btype '=' type@
 pClassMember :: P ()
 pClassMember = do
-  d <- cur
-  d1 <- peek 1
-  d2 <- peek 2
-  d4 <- peek 4
+  m <- mark
+  mods <- pModifiers
+  t <- cur
+  t1 <- peek 1
   case () of
-    _ | isKw "default" d ->
-          if (isVName d1 && (isSym ":" d2 || isK TkComma d2)) || (isK TkOpenParen d1 && (isSym ":" d4 || isK TkComma d4))
-            then node KDDefaultSig (bump >> pSig)
-            else syntaxError "syntax/default-signature"
-                   "in a class body `default` introduces a default signature: `default name : Type`"
-      | isKw "type" d, isCtxKw "family" d1 -> pTypeFamily
-      | isKw "type" d, isKw "instance" d1 -> pTypeInstance
-      | isKw "type" d -> pAssocType
-      | isKw "data" d -> pDataFamily
-      | otherwise -> pWhereDecl
+    _ | isKw "type" t -> do
+          checkMods "an associated type" [] False False mods
+          bump
+          when (isCtxKw "family" t1 || isKw "instance" t1) $ do
+            softError "syntax/associated-type" (tokSpan t1) "an associated type is written without a second keyword: `type F<a>`"
+            bump
+          pBType
+          e <- cur
+          if isSym "=" e then bump >> pType >> wrapFrom m KDTypeInstance else do
+            pOptTypeAnn
+            wrapFrom m KDTypeFamily
+            headOfLast
+      | isKw "data" t -> syntaxError "syntax/data-family"
+          "associated data families are not available: use an associated `type`"
+      | isKw "default" t -> syntaxError "syntax/default-signature"
+          "default signatures are not available; a class that needs one is defined in a Haskell module"
+      | otherwise -> pMember InClass m mods
 
--- @type head@ in a class body: an associated family (@type F\<a> [: kind]@,
--- @type F\<a> = r | r -> a@) or the default of one (@type F\<a> = T@).  The
--- two are told apart after the head: a default has `=` and is not followed
--- by the `|` of an injectivity annotation.
-pAssocType :: P ()
-pAssocType = do
-  m <- mark
-  bump
-  pBType
-  t <- cur
+pMember :: Where -> Mark -> Mods -> P ()
+pMember place m mods = do
+  t0 <- cur
+  handled <- pCommonDecl place m mods
+  unless handled $ do
+    t1 <- peek 1
+    t3 <- peek 3
+    case () of
+      _ | isVName t0, isSym ":" t1 || isK TkComma t1 -> signature
+        | isK TkOpenParen t0, isSym ":" t3 || isK TkComma t3 -> signature
+        | isK TkPragma t0 -> syntaxError "syntax/pragma" (pragmaAdvice t0)
+        | isQVName t0 -> syntaxError "syntax/missing-let" "a definition must be introduced by a keyword: write a value as `let x = …` and a function as `fn f(x) = …`"
+        | otherwise -> syntaxError "syntax/expected-declaration" ("expected a member (`fn`, `let`, `type`), found " <> describe t0)
+  where
+    signature
+      | place == InClass = syntaxError "syntax/signature"
+          "a method is declared like a function, without a body: `fn show(x: a): String`; a member that is not a function is `let empty: a`"
+      | otherwise = syntaxError "syntax/signature"
+          "there are no separate type signatures: write the types in the definition, `fn f(x: A): B = …`"
+
+-- @'instance' type ['where' ctx] ['{' members '}']@
+pInstance :: Mark -> Mods -> P ()
+pInstance m mods = do
   t1 <- peek 1
-  t2 <- peek 2
-  toks <- lookahead
-  let closer = case drop 1 toks of
-        (o : _) | isK TkOpenParen o, tokMatch o > tokIndex o ->
-          take 1 (dropWhile (\x -> tokIndex x <= tokMatch o) toks)
-        _ -> []
-      injective = (isVName t1 && isSym "|" t2) || any (isSym "|") closer
-  if isSym "=" t && not injective
-    then bump >> pType >> wrapFrom m KDTypeInstance
-    else pFamilyResult >> wrapFrom m KDTypeFamily >> checkDataDecl
-
-pInstance :: P ()
-pInstance = do
-  t1 <- peek 1
-  if isKw "deriving" t1 then pStandaloneDeriving else
-    node KDInstance $ do
-      bump
-      p <- cur
-      when (isK TkPragma p) bump
-      pInstHead
-      t' <- cur
-      when (isKw "where" t') $ bodyWhere "instance" "instance C<T> { … }"
-      when (isK TkOpenBrace t' && not (tokFirstOnLine t')) $ pDeclBody $ do
-        d <- cur
-        case () of
-          _ | isKw "type" d -> pTypeInstance
-            | isKw "data" d || isKw "newtype" d -> pDataInstance
-            | otherwise -> pWhereDecl
-
--- Haskell's `where` after a class or instance head.
-bodyWhere :: Text -> Text -> P ()
-bodyWhere what example = syntaxError "syntax/body-where"
-  ("the body of " <> (if what == "instance" then "an " else "a ") <> what <> " is written in braces directly after the head, without `where`: `" <> example <> "`")
-
--- @itype ::= ['forall' {tvb} '.'] [btype '=>'] btype@
-pInstHead :: P ()
-pInstHead = do
-  f <- cur
-  when (isKw "forall" f) $ do
+  checkMods "an instance" ["overlapping", "overlappable", "overlaps"] False False mods
+  if isKw "deriving" t1 then pStandaloneDeriving m else do
     bump
-    pForallBinders
-    void (expectSym ".")
-  m <- mark
-  pBType
-  t <- cur
-  when (isSym "=>" t) (bump >> wrapFrom m KContext >> pBType)
+    h <- cur
+    if isKw "forall" h then syntaxError "syntax/instance-forall" "the type variables of an instance are not declared: remove the `forall`"
+    else pBTypeHead
+    d <- cur
+    when (isSym "=>" d) $ contextFirst "instance Pretty<[a]> where Pretty<a> { … }"
+    pBodyOf InInstance $ do
+      m' <- mark
+      mods' <- pModifiers
+      t <- cur
+      t2 <- peek 1
+      case () of
+        _ | isKw "type" t -> do
+              checkMods "an associated type" [] False False mods'
+              bump
+              when (isKw "instance" t2) $ do
+                softError "syntax/associated-type" (tokSpan t2) "an associated type is written without a second keyword: `type F<Int> = Bool`"
+                bump
+              pEquation
+              wrapFrom m' KDTypeInstance
+          | isKw "data" t || isKw "newtype" t -> pDataInstance m' mods'
+          | otherwise -> pMember InInstance m' mods'
+    wrapFrom m KDInstance
 
--- @'instance' 'deriving' [strategy | 'via' tapp] [pragma] itype@
-pStandaloneDeriving :: P ()
-pStandaloneDeriving = node KDDeriving $ do
+-- @'instance' 'deriving' [strategy] type ['via' type] ['where' ctx]@
+pStandaloneDeriving :: Mark -> P ()
+pStandaloneDeriving m = do
   bump
   bump
   s <- cur
-  s1 <- peek 1
-  case () of
-    _ | isKw "newtype" s -> bump
-      -- `stock` and `anyclass` are strategies only in front of the instance head
-      | isCtxKw "stock" s || isCtxKw "anyclass" s, not (isK TkTightLt s1 || isSym "=>" s1) -> bump
-      | isCtxKw "via" s, not (isK TkTightLt s1 || isSym "=>" s1) -> bump >> pTApp
-      | otherwise -> pure ()
-  p <- cur
-  when (isK TkPragma p) bump
-  pInstHead
+  when (isCtxKw "stock" s) $ softError "syntax/deriving-stock" (tokSpan s)
+    "`stock` is what `deriving` does without a strategy: remove it"
+  when (isKw "newtype" s || isCtxKw "stock" s || isCtxKw "anyclass" s) bump
+  v0 <- cur
+  when (isCtxKw "via" v0) $ syntaxError "syntax/deriving-via" "`via` follows the instance: `instance deriving Monoid<Score> via Sum<Int>`"
+  pBTypeHead
+  d <- cur
+  when (isSym "=>" d) $ contextFirst "instance deriving Eq<Box<a>> where Eq<a>"
+  v <- cur
+  when (isCtxKw "via" v) (bump >> pBTypeHead)
+  w <- cur
+  when (isKw "where" w) pWhereConstraints
   b <- cur
-  when (isK TkOpenBrace b && not (tokFirstOnLine b)) $ syntaxError "syntax/deriving-with-body"
-    "a standalone deriving declaration has no body: the compiler writes the instance"
-
--- ---------------------------------------------------------------------------
--- Pattern synonyms, foreign and default declarations
-
--- @patsyn ::= 'pattern' conid {',' conid} ':' type
---           | 'pattern' pshead ('=' pat | '<-' pat ['where' '{' seq(fndecl) '}'])@
-pPattern :: P ()
-pPattern = do
-  m <- mark
-  bump
-  ok <- name
-  c <- cur
-  case () of
-    _ | not ok -> wrapFrom m KDPatSyn
-      | isSym ":" c || isK TkComma c -> do
-          moreNames
-          colon <- expectSym ":"
-          when colon pType
-          wrapFrom m KDPatSynSig
-      | otherwise -> do
-          case tokKind c of
-            TkOpenParen | not (tokFirstOnLine c) ->
-              node KPatSynArgs $ group (leftoverIn ")") $ commaList (isK TkCloseParen) var
-            TkOpenBrace | not (tokFirstOnLine c) ->
-              node KPatSynArgs $ group (leftoverIn "}") $ commaList (isK TkCloseBrace) var
-            _ | isVName c -> syntaxError "syntax/pattern-juxtaposition"
-                  "the parameters of a pattern synonym go in parentheses, separated by commas: `pattern Pair(x, y) = (x, y)`"
-              | otherwise -> pure ()
-          d <- cur
-          case () of
-            _ | isSym "=" d -> do
-                  bump
-                  pPat
-                  w <- cur
-                  when (isKw "where" w) $ syntaxError "syntax/pattern-where"
-                    "only a pattern synonym defined with `<-` takes a `where { fn … }` clause: `=` already makes it usable as an expression"
-              | isSym "<-" d -> do
-                  bump
-                  pPat
-                  w <- cur
-                  when (isKw "where" w) $ do
-                    bump
-                    b <- cur
-                    if isK TkOpenBrace b then pDeclBody builder
-                    else unexpected "`{` (the builder of a pattern synonym is written `where { fn Name(…) = … }`)"
-              | otherwise -> unexpected "`=` or `<-`"
-          wrapFrom m KDPatSyn
-  where
-    name = do
-      t <- cur
-      t1 <- peek 1
-      case () of
-        _ | isK TkConId t -> bumpAs KName >> pure True
-          | isK TkOpenParen t, isK TkConSym t1 -> pParenOp >> pure True
-          | isVName t, isK TkConSym t1 || isK TkBacktick t1 -> do
-              syntaxError "syntax/pattern-infix-head"
-                ("the head of a pattern synonym is written in prefix form, the name first and the parameters in parentheses: `pattern "
-                 <> (if isK TkBacktick t1 then backtickBody t1 else "(" <> tokText t1 <> ")") <> "(x, y) = …`")
-              pure False
-          | otherwise -> do
-              unexpected "the name of a pattern synonym (an upper-case name, or a constructor operator in parentheses)"
-              pure False
-    moreNames = do
-      c <- cur
-      when (isK TkComma c) $ do
-        bump
-        ok <- name
-        when ok moreNames
-    var = do
-      t <- cur
-      if isVName t then bumpAs KName else unexpected "a variable"
-    builder = do
-      t <- cur
-      t1 <- peek 1
-      if isKw "fn" t && not (isK TkOpenBrace t1)
-        then do
-          pFnNamed True
-          c <- lastChild
-          case c of
-            Just (CNode f)
-              | any ((`elem` [KTypeAnn, KGenerics]) . nodeKind) (childNodes f), Just sp <- nodeSpan f ->
-                  softError "syntax/pattern-builder-annotation" (pointSpan (spanStart sp))
-                    "the builder of a pattern synonym takes no inline annotations: its type is that of the pattern synonym (`pattern Name : …`)"
-            _ -> pure ()
-        else syntaxError "syntax/pattern-where"
-               "the `where` clause of a pattern synonym contains only the clauses of its builder: `fn Name(…) = …`"
-
--- @foreigndecl ::= 'foreign' ('import' | 'export') {varid | string} name ':' type@
-pForeign :: P ()
-pForeign = node KDForeign $ do
-  bump
-  t <- cur
-  if isKw "import" t || isCtxKw "export" t
-    then bump >> spec
-    else unexpected "`import` or `export`"
-  where
-    -- calling convention, safety and entity are not interpreted; the last
-    -- name before the colon is the Haskell name
-    spec = do
-      t <- cur
-      t1 <- peek 1
-      if isK TkString t || (isK TkVarId t && not (isSym ":" t1))
-        then bump >> spec
-        else do
-          pBinderName
-          ok <- expectSym ":"
-          when ok pType
-
--- @'default' '(' list(type) ')'@
-pDefault :: P ()
-pDefault = node KDDefault $ do
-  bump
-  t <- cur
-  if isK TkOpenParen t
-    then group (leftoverIn ")") (commaList (isK TkCloseParen) pType)
-    else if isCon t
-      then syntaxError "syntax/named-default"
-        "a default declaration for a named class (`default Num (Int)`, the `NamedDefaults` extension) has no curly notation: write it in a raw block `[hs| … |]`"
-    else unexpected "`(` (a default declaration lists types: `default (Integer, Double)`)"
+  when (opensHere TkOpenBrace b) $ syntaxError "syntax/deriving-with-body"
+    "a derived instance has no body: the compiler writes the instance"
+  wrapFrom m KDDeriving
 
 -- ---------------------------------------------------------------------------
 -- Blocks and statements
@@ -1619,26 +1278,41 @@ pDefault = node KDDefault $ do
 data BlockCtx = BlockPlain | BlockTrailing | BlockBody
   deriving Eq
 
-data StmtTag = StExpr | StSig | StOther
+data StmtTag = StExpr | StField | StOther
   deriving Eq
 
--- @block ::= '{' {';'} {stmt semis} expr [semis] '}'@; the cursor is on the @{@.
+-- @block ::= '{' [params '=>'] {';'} {stmt semis} expr [semis] '}'@; the cursor is on the @{@.
 pBlock :: BlockCtx -> P ()
 pBlock ctx = node KEBlock $ do
   open <- cur
   n0 <- diagnosticCount
-  (count, lastTag) <- group (unexpected "`;`, a line break or `}`") $
+  (count, lastTag) <- group (unexpected "`;`, a line break or `}`") $ do
+    when (ctx == BlockTrailing) blockParams
     pSeqWith (unexpected "`;` or a line break") (stmtItem ctx) (0 :: Int, StOther)
   n1 <- diagnosticCount
   closer <- prevToken
   let sp = maybe (tokSpan open) tokSpan closer
   when (n1 == n0 && lastTag /= StExpr && tokMatch open >= 0) $
-    if count == 1 && lastTag == StSig
-      then softError "syntax/object-literal" (tokSpan open)
-             "curly has no anonymous object literals: record construction needs the constructor name, and fields use `=`: `Person { name = \"a\" }`"
-      else softError "syntax/block-must-end-with-expression" sp
-             (if count == 0 then "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (to do nothing, write `pure(())`)"
-              else "the last statement of a block must be an expression, which is the block's value")
+    softError "syntax/block-must-end-with-expression" sp
+      (if count == 0 then "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (to do nothing, write `pure(())`)"
+       else "the last statement of a block must be an expression, which is the block's value")
+  where
+    -- the parameters of a trailing block: everything up to the `}` is the
+    -- body of the function
+    blockParams = do
+      t <- cur
+      t1 <- peek 1
+      case () of
+        _ | isVName t || isK TkUnderscore t, isSym "=>" t1 -> do
+              node KBlockParams (pLambdaParam t >> bump)
+              blockParams
+          | isK TkOpenParen t, tokLam t -> do
+              node KBlockParams (pParamList >> void (expectSym "=>"))
+              blockParams
+          | otherwise -> pure ()
+
+pLambdaParam :: Token -> P ()
+pLambdaParam t = if isK TkUnderscore t then bumpAs KPWild else bumpAs KPVar
 
 stmtItem :: BlockCtx -> (Int, StmtTag) -> P (Int, StmtTag)
 stmtItem ctx (i, prevTag) = do
@@ -1648,54 +1322,54 @@ stmtItem ctx (i, prevTag) = do
     syntaxError "syntax/brace-on-new-line"
       "a `{` at the start of a line does not become the trailing block of the call on the previous line: move the `{` up to the previous line; if a standalone block is really intended, put an explicit `;` between the two"
   tag <- pStmt ctx
-  when (i == 0 && tag == StSig) $ do
-    c <- cur
-    when (isK TkComma c) $ syntaxError "syntax/object-literal"
-      "curly has no anonymous object literals: record construction needs the constructor name, and fields use `=`: `Person { name = \"a\" }`"
+  -- a lambda that looks like the parameters of a trailing block
+  c <- lastNode
+  s <- cur
+  ahead <- lookahead
+  let more = isK TkSemi s && any (not . isK TkSemi) (takeWhile (not . isK TkCloseBrace) ahead)
+  case c of
+    Just l | i == 0, ctx == BlockPlain, more, nodeKind l == KELambda, Just sp <- nodeSpan l ->
+      softError "syntax/block-lambda" sp
+        "this lambda is only the first statement of the block: `{ x => a; b }` is a function with several statements only directly after a call, `f(xs) { x => a; b }`; elsewhere write `x => { a; b }`"
+    _ -> pure ()
   pure (i + 1, tag)
 
 pStmt :: BlockCtx -> P StmtTag
 pStmt ctx = do
+  m <- mark
+  mods <- pModifiers
   t <- cur
   t1 <- peek 1
   t3 <- peek 3
-  case tokKind t of
-    TkKeyword
-      | isKw "let" t -> pLet True >> pure StOther
-      | isKw "fn" t, not (isK TkOpenBrace t1) -> pFn >> pure StOther
-      | isKw "rec" t -> do
-          node KSRec $ do
-            bump
-            b <- cur
-            if isK TkOpenBrace b
-              then group (unexpected "`;`, a line break or `}`") $
-                     void (pSeqWith (unexpected "`;` or a line break") (\() -> void (pStmt BlockPlain)) ())
-              else unexpected "`{`"
-          pure StOther
-      | tokText t `elem` ["infix", "infixl", "infixr"] -> pFixity >> pure StOther
-      | tokText t `elem` ["data", "newtype", "type", "class", "instance", "import", "module", "pattern", "foreign", "default"] -> do
+  case () of
+    _ | isKw "let" t || isKw "fn" t && not (isK TkOpenBrace t1)
+          || tokKind t == TkKeyword && tokText t `elem` ["infix", "infixl", "infixr"] ->
+          pCommonDecl InBlock m mods >> pure StOther
+      | tokKind t == TkKeyword, tokText t `elem` ["data", "newtype", "type", "class", "instance", "import", "module", "pattern", "foreign", "default"] -> do
           syntaxError "syntax/declaration-in-block"
             ("`" <> tokText t <> "` declarations may only appear at the top level, not in a block")
           pure StOther
-    TkPragma | pragmaName t `notElem` exprPragmas -> bumpAs KDPragma >> pure StOther
-    TkPragmaOpen -> pContentPragma >> pure StOther
-    -- a statement that is exactly one raw block is a declaration; as the
-    -- last statement of the block it is the block's value
-    TkRawHs | isK TkSemi t1 -> do
-      ahead <- lookahead
-      if any (isK TkCloseBrace) (take 1 (dropWhile (isK TkSemi) (drop 1 ahead)))
-        then exprStmt
-        else bumpAs KDRaw >> pure StOther
-    _ | isVName t, isSym ":" t1 || isK TkComma t1 -> pSig >> pure StSig
-      | isK TkOpenParen t, isSym ":" t3 || isK TkComma t3 -> pSig >> pure StSig
+      | isK TkPragma t -> syntaxError "syntax/pragma" (pragmaAdvice t) >> pure StOther
+      | isVName t, isSym ":" t1 -> do
+          ahead <- lookahead
+          let untilSemi = takeWhile (not . isK TkSemi) ahead
+          if any (isK TkComma) (take 1 untilSemi) || not (any (isSym "=") untilSemi) && ctx == BlockPlain
+            then syntaxError "syntax/object-literal"
+                   "curly has no anonymous object literals: record construction needs the constructor name, and fields use `=`: `Person { name = \"a\" }`"
+            else signature
+          pure StField
+      | isK TkOpenParen t, isSym ":" t3, isOpTok t1 -> signature >> pure StField
+      | not (null (mAttrs mods)) || isJust (mExport mods) -> unexpected "a definition" >> pure StOther
       | otherwise -> exprStmt
   where
+    signature = syntaxError "syntax/signature"
+      "there are no separate type signatures: write the types in the definition, `fn f(x: A): B = …` or `let x: A = …`"
     exprStmt = do
       pExpr
       t <- cur
       when (isSym "=" t) $ do
         ahead <- lookahead
-        let spreadLater = any (\x -> isK TkVarSym x && "..." `T.isPrefixOf` tokText x) ahead
+        let spreadLater = any (\x -> isK TkVarSym x && "..." `T.isPrefixOf` tokText x || isK TkSpread x) ahead
         case () of
           _ | spreadLater -> syntaxError "syntax/spread-not-first"
                 "the spread of a record update must be the first item and there can be only one: `{ ...p, a = 1 }`"
@@ -1712,63 +1386,74 @@ pStmt ctx = do
 pExpr :: P ()
 pExpr = do
   m <- mark
-  (n, _) <- exprSeq False
+  n <- exprSeq
   when (n > 0) (wrapFrom m KEOpSeq)
   setLast LExpr
 
--- Returns the number of operators read and whether the sequence stopped after
--- an operator in front of @)@ (a left section; only with @section@).
-exprSeq :: Bool -> P (Int, Bool)
-exprSeq section = go 0
+-- Returns the number of operators read.
+exprSeq :: P Int
+exprSeq = go 0
   where
-    go :: Int -> P (Int, Bool)
+    go :: Int -> P Int
     go n = do
       open <- pOperand
-      if open then pure (n, False) else do
+      if open then pure n else do
         t <- cur
         if isOpTok t
           then do
-            linear <- extOn "LinearTypes"
-            when (linear && isPrefixSym "%" t) $ softError "syntax/operator-spacing" (tokSpan t)
-              "with LinearTypes on, GHC reads a `%` that touches the operand after it as a multiplicity annotation: write the operator with whitespace on both sides (`a % b`) or on neither"
+            checkOperator t
             bump
             t' <- cur
-            if section && isK TkCloseParen t' then pure (n + 1, True) else go (n + 1)
-          else checkAfterExpr >> pure (n, False)
+            if isK TkCloseParen t'
+              then sectionError t >> pure (n + 1)
+              else go (n + 1)
+          else checkAfterExpr >> pure n
+
+-- Operators that are not available, or not in this position.
+checkOperator :: Token -> P ()
+checkOperator t
+  | isK TkVarSym t, tokText t `elem` ["$", "$!"] = softError "syntax/dollar" (tokSpan t)
+      ("`" <> tokText t <> "` is not used: write the call with parentheses, `f(g(x))`, or with a block, `f(x) { … }`"
+       <> (if tokText t == "$!" then "; to evaluate an argument first, bind it with `let !y = …`" else ""))
+  | isK TkVarSym t, tokText t `elem` ["^", "^^", "**"] = do
+      c <- lastNode
+      case c of
+        Just n | nodeKind n == KENeg, Just sp <- nodeSpan n -> softError "syntax/negated-power" sp
+          ("a negation in front of `" <> tokText t <> "` can be read in two ways: write `(-x) " <> tokText t <> " 2` or `-(x " <> tokText t <> " 2)`")
+        _ -> pure ()
+  | otherwise = pure ()
+
+sectionError :: Token -> P ()
+sectionError op = syntaxErrorAt "syntax/section" (tokSpan op)
+  ("operator sections are not available: write a lambda, `x => x " <> tokText op <> " 1`; the operator itself is the function `(" <> tokText op <> ")`")
 
 -- Targeted errors for tokens that can never follow a complete operand.
 checkAfterExpr :: P ()
 checkAfterExpr = do
   t <- cur
+  t1 <- peek 1
   br <- inBrackets
   let lineStartInBrackets = br && tokFirstOnLine t
   case () of
-    _ | isK TkSplice t -> syntaxError "syntax/prefix-after-operand"
-          ("with TemplateHaskell on, a `" <> tokText t <> "` that touches what follows it is a splice, and a splice cannot follow an operand directly: write the operator with whitespace on both sides (`f $ x`), or pass the splice as an argument (`f($x)`)")
-      | isK TkLabel t -> syntaxError "syntax/prefix-after-operand"
-          "with OverloadedLabels on, a `#` that touches the name after it is a label, and a label cannot follow an operand directly: write the operator with whitespace on both sides (`a # b`), or pass the label as an argument (`a(#name)`)"
-      | isK TkImplicitParam t -> syntaxError "syntax/prefix-after-operand"
-          "with ImplicitParams on, a `?` that touches the name after it is an implicit parameter, which cannot follow an operand directly: write the operator with whitespace on both sides (`a ? b`), or pass the parameter as an argument (`a(?name)`)"
-      | isPrefixSym "-" t -> syntaxError "syntax/prefix-minus-after-operand"
+    _ | isPrefixSym "-" t -> syntaxError "syntax/prefix-minus-after-operand"
           "a negation directly follows an operand: write subtraction as `a - b` (whitespace on both sides); to pass a negative argument write `f(-b)`"
-      | isPrefixSym "!" t || isPrefixSym "~" t || isPrefixSym "." t -> syntaxError "syntax/operator-spacing"
+      | isPrefixSym "!" t || isPrefixSym "." t -> syntaxError "syntax/operator-spacing"
           ("`" <> tokText t <> "` has whitespace on one side and none on the other: put whitespace on both sides of the operator, or on neither")
-      | isSym "@" t -> syntaxError "syntax/type-application-spacing"
-          "a type application is written without white space around the `@`: `f@Int(x)`, `show@(Maybe<Int>)(x)`"
+      | isSym "@" t -> syntaxError "syntax/type-application"
+          "a type argument is written in angle brackets: `read<Int>(s)`"
       | isSym "<-" t -> syntaxError "syntax/stray-bind-arrow"
           "`<-` is only for `let p <- e`; to compare with a negative number write `a < -1`"
+      | isK TkTightLt t -> syntaxError "syntax/angle-in-expression"
+          "a `<` that touches what precedes it opens type arguments: write a comparison with whitespace on both sides, `a < b`"
+      | isEscapedName t, startsOperand t1 || isK TkOpenParen t1 -> syntaxError "syntax/backtick-infix"
+          ("a function is not used between its arguments: write `" <> backtickBody t <> "(a, b)`; backticks only escape a name that is a keyword")
       | (isK TkOpenParen t || isK TkOpenBrace t) && lineStartInBrackets ->
           syntaxError "syntax/missing-comma-or-operator"
             "a comma or operator is missing here: an opening bracket at the start of a line is not a call or trailing block of the previous line"
       | startsOperand t && lineStartInBrackets -> syntaxError "syntax/missing-comma-or-operator"
           "a comma or operator is missing here: two operands cannot be separated by a line break alone"
-      | startsOperand t -> do
-          c <- lastChild
-          case c of
-            Just (CNode (Node KEVar [CTok f])) | tokText f `elem` ["return", "pure"] ->
-              syntaxError "syntax/juxtaposition"
-                ("a call is written `" <> tokText f <> "(x)`; `" <> tokText f <> "` is an ordinary function and does not exit early")
-            _ -> syntaxError "syntax/juxtaposition" "juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`"
+      | startsOperand t || isEscapedName t ->
+          syntaxError "syntax/juxtaposition" "juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`"
       | otherwise -> pure ()
 
 -- | One operand of an infix sequence.  Returns True for an /open/ operand
@@ -1779,10 +1464,7 @@ pOperand = do
   t1 <- peek 1
   case () of
     _ | (isVName t || isK TkUnderscore t), isSym "=>" t1 -> do
-          node KELambda $ do
-            if isK TkUnderscore t then bumpAs KPWild else bumpAs KPVar
-            bump
-            pExpr
+          node KELambda (pLambdaParam t >> bump >> pExpr)
           pure True
       | isK TkOpenParen t, tokLam t -> do
           node KELambda $ do
@@ -1790,7 +1472,7 @@ pOperand = do
             void (expectSym "=>")
             pExpr
           pure True
-      | isKw "if" t, not (isK TkOpenBrace t1) -> pIf >> pure True
+      | isKw "if" t -> pIf >> pure True
       | isPrefixSym "-" t -> node KENeg (bump >> pPostfix) >> pure False
       | isSym "-" t -> do
           if tokOcc t == OccTight
@@ -1798,23 +1480,49 @@ pOperand = do
             else syntaxError "syntax/loose-minus-operand" "negation must touch its operand: `-x` (a `-` followed by whitespace is binary minus, and its left operand is missing here)"
           node KENeg (bump >> pPostfix)
           pure False
-      | isK TkPragma t, pragmaName t `elem` exprPragmas -> node KEPragma (bump >> pOperand)
       | otherwise -> pPostfix >> pure False
 
--- @ifexpr ::= 'if' '(' expr ')' expr 'else' expr@
+-- @ifexpr ::= 'if' '(' quals ')' expr 'else' expr@
 pIf :: P ()
 pIf = node KEIf $ do
   bump
   t <- cur
-  if not (isK TkOpenParen t)
-    then syntaxError "syntax/condition-needs-parens" "the condition of `if` needs parentheses: `if (c) a else b`"
-    else do
-      group (unexpected "`)`") pExpr
+  case tokKind t of
+    TkOpenParen -> do
+      node KECond (group (leftoverIn ")") (pQuals InCondition))
+      checkCondition
       pExpr
       e <- cur
       if isKw "else" e then bump >> pExpr
       else syntaxError "syntax/if-without-else"
              "`if` is an expression and must have an `else`; to run something only when the condition holds, write `when(c) { … }`"
+    TkOpenBrace -> syntaxError "syntax/multiway-if"
+      "`if { | c -> a }` is not available: write `if (c) a else if (d) b else e`"
+    _ -> syntaxError "syntax/condition-needs-parens" "the condition of `if` needs parentheses: `if (c) a else b`"
+
+-- Post-parse check: a condition that only names values is always true.
+checkCondition :: P ()
+checkCondition = do
+  c <- lastNode
+  panic <- inPanic
+  case c of
+    Just cond | not panic, qs@(_ : _) <- childNodes cond, all bindsVariable qs, Just sp <- nodeSpan cond ->
+      softError "syntax/condition-always-true" sp
+        "this condition only gives a name to a value and is always true: to test a value write `if (isValid(u)) …`"
+    _ -> pure ()
+
+bindsVariable :: Node -> Bool
+bindsVariable q = nodeKind q == KQLet && maybe False (isVarPat . fst) (qualParts q)
+
+-- | Is the pattern a variable, possibly with a bang or in parentheses?
+isVarPat :: Node -> Bool
+isVarPat p = nodeKind p == KPVar
+
+-- The pattern of a qualifier and its right side.
+qualParts :: Node -> Maybe (Node, Node)
+qualParts q = case [k | k <- childNodes q, nodeKind k /= KTypeAnn] of
+  (p : e : _) -> Just (p, e)
+  _ -> Nothing
 
 -- @postfix@: a primary followed by suffixes and at most one trailing block.
 pPostfix :: P ()
@@ -1822,19 +1530,18 @@ pPostfix = do
   m <- mark
   t <- cur
   pPrimary
-  suffixes m (isCon t) Nothing
+  suffixes m (isCon t)
 
--- @bare@: the chain so far is exactly one constructor name.  @placeholder@:
--- the suffix just read is a call with a placeholder argument.
-suffixes :: Mark -> Bool -> Maybe Span -> P ()
-suffixes m bare placeholder = do
+-- @bare@: the chain so far is exactly one constructor name.
+suffixes :: Mark -> Bool -> P ()
+suffixes m bare = do
   t <- cur
   t1 <- peek 1
   case tokKind t of
     TkOpenParen | not (tokFirstOnLine t) -> do
-      ph <- pArgList
+      parenList KArgList pExpr
       wrapFrom m KECall
-      suffixes m False ph
+      suffixes m False
     TkOpenBrace | not (tokFirstOnLine t) ->
       if bare
         then do
@@ -1842,19 +1549,6 @@ suffixes m bare placeholder = do
           wrapFrom m KERecordCon
           closed "syntax/suffix-after-record" "a record construction cannot be directly followed by a call, field access or trailing block; parenthesise it first"
         else do
-          c <- lastChild
-          case c of
-            Just (CNode (Node KEVar [CTok q])) | isK TkQVarId q, ".mdo" `T.isSuffixOf` tokText q ->
-              softError "syntax/qualified-mdo" (tokSpan q)
-                ("a qualified `mdo` block (`" <> tokText q <> " { … }`) has no curly notation: write it in a raw block `[hs| … |]`; `mdo { … }` and the qualified `M.do { … }` are available")
-            Just (CNode (Node KEOpRef [_, CTok o, _])) | tokKind o `elem` [TkConSym, TkQConSym] ->
-              softError "syntax/operator-constructor-record" (tokSpan o)
-                ("record syntax with an operator constructor (`(" <> tokText o <> ") { … }`) has no curly notation: apply the constructor to its fields in order, or write the expression in a raw block `[hs| … |]`")
-            _ -> pure ()
-          case placeholder of
-            Just sp -> softError "syntax/placeholder-trailing-block" sp
-              "a call containing the placeholder `_` cannot be followed by a trailing block: pass the block as an ordinary argument `f(_, x, { … })`, or parenthesise the call `(f(_, x))({ … })`"
-            Nothing -> pure ()
           if isK TkSpread t1
             then do
               syntaxError "syntax/trailing-spread"
@@ -1866,46 +1560,26 @@ suffixes m bare placeholder = do
     TkVarSym
       | isTightSym "." t || (isPrefixSym "." t && tokFirstOnLine t) ->
           if isVName t1
-            then bump >> bumpAs KName >> wrapFrom m KEField >> suffixes m False Nothing
+            then bump >> bumpAs KName >> wrapFrom m KEField >> suffixes m False
             else syntaxError "syntax/expected-field-name"
                    "a tight `.` is field access and must be followed by a field name; function composition needs whitespace on both sides: `f . g`"
-    TkReservedOp | isTightSym "@" t -> do
-      bump
-      pAType
-      wrapFrom m KETypeApp
-      suffixes m False Nothing
-    TkTightLt -> do
-      syntaxError "syntax/angle-in-expression"
-        "angle brackets are only for types; write a comparison as `a < b` (whitespace on both sides) and a type application as `f@Int(x)` (parenthesise a complex type: `f@(Maybe<Int>)(x)`)"
-      when (tokMatch t > tokIndex t) (skipGroupAsError >> suffixes m False Nothing)
-    _ | isKw "mdo" t || isK TkQDo t -> do
-          syntaxError "syntax/trailing-mdo" "a trailing block cannot be `mdo`/`M.do`; pass it as an ordinary argument: `forever(mdo { … })`"
-          pPrimary
-          wrapFrom m KETrailing
-      | otherwise -> pure ()
+    TkReservedOp | isTightSym "@" t -> syntaxError "syntax/type-application"
+      "a type argument is written in angle brackets: `read<Int>(s)`"
+    TkTightLt
+      | tokMatch t > tokIndex t, not (tokMismatched t) -> do
+          pTypeArgs
+          wrapFrom m KETypeApp
+          suffixes m False
+      | otherwise -> syntaxError "syntax/angle-in-expression"
+          "a `<` that touches what precedes it opens type arguments, and this one has no closing `>`: write a comparison with whitespace on both sides, `a < b`"
+    _ -> pure ()
   where
     closed rule msg = do
       t <- cur
       when ((isK TkOpenParen t || isK TkOpenBrace t) && not (tokFirstOnLine t)
-            || isTightSym "." t || isTightSym "@" t) $ syntaxError rule msg
+            || isTightSym "." t) $ syntaxError rule msg
 
--- @'(' list(arg) ')'@; returns the span of a placeholder argument, if any.
-pArgList :: P (Maybe Span)
-pArgList = node KArgList $ group (leftoverIn ")") (go Nothing)
-  where
-    go ph = do
-      t <- cur
-      end <- atLimit
-      if end || isK TkCloseParen t then pure ph else do
-        pExpr
-        c <- lastChild
-        let ph' = case c of
-              Just (CNode n) | nodeKind n == KEWild -> nodeSpan n
-              _ -> ph
-        t' <- cur
-        if isK TkComma t' then bump >> go ph' else pure ph'
-
--- @'{' recfields '}'@ after a bare constructor.
+-- @'{' fields '}'@ after a bare constructor.
 pRecordFields :: P ()
 pRecordFields = group (unexpected "`,` or `}`") $ do
   t <- cur
@@ -1918,7 +1592,7 @@ pRecordFields = group (unexpected "`,` or `}`") $ do
       t1 <- peek 1
       case () of
         _ | isK TkCloseBrace t -> pure ()
-          | isSym ".." t -> bump
+          | isSym ".." t -> syntaxError "syntax/record-wildcard" wildcardText
           | isQVName t, isSym "=" t1 || isK TkComma t1 || isK TkCloseBrace t1 -> do
               node KFieldBind $ do
                 bumpAs KName
@@ -1928,13 +1602,18 @@ pRecordFields = group (unexpected "`,` or `}`") $ do
           | isQVName t, isSym ":" t1 -> syntaxError "syntax/record-colon"
               "record construction and update use `=`: `Stats { steps = 0 }`; `:` is only for declaring a field's type"
           | otherwise -> syntaxError "syntax/block-after-constructor"
-              "a `{` after a constructor is record construction (`Con { field = e }`); to pass a block to a constructor write `Just({ … })`"
+              "a `{` after a constructor is record construction (`Con { field = e }`); to pass a block or a function to a constructor write `Just({ … })`, `Parser(s => …)`"
+
+wildcardText :: Text
+wildcardText = "record wildcards (`{ .. }`) are not available: name the fields, `Config { port, host }`, or use `cfg.port`"
 
 -- @'{' '...' expr ',' fbind {',' fbind} [','] '}'@; the cursor is on the @{@.
 pRecordUpdate :: P ()
 pRecordUpdate = do
   node KERecordUpdate $ do
     open <- cur
+    let needsField = syntaxErrorAt "syntax/empty-record-update" (tokSpan open)
+          "a record update needs at least one field: `{ ...p, age = 2 }`"
     group (unexpected "`,` or `}`") $ do
       bump                                   -- the spread token
       t <- cur
@@ -1944,16 +1623,11 @@ pRecordUpdate = do
         else do
           pExpr
           c <- cur
-          if not (isK TkComma c)
-            then when (isK TkCloseBrace c) $ syntaxErrorAt "syntax/empty-record-update" (tokSpan open)
-                   "a record update needs at least one field: `{ ...p, age = 2 }`"
-            else do
-              bump
-              c' <- cur
-              if isK TkCloseBrace c'
-                then syntaxErrorAt "syntax/empty-record-update" (tokSpan open)
-                       "a record update needs at least one field: `{ ...p, age = 2 }`"
-                else fields
+          c' <- peek 1
+          case () of
+            _ | isK TkCloseBrace c || isK TkComma c && isK TkCloseBrace c' -> needsField
+              | isK TkComma c -> bump >> fields
+              | otherwise -> pure ()
   checkSpreadSource
   where
     fields = do
@@ -1961,13 +1635,13 @@ pRecordUpdate = do
       t1 <- peek 1
       case () of
         _ | isK TkCloseBrace t -> pure ()
-          | isK TkVarSym t, "..." `T.isPrefixOf` tokText t -> syntaxError "syntax/spread-not-first"
+          | isK TkSpread t -> syntaxError "syntax/spread-not-first"
               "the spread of a record update must be the first item and there can be only one: `{ ...p, a = 1 }`"
-          | isSym ".." t -> syntaxError "syntax/update-wildcard" "`..` cannot be used in a record update"
+          | isSym ".." t -> syntaxError "syntax/record-wildcard" wildcardText
           | isQVName t, isSym ":" t1 -> syntaxError "syntax/record-colon"
               "record construction and update use `=`: `{ ...p, steps = 0 }`; `:` is only for declaring a field's type"
           | isQVName t, isTightSym "." t1 -> syntaxErrorAt "syntax/nested-field-update" (tokSpan t1)
-              "a nested field in a record update (`r { a.b = v }` under `OverloadedRecordUpdate`) has no curly notation: nest the updates, `{ ...r, a = { ...r.a, b = v } }`, or write the update in a raw block `[hs| … |]`"
+              "a record update names one field at a time: nest the updates, `{ ...r, a = { ...r.a, b = v } }`"
           | isQVName t -> do
               node KFieldBind $ do
                 bumpAs KName
@@ -1978,9 +1652,9 @@ pRecordUpdate = do
           | otherwise -> unexpected "a field name"
     -- post-parse check: a constructor is not a spread source
     checkSpreadSource = do
-      c <- lastChild
+      c <- lastNode
       case c of
-        Just (CNode u) | (src : _) <- childNodes u, nodeKind src == KECon, Just sp <- nodeSpan src ->
+        Just u | (src : _) <- childNodes u, nodeKind src == KECon, Just sp <- nodeSpan src ->
           softError "syntax/spread-constructor-source" sp
             "the source of a spread cannot be a constructor; to start from a constructor write a record construction: `Config { port = 80, … }`"
         _ -> pure ()
@@ -1995,128 +1669,65 @@ pPrimary = do
     TkConId -> bumpAs KECon
     TkQConId -> bumpAs KECon
     TkUnderscore -> bumpAs KEWild
+    TkBacktick | not (escapedOperator t) -> bumpAs (if backtickIsCon t then KECon else KEVar)
     k | isLiteralKind k -> bumpAs KELit
-    TkRawHs -> bumpAs KERaw
-    TkLabel -> bumpAs KELabel
-    TkImplicitParam -> bumpAs KEImplicitParam
     TkQuasiQuote -> bumpAs KEQuasiQuote
     TkSplice -> pSplice KESplice
     TkThOpen -> pQuote
-    TkOpenUnboxed -> pUnboxed KEUnboxed pExpr
     TkOpenParen -> pParenExpr
-    TkOpenBracket
-      | quoteBracket t1 -> do
-          extensionOff "a quotation bracket (`[| … |]`)" "TemplateHaskell"
-          skipGroupAsError
-      | otherwise -> do
-          t2 <- peek 2
-          th <- thQuotesOn
-          let quasi = tokKind t1 `elem` [TkVarId, TkQVarId] && not (tokWsBefore t1) && isSym "|" t2 && not (tokWsBefore t2)
-          if quasi
-            then do
-              if not th && tokText t1 `elem` ["e", "d", "t", "p"]
-                then extensionOff ("a quotation bracket (`[" <> tokText t1 <> "| … |]`)") "TemplateHaskell"
-                else extensionOff ("a quasi-quote (`[" <> tokText t1 <> "| … |]`)") "QuasiQuotes"
-              skipGroupAsError
-            else pListExpr
+    TkOpenBracket -> pListExpr
     TkOpenBrace
       | isK TkSpread t1 -> pRecordUpdate
       | otherwise -> pBlock BlockPlain
-    TkQDo -> mdo
     TkKeyword
-      | isKw "mdo" t -> mdo
       | isKw "match" t -> pMatch
-      | isKw "if" t -> pMultiIf
-      | isKw "fn" t, isK TkOpenBrace t1 -> node KEFnCases $ do
-          bump
-          group (unexpected "`;`, a line break or `}`") $ void $ pSeqWith (unexpected "`;` or a line break") (\() -> pClause) ()
+      | isKw "fn" t -> do
+          syntaxError "syntax/fn-expression"
+            "`fn` names a function; a function without a name is a lambda: `(x, y) => e`"
     TkTick -> do
-      th <- thQuotesOn
       let named = not (tokWsBefore t1) && (tokKind t1 `elem` [TkVarId, TkQVarId, TkConId, TkQConId, TkBacktick])
       case () of
-        _ | not th -> extensionOff "a name quote (`'f`, `''T`)" "TemplateHaskellQuotes"
-          | named -> node KENameQuote (bump >> bumpAs KName)
+        _ | named -> node KENameQuote (bump >> bumpAs KName)
           | isK TkOpenParen t1, not (tokWsBefore t1) -> node KENameQuote (bump >> pParenOp)
           | otherwise -> syntaxError "syntax/name-quote"
               "a name quote is `'name` for a value or a constructor and `''Name` for a type, the tick touching the name"
-    _ | isPrefixSym "$" t || isPrefixSym "$$" t -> extensionOff "a splice (`$name`, `$(…)`)" "TemplateHaskell"
-      | isPrefixSym "?" t -> extensionOff "an implicit parameter (`?x`)" "ImplicitParams"
-      | isPrefixSym "#" t -> do
-          labels <- extOn "OverloadedLabels"
-          if labels && isK TkString t1
-            then syntaxError "syntax/quoted-label"
-                   "a quoted label (`#\"text\"`) has no curly notation: write it in a raw block, `[hs| #\"text\" |]`"
-            else extensionOff "a label (`#name`)" "OverloadedLabels"
-      | Just msg <- haskellForm t t1 -> syntaxError "syntax/haskell-syntax" msg
+    _ | Just msg <- haskellForm t t1 -> syntaxError "syntax/haskell-syntax" msg
+      | isSym "$" t || isSym "$$" t -> syntaxError "syntax/splice-form" "a splice is written `$(expr)`"
+      | isSym "@" t -> syntaxError "syntax/type-application" "a type argument is written in angle brackets: `read<Int>(s)`"
+      | isPrefixSym "." t -> syntaxError "syntax/section" "a field selector is written as a lambda: `p => p.name`"
+      | isOpTok t -> syntaxError "syntax/section"
+          ("expected an expression, found the operator `" <> tokText t <> "`; operator sections are not available: write `x => x " <> tokText t <> " 1`")
       | otherwise -> syntaxError "syntax/expected-expression" ("expected an expression, found " <> describe t)
   where
     -- Haskell notation where an expression is expected
     haskellForm x x1
-      | isSym "\\" x, isKw "case" x1 = Just "Haskell's `\\case` is written `match { pat -> e }` (and `\\cases` is `fn { (p, q) -> e }`)"
+      | isSym "\\" x, isKw "case" x1 = Just "Haskell's `\\case` is written `match { pat -> e }`"
       | isSym "\\" x = Just "a lambda is written with `=>`: `x => e`, or `(x, y) => e` for several parameters; `\\` is not used"
       | isKw "case" x = Just "Haskell's `case e of` is written `match (e) { pat -> e }`"
-      | isKw "do" x = Just "a `do` block is written as a block in braces, without the keyword: `{ a; b }` (a qualified `M.do { … }` keeps its keyword)"
+      | isKw "do" x = Just "a `do` block is written as a block in braces, without the keyword: `{ a; b }`"
       | isKw "let" x = Just "Haskell's `let … in e` is written as a block: `{ let x = …; e }`"
-      | isKw "type" x = Just "a type passed as an argument (`f (type T)`, the `RequiredTypeArguments` extension) has no curly notation: write the call in a raw block `[hs| … |]`"
-      | isKw "then" x = Just "`then` is not used: a conditional is `if (c) a else b`; the `then` qualifiers of `TransformListComp` have no curly notation and go in a raw block `[hs| … |]`"
+      | isKw "then" x = Just "`then` is not used: a conditional is `if (c) a else b`"
       | otherwise = Nothing
-    -- `[|` and `[||`: the bracket directly followed by a symbol starting with `|`
-    quoteBracket x = not (tokWsBefore x) && (isSym "|" x || isK TkVarSym x && "||" `T.isPrefixOf` tokText x)
-    mdo = node KEMDo $ do
-      bump
-      b <- cur
-      b1 <- peek 1
-      case () of
-        _ | isK TkOpenBrace b, isK TkSpread b1 -> do
-              syntaxError "syntax/body-spread" "the `{` after `mdo` is always a block and cannot be a record update"
-              pRecordUpdate
-          | isK TkOpenBrace b -> pBlock BlockBody
-          | otherwise -> unexpected "`{`"
 
--- @splice ::= ('$' | '$$') (varid | '(' expr ')')@; the cursor is on the @$@.
+-- @splice ::= '$' '(' expr ')'@; the cursor is on the @$@.
 pSplice :: NodeKind -> P ()
 pSplice k = node k $ do
-  dollar <- cur
-  th <- extOn "TemplateHaskell"
-  inside <- inQuotation
-  unless (th || inside) $ softError "syntax/extension-off" (tokSpan dollar)
-    "a splice outside a quotation bracket needs the `TemplateHaskell` extension (`TemplateHaskellQuotes` allows a splice only inside a quotation): switch it on with `{-# LANGUAGE TemplateHaskell #-}` in the file header or with `-X TemplateHaskell`"
   bump
-  t <- cur
-  case tokKind t of
-    TkVarId -> bumpAs KEVar
-    TkQVarId -> bumpAs KEVar
-    TkOpenParen -> node KEParen (group (unexpected "`)`") pExpr)
-    _ -> syntaxError "syntax/splice-form" "a splice is written `$name` or `$(expr)` (`$$name`, `$$(expr)` for a typed one)"
+  node KEParen (group (unexpected "`)`") pExpr)
 
 -- @thquote@: the content of a quotation bracket is curly notation.
 pQuote :: P ()
-pQuote = node KEQuote $ quoted $ do
+pQuote = node KEQuote $ do
   t <- cur
-  let close = if "||" `T.isSuffixOf` tokText t then "`||]`" else "`|]`"
   case tokText t of
-    "[d|" -> group (unexpected ("`;`, a line break or " <> close)) $
-      void (pSeqWith (unexpected "`;` or a line break") pTopItem (TopState True Nothing))
-    "[t|" -> group (unexpected close) pType
-    "[p|" -> group (unexpected close) pPat
-    _ -> group (unexpected close) pExpr
+    "[|" -> group (unexpected "`|]`") pExpr
+    "[t|" -> group (unexpected "`|]`") pType
+    o -> do
+      syntaxError "syntax/quotation"
+        ("the quotation `" <> o <> " … " <> (if o == "[||" then "||]" else "|]") <> "` is not available: only `[| expression |]` and `[t| type |]` are; macros are defined in a Haskell module")
+      skipGroupAsError
 
--- @(# x, y #)@, and one alternative of an unboxed sum: @(# x | #)@, @(# | x #)@
--- (in a type every alternative is written).
-pUnboxed :: NodeKind -> P () -> P ()
-pUnboxed k item = node k $ group (unexpected "`,`, `|` or `#)`") loop
-  where
-    separator t = isK TkComma t || isSym "|" t
-    loop = do
-      t <- cur
-      end <- atLimit
-      unless end $ if separator t then bump >> loop else do
-        item
-        t' <- cur
-        end' <- atLimit
-        when (not end' && separator t') (bump >> loop)
-
--- @'match' '(' expr ')' '{' seq(alt) '}'@ or @'match' '{' seq(alt) '}'@
+-- @'match' '(' expr {',' expr} ')' '{' seq(alt) '}'@ or @'match' '{' seq(alt) '}'@
 pMatch :: P ()
 pMatch = do
   m <- mark
@@ -2124,32 +1735,26 @@ pMatch = do
   t <- cur
   case tokKind t of
     TkOpenParen -> do
-      group (unexpected "`)`") pExpr
+      t1 <- peek 1
+      when (isK TkCloseParen t1) $ softError "syntax/empty-match" (tokSpan t) "`match` needs a value: `match (e) { … }`"
+      group (leftoverIn ")") (commaList (isK TkCloseParen) pExpr)
       b <- cur
       if isK TkOpenBrace b then alts else unexpected "`{`"
       wrapFrom m KEMatch
     TkOpenBrace -> alts >> wrapFrom m KEMatchLambda
     _ -> do
-      syntaxError "syntax/condition-needs-parens" "the scrutinee of `match` needs parentheses: `match (e) { … }`"
+      syntaxError "syntax/condition-needs-parens" "the value of `match` needs parentheses: `match (e) { … }`"
       wrapFrom m KEMatch
-  where
-    alts = group (unexpected "`;`, a line break or `}`") $ void $ pSeqWith (unexpected "`;` or a line break") (\() -> pAlt) ()
+  where alts = pBraced pAlt
 
--- @alt ::= pat altrhs [wherec]@
+-- @alt ::= pat altrhs@
 pAlt :: P ()
 pAlt = node KAlt $ do
   pPat
   t <- cur
-  if isSym "=>" t
-    then syntaxError "syntax/fat-arrow-in-alt" "a `match` alternative uses `->`: `pat -> e`; `=>` is only for lambdas"
-    else pAltRhs >> pOptWhere
-
--- @altrhs ::= '->' expr | guardalt {guardalt}@
-pAltRhs :: P ()
-pAltRhs = do
-  t <- cur
   case () of
-    _ | isSym "->" t -> node KArrowRhs (bump >> pExpr)
+    _ | isSym "=>" t -> syntaxError "syntax/fat-arrow-in-alt" "a `match` alternative uses `->`: `pat -> e`; `=>` is only for lambdas"
+      | isSym "->" t -> node KArrowRhs (bump >> pExpr)
       | isSym "|" t -> guardAlts
       | otherwise -> unexpected "`->` or a guard `|`"
 
@@ -2159,62 +1764,41 @@ guardAlts = do
   when (isSym "|" t) $ do
     node KGuardAlt $ do
       bump
-      pQuals
+      pQuals InCondition
       a <- cur
       if isSym "=" a
-        then syntaxError "syntax/equals-in-alt" "the guards of alternatives and of multiway if are followed by `->`, not `=`"
+        then syntaxError "syntax/equals-in-alt" "the guards of alternatives are followed by `->`, not `=`"
         else expectSym "->" >>= \ok -> when ok pExpr
+    c <- lastNode
+    t' <- cur
+    case c of
+      Just g | isSym "|" t', qs@(_ : _) <- init' (childNodes g), all bindsVariable qs, Just sp <- nodeSpan g ->
+        softWarning "syntax/condition-always-true" sp
+          "this guard only gives a name to a value and always succeeds, so the guards after it are never tried"
+      _ -> pure ()
     guardAlts
+  where init' xs = take (length xs - 1) xs
 
--- @clause ::= '(' list(pat) ')' altrhs [wherec]@
-pClause :: P ()
-pClause = node KClause $ do
-  t <- cur
-  if isK TkOpenParen t
-    then do
-      node KPatList $ group (leftoverIn ")") (commaList (isK TkCloseParen) pPat)
-      pAltRhs
-      pOptWhere
-    else unexpected "a parameter pattern list `(`"
-
--- @'if' '{' guardalt {guardalt} '}'@; also the error case @if@ without @(@.
-pMultiIf :: P ()
-pMultiIf = node KEMultiIf $ do
-  bump
-  t <- cur
-  if isK TkOpenBrace t
-    then group (unexpected "a guard `|` or `}`") $ do
-      skipSemis
-      guardAltsSemi
-    else syntaxError "syntax/condition-needs-parens" "the condition of `if` needs parentheses: `if (c) a else b`"
-  where
-    skipSemis = cur >>= \t -> when (isK TkSemi t) (bump >> skipSemis)
-    -- lines of a multiway if are separated by automatic semicolons only when
-    -- the previous alternative ends a statement; tolerate them
-    guardAltsSemi = do
-      t <- cur
-      when (isSym "|" t) (guardAltOnce >> skipSemis >> guardAltsSemi)
-    guardAltOnce = node KGuardAlt $ do
-      bump
-      pQuals
-      expectSym "->" >>= \ok -> when ok pExpr
+data QualPlace = InCondition | InComprehension
+  deriving Eq
 
 -- @quals ::= qual {',' qual}@
-pQuals :: P ()
-pQuals = do
-  pQual
+pQuals :: QualPlace -> P ()
+pQuals place = do
+  pQual place
   t <- cur
-  when (isK TkComma t) (bump >> pQuals)
+  when (isK TkComma t) (bump >> pQuals place)
 
 -- @qual ::= 'let' pat [':' type] ('<-' | '=') expr | expr@
-pQual :: P ()
-pQual = do
+pQual :: QualPlace -> P ()
+pQual place = do
   t <- cur
   ahead <- lookahead
-  -- Haskell's `x <- xs`: point at the arrow and say what is missing
-  case bareGenerator ahead of
-    Just arrow | not (isKw "let" t) -> syntaxErrorAt "syntax/stray-bind-arrow" (tokSpan arrow)
-      "a generator or pattern guard starts with `let`: `let x <- xs`"
+  case bareBinding ahead of
+    Just arrow | not (isKw "let" t) -> syntaxErrorAt "syntax/missing-let" (tokSpan arrow)
+      (if place == InComprehension
+         then "a generator and a definition in a list comprehension start with `let`: `let x <- xs`"
+         else "a pattern in a condition starts with `let` and uses `=`: `let Just(x) = e`; a comparison is written `==`")
     _ -> pure ()
   if not (isKw "let" t) then pExpr else do
     m <- mark
@@ -2223,20 +1807,53 @@ pQual = do
     pOptTypeAnn
     a <- cur
     case () of
-      _ | isSym "<-" a -> bump >> pExpr >> wrapFrom m KQBind
-        | isSym "=" a -> bump >> pExpr >> wrapFrom m KQLet
-        | otherwise -> unexpected "`<-` or `=`" >> wrapFrom m KQLet
+      _ | isSym "<-" a, place == InComprehension -> bump >> pExpr >> wrapFrom m KQBind
+        | isSym "<-" a -> do
+            softError "syntax/condition-arrow" (tokSpan a)
+              "in a condition a pattern is matched with `=`: `let Just(x) = e`; `<-` takes a value out of an action or a list"
+            bump >> pExpr >> wrapFrom m KQLet
+        | isSym "=" a -> bump >> pExpr >> wrapFrom m KQLet >> checkSelf
+        | otherwise -> unexpected (if place == InComprehension then "`<-` or `=`" else "`=`") >> wrapFrom m KQLet
 
--- The `<-` of a qualifier, if the tokens run into one before the qualifier
--- ends; bracket groups are skipped as a whole.
-bareGenerator :: [Token] -> Maybe Token
-bareGenerator ts = case ts of
+-- Post-parse check: the right side of a qualifier does not mention the
+-- variables it defines (they would mean the new value with a variable on
+-- the left and the old one with a pattern).
+checkSelf :: P ()
+checkSelf = do
+  c <- lastNode
+  case c >>= qualParts of
+    Just (p, e) ->
+      let names = map tokText (patBinders p)
+          uses = [t | t <- freeUses e, tokText t `elem` names]
+      in mapM_ (\t -> softError "syntax/self-reference" (tokSpan t)
+                  ("`" <> tokText t <> "` is the variable being defined here; give the new value another name")) (take 1 uses)
+    Nothing -> pure ()
+
+-- The variables an expression uses and does not bind itself, for plain
+-- lambdas and alternatives.
+freeUses :: Node -> [Token]
+freeUses n = case nodeKind n of
+  KEVar -> [t | t <- childTokens n, tokKind t == TkVarId]
+  KELambda -> without (concatMap patBinders (concatMap paramPats (childNodes n))) (concatMap freeUses (childNodes n))
+  KAlt -> without (concatMap patBinders [p | p <- childNodes n, isPatKind (nodeKind p)]) (concatMap freeUses (childNodes n))
+  k | isPatKind k || isTypeKind k -> []
+  _ -> concatMap freeUses (childNodes n)
+  where
+    without bs = filter ((`notElem` map tokText bs) . tokText)
+    paramPats c | nodeKind c == KParamList = [p | q <- childNodes c, p <- childNodes q, isPatKind (nodeKind p)]
+                | isPatKind (nodeKind c) = [c]
+                | otherwise = []
+
+-- The `<-` or `=` of a qualifier, if the tokens run into one before the
+-- qualifier ends; bracket groups are skipped as a whole.
+bareBinding :: [Token] -> Maybe Token
+bareBinding ts = case ts of
   [] -> Nothing
   (t : rest)
-    | isSym "<-" t -> Just t
-    | isK TkComma t || isK TkSemi t || isSym "|" t || isSym "=" t || isSym "->" t -> Nothing
-    | isOpener (tokKind t), tokMatch t > tokIndex t -> bareGenerator (dropWhile ((<= tokMatch t) . tokIndex) rest)
-    | otherwise -> bareGenerator rest
+    | isSym "<-" t || isSym "=" t -> Just t
+    | isK TkComma t || isK TkSemi t || isSym "|" t || isSym "->" t || isSym "=>" t -> Nothing
+    | isOpener (tokKind t), tokMatch t > tokIndex t -> bareBinding (dropWhile ((<= tokMatch t) . tokIndex) rest)
+    | otherwise -> bareBinding rest
 
 -- A parenthesised form in operand position.
 pParenExpr :: P ()
@@ -2246,40 +1863,32 @@ pParenExpr = do
   m <- mark
   kind <- group (leftoverIn ")") $ case () of
     _ | isK TkCloseParen t1 -> pure KEUnit
-      | isK TkComma t1 -> tupleRest False
-      | isPrefixSym "." t1 -> selector >> pure KEFieldSelector
+      | isK TkComma t1 -> tupleCon
       | isOpTok t1, isK TkCloseParen t2 -> bump >> pure KEOpRef
-      | isOpTok t1, not (isK TkBacktick t1 && isSym "=>" t2) -> bump >> pExpr >> pure KERightSection
+      | isOpTok t1, not (isSym "-" t1) -> sectionError t1 >> pure KEParen
       | otherwise -> do
-          m' <- mark
-          (n, endedWithOp) <- exprSeq True
-          if endedWithOp then pure KELeftSection else do
-            when (n > 0) (wrapFrom m' KEOpSeq)
-            setLast LExpr
-            t <- cur
-            case () of
-              _ | isK TkComma t -> tupleRest True
-                | isSym ":" t -> bump >> pType >> pure KETyped
-                | otherwise -> pure KEParen
+          pExpr
+          t <- cur
+          case () of
+            _ | isK TkComma t -> tupleRest
+              | isSym ":" t -> bump >> pType >> pure KETyped
+              | otherwise -> pure KEParen
   wrapFrom m kind
   where
-    -- the cursor is on a comma; @some@: a component has been read
-    tupleRest some = do
+    tupleSection = syntaxError "syntax/tuple-section"
+      "a tuple with a missing component is not available: write a lambda, `x => (x, 1)`"
+    tupleCon = do
       t <- cur
-      if not (isK TkComma t) then pure (if some then KETuple else KETupleCon) else do
+      case () of
+        _ | isK TkComma t -> bump >> tupleCon
+          | isK TkCloseParen t -> pure KETupleCon
+          | otherwise -> tupleSection >> pure KETuple
+    tupleRest = do
+      t <- cur
+      if not (isK TkComma t) then pure KETuple else do
         bump
         t' <- cur
-        if isK TkComma t' || isK TkCloseParen t' then tupleRest some else pExpr >> tupleRest True
-    selector = do
-      bump
-      t <- cur
-      if isVName t then bumpAs KName >> more else unexpected "a field name"
-    more = do
-      t <- cur
-      when (isTightSym "." t) $ do
-        bump
-        t' <- cur
-        if isVName t' then bumpAs KName >> more else unexpected "a field name"
+        if isK TkComma t' || isK TkCloseParen t' then tupleSection >> pure KETuple else pExpr >> tupleRest
 
 -- @'[' ']' | '[' expr listrest ']'@
 pListExpr :: P ()
@@ -2287,9 +1896,12 @@ pListExpr = do
   m <- mark
   kind <- group (unexpected "`,`, `..`, `|` or `]`") $ do
     t <- cur
-    if isK TkCloseBracket t then pure KEList else do
-      pExpr
-      afterFirst
+    if isK TkCloseBracket t then pure KEList
+    else if isK TkSpread t then do
+      softError "syntax/spread-first" (tokSpan t)
+        "a list starts with an element: `[x, ...xs]`; to join lists write `xs ++ ys`"
+      spread >> pure KEList
+    else pExpr >> afterFirst
   wrapFrom m kind
   where
     afterFirst = do
@@ -2300,27 +1912,46 @@ pListExpr = do
           | isK TkComma t -> do
               bump
               t' <- cur
-              if isK TkCloseBracket t' then pure KEList else do
-                pExpr
-                d <- cur
-                if isSym ".." d then range else elems'
+              case () of
+                _ | isK TkCloseBracket t' -> pure KEList
+                  | isK TkSpread t' -> spread >> pure KEList
+                  | otherwise -> do
+                      pExpr
+                      d <- cur
+                      if isSym ".." d then range else elems'
           | otherwise -> pure KEList
     range = do
       bump
       t <- cur
       unless (isK TkCloseBracket t) pExpr
       pure KERange
+    spread = do
+      bump
+      pExpr
+      spreadLast
     elems' = do
       t <- cur
       if not (isK TkComma t) then pure KEList else do
         bump
         t' <- cur
-        if isK TkCloseBracket t' then pure KEList else pExpr >> elems'
+        case () of
+          _ | isK TkCloseBracket t' -> pure KEList
+            | isK TkSpread t' -> spread >> pure KEList
+            | otherwise -> pExpr >> elems'
     comprehension = do
+      node KQuals (bump >> pQuals InComprehension)
       t <- cur
-      when (isSym "|" t) $ do
-        node KQuals (bump >> pQuals)
-        comprehension
+      when (isSym "|" t) $ syntaxError "syntax/parallel-comprehension"
+        "a list comprehension has one `|`: to go through two lists together write `let (a, b) <- zip(xs, ys)`"
+
+-- The rest of a list is its last item.
+spreadLast :: P ()
+spreadLast = do
+  t <- cur
+  t1 <- peek 1
+  when (isK TkComma t) $
+    if isK TkCloseBracket t1 then bump
+    else syntaxError "syntax/spread-not-last" "`...` gives the rest of a list and is its last item: `[x, y, ...rest]`"
 
 -- ---------------------------------------------------------------------------
 -- Patterns
@@ -2335,13 +1966,12 @@ pPat = do
   t <- cur
   t1 <- peek 1
   case () of
-    _ | isK TkTightLt t -> syntaxError "syntax/angle-in-expression"
-          "angle brackets are only for types; a type application in a pattern is written `Con@Type(x)`"
+    _ | isK TkTightLt t -> syntaxError "syntax/angle-in-pattern" "a pattern has no type arguments"
       | tokKind t `elem` [TkVarId, TkConId, TkQConId, TkUnderscore] || isLiteral t ->
           syntaxError "syntax/pattern-juxtaposition" "the arguments of a constructor pattern go in parentheses: `Just(x)`, `Node(l, v, r)`"
       | isK TkVarSym t, tokText t == "+", isK TkInteger t1 -> syntaxError "syntax/n-plus-k-pattern"
-          "n+k patterns are not supported (GHC has them only as the deprecated `NPlusKPatterns`): match a variable and use a guard, `n | n >= 1`"
-      | isK TkBacktick t, not (backtickIsCon t) -> infixDefinition t
+          "n+k patterns are not supported: match a variable and use a guard, `n | n >= 1`"
+      | isK TkBacktick t -> infixDefinition t
       | isK TkVarSym t || isK TkQVarSym t, tokOcc t /= OccPrefix
       , not (any (`T.isPrefixOf` tokText t) ["=", "<-", "->"]) -> syntaxError "syntax/operator-in-pattern"
           ("`" <> tokText t <> "` is not a constructor operator, so it cannot stand between two patterns (constructor operators start with `:`); an operator is defined in prefix form, `fn (" <> tokText t <> ")(a, b) = …`, not as `a " <> tokText t <> " b = …`")
@@ -2350,7 +1980,7 @@ pPat = do
   where
     loop n = do
       t <- cur
-      if isConOp t && (not (isK TkBacktick t) || backtickIsCon t) then bump >> pCPat >> loop (n + 1) else pure n
+      if isConOp t then bump >> pCPat >> loop (n + 1) else pure n
 
 pCPat :: P ()
 pCPat = do
@@ -2358,37 +1988,26 @@ pCPat = do
   t1 <- peek 1
   case () of
     _ | isPrefixSym "-" t, isK TkInteger t1 || isK TkFloat t1 -> node KPNeg (bump >> bumpAs KPLit)
-      | isCon t -> do
+      | isCon t || isEscapedName t && backtickIsCon t -> do
           m <- mark
           bumpAs KPCon
-          p0 <- position
-          typeApps
-          p1 <- position
           a <- cur
           case tokKind a of
             TkOpenParen -> do
-              node KPatList $ group (leftoverIn ")") (commaList (isK TkCloseParen) pPat)
+              parenList KPatList pPat
               wrapFrom m KPConApp
             TkOpenBrace -> do
               group (unexpected "`,` or `}`") fieldPats
               wrapFrom m KPRecord
-            _ ->
-              -- a constructor pattern with type applications needs its argument list
-              when (p1 > p0) $ do
-                syntaxErrorAt "syntax/pattern-type-application" (tokSpan t)
-                  "a constructor pattern with a type application must have an argument list: `Con@Type(x)`"
-                wrapFrom m KPConApp
+            _ -> pure ()
       | otherwise -> pAPat
   where
-    typeApps = do
-      t <- cur
-      when (isTightSym "@" t) (bump >> pAType >> typeApps)
     fieldPats = do
       t <- cur
       t1 <- peek 1
       case () of
         _ | isK TkCloseBrace t -> pure ()
-          | isSym ".." t -> bump
+          | isSym ".." t -> syntaxError "syntax/record-wildcard" wildcardText
           | isQVName t, isSym ":" t1 -> syntaxError "syntax/record-colon"
               "fields of a record pattern use `=`: `Person { name = n }`; `:` is only for declaring a field's type"
           | isQVName t -> do
@@ -2406,31 +2025,24 @@ pAPat = do
   t1 <- peek 1
   t2 <- peek 2
   case tokKind t of
-    k | k `elem` [TkVarId, TkBacktick] -> do
-      m <- mark
-      bumpAs KPVar
-      a <- cur
-      when (isTightSym "@" a) (bump >> pCPat >> wrapFrom m KPAs)
+    _ | isVName t -> do
+          m <- mark
+          bumpAs KPVar
+          a <- cur
+          when (isTightSym "@" a) (bump >> pCPat >> wrapFrom m KPAs)
     TkUnderscore -> bumpAs KPWild
     k | isLiteralKind k -> bumpAs KPLit
-    TkRawHs -> bumpAs KPRaw
     TkQuasiQuote -> bumpAs KPQuasiQuote
-    TkSplice -> pSplice KPSplice
-    TkOpenUnboxed -> pUnboxed KPUnboxed pPat
-    TkOpenBracket -> node KPList $ group (leftoverIn "]") (commaList (isK TkCloseBracket) pPat)
+    TkOpenBracket -> node KPList $ group (leftoverIn "]") listItems
     TkOpenParen
       | isK TkCloseParen t1 -> node KPUnit (group (pure ()) (pure ()))
-      | tokView t -> node KPView $ group (unexpected "`)`") $ do
-          pExpr
-          ok <- expectSym "->"
-          when ok pPat
       | tokKind t1 `elem` [TkVarSym, TkQVarSym], isK TkCloseParen t2 -> do
           syntaxErrorAt "syntax/operator-binding" (tokSpan t1)
-            ("an operator is not a pattern: define it with `fn`, as in `fn (" <> tokText t1 <> ")(a, b) = …` or `fn (" <> tokText t1 <> ")() = e`, and give a parameter an ordinary name, which can be used as an operator in backticks")
+            ("an operator is not a pattern: define it with `fn`, as in `fn (" <> tokText t1 <> ")(a, b) = …`, and give a parameter an ordinary name")
           skipGroupAsError
       | tokKind t1 `elem` [TkConSym, TkQConSym] -> do
           syntaxErrorAt "syntax/operator-constructor-prefix" (tokSpan t1)
-            ("in a pattern an operator constructor is written between its operands, `a " <> tokText t1 <> " b`; its prefix form and its record form (`(" <> tokText t1 <> ") { … }`) have no curly notation (write the pattern in a raw block `[hs| … |]`)")
+            ("in a pattern an operator constructor is written between its operands, `a " <> tokText t1 <> " b`")
           skipGroupAsError
       | otherwise -> do
           m <- mark
@@ -2440,124 +2052,129 @@ pAPat = do
             case () of
               _ | isK TkComma c -> tupleRest >> pure KPTuple
                 | isSym ":" c -> bump >> pType >> pure KPSig
-                | isK TkSemi c -> do
-                    syntaxError "syntax/or-pattern"
-                      "an or-pattern (`(p1; p2)`, the `OrPatterns` extension) has no curly notation: write one alternative for each pattern, or the pattern in a raw block `[hs| … |]`"
+                | isSym "->" c -> do
+                    syntaxError "syntax/view-pattern"
+                      "view patterns are not available: compute the value first, or match it in a guard, `x | let Just(y) = f(x) -> …`"
                     pure KPParen
                 | otherwise -> pure KPParen
           wrapFrom m kind
     _ | isPrefixSym "!" t -> node KPBang (bump >> pAPat)
-      | isPrefixSym "~" t -> node KPLazy (bump >> pAPat)
-      | isPrefixSym "@" t -> node KPTypeAbs (bump >> pAType)
+      | isSym "~" t -> syntaxError "syntax/lazy-pattern"
+          "lazy patterns are not available: a pattern in `let` is lazy, `let (a, b) = p`"
+      | isSym "@" t -> syntaxError "syntax/type-pattern" "type arguments cannot be bound in a pattern"
+      | isK TkTick t || isK TkSplice t -> syntaxError "syntax/expected-pattern" "a quotation or a splice cannot stand in a pattern"
       | isCon t -> pCPat
       | otherwise -> syntaxError "syntax/expected-pattern" ("expected a pattern, found " <> describe t)
   where
     tupleRest = do
       c <- cur
       when (isK TkComma c) (bump >> pPat >> tupleRest)
+    listItems = do
+      t <- cur
+      end <- atLimit
+      unless (end || isK TkCloseBracket t) $
+        if isK TkSpread t then bump >> pPat >> spreadLast else do
+          pPat
+          c <- cur
+          when (isK TkComma c) (bump >> listItems)
 
 -- ---------------------------------------------------------------------------
 -- Types
 
--- @type ::= 'forall' {tvb} ('.' | '->') type | btype ['=>' type | arrow type]@
+-- @type ::= 'forall' '\<' tvb {',' tvb} '>' type | btype ['=>' type | '->' type]@
 pType :: P ()
 pType = do
   t <- cur
+  t1 <- peek 1
   if isKw "forall" t
     then node KTForall $ do
       bump
-      pForallBinders
-      d <- cur
-      case () of
-        _ | isSym "." d || isSym "->" d -> bump >> pType
-          | isK TkSemi d, tokAuto d -> syntaxError "syntax/newline-before-context-keyword"
-              "no line break allowed in the binder list of `forall`: put the variables and the `.` on one line (when the next line starts with an identifier, the line break ends the statement)"
-          | otherwise -> unexpected "`.`"
+      if isK TkTightLt t1 then pGenerics >> pType
+      else syntaxError "syntax/forall" "the variables of a `forall` are written in angle brackets: `forall<a, b> (a, b) -> a`"
     else do
       m <- mark
       pBType
       a <- cur
-      linear <- extOn "LinearTypes"
       case () of
         _ | isSym "=>" a -> bump >> pType >> wrapFrom m KTQual
-          | isSym "->" a -> bump >> pType >> wrapFrom m KTFun
-          -- a linear arrow: `a %1 -> b`, `a %m -> b`
-          | linear, isPrefixSym "%" a -> do
-              node KTMult (bump >> pAType)
-              ok <- expectSym "->"
-              when ok pType
+          | isSym "->" a -> do
+              left <- lastNode
+              case left of
+                Just u | nodeKind u == KTUnit, Just sp <- nodeSpan u -> softError "syntax/unit-function-type" sp
+                  "there is no function without parameters: write the type of the result alone; a function that takes the value `()` has the type `(()) -> T`"
+                _ -> pure ()
+              bump
+              pType
+              right <- lastNode
+              case right of
+                Just r | nodeKind r == KTFun -> softError "syntax/arrow-chain" (tokSpan a)
+                  "a function with several parameters has the type `(A, B) -> C`; a function that returns a function is written `A -> (B -> C)`"
+                _ -> pure ()
               wrapFrom m KTFun
           | otherwise -> pure ()
   setLast LType
 
--- @{tvb}@ with @tvb ::= tyvar | '(' tyvar ':' kind ')' | '{' tyvar '}'@
-pForallBinders :: P ()
-pForallBinders = do
-  t <- cur
-  case tokKind t of
-    k | k `elem` [TkVarId, TkBacktick] -> checkTyVarName t >> bumpAs KTVar >> pForallBinders
-    TkOpenParen -> do
-      node KTvBinder $ group (unexpected "`)`") $ do
-        v <- cur
-        if isVName v then checkTyVarName v >> bumpAs KTVar else unexpected "a type variable"
-        ok <- expectSym ":"
-        when ok pType
-      pForallBinders
-    TkOpenBrace -> do
-      node KTvBinder $ group (unexpected "`}`") $ do
-        v <- cur
-        if isVName v then checkTyVarName v >> bumpAs KTVar else unexpected "a type variable"
-      pForallBinders
-    _ -> pure ()
-
 -- @btype ::= tapp {tyop tapp}@
 pBType :: P ()
 pBType = do
+  pBTypeHead
+  t <- cur
+  case () of
+    _ | isPrefixSym "!" t -> syntaxError "syntax/operator-spacing"
+          "`!` marks a strict field and stands in front of its type: `!Int`"
+      | isCon t || (isK TkVarId t && not (isCtxKw "via" t)) || isLiteral t
+          || ((isK TkOpenParen t || isK TkOpenBracket t) && not (tokFirstOnLine t)) -> juxtaposedTypes
+      | otherwise -> pure ()
+
+juxtaposedTypes :: P ()
+juxtaposedTypes = syntaxError "syntax/type-juxtaposition"
+  "type application is written `Map<k, v>` (arguments in angle brackets, separated by commas), not juxtaposition"
+
+-- The same where an opening bracket may follow: a declaration head.
+pBTypeHead :: P ()
+pBTypeHead = do
   m <- mark
   pTApp
   n <- loop (0 :: Int)
   when (n > 0) (wrapFrom m KTInfix)
-  t <- cur
-  case () of
-    _ | isPrefixSym "~" t || isPrefixSym "!" t -> syntaxError "syntax/operator-spacing"
-          ("`" <> tokText t <> "` has whitespace on one side and none on the other: put whitespace on both sides of the operator, or on neither")
-      | isCon t || (isK TkVarId t && not (isCtxKw "via" t)) || isLiteral t
-          || ((isK TkOpenParen t || isK TkOpenBracket t) && not (tokFirstOnLine t)) ->
-          syntaxError "syntax/type-juxtaposition" "type application is written `Map<k, v>` (arguments in angle brackets, separated by commas), not juxtaposition"
-      | otherwise -> pure ()
   where
     loop n = do
       t <- cur
-      t1 <- peek 1
-      linear <- extOn "LinearTypes"
       case () of
-        _ | isK TkTick t, isK TkConSym t1 -> bump >> bump >> pTApp >> loop (n + 1)
-          | linear, isPrefixSym "%" t -> pure n
-          | isTySym t || isK TkBacktick t, not (tokOcc t == OccPrefix && tokText t `elem` ["~", "!"]) -> do
-              noStar <- extOn "NoStarIsType"
-              when (tokText t `elem` ["<*>", "*>", "<*"] || tokText t == "*" && not noStar) $ syntaxError "syntax/star-kind"
-                "write the kind `*` as `Type` (`*` next to an angle bracket fuses into the operators `<*>`, `*>`); the type operator `*` of `GHC.TypeLits` needs `NoStarIsType` in the file header"
+        _ | isTySym t, not (tokOcc t == OccPrefix && tokText t == "!") -> do
+              when (tokText t `elem` ["<*>", "*>", "<*"]) starKind
               bump
               pTApp
               loop (n + 1)
           | otherwise -> pure n
 
--- @tapp ::= atype {TIGHT_LT targ {',' targ} CLOSE_ANGLE | TIGHT_AT atype}@
+-- The head of a declaration; its shape is checked afterwards.
+pHead :: P ()
+pHead = do
+  pBTypeHead
+  t <- cur
+  when (isCon t || isVName t || isK TkOpenBracket t) juxtaposedTypes
+
+starKind :: P ()
+starKind = syntaxError "syntax/star-kind" "the kind `*` is written `Type` (imported from Data.Kind)"
+
+-- @tapp ::= atype [TIGHT_LT targ {',' targ} CLOSE_ANGLE]@
 pTApp :: P ()
 pTApp = do
   m <- mark
   pAType
-  loop m
+  t <- cur
+  when (isK TkTightLt t) $ do
+    pTypeArgs
+    wrapFrom m KTApp
+    t' <- cur
+    when (isK TkTightLt t') $ syntaxError "syntax/split-type-args"
+      "all type arguments go in one pair of brackets: `Map<String, Int>`"
+
+-- @'\<' type [':' kind] {',' …} '>'@
+pTypeArgs :: P ()
+pTypeArgs = node KTypeArgs (angleGroup args)
   where
-    loop m = do
-      t <- cur
-      case () of
-        _ | isK TkTightLt t -> do
-              node KTypeArgs (angleGroup args)
-              wrapFrom m KTApp
-              loop m
-          | isTightSym "@" t -> bump >> pAType >> wrapFrom m KTKindApp >> loop m
-          | otherwise -> pure ()
     args = do
       m <- mark
       pType
@@ -2574,34 +2191,35 @@ pAType = do
   case tokKind t of
     TkConId -> bumpAs KTCon
     TkQConId -> bumpAs KTCon
-    k | k `elem` [TkVarId, TkBacktick] -> checkTyVarName t >> bumpAs KTVar
+    TkVarId -> checkTyVarName t >> bumpAs KTVar
+    TkBacktick | isEscapedName t -> bumpAs (if backtickIsCon t then KTCon else KTVar)
     TkUnderscore -> bumpAs KTWild
     k | isLiteralKind k -> bumpAs KTLit
-    TkRawHs -> bumpAs KTRaw
     TkQuasiQuote -> bumpAs KTQuasiQuote
     TkSplice -> pSplice KTSplice
-    TkOpenUnboxed -> pUnboxed KTUnboxed pType
     TkTick
       | tokText t == "''" -> syntaxError "syntax/expected-type"
-          "`''T` is a Template Haskell name quote, which is an expression and cannot stand where a type is expected"
-      | isCon t1 -> node KTPromoted (bump >> bumpAs KTCon)
-      | isK TkOpenBracket t1 || isK TkOpenParen t1 -> node KTPromoted (bump >> pAType)
-      | otherwise -> syntaxError "syntax/expected-type" "`'` must be followed by a constructor name, `[` or `(` (the DataKinds promotion tick)"
-    TkOpenBracket -> node KTList $ group (leftoverIn "]") (commaList (isK TkCloseBracket) pType)
+          "`''T` is a name quote, which is an expression and cannot stand where a type is expected"
+      | isCon t1 -> syntaxError "syntax/promotion-tick"
+          ("a constructor in a type has no tick: write `" <> tokText t1 <> "`; only lists and tuples have one, `'[a, b]`")
+      | isK TkOpenBracket t1 -> node KTPromoted $ do
+          bump
+          node KTList (group (leftoverIn "]") listItems)
+      | isK TkOpenParen t1 -> node KTPromoted (bump >> pAType)
+      | otherwise -> syntaxError "syntax/expected-type" "`'` in a type must be followed by `[` or `(`"
+    TkOpenBracket -> do
+      node KTList $ group (leftoverIn "]") (commaList (isK TkCloseBracket) pType)
+      c <- lastNode
+      case c of
+        Just l | (_ : _ : _) <- childNodes l, Just sp <- nodeSpan l -> softError "syntax/promoted-list" sp
+          "a list of several types has a tick: `'[a, b]`"
+        _ -> pure ()
     TkOpenParen -> do
       m <- mark
       kind <- group (leftoverIn ")") $ case () of
         _ | isK TkCloseParen t1 -> pure KTUnit
           | isK TkComma t1 -> commas >> pure KTTupleCon
           | (isTySym t1 || isSym "->" t1), isK TkCloseParen t2 -> bump >> pure KTOpRef
-          | isK TkTick t1, isK TkConSym t2 -> bump >> bump >> pure KTOpRef
-          | isK TkImplicitParam t1 -> do
-              implicit
-              c <- cur
-              if isK TkComma c then tupleRest >> pure KTTuple else pure KTParen
-          | isPrefixSym "?" t1 -> do
-              extensionOff "an implicit-parameter constraint (`(?x : T)`)" "ImplicitParams"
-              pure KTParen
           | otherwise -> do
               pType
               c <- cur
@@ -2610,72 +2228,119 @@ pAType = do
                   | isSym ":" c -> bump >> pType >> pure KTKindSig
                   | otherwise -> pure KTParen
       wrapFrom m kind
-    _ | isSym "*" t -> syntaxError "syntax/star-kind"
-          "write the kind `*` as `Type` (`*` next to an angle bracket fuses into the operators `<*>`, `*>`); the type operator `*` of `GHC.TypeLits` needs `NoStarIsType` in the file header"
-      | tokText t == "\8704" -> syntaxError "syntax/expected-type"
-          "expected a type, found `\8704`: the `UnicodeSyntax` spellings of reserved words are not available, write `forall`"
+    _ | isSym "*" t -> starKind
       | otherwise -> syntaxError "syntax/expected-type" ("expected a type, found " <> describe t)
   where
     commas = cur >>= \c -> when (isK TkComma c) (bump >> commas)
-    -- an implicit-parameter constraint: `?x : type`, alone or among other constraints
-    implicit = node KTImplicit $ do
-      bump
-      ok <- expectSym ":"
-      when ok pType
-    element = do
-      x <- cur
-      if isK TkImplicitParam x then implicit else pType
     tupleRest = do
       c <- cur
-      when (isK TkComma c) (bump >> element >> tupleRest)
+      when (isK TkComma c) (bump >> pType >> tupleRest)
+    listItems = do
+      t <- cur
+      end <- atLimit
+      unless (end || isK TkCloseBracket t) $
+        if isK TkSpread t then bump >> pType >> spreadLast else do
+          pType
+          c <- cur
+          when (isK TkComma c) (bump >> listItems)
 
 -- ---------------------------------------------------------------------------
--- Duplicate definitions in one let group
+-- Checks on the finished tree
 
--- | Report variables bound twice by @let@ declarations of the same group:
--- adjacent declaration statements of a block, a @where@ body, or the top
+-- | The modifiers in front of a declaration: the names of its attributes,
+-- whether it is exported and whether it is opaque.
+modifiers :: Node -> ([Text], Bool, Bool)
+modifiers d = case [k | k <- childNodes d, nodeKind k == KModifiers] of
+  (k : _) ->
+    let words' = map tokText (childTokens k)
+    in ( [tokText t | a <- childNodes k, nodeKind a == KAttribute, n <- take 1 (childNodes a), t <- childTokens n]
+       , "export" `elem` words', "opaque" `elem` words' )
+  [] -> ([], False, False)
+
+-- | The name token a function or a type declaration defines.
+declName :: Node -> Maybe Token
+declName d = case nodeKind d of
+  KDFn -> listToMaybe [k | k <- childNodes d, nodeKind k `elem` [KName, KParenOp]] >>= nameToken
+  _ -> listToMaybe [k | k <- childNodes d, isTypeKind (nodeKind k)] >>= typeName
+  where
+    nameToken k = listToMaybe [t | t <- childTokens k, tokKind t `notElem` [TkOpenParen, TkCloseParen]]
+    typeName k = case nodeKind k of
+      KTInfix -> listToMaybe (childTokens k)
+      KTApp -> listToMaybe (childNodes k) >>= typeName
+      _ -> nameToken k
+
+-- | Report names defined twice in one group: adjacent declaration
+-- statements of a block, the body of a class or an instance, or the top
 -- level.
-duplicateLets :: Node -> [Diagnostic]
-duplicateLets = go
+duplicates :: Node -> [Diagnostic]
+duplicates = go
   where
     go n = here n ++ concatMap go (childNodes n)
     here n = case nodeKind n of
       KEBlock -> concatMap dupes (runs (childNodes n))
-      KDeclBody -> conditional n
-      KModule -> conditional n
-      KEQuote -> conditional n
+      KDeclBody -> dupes (childNodes n)
+      KModule -> dupes (childNodes n)
       _ -> []
-    -- the branches of a preprocessor conditional may define the same name
-    conditional n
-      | any ((== KDCpp) . nodeKind) (childNodes n) = []
-      | otherwise = dupes (childNodes n)
-    -- an implicit-parameter binding is a group of its own
-    grouped k = isDeclStmtKind k && k /= KDImplicit
-    runs ns = case dropWhile (not . grouped . nodeKind) ns of
+    runs ns = case dropWhile (not . isDeclStmtKind . nodeKind) ns of
       [] -> []
-      xs -> let (r, rest) = span (grouped . nodeKind) xs in r : runs rest
+      xs -> let (r, rest) = span (isDeclStmtKind . nodeKind) xs in r : runs rest
     dupes ds =
-      let binders = sortOn tokIndex (concat [letBinders d | d <- ds, nodeKind d == KDLet])
+      let binders = sortOn tokIndex (concatMap declBinders ds)
           step (seen, out) t = case M.lookup (tokText t) seen of
-            Just _ -> (seen, mk t : out)
-            Nothing -> (M.insert (tokText t) t seen, out)
+            Just () -> (seen, mk t : out)
+            Nothing -> (M.insert (tokText t) () seen, out)
       in reverse (snd (foldl step (M.empty, []) binders))
-    mk t = mkError "syntax/duplicate-let" (tokSpan t)
-      ("`" <> tokText t <> "` is defined twice in the same `let` group: adjacent `let`s form one group of mutually recursive definitions and cannot define a name twice; to shadow, choose another name")
-    letBinders d = case [p | p <- childNodes d, isPatKind (nodeKind p), nodeKind p /= KError] of
-      (p : _) -> patBinders p
-      [] -> []
+    mk t = mkError "syntax/duplicate-definition" (tokSpan t)
+      ("`" <> tokText t <> "` is defined twice: a function has one definition, whose cases are told apart by `match (x, y) { … }`, and adjacent `let`s form one group in which a name is defined once")
+
+-- The names a @let@ or a @fn@ defines.
+declBinders :: Node -> [Token]
+declBinders d = case nodeKind d of
+  KDLet -> concatMap patBinders (take 1 [p | p <- childNodes d, isPatKind (nodeKind p), nodeKind p /= KError])
+  KDFn -> maybe [] (: []) (declName d)
+  _ -> []
+
+-- The rules about exports that concern more than one declaration.
+exportChecks :: Node -> [Diagnostic]
+exportChecks root = wholeModule ++ concatMap reexport imports ++ concatMap ownAlias imports
+  where
+    kids = childNodes root
+    header = listToMaybe [k | k <- kids, nodeKind k == KModuleHeader]
+    ownName = maybe "Main" (T.concat . map tokText . take 1 . concatMap childTokens . childNodes) header
+    exportsAll = maybe False (any (isCtxKw "export") . childTokens) header
+    exported k = case nodeKind k of
+      KExportList -> True
+      _ -> let (_, e, _) = modifiers k in e
+    wholeModule = [ mkError "syntax/export-twice" sp "`export module` in the header already exports everything this module defines: remove this `export`, or the one in the header"
+                  | exportsAll, k <- kids, exported k, Just sp <- [nodeSpan k >>= Just . pointSpan . spanStart] ]
+    imports = [k | k <- kids, nodeKind k == KImport]
+    nameAt i k = case drop i [n | n <- childNodes k, nodeKind n == KName] of
+      (n : _) -> T.concat (map tokText (childTokens n))
+      [] -> ""
+    hasAlias k = any (isCtxKw "as") (childTokens k)
+    hiding k = any (isCtxKw "hiding") (childTokens k)
+    listed k = any ((== KEntityList) . nodeKind) (childNodes k)
+    -- `export import M` is Haskell's `module M`, which exports every
+    -- unqualified name that came in under the prefix `M`
+    reexport k
+      | exported k, not (listed k) || hiding k =
+          [ mkError "syntax/export-import-conflict" sp
+              ("`export import " <> m <> "` exports everything this file imports from `" <> m <> "`, and this import adds to that: list the names instead, `export import " <> m <> " { … }`")
+          | let m = nameAt 0 k, o <- imports, nodeSpan o /= nodeSpan k
+          , nameAt 0 o == m && not (hasAlias o) || hasAlias o && nameAt 1 o == m
+          , Just sp <- [nodeSpan o] ]
+      | otherwise = []
+    ownAlias k = [ mkError "syntax/import-own-name" sp "an import cannot have the name of this module itself"
+                 | hasAlias k, nameAt 1 k == ownName, Just sp <- [nodeSpan k] ]
 
 -- | The variables a pattern node binds (the tokens of their binding
 -- occurrences), in source order.
 patBinders :: Node -> [Token]
 patBinders p = case nodeKind p of
-  KPVar -> [t | t <- childTokens p, tokKind t == TkVarId]
-  KPView -> concatMap patBinders (take 1 (reverse (filter (isPat . nodeKind) (childNodes p))))
+  KPVar -> [t | t <- childTokens p, tokKind t `elem` [TkVarId, TkBacktick]]
   KPSig -> concatMap patBinders (take 1 (childNodes p))
   KPConApp -> concatMap patBinders (concat [childNodes l | l <- childNodes p, nodeKind l == KPatList])
   KPRecord -> concatMap field [f | f <- childNodes p, nodeKind f == KFieldPat]
-  KPTypeAbs -> []
   KError -> []
   _ -> concatMap patBinders (filter (isPat . nodeKind) (childNodes p))
   where

@@ -17,26 +17,22 @@
 -- [@L5 return-not-last@]         @return(...)@ \/ @pure(...)@ as a statement that is not the last of its block
 -- [@L6 empty-parens@]            @e()()@, @Nothing()@, @3()@
 -- [@L7 nullary-lambda@]          @() => e@
--- [@L8 hole-in-operator-arg@]    @_@ as an operand inside an argument: @map(_ + 1, xs)@
--- [@L9 tuple-trailing-comma@]    a trailing comma in a tuple over several lines: a tuple section
--- [@L10 js-operator@]            the operators @!=@, @!==@, @===@, and a prefix @!@ where an expression is expected
+-- [@L10 js-operator@]            the operators @!==@, @===@, and a prefix @!@ where an expression is expected
 -- [@L11 tuple-param-lambda@]     (info) @(a, b) => e@ as an argument next to a list of tuples
 -- [@L12 pure-block-statement@]   (info) an expression statement in the middle of a block without a bind, in a function whose result type is not an application
--- [@L13 negation-precedence@]    @-x ^ 2@, @-x \`div\` y@
 -- [@L14 pun-in-trailing-block@]  @p { age }@
--- [@L15 trailing-lambda-scope@]  a trailing block that starts with a lambda and has more statements
 -- [@L16 constraint-in-return-type@] @fn f\<a>(x: a): Show\<a> => String@
 -- [@L17 glued-operator@]         an unknown operator that starts with @=>@, @->@, @<-@ or @=@: @x=>-x@
--- [@L18 export-doc-heading@]     @\/\/\/ * Heading@ or @\/\/\/ $chunk@: Haddock headings and named chunks have no notation
--- [@L19 export-qualified-module@] @module F@ in the export list, where @F@ names only qualified imports: it exports nothing
+-- [@L18 no-exports@]             a module with a header that exports nothing
+-- [@L19 curried-call@]           (info) @g(a)(b)@
+-- [@L20 piped-division@]         @n & div(2)@: the piped value is the last argument
+-- [@L21 comparison-as-type-arguments@] @f(a\<b, c>(d))@: two comparisons without white space
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
--- [@N6 newline-pragma@]          a line break after a pragma that modifies what follows (@UNPACK@, @SCC@, ...)
--- [@N8 newline-backtick@]        an escaped name at the start of a line, read as an infix operator
 --
 -- The other line break mistakes are syntax errors of the parser
 -- (@syntax\/brace-on-new-line@, @syntax\/missing-comma-or-operator@,
--- @syntax\/standalone-deriving@, @syntax\/newline-before-context-keyword@).
+-- @syntax\/newline-before-context-keyword@).
 --
 -- A finding is dropped by a comment @\/\/ curly-ignore: name, name@:
 -- at the end of a line it covers that line, on a line of its own the next
@@ -73,7 +69,6 @@ import Curly.Cst
 import Curly.Diagnostic
 import Curly.Parser
 import Curly.Position
-import qualified Curly.Syntax as Sx
 import Curly.Token
 
 -- ---------------------------------------------------------------------------
@@ -99,22 +94,18 @@ lintRules =
   , LintRule "L5" "return-not-last" SevWarning "return(...) in the middle of a block does not exit"
   , LintRule "L6" "empty-parens" SevWarning "empty parentheses that do nothing: e()(), Nothing(), 3()"
   , LintRule "L7" "nullary-lambda" SevWarning "() => e is e"
-  , LintRule "L8" "hole-in-operator-arg" SevWarning "_ inside an argument is a typed hole, not a placeholder"
-  , LintRule "L9" "tuple-trailing-comma" SevWarning "(a, b,) over several lines is a tuple section, not a tuple"
-  , LintRule "L10" "js-operator" SevWarning "!=, !==, === and prefix ! are not Haskell operators"
+  , LintRule "L10" "js-operator" SevWarning "!==, === and prefix ! are not operators"
   , LintRule "L11" "tuple-param-lambda" SevInfo "(a, b) => e takes two arguments, not one pair"
   , LintRule "L12" "pure-block-statement" SevInfo "an expression statement in a block of a pure function"
-  , LintRule "L13" "negation-precedence" SevWarning "-x ^ 2 is (-x) ^ 2 in curly"
   , LintRule "L14" "pun-in-trailing-block" SevWarning "p { age } passes age to p"
-  , LintRule "L15" "trailing-lambda-scope" SevWarning "a lambda in a trailing block ends at the first statement"
   , LintRule "L16" "constraint-in-return-type" SevWarning "a constraint arrow in an inline return type"
   , LintRule "L17" "glued-operator" SevWarning "x=>-x has the operator =>-, not a lambda: a space is missing"
-  , LintRule "L18" "export-doc-heading" SevWarning "/// * Heading, /// $chunk: no notation for Haddock headings and chunks"
-  , LintRule "L19" "export-qualified-module" SevWarning "module F in the export list exports nothing when F is a qualified import"
+  , LintRule "L18" "no-exports" SevWarning "a module without any export is of no use to other modules"
+  , LintRule "L19" "curried-call" SevInfo "g(a)(b) is g(a, b)"
+  , LintRule "L20" "piped-division" SevWarning "n & div(2) is div(2, n): the piped value comes last"
+  , LintRule "L21" "comparison-as-type-arguments" SevWarning "f(a<b, c>(d)) reads a<b, c> as type arguments"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
-  , LintRule "N6" "newline-pragma" SevWarning "a line break after UNPACK, SCC, OVERLAPPING, ... ends the statement"
-  , LintRule "N8" "newline-backtick" SevWarning "an escaped name at the start of a line is an infix operator"
   ]
 
 -- | Look a rule up by name, by code (any case) or by identifier.
@@ -225,7 +216,7 @@ lintModule cfg parsed
       , cxExpected = S.fromList [ posOffset (spanStart (diagSpan d))
                                 | d <- parseDiagnostics parsed, diagRule d == "syntax/expected-expression" ]
       , cxDuplicate = S.fromList [ posOffset (spanStart (diagSpan d))
-                                 | d <- parseDiagnostics parsed, diagRule d == "syntax/duplicate-let" ]
+                                 | d <- parseDiagnostics parsed, diagRule d == "syntax/duplicate-definition" ]
       , cxDefinedOps = S.fromList
           [ tokText t | n <- universe root, nodeKind n `elem` [KParenOp, KDFixity], t <- childTokens n
           , isSymbolKind (tokKind t) ]
@@ -233,7 +224,7 @@ lintModule cfg parsed
     findings = concatMap (localRules ctx) (universe root)
       ++ tokenRules ctx
       ++ consAsAnnotation S.empty root
-      ++ exportQualifiedModule root
+      ++ noExports root
       ++ concatMap (shadowingLet ctx S.empty) (childNodes root)
     ignored = ignoreComments (elems (parseTokenArray parsed))
     report (Finding name sp msg) = do
@@ -319,16 +310,12 @@ plainVar n = case (nodeKind n, childTokens n) of
 
 localRules :: Ctx -> Node -> [Finding]
 localRules ctx n = case nodeKind n of
-  KECall -> unitCallPure n ++ emptyParens n ++ tupleParamLambda n
-  KETuple -> tupleTrailingComma n
-  KModuleHeader -> exportDocHeading n
+  KECall -> unitCallPure n ++ emptyParens n ++ tupleParamLambda n ++ curriedCall n
   KELambda -> nullaryLambda n
-  KArgList -> holeInOperatorArg n
-  KEOpSeq -> negationPrecedence n ++ jsOperators ctx n ++ gluedOperators ctx n ++ newlineBacktick ctx n
-  KELeftSection -> jsOperators ctx n ++ gluedOperators ctx n
-  KERightSection -> jsOperators ctx n ++ gluedOperators ctx n
+  KArgList -> comparisonAsTypeArgs n
+  KEOpSeq -> jsOperators ctx n ++ gluedOperators ctx n ++ pipedDivision n
   KEOpRef -> jsOperators ctx n
-  KETrailing -> punInTrailingBlock n ++ trailingLambdaScope n
+  KETrailing -> punInTrailingBlock n
   KDFn -> constraintInReturnType n ++ pureBlockStatement n
   KEBlock -> letCallUnit n ++ returnNotLast n ++ newlineStatements n
   KModule -> newlineStatements n
@@ -386,45 +373,6 @@ nullaryLambda n = case childNodes n of
     [ Finding "nullary-lambda" (spanOf ps) "a nullary lambda is just `e` itself; delaying execution needs no wrapper" ]
   _ -> []
 
--- L8: @_@ as an operand of an infix sequence that is an argument.
-holeInOperatorArg :: Node -> [Finding]
-holeInOperatorArg al =
-  [ Finding "hole-in-operator-arg" (spanOf w) ("a placeholder can only be a whole argument; " <> advice sq)
-  | a <- childNodes al
-  , let sq = unparen a
-  , nodeKind sq `elem` [KEOpSeq, KELeftSection]
-  , w <- childNodes sq, nodeKind w == KEWild
-  ]
-  where
-    unparen a = case (nodeKind a, exprChildren a) of
-      (KEParen, [inner]) -> unparen inner
-      _ -> a
-    advice sq = case nodeChildren sq of
-      [CNode w, CTok op, CNode r] | nodeKind w == KEWild, nodeKind sq == KEOpSeq ->
-        let rest = tokText op <> " " <> nodeText r
-        in "here write `(" <> rest <> ")` or `x => x " <> rest <> "`"
-      _ -> "here write a section (e.g. `(+ 1)`) or a lambda (e.g. `x => x + 1`)"
-
--- L9: a tuple over several lines whose last component is left out.  With
--- a trailing comma dropped everywhere else, `(a,⏎ b,⏎)` looks like a tuple
--- and is a section.
-tupleTrailingComma :: Node -> [Finding]
-tupleTrailingComma n = case reverse (nodeChildren n) of
-  (CTok close : CTok comma : _)
-    | tokKind close == TkCloseParen, tokKind comma == TkComma
-    , (open : _) <- childTokens n
-    , posLine (spanStart (tokSpan open)) < posLine (spanStart (tokSpan close))
-    , not (leadingGap (nodeChildren n)), not (innerGap (nodeChildren n)) ->
-        [ Finding "tuple-trailing-comma" (tokSpan comma)
-            "the comma before the `)` makes this a tuple section (a function that waits for the last component), not a tuple with a trailing comma: remove the comma" ]
-  _ -> []
-  where
-    -- other components are left out as well: a section written on purpose
-    leadingGap cs = case cs of
-      (CTok _ : CTok c : _) -> tokKind c == TkComma
-      _ -> False
-    innerGap cs = or [tokKind a == TkComma && tokKind b == TkComma | (CTok a, CTok b) <- zip cs (drop 1 cs)]
-
 -- L11: a lambda with a parenthesised list of two or more parameters, passed
 -- next to an argument that is a list of tuples (a literal one, or the result
 -- of a function that is known to return one).
@@ -466,7 +414,7 @@ pureBlockStatement fn =
   , (ty : _) <- [[c | c <- childNodes ann, isTypeKind (nodeKind c)]]
   , not (applied ty)
   , Just body <- [bodyBlock]
-  , not (any ((`elem` [KSBind, KSRec, KDImplicit, KDCpp]) . nodeKind) (childNodes body))
+  , not (any ((`elem` [KSBind]) . nodeKind) (childNodes body))
     -- a syntax error cuts a statement in two
   , not (any ((== KError) . nodeKind) (childNodes body))
   , (stmt : _) <- [[s | s <- drop 1 (reverse (childNodes body)), isExprKind (nodeKind s), nodeKind s /= KError]]
@@ -480,7 +428,6 @@ pureBlockStatement fn =
     applied ty = case nodeKind ty of
       KTApp -> True
       KTVar -> True
-      KTRaw -> True
       KTSplice -> True
       KTQuasiQuote -> True
       KError -> True
@@ -488,37 +435,53 @@ pureBlockStatement fn =
         , (r : _) <- reverse [c | c <- childNodes ty, isTypeKind (nodeKind c)] -> applied r
       _ -> False
 
--- L19: `module F` in the export list re-exports what is in scope both as
--- `x` and as `F.x`.  When every import that goes by the name `F` is
--- qualified (which `import M as F` is), that is nothing.
-exportQualifiedModule :: Node -> [Finding]
-exportQualifiedModule root =
-  [ Finding "export-qualified-module" (tokSpan (Sx.nameToken name))
-      ("`module " <> f <> "` exports nothing: `" <> f <> "` is a qualified import (`import M as " <> f
-        <> "` is one). Export the names themselves, or import the module without an alias to re-export it")
-  | Just hdr <- [Sx.modHeader m], Just es <- [Sx.mhExports hdr]
-  , Sx.EntityModule _ (Just name) <- es
-  , let f = Sx.nameText name
-        sameName = [i | i <- Sx.moduleImports m, fmap Sx.nameText (importName i) == Just f]
-  , not (null sameName), all Sx.impQualified sameName
+-- L18: a module with a header that exports nothing.  Instances are visible
+-- without an export, so a module that has one is left alone.
+noExports :: Node -> [Finding]
+noExports root =
+  [ Finding "no-exports" (spanOf name)
+      ("nothing in `" <> nodeText name <> "` is exported, so no other module can use it: write `export` in front of the declarations that are public, or `export module` to export all of them")
+  | hdr <- kids, nodeKind hdr == KModuleHeader
+  , not (any (tokIsWord "export") (childTokens hdr))
+  , name <- take 1 (childNodes hdr), nodeText name /= "Main"
+  , any (isDeclKind . nodeKind) [k | k <- kids, nodeKind k /= KImport]
+  , not (any (\k -> nodeKind k `elem` [KExportList, KDInstance, KDDeriving, KDTypeInstance, KDDataInstance, KDSplice]) kids)
+  , not (or [e | k <- kids, let (_, e, _) = modifiers k])
   ]
   where
-    m = Sx.moduleView root
-    importName i = maybe (Sx.impModule i) Just (Sx.impAs i)
+    kids = childNodes root
+    tokIsWord w t = tokText t == w
 
--- L18: a documentation comment in the export list that starts like a
--- section heading (`*`) or names a chunk (`$name`), and a named chunk
--- anywhere.  curly writes both as ordinary `-- |` comments.
-exportDocHeading :: Node -> [Finding]
-exportDocHeading hdr =
-  [ Finding "export-doc-heading" (triviaSpan tr)
-      ("Haddock section headings (`-- * …`) and named chunks (`-- $name`) have no curly notation: this comment becomes an ordinary documentation comment, `-- |" <> T.take 20 (T.drop 3 (triviaText tr))
-        <> "`; write a plain `//` comment here, or write the module in Haskell if its documentation needs sections")
-  | el <- childNodes hdr, nodeKind el == KEntityList
-  , t <- nodeTokens el
-  , tr <- tokLeading t ++ tokTrailing t, triviaKind tr == TrDocLine
-  , let body = T.stripStart (T.drop 3 (triviaText tr))
-  , "*" `T.isPrefixOf` body || "$" `T.isPrefixOf` body
+-- L19: @g(a)(b)@.
+curriedCall :: Node -> [Finding]
+curriedCall n = case callParts n of
+  Just (f, al, _ : _) | Just (g, _, _ : _) <- callParts f ->
+    [ Finding "curried-call" (spanOf al)
+        ("`" <> nodeText g <> "(…)(…)` is the same call as `" <> nodeText g <> "(…, …)`; write the arguments in one list") ]
+  _ -> []
+
+-- L20: @n & div(2)@, where the piped value becomes the last argument.
+pipedDivision :: Node -> [Finding]
+pipedDivision sq =
+  [ Finding "piped-division" (spanOf call)
+      ("the piped value is the last argument: this is `" <> nodeText f <> "(" <> nodeText a <> ", x)`, not `" <> nodeText f <> "(x, "
+        <> nodeText a <> ")`; write `& (x => " <> nodeText f <> "(x, " <> nodeText a <> "))`")
+  | (CTok op, CNode call) <- zip (nodeChildren sq) (drop 1 (nodeChildren sq))
+  , tokText op `elem` ["&", "<&>"]
+  , Just (f, _, [a]) <- [callParts call]
+  , Just t <- [plainVar f], tokText t `elem` ["div", "mod", "quot", "rem", "divMod", "quotRem", "shiftL", "shiftR"]
+  ]
+
+-- L21: @f(a\<b, c>(d))@.  Type arguments of a variable that are nothing but
+-- lower-case names, directly inside an argument list.
+comparisonAsTypeArgs :: Node -> [Finding]
+comparisonAsTypeArgs al =
+  [ Finding "comparison-as-type-arguments" (spanOf targs)
+      ("`" <> nodeText f <> nodeText targs <> "` is `" <> nodeText f <> "` with type arguments; two comparisons are written with whitespace, `" <> nodeText f <> " < …`")
+  | a <- childNodes al
+  , Just (app, _, _) <- [callParts a], nodeKind app == KETypeApp
+  , [f, targs] <- [childNodes app], Just _ <- [plainVar f]
+  , let args = childNodes targs, length args >= 2, all ((== KTVar) . nodeKind) args
   ]
 
 -- L10: the JavaScript spellings of comparison.
@@ -531,28 +494,9 @@ jsOperators ctx n =
   ]
   where
     table =
-      [ ("!=", "`!=` is not a Haskell operator: write not-equal as `/=`")
-      , ("!==", "`!==` is not a Haskell operator: write not-equal as `/=`")
-      , ("===", "`===` is not a Haskell operator: write equality as `==`")
+      [ ("!==", "`!==` is not an operator of curly: write not-equal as `!=`")
+      , ("===", "`===` is not an operator of curly: write equality as `==`")
       ]
-
--- L13: a negation followed by an operator that binds tighter in Haskell 2010.
-negationPrecedence :: Node -> [Finding]
-negationPrecedence sq = go (nodeChildren sq)
-  where
-    go (CNode a : rest@(CTok op : more))
-      | nodeKind a == KENeg, tokKind op == TkBacktick || tokText op `elem` ["^", "^^", "**"] =
-          let operand = maybe "x" nodeText (listToMaybe (exprChildren a))
-              right = case more of
-                (CNode r : _) | T.length (nodeText r) <= 20 -> nodeText r
-                _ -> "…"
-              o = " " <> tokText op <> " "
-          in Finding "negation-precedence" (spanOf a)
-               ("curly's negation binds tighter than any infix operator, so this is `(-" <> operand <> ")" <> o <> right
-                 <> "`, unlike Haskell 2010's `-(" <> operand <> o <> right <> ")`; add parentheses to make it explicit")
-             : go rest
-    go (_ : rest) = go rest
-    go [] = []
 
 -- L14: @p { age }@.
 punInTrailingBlock :: Node -> [Finding]
@@ -568,17 +512,6 @@ punInTrailingBlock n = case exprChildren n of
       KEVar -> True
       KEField | (inner : _) <- exprChildren f -> lowerAtom inner
       _ -> False
-
--- L15: a trailing block whose first statement is a lambda, with more statements.
-trailingLambdaScope :: Node -> [Finding]
-trailingLambdaScope n = case exprChildren n of
-  [_, b] | nodeKind b == KEBlock, (l : _ : _) <- childNodes b, nodeKind l == KELambda ->
-    let arrow = listToMaybe [t | t <- childTokens l, tokIsSym "=>" t]
-        start = spanStart (spanOf l)
-        sp = maybe (spanOf l) (\t -> Span start (spanEnd (tokSpan t))) arrow
-    in [ Finding "trailing-lambda-scope" sp
-           "the lambda body extends only to the first statement, and the statements after it are not inside it; write `forM_(xs, x => { … })`" ]
-  _ -> []
 
 -- L16: @=>@ at the top of an inline return type.
 constraintInReturnType :: Node -> [Finding]
@@ -635,7 +568,7 @@ newlineStatements container = go Nothing False (nodeChildren container)
       | tokKind t == TkVarSym, tokOcc t == OccPrefix, tokText t == "-", suspicious p t =
           [ Finding "newline-prefix-operator" (tokSpan t)
               "a `-` at the start of a line that touches its operand begins a new statement (a negation), not a subtraction from the previous line: leave a space after the minus (`- b`), or put it at the end of the previous line; if a new statement is really intended, end the previous line with `;`" ]
-      | tokKind t == TkVarSym, tokOcc t == OccPrefix, tokText t `elem` ["!", "~"], nodeKind n == KError =
+      | tokKind t == TkVarSym, tokOcc t == OccPrefix, tokText t == "!", nodeKind n == KError =
           [ Finding "newline-prefix-operator" (tokSpan t)
               ("a `" <> tokText t <> "` at the start of a line that touches its operand begins a new statement, not a binary operator continuing the previous line: leave a space after the operator (`"
                 <> tokText t <> " b`), or put it at the end of the previous line") ]
@@ -646,52 +579,29 @@ newlineStatements container = go Nothing False (nodeChildren container)
       | isDeclStmtKind (nodeKind p) = posCol (spanStart (tokSpan t)) > startCol p
       | otherwise = False
 
--- N8: an escaped name at the start of a line continues the line before.
-newlineBacktick :: Ctx -> Node -> [Finding]
-newlineBacktick ctx sq =
-  [ Finding "newline-backtick" (tokSpan t)
-      ("at the start of a line, " <> tokText t <> " is read as an infix operator that continues the previous line; write a statement starting with an escaped name as `(" <> tokText t
-        <> ")(…)`, or end the previous line with `;`")
-  | t <- childTokens sq, tokKind t == TkBacktick, tokFirstOnLine t
-  , backtickBody t `elem` hardKeywords || calledTight t
-  ]
-  where
-    calledTight t = case tokenAt ctx (tokIndex t + 1) of
-      Just next -> tokKind next == TkOpenParen && not (tokWsBefore next)
-      Nothing -> False
-
 tokenAt :: Ctx -> Int -> Maybe Token
 tokenAt ctx i
   | i >= lo && i <= hi = Just (cxTokens ctx ! i)
   | otherwise = Nothing
   where (lo, hi) = bounds (cxTokens ctx)
 
--- Rules that look at the token stream: N6 and the prefix @!@ of L10.
+-- The prefix @!@ of L10, which no node of the tree stands for.
 tokenRules :: Ctx -> [Finding]
 tokenRules ctx = concatMap one (elems (cxTokens ctx))
   where
-    next t = tokenAt ctx (tokIndex t + 1)
     prev t = tokenAt ctx (tokIndex t - 1)
     isAuto = maybe False (\s -> tokKind s == TkSemi && tokAuto s)
     one t
-      | tokKind t == TkPragma, pragmaName t `elem` modifierPragmas, isAuto (next t) =
-          [ Finding "newline-pragma" (tokSpan t)
-              ("`" <> pragmaName t <> "` pragma applies to what follows it and must be on the same line as that (a line break after the pragma ends the statement here)") ]
       | tokKind t == TkVarSym, tokText t == "!", tokOcc t == OccPrefix
       , S.member (posOffset (spanStart (tokSpan t))) (cxExpected ctx), not (isAuto (prev t)) =
           [ Finding "js-operator" (tokSpan t) "`!x` is not logical negation: write `not(x)`" ]
       | otherwise = []
 
-modifierPragmas :: [Text]
-modifierPragmas =
-  ["UNPACK", "NOUNPACK", "SCC", "CORE", "GENERATED", "OVERLAPPING", "OVERLAPPABLE", "OVERLAPS", "INCOHERENT", "SOURCE"]
-
 -- ---------------------------------------------------------------------------
 -- L1: cons written as a pattern signature
 
 -- The set holds the type variables bound explicitly by the enclosing
--- declarations: the binder list of an inline-annotated @fn@, the @forall@ of
--- the separate signature of the enclosing binding, the variables of a class
+-- declarations: the type parameters of a @fn@ and the variables of a class
 -- or instance head.
 consAsAnnotation :: S.Set Text -> Node -> [Finding]
 consAsAnnotation env n = here ++ concat [consAsAnnotation (envFor c) c | c <- childNodes n]
@@ -700,32 +610,15 @@ consAsAnnotation env n = here ++ concat [consAsAnnotation (envFor c) c | c <- ch
       (KPSig, [_, ty])
         | nodeKind ty == KTVar, [v] <- childTokens ty, tokKind v == TkVarId, not (S.member (tokText v) env) ->
             [ Finding "cons-as-annotation" (maybe (spanOf n) tokSpan (listToMaybe [t | t <- childTokens n, tokIsSym ":" t]))
-                "write list cons as `::`: `(x :: xs)`; `(x : xs)` means \"`x` has type `xs`\" and matches anything" ]
+                "a non-empty list is matched with `[x, ...xs]`; `(x : xs)` means \"`x` has type `xs`\" and matches anything" ]
       _ -> []
-    -- the forall-bound variables of the signatures among the children, by name
-    sigVars = M.fromListWith S.union
-      [ (tokText nm, forallVars ty)
-      | s <- childNodes n, nodeKind s == KDSig
-      , ty <- take 1 [c | c <- childNodes s, isTypeKind (nodeKind c)]
-      , k <- childNodes s, nodeKind k `elem` [KName, KParenOp], nm <- childTokens k ]
-    fromSigs ts = S.unions [M.findWithDefault S.empty (bare t) sigVars | t <- ts]
-    bare t = if tokKind t == TkBacktick then backtickBody t else tokText t
     envFor c = case nodeKind c of
-      KDFn -> S.unions
-        [ env
-        , S.fromList [tokText t | g <- childNodes c, nodeKind g == KGenerics, t <- nodeTokens g, tokKind t == TkVarId]
-        , fromSigs (concat [childTokens k | k <- take 1 (childNodes c), nodeKind k `elem` [KName, KParenOp]]) ]
-      KDLet -> env `S.union` fromSigs (concatMap patBinders (take 1 [p | p <- childNodes c, isPatKind (nodeKind p)]))
+      KDFn -> env `S.union` S.fromList
+        [tokText t | g <- childNodes c, nodeKind g == KGenerics, t <- nodeTokens g, tokKind t == TkVarId]
       k | k `elem` [KDClass, KDInstance] -> env `S.union` S.fromList
-            [ tokText t | h <- childNodes c, isTypeKind (nodeKind h) || nodeKind h == KContext
+            [ tokText t | h <- childNodes c, isTypeKind (nodeKind h) || nodeKind h == KWhereConstraints
             , v <- universe h, nodeKind v == KTVar, t <- childTokens v ]
       _ -> env
-    forallVars ty
-      | nodeKind ty == KTForall =
-          let parts = childNodes ty
-              binders = take (length parts - 1) parts
-          in S.fromList [tokText t | b <- binders, v <- universe b, nodeKind v == KTVar, t <- childTokens v]
-      | otherwise = S.empty
 
 -- ---------------------------------------------------------------------------
 -- L4: a let that mentions the variable it shadows
@@ -742,9 +635,9 @@ shadowingLet ctx = go
       KDLet -> checkLet sc n ++ descend (sc `S.union` letBinders n) n
       KELambda -> descend (sc `S.union` boundBy (take 1 (childNodes n))) n
       KAlt -> descend (sc `S.union` boundBy (take 1 (childNodes n)) `S.union` qualBinders n) n
-      KClause -> descend (sc `S.union` boundBy [c | c <- childNodes n, nodeKind c == KPatList] `S.union` qualBinders n) n
+      KEIf -> descend (sc `S.union` qualBinders n) n
       KEListComp -> descend (sc `S.union` qualBinders n) n
-      KEBlock -> block sc (childNodes n)
+      KEBlock -> block (sc `S.union` boundBy (concatMap childNodes (blockParams n))) (childNodes n)
       _ -> descend sc n
     descend sc n = concatMap (go sc) (childNodes n)
     block _ [] = []
@@ -763,9 +656,13 @@ shadowingLet ctx = go
                          , not (S.member (posOffset (spanStart (tokSpan b))) (cxDuplicate ctx))]
       , not (null binders)
       , let wanted = S.fromList (map tokText binders)
-      , rhs <- childNodes d, nodeKind rhs `elem` [KEqRhs, KGuardRhs]
+      , rhs <- childNodes d, nodeKind rhs == KEqRhs
       , use <- freeUses wanted rhs
       ]
+
+-- The parameters in front of the statements of a trailing block.
+blockParams :: Node -> [Node]
+blockParams n = [c | c <- childNodes n, nodeKind c == KBlockParams]
 
 letBinderTokens :: Node -> [Token]
 letBinderTokens d = concatMap patBinders (take 1 [p | p <- childNodes d, isPatKind (nodeKind p), nodeKind p /= KError])
@@ -785,7 +682,7 @@ boundBy = S.fromList . map tokText . concatMap binders
 -- comprehension) directly below a node.
 qualBinders :: Node -> S.Set Text
 qualBinders n = boundBy
-  [ p | g <- childNodes n, nodeKind g `elem` [KGuardAlt, KGuardRhs, KQuals]
+  [ p | g <- childNodes n, nodeKind g `elem` [KGuardAlt, KECond, KQuals]
       , q <- childNodes g, nodeKind q `elem` [KQBind, KQLet]
       , p <- take 1 [c | c <- childNodes q, isPatKind (nodeKind c)] ]
 
@@ -802,14 +699,13 @@ freeUses wanted n
         [t | k <- childNodes n, nodeKind k == KName, t <- childTokens k, tokKind t == TkVarId, S.member (tokText t) wanted]
       KELambda -> inside (boundBy (take 1 (childNodes n)))
       KAlt -> inside (boundBy (take 1 (childNodes n)) `S.union` qualBinders n)
-      KClause -> inside (boundBy [c | c <- childNodes n, nodeKind c == KPatList] `S.union` qualBinders n)
       KEListComp -> inside (qualBinders n)
-      KEMultiIf -> inside (qualBinders n)
+      KEIf -> inside (qualBinders n)
       KDFn -> inside (boundBy [c | c <- childNodes n, nodeKind c == KParamList] `S.union` declared n)
       KDLet -> inside (declared n `S.union` qualBinders n)
-      KEBlock -> inside (S.unions (map declared (childNodes n)))
+      KEBlock -> inside (S.unions (boundBy (concatMap childNodes (blockParams n)) : map declared (childNodes n)))
       KDeclBody -> inside (S.unions (map declared (childNodes n)))
-      k | isPatKind k, k /= KError, k /= KPView -> []
+      k | isPatKind k, k /= KError -> []
         | isTypeKind k, k /= KError -> []
         | otherwise -> inside S.empty
   where

@@ -4,7 +4,7 @@
 --
 -- The diagnostics of a file come from three places: the lexer and the
 -- parser, the lint, and the emitter, which finds a few errors only while it
--- translates (@emit/...@, @raw/...@).  The emitter runs only on a file the
+-- translates (@emit/...@).  The emitter runs only on a file the
 -- first two have no error for.  @curly check@, @curly build@, the
 -- preprocessor and the language server all report the same set; this module
 -- is the one place that puts it together.
@@ -33,7 +33,7 @@ data Analysis = Analysis
 -- | Parse, lint and, if that leaves no error, translate.
 analyseSource :: LintConfig -> EmitOptions -> Text -> Analysis
 analyseSource lint opts src =
-  let parsed = parseModuleWith (eoExtensions opts) src
+  let parsed = parseModule src
       diags = parseDiagnostics parsed ++ lintModule lint parsed
       (more, result)
         | any isError diags = ([], Nothing)

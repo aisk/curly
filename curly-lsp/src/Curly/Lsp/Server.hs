@@ -80,8 +80,7 @@ import Curly.Format
 import Curly.Ghc.Locate (collapse)
 import Curly.Ghc.Output (parseBuildOutput)
 import Curly.Lint
-import Curly.Parser (parseModuleWith)
-import Curly.Pragma (extensionOption)
+import Curly.Parser (parseModule)
 import Curly.Lsp.Build
 import Curly.Lsp.Child
 import Curly.Lsp.Framing
@@ -100,9 +99,8 @@ data Config = Config
     -- ^ from the command line of the server; a @.hs@ document adds the
     -- @-optF@ options of its own header
   , cfgVersion :: !Text
-  , cfgExtensions :: [Text]
-    -- ^ @-X@ on the command line of the server: extensions that are on
-    -- without being named in the file headers
+  , cfgOverloadedStrings :: !Bool
+    -- ^ the setting of the curly.toml of the project
   , cfgSettings :: !Settings
     -- ^ the settings before the client sends any; @--build@ on the command
     -- line of the server switches the build on here
@@ -118,7 +116,7 @@ data Config = Config
   }
 
 defaultConfig :: Config
-defaultConfig = Config defaultLintConfig "0" [] defaultSettings 200000 defaultHlsSettings 1000000 Nothing
+defaultConfig = Config defaultLintConfig "0" False defaultSettings 200000 defaultHlsSettings 1000000 Nothing
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -265,15 +263,15 @@ request cfg st method ident ps = case method of
     formatting = fromMaybe JNull $ do
       uri <- path ["textDocument", "uri"] ps >>= asText
       doc <- M.lookup uri (stDocs st)
-      options <- isCurlyDocument uri (docLanguage doc) (docText doc)
-      pure (formattingEdits (stEncoding st) (extensions cfg options) (docText doc))
+      _ <- isCurlyDocument uri (docLanguage doc) (docText doc)
+      pure (formattingEdits (stEncoding st) (docText doc))
     -- the answer for the document of the request; null for one that is not
     -- open or not a curly source
     onDocument answer = fromMaybe JNull $ do
       uri <- path ["textDocument", "uri"] ps >>= asText
       doc <- M.lookup uri (stDocs st)
-      options <- isCurlyDocument uri (docLanguage doc) (docText doc)
-      pure (answer (stEncoding st) (docText doc) (parseModuleWith (extensions cfg options) (docText doc)))
+      _ <- isCurlyDocument uri (docLanguage doc) (docText doc)
+      pure (answer (stEncoding st) (docText doc) (parseModule (docText doc)))
     positions =
       [ (fromInteger l, fromInteger c)
       | p <- fromMaybe [] (field "positions" ps >>= asArray)
@@ -285,8 +283,8 @@ request cfg st method ident ps = case method of
 -- formatted already, and @null@ for a document with syntax errors, which
 -- the formatter does not touch (its diagnostics are published anyway).  The
 -- formatting options of the request are not used: the style is fixed.
-formattingEdits :: Encoding -> [Text] -> Text -> Value
-formattingEdits enc exts text = case formatSource defaultFormatOptions { fmtExtensions = exts } text of
+formattingEdits :: Encoding -> Text -> Value
+formattingEdits enc text = case formatSource defaultFormatOptions text of
   Left _ -> JNull
   Right out
     | out == text -> JArray []
@@ -436,7 +434,7 @@ curlyFile uri
 environment :: Config -> State -> Env
 environment cfg st = Env
   { envEncoding = stEncoding st
-  , envExtensions = cfgExtensions cfg
+  , envOverloadedStrings = cfgOverloadedStrings cfg
   , envRaw = setRawMessages (stSettings st)
   , envRoot = stRoot st
   , envSettings = stHlsSettings st
@@ -556,11 +554,11 @@ visible open items
   | otherwise = fiItems items
 
 -- | A build has ended.
-finished :: Config -> BuildResult -> State -> (State, [Value])
-finished cfg result st
+finished :: BuildResult -> State -> (State, [Value])
+finished result st
   | resGeneration result /= stGeneration st || not (stRunning st) = (st, [])   -- overtaken or cancelled
   | otherwise =
-      let files = M.filterWithKey curlySource (fileItems (stEncoding st) (cfgExtensions cfg) (setRawMessages (stSettings st)) result)
+      let files = M.filterWithKey curlySource (fileItems (stEncoding st) (setRawMessages (stSettings st)) result)
           curlySource file items = isJust (isCurlyDocument (pathToUri file) "" (fiBase items))
           (st', out) = replaceBuilt files st { stRunning = False }
       in (st', notes files ++ out)
@@ -630,19 +628,8 @@ analyse cfg uri language text = do
                               Just (Right l') -> l'
                               _ -> l)
                    (cfgLint cfg) options
-      analysis = analyseSource lint checkEmitOptions { eoPreprocessor = preprocessor, eoExtensions = extensions cfg options } text
+      analysis = analyseSource lint checkEmitOptions { eoPreprocessor = preprocessor } text
   pure (sortDiagnostics (anDiagnostics analysis))
-
--- | The extensions that are on from outside a document: the @-X@ options of
--- the server and those among the @-optF@ arguments of a preprocessor header.
-extensions :: Config -> [Text] -> [Text]
-extensions cfg options = cfgExtensions cfg ++ headerExtensions (map T.unpack options)
-  where
-    headerExtensions args = case extensionOption args of
-      Just (Right (e, rest)) -> e : headerExtensions rest
-      _ -> case args of
-        (_ : rest) -> headerExtensions rest
-        [] -> []
 
 publish :: Text -> Maybe Integer -> [Value] -> Value
 publish uri version items = JObject
@@ -686,7 +673,7 @@ step :: Config -> Session -> Event -> (Session, B.Builder, [Effect], Maybe Stop)
 step cfg (Session st0 decoder) = \case
   Finished result ->
     -- the build may have written generated files the other language server waits for
-    let (st, out) = finished cfg result st0
+    let (st, out) = finished result st0
         (st', more) = pumpProxy cfg [] st { stProxy = trigger (stProxy st) }
     in done st' decoder (out ++ more) Nothing
   HlsOutput generation bytes -> proxied (received (environment cfg st0) generation bytes (stProxy st0))

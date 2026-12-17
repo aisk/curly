@@ -25,7 +25,6 @@ module Curly.Lsp.SourceMap
   ) where
 
 import qualified Data.Map.Strict as M
-import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -41,28 +40,21 @@ data SourceMap = SourceMap
   , smIndex :: LineIndex
   }
 
--- | The map for a generated text.  The set is the extensions that are on in
--- the source ('Curly.Parser.parseExtensions'): they select the lexical modes
--- of the output as they do for the source.
-sourceMap :: S.Set Text -> Text -> SourceMap
-sourceMap extensions text = SourceMap
+-- | The map for a generated text.  Its header says which extensions that
+-- change the tokens are on.
+sourceMap :: Text -> SourceMap
+sourceMap text = SourceMap
   { smLines = M.fromListWith (flip (++)) [(hsLine t, [t]) | t <- tokens, not (hsIsTrivia t), hsKind t /= HsPragma]
   , smText = text
   , smIndex = lineIndex text
   }
   where
-    on e = S.member e extensions
-    options = defaultHsLexOptions
-      { hsCpp = on "CPP", hsQuasiQuotes = on "QuasiQuotes"
-      , hsThQuotes = on "TemplateHaskell" || on "TemplateHaskellQuotes"
-      , hsUnboxed = on "UnboxedTuples" || on "UnboxedSums", hsMultiline = on "MultilineStrings"
-      , hsMagicHash = on "MagicHash" }
-    -- which words are reserved is decided by the header of the output itself
     switches = concat
       [ extensionSwitches (hsText t)
-      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex options text)
+      | t <- takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex defaultHsLexOptions text)
       , hsKind t == HsPragma ]
-    tokens = hsLex options { hsRecursiveDo = switchedOn "RecursiveDo" switches, hsArrows = switchedOn "Arrows" switches } text
+    tokens = hsLex defaultHsLexOptions
+      { hsQuasiQuotes = switchedOn "QuasiQuotes" switches, hsThQuotes = switchedOn "TemplateHaskell" switches } text
 
 -- | The code point offset in the generated text that corresponds to a line
 -- and column of the source (both from 1, a column as GHC counts it).

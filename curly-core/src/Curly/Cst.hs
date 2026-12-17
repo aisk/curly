@@ -63,115 +63,85 @@ data Child
 data NodeKind
   -- module level
   = KModule            -- ^ the root: file pragmas, header, imports and declarations, EOF
-  | KFilePragma        -- ^ a @LANGUAGE@ \/ @OPTIONS_*@ pragma of the file header
-  | KModuleHeader      -- ^ @module M [pragma] [exports]@
-  | KEntityList        -- ^ @( entities , )@: export list or import list
-  | KEntity            -- ^ @[type|data|pattern] name [sublist]@
-  | KEntityModule      -- ^ @module M@ (re-export)
+  | KFilePragma        -- ^ the @OPTIONS_GHC@ pragma of the file header
+  | KModuleHeader      -- ^ @[export] module M@
+  | KImport            -- ^ @[export] import M [as N] [[hiding] { entities }]@
+  | KExportList        -- ^ @export { entities }@
+  | KEntityList        -- ^ @{ entities , }@
+  | KEntity            -- ^ @[type|pattern] name [sublist]@
   | KSubList           -- ^ @( .. )@ or @( names , )@
-  | KImport            -- ^ @import [pragma] [safe] [qualified] ["pkg"] M [as N] [[hiding] (..)]@
   -- names
   | KName              -- ^ a name token: identifier, constructor, module name or backtick escape
   | KParenOp           -- ^ @( op )@ used as a name
   -- declarations
-  | KDSig              -- ^ @names : type@
-  | KDLet              -- ^ @let pat [: type] rhs@
-  | KDFn               -- ^ @fn name [generics] ( params ) [: type [where ctx]] body@
+  | KModifiers         -- ^ attributes, @export@ and @opaque@ in front of a declaration
+  | KAttribute         -- ^ @\@name@ or @\@name(args)@
+  | KDLet              -- ^ @let pat [: type] [= expr]@
+  | KDFn               -- ^ @fn name [generics] ( params ) [: type [where ctx]] [body]@
   | KDFixity           -- ^ @infixl 6 ops@
-  | KDPragma           -- ^ a declaration-level pragma: one opaque token, or @{-\# NAME content \#-}@
-  | KDRaw              -- ^ a raw block in declaration position
-  | KDCpp              -- ^ a preprocessor directive line between items
-  | KDSplice           -- ^ a declaration splice: @$(e)@, @$name@ or a quasi-quote at declaration level
-  | KDImplicit         -- ^ @let ?x = expr@ in a block
-  | KDData             -- ^ @data head [= constrs | { fields } | [: kind] [where { gadtcons }]] derivings@
+  | KDSplice           -- ^ a declaration splice: @$(e)@ or a quasi-quote at declaration level
+  | KDData             -- ^ @data head [( fields )] derivings [{ constructors | fields }]@
   | KDNewtype
   | KDTypeAlias        -- ^ @type head = type@
-  | KDKindSig          -- ^ @type T : kind@ (a standalone kind signature)
-  | KDTypeFamily       -- ^ @type [family] head [: kind | = r | r -> a] [where { equations }]@
-  | KDDataFamily       -- ^ @data [family] head [: kind]@
-  | KDTypeInstance     -- ^ @[type [instance]] [forall binders .] lhs = type@; without keywords, an equation of a closed family
-  | KDDataInstance     -- ^ @(data | newtype) [instance] head [: kind] [= constrs | where { }] derivings@
-  | KDRole             -- ^ @type role T roles@
-  | KDDeriving         -- ^ @instance deriving [strategy | via type] [ctx =>] head@
-  | KDPatSyn           -- ^ @pattern head (= pat | <- pat [where { fn ... }])@
-  | KDPatSynSig        -- ^ @pattern names : type@
-  | KDForeign          -- ^ @foreign (import | export) spec name : type@
-  | KDDefault          -- ^ @default ( types , )@
-  | KDDefaultSig       -- ^ @default names : type@ in a class body
-  | KDClass            -- ^ @class [ctx =>] head [body]@
-  | KDInstance         -- ^ @instance [pragma] [ctx =>] head [body]@
-  | KDeclBody          -- ^ @{ seq(decl) }@ of a class, an instance or a where clause
-  | KWhereClause       -- ^ @where { decls }@
+  | KDTypeFamily       -- ^ @type family head [: kind] { equations }@, or an associated type @type head [: kind]@
+  | KDTypeInstance     -- ^ @[type [instance]] lhs = type@; without keywords, an equation of a closed family
+  | KDDataInstance     -- ^ @(data | newtype) [instance] head derivings { constructors }@
+  | KDDeriving         -- ^ @instance deriving [strategy] type [via type] [where ctx]@
+  | KDClass            -- ^ @class head [where ctx] [{ members }]@
+  | KDInstance         -- ^ @instance head [where ctx] [{ members }]@
+  | KDeclBody          -- ^ @{ seq(decl) }@ of a class, an instance or a closed type family
   | KEqRhs             -- ^ @= expr@
-  | KGuardRhs          -- ^ @| quals = expr@
   | KTypeAnn           -- ^ @: type@
-  | KGenerics          -- ^ @\< tvbinds >@ after a function name
+  | KGenerics          -- ^ @\< tvbinds >@ after the name of a function or a constructor, or after @forall@
   | KTvBind            -- ^ @a@ or @a : kind@ in a binder list
   | KParamList         -- ^ @( params , )@
   | KParam             -- ^ @pat [: type]@
-  | KWhereConstraints  -- ^ @where C1, C2@ after a return type
-  | KContext           -- ^ @ctx =>@ in a class, instance or constructor head
+  | KWhereConstraints  -- ^ @where C1, C2@; with parentheses after a constructor
+  | KConstrList        -- ^ @{ constructors , }@
   | KConstr            -- ^ a constructor declaration
   | KConFields         -- ^ @( fields , )@
-  | KStrictField       -- ^ @[pragma] (! | ~) type@
+  | KField             -- ^ @[\@unpack] [!] type@, if it has an attribute or a strictness mark
   | KFieldDeclList     -- ^ @{ fielddecls , }@
-  | KFieldDecl         -- ^ @names : field@
-  | KDeriving          -- ^ @deriving [strategy] classes [via type]@
-  | KGadtBody          -- ^ @{ seq(gadtcon) }@ after the @where@ of a data declaration
-  | KGadtCon           -- ^ @names : [forall binders .] [ctx =>] (fields -> result | { fielddecls } -> result)@
-  | KFunDeps           -- ^ @| fundep , ...@ in a class head
-  | KFunDep            -- ^ @tyvars -> tyvars@
-  | KInjectivity       -- ^ @= r | r -> a@ in a type family head
-  | KPatSynArgs        -- ^ @( vars , )@ or @{ fields , }@ in a pattern synonym head
-  | KRule              -- ^ one rule of a @RULES@ pragma: @"name" [phase] [forall binders .] expr = expr@
-  | KRuleBinder        -- ^ @( name : type )@ among the binders of a rule
+  | KFieldDecl         -- ^ @name : field@
+  | KDeriving          -- ^ @deriving [strategy] classes@ or @deriving ( classes ) via type@
   -- statements and qualifiers
   | KSBind             -- ^ @let pat [: type] <- expr@
-  | KSRec              -- ^ @rec { stmts }@
-  | KQBind             -- ^ qualifier @let pat [: type] <- expr@
+  | KQBind             -- ^ generator @let pat [: type] <- expr@
   | KQLet              -- ^ qualifier @let pat [: type] = expr@
-  | KQuals             -- ^ one @| quals@ segment of a list comprehension
+  | KQuals             -- ^ the @| quals@ of a list comprehension
   -- expressions
   | KEVar | KECon | KELit
-  | KEWild             -- ^ @_@: typed hole, or placeholder when it is a whole argument
+  | KEWild             -- ^ @_@: a typed hole
   | KEOpSeq            -- ^ flat infix sequence
   | KENeg              -- ^ @-operand@
   | KELambda           -- ^ @x => e@ or @(params) => e@
-  | KEIf               -- ^ @if (c) a else b@
-  | KEMultiIf          -- ^ @if { | c -> a ... }@
+  | KEIf               -- ^ @if (quals) a else b@
+  | KECond             -- ^ @( quals )@ of an @if@
   | KECall             -- ^ @f(args)@
   | KArgList
   | KETrailing         -- ^ @f(args) { block }@: call with a trailing block argument
   | KEField            -- ^ @e.x@
-  | KETypeApp          -- ^ @e\@T@
+  | KETypeApp          -- ^ @e\<T, U>@
   | KERecordCon        -- ^ @Con { fields }@
   | KFieldBind         -- ^ @name [= expr]@
   | KERecordUpdate     -- ^ @{ ...e, fields }@
-  | KEBlock            -- ^ @{ stmts; expr }@
-  | KEMDo              -- ^ @mdo { }@ or @M.do { }@
-  | KEMatch            -- ^ @match (e) { alts }@
+  | KEBlock            -- ^ @{ [params =>] stmts; expr }@
+  | KBlockParams       -- ^ @x =>@ or @(params) =>@ at the start of a trailing block
+  | KEMatch            -- ^ @match (es) { alts }@
   | KEMatchLambda      -- ^ @match { alts }@
-  | KAlt               -- ^ @pat rhs [where]@
+  | KAlt               -- ^ @pat rhs@
   | KArrowRhs          -- ^ @-> expr@
   | KGuardAlt          -- ^ @| quals -> expr@
-  | KEFnCases          -- ^ @fn { clauses }@
-  | KClause            -- ^ @( pats ) rhs [where]@
   | KPatList           -- ^ @( pats , )@
   | KEParen | KETyped  -- ^ @(e)@, @(e : T)@
-  | KETuple            -- ^ tuple or tuple section
+  | KETuple
   | KEUnit | KETupleCon | KEOpRef  -- ^ @()@, @(,)@, @(op)@
-  | KERightSection | KELeftSection
-  | KEFieldSelector    -- ^ @(.x.y)@
-  | KEList | KERange | KEListComp
-  | KELabel            -- ^ @\#name@
-  | KEImplicitParam    -- ^ @?name@
+  | KEList             -- ^ @[a, b, ...rest]@
+  | KERange | KEListComp
   | KEQuasiQuote       -- ^ @[name| ... |]@
-  | KESplice           -- ^ @$name@, @$(e)@, @$$name@, @$$(e)@
-  | KEQuote            -- ^ @[| e |]@, @[e| e |]@, @[|| e ||]@, @[d| decls |]@, @[t| type |]@, @[p| pat |]@
+  | KESplice           -- ^ @$(e)@
+  | KEQuote            -- ^ @[| e |]@ or @[t| type |]@
   | KENameQuote        -- ^ @'name@ or @''Type@
-  | KEUnboxed          -- ^ @(\# a, b \#)@ or one alternative of an unboxed sum
-  | KERaw              -- ^ raw block in expression position
-  | KEPragma           -- ^ @{-\# SCC ... \#-} e@
   -- patterns
   | KPVar | KPCon | KPLit | KPWild
   | KPInfix            -- ^ flat sequence with constructor operators
@@ -179,47 +149,41 @@ data NodeKind
   | KPConApp           -- ^ @Con(pats)@
   | KPRecord           -- ^ @Con { fieldpats }@
   | KFieldPat          -- ^ @name [= pat]@
-  | KPAs | KPBang | KPLazy | KPTypeAbs
-  | KPParen | KPTuple | KPUnit | KPSig | KPView | KPList
-  | KPQuasiQuote | KPSplice | KPUnboxed
-  | KPRaw
+  | KPAs | KPBang
+  | KPParen | KPTuple | KPUnit | KPSig
+  | KPList             -- ^ @[p, q, ...rest]@
+  | KPQuasiQuote
   -- types
   | KTCon | KTVar | KTLit | KTWild
-  | KTForall           -- ^ @forall binders. type@ or @forall binders -> type@
-  | KTvBinder          -- ^ @(a : k)@ or @{a}@ in a forall
+  | KTForall           -- ^ @forall\<binders> type@
   | KTQual             -- ^ @ctx => type@
-  | KTFun              -- ^ @a -> b@
+  | KTFun              -- ^ @a -> b@ or @(a, b) -> c@
   | KTInfix            -- ^ flat sequence with type operators
   | KTApp              -- ^ @T\<args>@
   | KTypeArgs          -- ^ @\< args >@
   | KTypeArg           -- ^ @type : kind@ as an argument
-  | KTKindApp          -- ^ @T\@k@
   | KTParen | KTTuple | KTUnit | KTList | KTKindSig
   | KTOpRef            -- ^ @(op)@, @(->)@
   | KTTupleCon         -- ^ @(,)@
-  | KTPromoted         -- ^ @'Con@, @'[a, b]@, @'(a, b)@
-  | KTMult             -- ^ @%m@ in front of the arrow of a linear function type
-  | KTImplicit         -- ^ @?x : type@, in parentheses or among the constraints of a tuple
+  | KTPromoted         -- ^ @'[a, b]@, @'[a, ...as]@, @'(a, b)@
   | KTQuasiQuote | KTSplice
-  | KTUnboxed          -- ^ @(\# a, b \#)@ or @(\# a | b \#)@
-  | KTRaw
   -- errors
   | KError             -- ^ tokens that could not be parsed
   deriving (Eq, Ord, Show, Enum, Bounded)
 
 isExprKind, isPatKind, isTypeKind, isDeclKind :: NodeKind -> Bool
-isExprKind k = (k >= KEVar && k <= KEPragma && k `notElem` exprParts) || k == KError
-  where exprParts = [KArgList, KFieldBind, KAlt, KArrowRhs, KGuardAlt, KClause, KPatList]
-isPatKind k = (k >= KPVar && k <= KPRaw && k /= KFieldPat) || k == KError
-isTypeKind k = (k >= KTCon && k <= KTRaw && k `notElem` [KTvBinder, KTypeArgs, KTypeArg, KTMult]) || k == KError
-isDeclKind k = (k >= KDSig && k <= KDInstance) || k == KImport || k == KError
+isExprKind k = (k >= KEVar && k <= KENameQuote && k `notElem` exprParts) || k == KError
+  where exprParts = [KECond, KArgList, KFieldBind, KBlockParams, KAlt, KArrowRhs, KGuardAlt, KPatList]
+isPatKind k = (k >= KPVar && k <= KPQuasiQuote && k /= KFieldPat) || k == KError
+isTypeKind k = (k >= KTCon && k <= KTSplice && k `notElem` [KTypeArgs, KTypeArg]) || k == KError
+isDeclKind k = (k >= KDLet && k <= KDInstance) || k == KImport || k == KError
 
 -- | Statement kinds that are declarations.  Consecutive declaration
 -- statements of a block form one @let@ group: the parser checks
 -- duplicate bindings per group and the emitter merges the group into one
 -- Haskell @let@.
 isDeclStmtKind :: NodeKind -> Bool
-isDeclStmtKind k = k `elem` [KDLet, KDFn, KDSig, KDFixity, KDPragma, KDRaw, KDImplicit]
+isDeclStmtKind k = k `elem` [KDLet, KDFn, KDFixity]
 
 -- ---------------------------------------------------------------------------
 -- Queries

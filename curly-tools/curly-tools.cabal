@@ -1,12 +1,11 @@
 cabal-version:      2.4
 name:               curly-tools
 version:            0.1.0.0
-synopsis:           Developer tools of curly: from-hs (Haskell to curly), to-hs
+synopsis:           Developer tools of curly: to-hs, for reading the generated Haskell
 description:
   The tools of curly that need GHC's parser.
   They use the @ghc@ library that ships with the compiler; the modules that
-  touch the GHC API are Curly.FromHs.Parse, Curly.FromHs.Convert and
-  Curly.FromHs.Compare.
+  touch the GHC API are Curly.ToHs.Parse and Curly.ToHs.Compare.
 build-type:         Simple
 
 common shared
@@ -20,25 +19,15 @@ library
     import:           shared
     hs-source-dirs:   src
     exposed-modules:
-        Curly.FromHs
-        Curly.FromHs.Fixity
-        Curly.FromHs.Cpp
-        Curly.FromHs.Doc
-        Curly.FromHs.Parse
-        Curly.FromHs.Convert
-        Curly.FromHs.Compare
-        Curly.FromHs.Corpus
+        Curly.ToHs
+        Curly.ToHs.Parse
+        Curly.ToHs.Compare
         Curly.ToHs.Pretty
     build-depends:
         base        >=4.17 && <5,
         text,
         array,
-        bytestring,
         containers,
-        directory,
-        filepath,
-        mtl,
-        process,
         ghc         ==9.6.*,
         ghc-boot,
         curly-core
@@ -53,13 +42,10 @@ executable curly-tools
         process,
         text,
         bytestring,
-        containers,
-        directory,
-        filepath,
         curly-core,
         curly-tools
 
--- Round trips and end-to-end runs: slow, and needs ghc-9.6.6 on the PATH.
+-- Translated programs, compared, compiled and run: slow, and needs ghc-9.6.6 on the PATH.
 test-suite heavy
     import:           shared
     ghc-options:      -threaded -rtsopts
@@ -72,7 +58,6 @@ test-suite heavy
         base,
         text,
         bytestring,
-        containers,
         directory,
         filepath,
         process,

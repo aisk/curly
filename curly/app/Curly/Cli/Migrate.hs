@@ -48,7 +48,6 @@ import System.IO (hPutStrLn, stderr)
 import Curly.Check (sourceHashPrefix)
 import Curly.Cli.Build
 import Curly.Cli.Common
-import Curly.Lexer (lexExtensions, lexSourceWith)
 
 data Target = ToPgmF | ToGen deriving Eq
 
@@ -182,7 +181,6 @@ manifestOptions m = case [T.words (T.drop 8 l) | l <- mfHeader m, "options\t" `T
   [] -> ([], [])
   where
     forward w
-      | Just es <- T.stripPrefix "extensions=" w = ["-X" <> e | e <- T.splitOn "," es, not (T.null e)]
       | w == "positions=header" = ["--positions=header"]
       | otherwise = []
 
@@ -193,16 +191,13 @@ toPgmF :: Options -> IO ()
 toPgmF opts = do
   manifest <- readManifestFile (optOutDir opts)
   let (forwarded, dropped) = maybe ([], []) manifestOptions manifest
-      extensions = [e | Just e <- map (T.stripPrefix "-X") forwarded]
       header = BC.pack "{-# OPTIONS_GHC -F -pgmF curly" <> TE.encodeUtf8 (T.concat [" -optF " <> a | a <- forwarded]) <> BC.pack " #-}\n"
   sources <- fmap concat $ forM (optSourceDirs opts) $ \d -> map (toPosix . (d </>)) <$> filesBelow ".curly" d
   examined <- forM sources $ \source -> do
-    (bytes, text, valid) <- readSource source
+    (bytes, _, valid) <- readSource source
     let target = source -<.> "hs"
     taken <- doesPathExist target
     pure $ if not valid then Left (source ++ ": not converted: the file is not valid UTF-8")
-      else if S.member "CPP" (lexExtensions (lexSourceWith extensions text))
-        then Left (source ++ ": not converted: the file uses CPP, which the preprocessor layout does not support")
       else if taken then Right (Left (target ++ " exists already: " ++ source ++ " cannot become it"))
       else Right (Right (source, target, bytes))
   let skipped = [m | Left m <- examined]

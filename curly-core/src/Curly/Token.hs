@@ -50,7 +50,6 @@ data TokenKind
   | TkQConId         -- ^ @M.Con@, also module names @Data.Map@
   | TkQVarSym        -- ^ @M.+@
   | TkQConSym        -- ^ @M.:|@
-  | TkQDo            -- ^ @M.do@
   | TkKeyword        -- ^ a hard keyword
   | TkUnderscore     -- ^ a lone @_@
   | TkInteger
@@ -58,23 +57,15 @@ data TokenKind
   | TkChar
   | TkString
   | TkVarSym         -- ^ operator not starting with @:@ (including @-@, @.@, @!@, @~@)
-  | TkConSym         -- ^ operator starting with @:@, including the cons @::@
-  | TkReservedOp     -- ^ @=  :  |  <-  ->  =>  \@  \\  ..@ and the dot that ends a @forall@ binder list
+  | TkConSym         -- ^ operator starting with @:@
+  | TkReservedOp     -- ^ @=  :  |  <-  ->  =>  \@  \\  ..@
   | TkBacktick       -- ^ @\`name\`@
   | TkTick           -- ^ @'@ or @''@ that is not part of a character literal
-  | TkPragma         -- ^ @{-\# ... \#-}@, copied as it stands
-  | TkPragmaOpen     -- ^ @{-\# SPECIALIZE@: the opening of a pragma whose content is curly tokens
-  | TkPragmaClose    -- ^ the @\#-}@ that closes a 'TkPragmaOpen'
-  | TkRawHs          -- ^ @[hs| ... |]@ or @[hs:TAG| ... |TAG]@, contents opaque
-  | TkQuasiQuote     -- ^ @[name| ... |]@ under @QuasiQuotes@, contents opaque
-  | TkLabel          -- ^ @\#name@ under @OverloadedLabels@
-  | TkImplicitParam  -- ^ @?name@ under @ImplicitParams@
-  | TkSplice         -- ^ a prefix @$@ or @$$@ under @TemplateHaskell@
-  | TkThOpen         -- ^ @[|@, @[e|@, @[d|@, @[t|@, @[p|@, @[||@ under @TemplateHaskellQuotes@
+  | TkPragma         -- ^ @{-\# ... \#-}@; only @OPTIONS_GHC@ in the file header is accepted
+  | TkQuasiQuote     -- ^ @[name| ... |]@, contents opaque
+  | TkSplice         -- ^ the @$@ of a splice @$( ... )@
+  | TkThOpen         -- ^ @[|@ or @[t|@ (and the forms Haskell has besides, which the parser refuses)
   | TkThClose        -- ^ @|]@ or @||]@
-  | TkOpenUnboxed    -- ^ @(\#@ under @UnboxedTuples@ or @UnboxedSums@
-  | TkCloseUnboxed   -- ^ @\#)@
-  | TkCppDirective   -- ^ a preprocessor directive line under @CPP@, without its newline
   | TkOpenParen | TkCloseParen
   | TkOpenBracket | TkCloseBracket
   | TkOpenBrace | TkCloseBrace
@@ -82,13 +73,13 @@ data TokenKind
   | TkCloseAngle     -- ^ generic close bracket, cut by the lexer
   | TkComma
   | TkSemi           -- ^ explicit or automatic (see 'tokAuto')
-  | TkSpread         -- ^ @...@ directly after @{@
+  | TkSpread         -- ^ @...@ after @{@, @[@ or a comma
   | TkError          -- ^ characters that cannot start a token
   | TkEOF            -- ^ end of input; carries the final trivia
   deriving (Eq, Ord, Show, Enum, Bounded)
 
 -- | How a whitespace-sensitive symbol occurs.  Only computed for the
--- symbols @- ! ~ \@ $ $$ . % ? #@; every other token has 'OccNone'.
+-- symbols @- ! \@ . $@; every other token has 'OccNone'.
 data Occurrence = OccNone | OccPrefix | OccTight | OccLoose
   deriving (Eq, Ord, Show)
 
@@ -98,8 +89,6 @@ data TriviaKind
   | TrLineComment    -- ^ @// text@
   | TrBlockComment   -- ^ @/* text */@, nested
   | TrDocLine        -- ^ @/// text@ (Haddock, documents what follows)
-  | TrDocAfter       -- ^ @//^ text@ (Haddock, documents what precedes)
-  | TrDocBlock       -- ^ @/** text */@
   | TrInvalid        -- ^ text skipped after a lexical error (e.g. a @--@ comment)
   deriving (Eq, Ord, Show)
 
@@ -122,7 +111,6 @@ data Token = Token
   , tokOcc         :: !Occurrence
   , tokMatch       :: !Int        -- ^ index of the matching bracket, or -1
   , tokLam         :: !Bool       -- ^ @LAM@: a @(@ whose matching @)@ is followed by @=>@
-  , tokView        :: !Bool       -- ^ @VIEW@: a @(@ with a level-0 @->@ and no level-0 @:@ before it
   , tokCond        :: !Bool       -- ^ @COND@: a @(@ preceded by @if@ or @match@, or its matching @)@
   , tokMismatched  :: !Bool       -- ^ a 'TkTightLt' without a closing @>@
   , tokAuto        :: !Bool       -- ^ an automatic semicolon
@@ -146,10 +134,10 @@ isLiteralKind :: TokenKind -> Bool
 isLiteralKind k = k `elem` [TkInteger, TkFloat, TkChar, TkString]
 
 isCloser :: TokenKind -> Bool
-isCloser k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose, TkThClose, TkCloseUnboxed]
+isCloser k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose]
 
 isOpener :: TokenKind -> Bool
-isOpener k = k `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkPragmaOpen, TkThOpen, TkOpenUnboxed]
+isOpener k = k `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkThOpen]
 
 tokIs :: TokenKind -> Token -> Bool
 tokIs k t = tokKind t == k
@@ -161,8 +149,7 @@ tokIsSym s t = isSymbolKind (tokKind t) && tokText t == s
 tokIsKw :: Text -> Token -> Bool
 tokIsKw s t = tokKind t == TkKeyword && tokText t == s
 
--- | The upper-cased first word of a pragma token ('TkPragma' or
--- 'TkPragmaOpen'): @LANGUAGE@, @INLINE@, ...
+-- | The upper-cased first word of a pragma token: @LANGUAGE@, @OPTIONS_GHC@, ...
 pragmaName :: Token -> Text
 pragmaName = pragmaWord . tokText
 
@@ -174,9 +161,9 @@ backtickBody t = T.dropEnd 1 (T.drop 1 (tokText t))
 hardKeywords :: [Text]
 hardKeywords = T.words
   "case class data default deriving do else fn forall foreign if import in infix infixl infixr \
-  \instance let match mdo module newtype of pattern rec then type where"
+  \instance let match module newtype of pattern then type where"
 
 -- | Contextual keywords; lexed as ordinary identifiers.
 contextKeywords :: [Text]
 contextKeywords = T.words
-  "as qualified hiding safe family role via stock anyclass export ccall capi prim javascript unsafe interruptible"
+  "as hiding family via stock anyclass export opaque"

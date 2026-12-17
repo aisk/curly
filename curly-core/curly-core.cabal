@@ -23,19 +23,18 @@ library
     exposed-modules:
         Curly.Position
         Curly.Pragma
+        Curly.Config
         Curly.Diagnostic
         Curly.Token
         Curly.Lexer
         Curly.Cst
         Curly.Parser
         Curly.Parser.Monad
-        Curly.Syntax
         Curly.HsLex
         Curly.Emit
         Curly.Emit.Piece
         Curly.Emit.Layout
         Curly.Emit.Monad
-        Curly.Emit.Raw
         Curly.Emit.Extensions
         Curly.Emit.Type
         Curly.Emit.Tree

@@ -9,8 +9,9 @@ import System.Environment (getArgs)
 import System.Exit (ExitCode (..), exitWith)
 import System.IO (hPutStr, hPutStrLn, stderr, stdin, stdout)
 
+import Curly.Config (configFor)
+import qualified Curly.Config as C
 import Curly.Lint (lintOption, lintOptionsHelp)
-import Curly.Pragma (extensionOption, extensionOptionHelp)
 import Curly.Lsp.Build (Settings (..), defaultCommand)
 import Curly.Lsp.Hls (HlsSettings (..), defaultHlsSettings)
 import Curly.Lsp.Server
@@ -47,7 +48,7 @@ usage = unlines $
   , "      --stdio              accepted and ignored (stdio is the only transport)"
   , "      --version"
   , "  -h, --help"
-  ] ++ extensionOptionHelp ++ lintOptionsHelp
+  ] ++ lintOptionsHelp
 
 main :: IO ()
 main = do
@@ -60,7 +61,10 @@ main = do
         hPutStrLn stderr ("curly-lsp: " ++ problem)
         hPutStr stderr usage
         exitWith (ExitFailure 2)
-      Right cfg -> serve cfg stdin stdout >>= exitWith
+      Right cfg -> do
+        -- an editor starts the server in the folder of the project
+        project <- configFor "curly.toml"
+        serve cfg { cfgOverloadedStrings = either (const False) C.cfgOverloadedStrings project } stdin stdout >>= exitWith
 
 -- The --hls-source-dir options of a command line.
 sourceDirs :: [String] -> Config -> Config
@@ -69,7 +73,7 @@ sourceDirs args cfg = case [d | a <- args, Just d <- [T.stripPrefix "--hls-sourc
   dirs -> cfg { cfgHls = (cfgHls cfg) { hlsSourceDirs = dirs } }
 
 options :: [String] -> Config -> Either String Config
-options [] cfg = Right cfg { cfgExtensions = reverse (cfgExtensions cfg) }
+options [] cfg = Right cfg
 options (o : rest) cfg
   | o == "--hls" = options rest (hls (\h -> h { hlsEnable = True }))
   | Just program <- value "--hls=" = options rest (hls (\h -> h { hlsEnable = True, hlsPath = program }))
@@ -83,10 +87,7 @@ options (o : rest) cfg
     value prefix = case T.stripPrefix prefix (T.pack o) of
       Just v | not (T.null (T.strip v)) -> Just v
       _ -> Nothing
-options args@(o : rest) cfg
-  | Just result <- extensionOption args = case result of
-      Right (e, rest') -> options rest' cfg { cfgExtensions = e : cfgExtensions cfg }
-      Left problem -> Left problem
+options (o : rest) cfg
   | o == "--stdio" = options rest cfg
   | o == "--build" = options rest cfg { cfgSettings = (cfgSettings cfg) { setBuild = True } }
   | o == "--raw-messages" = options rest cfg { cfgSettings = (cfgSettings cfg) { setRawMessages = True } }

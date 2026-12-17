@@ -26,11 +26,8 @@
 -- the same prefix \/ tight \/ loose classes and the same semicolons, apart
 -- from the two normalisations above, and has the same comments.
 --
--- Left alone, byte for byte: comments, string literals, quasi-quotes, raw
--- blocks, preprocessor directives, pragmas (also those whose content is
--- curly notation), and everything in front of a raw block that spans lines
--- on the line where it starts, because the layout of the Haskell inside
--- depends on the column of that line.
+-- Left alone, byte for byte: comments, string literals, quasi-quotes and
+-- pragmas.
 module Curly.Format
   ( FormatOptions (..)
   , defaultFormatOptions
@@ -62,13 +59,12 @@ import Curly.Position
 import Curly.Token
 
 data FormatOptions = FormatOptions
-  { fmtExtensions :: [Text]  -- ^ extensions that are on without being named in the file (@-X@)
-  , fmtWidth      :: !Int    -- ^ lines wider than this are broken where a safe break exists
-  , fmtIndent     :: !Int    -- ^ columns per level
+  { fmtWidth  :: !Int  -- ^ lines wider than this are broken where a safe break exists
+  , fmtIndent :: !Int  -- ^ columns per level
   }
 
 defaultFormatOptions :: FormatOptions
-defaultFormatOptions = FormatOptions { fmtExtensions = [], fmtWidth = 100, fmtIndent = 2 }
+defaultFormatOptions = FormatOptions { fmtWidth = 100, fmtIndent = 2 }
 
 data FormatError
   = FormatSyntaxErrors [Diagnostic]
@@ -95,19 +91,19 @@ formatSource opts src
       -- without the normalisation of semicolons and commas
       Left _ -> either (Left . FormatInternal) Right (attempt False)
   where
-    pr = parseModuleWith (fmtExtensions opts) src
+    pr = parseModule src
     errors = filter isError (parseDiagnostics pr)
     attempt normalise =
-      let out = layout opts normalise pr src
-      in maybe (Right out) Left (checkAgainst opts pr out)
+      let out = layout opts normalise pr
+      in maybe (Right out) Left (checkAgainst pr out)
 
 -- | Is the second text a faithful formatting of the first?  'Nothing' if
 -- it is; otherwise the first difference.
-formatCheck :: FormatOptions -> Text -> Text -> Maybe Text
-formatCheck opts src = checkAgainst opts (parseModuleWith (fmtExtensions opts) src)
+formatCheck :: Text -> Text -> Maybe Text
+formatCheck src = checkAgainst (parseModule src)
 
-checkAgainst :: FormatOptions -> ParseResult -> Text -> Maybe Text
-checkAgainst opts pr out
+checkAgainst :: ParseResult -> Text -> Maybe Text
+checkAgainst pr out
   | (d : _) <- filter isError (parseDiagnostics pr') =
       Just ("the result has an error at line " <> tshow (posLine (spanStart (diagSpan d))) <> ": " <> diagRule d)
   | otherwise = case firstDifference (normalisedTokens pr) (normalisedTokens pr') of
@@ -116,7 +112,7 @@ checkAgainst opts pr out
         | commentTexts (parseTokenArray pr) /= commentTexts (parseTokenArray pr') -> Just "the comments differ"
         | otherwise -> Nothing
   where
-    pr' = parseModuleWith (fmtExtensions opts) out
+    pr' = parseModule out
     firstDifference (a : as) (b : bs)
       | a == b = firstDifference as bs
       | otherwise = Just ("token " <> describe a <> " became " <> describe b)
@@ -194,7 +190,8 @@ contexts root toks = accumArray (\_ c -> c) (Ctx []) (bounds toks) (snd (go [] 0
 -- nothing.  (In a tuple it would make a section.)
 trailingCommaKinds :: [NodeKind]
 trailingCommaKinds =
-  [ KEntityList, KSubList, KArgList, KEList, KERecordCon, KERecordUpdate, KFieldDeclList, KDeriving ]
+  [ KEntityList, KSubList, KAttribute, KParamList, KArgList, KConFields, KConstrList, KFieldDeclList
+  , KEList, KERecordCon, KERecordUpdate, KPatList, KPList, KPRecord ]
 
 -- Is this comma, followed by this token, the trailing comma of a list?
 isTrailingComma :: Array Int Ctx -> Token -> Token -> Bool
@@ -229,6 +226,8 @@ structure toks ctx = listArray (bounds toks) (go [(-1, 0)] Nothing (elems toks))
             Nothing -> True
             Just p | tokIndex p == o -> True
                    | tokKind p == TkSemi -> True
+                   -- the first statement behind the parameters of a trailing block
+                   | tokIsSym "=>" p -> cxPar (ctx ! tokIndex p) == KBlockParams
                    | tokKind p == TkComma -> o >= 0 && cxNode (ctx ! tokIndex p) == cxNode (ctx ! o)
                    | otherwise -> False
           item' = if isItem then k else item
@@ -252,8 +251,8 @@ data El = El
   , eGap  :: !Text           -- ^ the blanks in front of it, back to the line break or the element before
   }
 
-elements :: Text -> Array Int Token -> [El]
-elements src toks = go 0 [] (elems toks)
+elements :: Array Int Token -> [El]
+elements toks = go 0 [] (elems toks)
   where
     -- nl: line breaks since the last element; gap: blanks since then, reversed
     go :: Int -> [Text] -> [Token] -> [El]
@@ -261,15 +260,6 @@ elements src toks = go 0 [] (elems toks)
     go nl gap (t : rest)
       | tokAuto t = go nl gap rest
       | tokKind t == TkEOF = let (_, _, cs) = trivia nl gap (tokLeading t) in cs
-      | tokKind t == TkPragmaOpen, tokMatch t >= 0 =
-          -- a pragma with curly content: one element, as it stands
-          let (nl1, gap1, before) = trivia nl gap (tokLeading t)
-              close = toks ! tokMatch t
-              a = posOffset (spanStart (tokSpan t))
-              b = posOffset (spanEnd (tokSpan close))
-              el = El (Just t) (T.take (b - a) (T.drop a src)) 0 nl1 (T.concat (reverse gap1))
-              (nl2, gap2, after) = trivia 0 [] (tokTrailing close)
-          in before ++ el : after ++ go nl2 gap2 (dropWhile ((<= tokIndex close) . tokIndex) rest)
       | otherwise =
           let (nl1, gap1, before) = trivia nl gap (tokLeading t)
               el = El (Just t) (tokText t) 0 nl1 (T.concat (reverse gap1))
@@ -280,24 +270,10 @@ elements src toks = go 0 [] (elems toks)
     trivia nl gap (tr : trs) = case triviaKind tr of
       TrWhitespace -> trivia nl (triviaText tr : gap) trs
       TrNewline -> trivia (nl + 1) [] trs
-      k -> let com = if k `elem` [TrLineComment, TrDocLine, TrDocAfter] then 1 else 2
+      k -> let com = if k `elem` [TrLineComment, TrDocLine] then 1 else 2
                el = El Nothing (triviaText tr) com nl (T.concat (reverse gap))
                (nl', gap', els) = trivia 0 [] trs
            in (nl', gap', el : els)
-
-isMultiLine :: El -> Bool
-isMultiLine e = T.any (== '\n') (eText e)
-
--- The elements whose blanks in front are kept as they are: everything on
--- the line of a raw block that spans lines, up to the block.
-frozenElements :: Array Int El -> IS.IntSet
-frozenElements els = IS.fromList (concatMap back raws)
-  where
-    (lo, _) = bounds els
-    raws = [i | (i, e) <- zip [lo ..] (elems els), maybe False ((== TkRawHs) . tokKind) (eTok e), isMultiLine e]
-    back i
-      | i == lo || eNl (els ! i) >= 1 || isMultiLine (els ! (i - 1)) = [i]
-      | otherwise = i : back (i - 1)
 
 -- ---------------------------------------------------------------------------
 -- White space between two tokens of a line
@@ -309,7 +285,7 @@ safeGlue a b = case (T.unsnoc (tokText a), T.uncons (tokText b)) of
   (Just (_, x), Just (y, _))
     | isSymChar x && isSymChar y -> False
     | wordChar x && wordChar y -> False
-    | (x, y) `elem` [('(', '#'), ('#', ')'), ('[', '|'), ('|', ']'), ('{', '-'), ('-', '}')] -> False
+    | (x, y) `elem` [('[', '|'), ('|', ']')] -> False
     | tokKind b == TkVarSym && tokText b == "<" && wordChar x -> False
     | tokKind b == TkVarSym && tokText b == "<" && x `elem` (")]`" :: String) -> False
     | otherwise -> True
@@ -335,13 +311,12 @@ tokSpace ctx ws a b
     reserved s t = tokKind t == TkReservedOp && tokText t == s
     wanted :: Maybe Bool
     wanted
-      | kb == TkComma, ka == TkComma = Nothing      -- tuple sections: `(,,)`, `(a, , c)`
+      | kb == TkComma, ka == TkComma = Nothing      -- `(,,)`
       | kb `elem` [TkComma, TkSemi] = Just False
       | ka == TkComma = Just (not (kb `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle]))
       | ka == TkSemi = Just True
       | ka == TkSpread = Just False
-      | ka == TkOpenUnboxed, kb == TkCloseUnboxed = Nothing      -- the unboxed unit: `(##)` or `(# #)`
-      | ka `elem` [TkOpenUnboxed, TkThOpen] || kb `elem` [TkCloseUnboxed, TkThClose] = Just True
+      | ka == TkThOpen || kb == TkThClose = Just True
       | ka `elem` [TkOpenParen, TkOpenBracket, TkTightLt] = Just False
       | kb `elem` [TkCloseParen, TkCloseBracket, TkCloseAngle] = Just False
       | ka == TkOpenBrace = if kb == TkCloseBrace then Nothing else Just True   -- `{}` and `{ }` both stay
@@ -349,21 +324,21 @@ tokSpace ctx ws a b
       | kb == TkOpenParen, suffixParen cb = Just False
       | reserved ".." a || reserved ".." b = Nothing
       | reserved ":" b = Just (not (glueColon cb))
-      | reserved "." b = Just False      -- the dot that ends the binders of a forall
       | otherwise = Just True
     -- the parenthesis of a call, of a parameter list, of constructor fields
     suffixParen c = case cxPar c of
       KArgList -> True
       KConFields -> True
       KSubList -> True
-      KPatSynArgs -> True
+      KAttribute -> True
       KParamList -> cxGpar c == KDFn
       KPatList -> cxGpar c == KPConApp
       _ -> False
     -- `x: T` in a parameter, a `let`, a field declaration; `name : T` elsewhere
     glueColon c = case cxPar c of
-      KTypeAnn -> cxGpar c `elem` [KParam, KDFn, KDLet, KSBind, KQBind, KQLet]
+      KTypeAnn -> True
       KFieldDecl -> True
+      KDTypeFamily -> True
       KTvBind -> True
       KTypeArg -> True
       _ -> False
@@ -375,13 +350,13 @@ tokSpace ctx ws a b
 mayEnd :: Token -> Bool
 mayEnd t = tokKind t `notElem`
   [ TkComma, TkSemi, TkReservedOp, TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkKeyword
-  , TkSpread, TkThOpen, TkOpenUnboxed, TkPragmaOpen, TkTick, TkSplice ]
+  , TkSpread, TkThOpen, TkTick, TkSplice ]
   && not (tokKind t == TkCloseParen && tokCond t)
 
 -- Does a token continue the statement of the line before (N3)?
 continues :: Token -> Bool
 continues t = case tokKind t of
-  TkVarSym -> not (tokOcc t == OccPrefix && tokText t `elem` ["-", "!", "~"])
+  TkVarSym -> not (tokOcc t == OccPrefix && tokText t `elem` ["-", "!"])
   TkReservedOp -> not (tokOcc t == OccPrefix && tokText t == "@")
   TkConSym -> True
   TkQVarSym -> True
@@ -389,18 +364,17 @@ continues t = case tokKind t of
   TkComma -> True
   TkSemi -> True
   TkSpread -> True
-  TkBacktick -> True
+  TkBacktick -> maybe False (isSymChar . snd) (T.unsnoc (backtickBody t))
   TkKeyword -> tokText t `elem` ["else", "where", "deriving"]
-  k -> k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkPragmaClose, TkThClose, TkCloseUnboxed]
+  k -> k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle, TkThClose]
 
 -- ---------------------------------------------------------------------------
 -- Layout
 
 data Line = Line
-  { lnStart  :: !Int   -- ^ first element
-  , lnEnd    :: !Int   -- ^ last element
-  , lnWidth  :: !Int   -- ^ without a comment at its end
-  , lnFrozen :: !Bool
+  { lnStart :: !Int   -- ^ first element
+  , lnEnd   :: !Int   -- ^ last element
+  , lnWidth :: !Int   -- ^ without a comment at its end
   }
 
 data RS = RS
@@ -415,11 +389,10 @@ data RS = RS
   , rStart   :: !Int
   , rWidth   :: !Int
   , rPend    :: !Int                       -- line breaks owed by elements that were left out
-  , rFrozen  :: !Bool
   }
 
-layout :: FormatOptions -> Bool -> ParseResult -> Text -> Text
-layout opts normalise pr src
+layout :: FormatOptions -> Bool -> ParseResult -> Text
+layout opts normalise pr
   | n == 0 = ""
   | otherwise = go (IS.fromList [i | (i, e) <- zip [0 ..] elList, eNl e >= 1]) (0 :: Int)
   where
@@ -429,18 +402,16 @@ layout opts normalise pr src
     (_, lastTok) = bounds toks
     ctx = contexts (parseTree pr) toks
     struct = structure toks ctx
-    elList = elements src toks
+    elList = elements toks
     n = length elList
     els :: Array Int El
     els = listArray (0, n - 1) elList
-    frozen = frozenElements els
     elemOf :: IM.IntMap Int
     elemOf = IM.fromList [(tokIndex t, i) | (i, e) <- zip [0 ..] elList, Just t <- [eTok e]]
-    isFrozen i = IS.member i frozen
 
     go brks iter =
       let (out, lns, ends) = render brks
-          new = concatMap (pick brks ends) [l | l <- lns, lnWidth l > width, not (lnFrozen l)]
+          new = concatMap (pick brks ends) [l | l <- lns, lnWidth l > width]
       in if null new || iter > 200 then out else go (foldl' (flip IS.insert) brks new) (iter + 1)
 
     -- the next element that is a token, from an index on
@@ -453,10 +424,10 @@ layout opts normalise pr src
     breakIn brks a b = any (`IS.member` brks) [a .. b]
 
     -- An explicit semicolon at the end of a line that an automatic one replaces.
-    elided brks i = normalise && not (isFrozen i) && case eTok (els ! i) of
+    elided brks i = normalise && case eTok (els ! i) of
       Just t | tokKind t == TkSemi, k > 0 -> case nextTok (i + 1) of
         Just j | Just b <- eTok (els ! j) ->
-          breakIn brks (i + 1) j && not (isFrozen j)
+          breakIn brks (i + 1) j
             && mayEnd a && tokKind a `notElem` [TkVarSym, TkConSym, TkQVarSym, TkQConSym, TkBacktick]
             -- a `{` at the start of a line is a statement only after an explicit `;`
             && not (continues b) && tokKind b /= TkOpenBrace
@@ -477,11 +448,11 @@ layout opts normalise pr src
           _ -> False
 
     -- A comma to drop: the last of a list whose closing bracket is on its line.
-    dropped brks i = normalise && not (isFrozen i) && case eTok (els ! i) of
+    dropped brks i = normalise && case eTok (els ! i) of
       Just t | tokKind t == TkComma, tokIndex t < lastTok ->
         let c = toks ! (tokIndex t + 1)
         in isTrailingComma ctx t c && case IM.lookup (tokIndex c) elemOf of
-             Just j -> not (breakIn brks (i + 1) j) && not (isFrozen j)
+             Just j -> not (breakIn brks (i + 1) j)
              Nothing -> False
       _ -> False
 
@@ -489,7 +460,7 @@ layout opts normalise pr src
 
     render :: IS.IntSet -> (Text, [Line], IM.IntMap Int)
     render brks =
-      let st0 = RS mempty 0 (-1) IM.empty IM.empty 0 (-1) [] 0 0 0 False
+      let st0 = RS mempty 0 (-1) IM.empty IM.empty 0 (-1) [] 0 0 0
           st = foldl' (step brks) st0 [0 .. n - 1]
           lns = closeLine (n - 1) st
           out = if rPrev st < 0 then "" else TL.toStrict (B.toLazyText (rOut st <> "\n"))
@@ -497,7 +468,7 @@ layout opts normalise pr src
 
     closeLine lastEl st
       | rPrev st < 0 = rLines st
-      | otherwise = Line (rStart st) lastEl (rWidth st) (rFrozen st) : rLines st
+      | otherwise = Line (rStart st) lastEl (rWidth st) : rLines st
 
     step :: IS.IntSet -> RS -> Int -> RS
     step brks st i
@@ -510,11 +481,9 @@ layout opts normalise pr src
                  | nl0 >= 2 && (afterOpener (rPrev st) || isCloserEl e) = 1
                  | otherwise = nl0
               lineStart = first || nl >= 1
-              (lead, indent)
-                | isFrozen i = (eGap e, T.length (eGap e))
-                | otherwise = let w = indentFor brks (rInfo st) i in (T.replicate w " ", w)
-              gap | isFrozen i = eGap e
-                  | eCom e /= 0 && endsLine brks i = T.replicate (max 1 (blanks (eGap e))) " "
+              indent = indentFor brks (rInfo st) i
+              lead = T.replicate indent " "
+              gap | eCom e /= 0 && endsLine brks i = T.replicate (max 1 (blanks (eGap e))) " "
                   | space (els ! rPrev st) e = " "
                   | otherwise = ""
               before | lineStart = T.replicate nl "\n" <> lead
@@ -548,7 +517,6 @@ layout opts normalise pr src
                 , rStart = if lineStart then i else rStart st
                 , rWidth = if lineStart then widthNow else max (rWidth st) widthNow
                 , rPend = 0
-                , rFrozen = (if lineStart then False else rFrozen st) || isFrozen i
                 }
 
     breaksAt brks i
@@ -562,24 +530,16 @@ layout opts normalise pr src
     endsLine brks i = i == n - 1 || IS.member (i + 1) brks
 
     afterOpener p = p >= 0 && case eTok (els ! p) of
-      Just t -> isOpener (tokKind t) && tokKind t /= TkPragmaOpen
+      Just t -> isOpener (tokKind t)
       Nothing -> False
     isCloserEl e = maybe False (isCloser . tokKind) (eTok e)
 
     space :: El -> El -> Bool
     space p c = case (eTok p, eTok c) of
-      (Just a, Just b)
-        | tokKind a == TkPragmaOpen || tokKind b == TkPragmaOpen -> pragmaSpace a b
-        | otherwise -> tokSpace ctx (tokWsBefore b) a b
+      (Just a, Just b) -> tokSpace ctx (tokWsBefore b) a b
       (Just a, Nothing) -> tokKind a `notElem` [TkOpenParen, TkOpenBracket, TkTightLt]
       (Nothing, Just b) -> tokKind b `notElem` [TkCloseParen, TkCloseBracket, TkCloseAngle, TkComma, TkSemi]
       (Nothing, Nothing) -> True
-    -- around a pragma that is one element: a blank, except inside brackets
-    pragmaSpace a b
-      | tokKind a `elem` [TkOpenParen, TkOpenBracket] = False
-      | tokKind b `elem` [TkCloseParen, TkCloseBracket, TkComma, TkSemi] = False
-      | otherwise = True
-
     -- The indentation of the line an element starts.
     indentFor :: IS.IntSet -> IM.IntMap (Int, Int, Int) -> Int -> Int
     indentFor brks info i = case eTok (els ! i) of
@@ -595,16 +555,12 @@ layout opts normalise pr src
 
     indentOf :: IM.IntMap (Int, Int, Int) -> Int -> Int
     indentOf info k
-      | tokKind t == TkCppDirective = 0
       | isCloser (tokKind t) && tokMatch t >= 0 = lineInd (tokMatch t)
       | tokKind t == TkComma && o >= 0 && cxNode (ctx ! k) == cxNode (ctx ! o) = lineInd o
       | stIsItem st = base
       -- a comprehension: the `|` below the expression, the qualifiers behind it
       | qualifierBar k = base
       | qualifierStart k = base + ind
-      -- the guards of `if { | ... }` are its items, though no semicolon separates them
-      | tokKind t == TkReservedOp, tokText t == "|", (a : g : _) <- ancs, anKind a == KGuardAlt, anFirst a == k
-      , anKind g == KEMultiIf = base
       -- further guards stand below the first one
       | Just j <- firstGuard = if lineFirst j == j then lineInd j else column j
       | tokIsKw "else" t, (a : _) <- [a | a <- ancs, anKind a == KEIf], anFirst a >= 0, anFirst a < k =
@@ -657,7 +613,7 @@ layout opts normalise pr src
           Nothing -> True
         s = lnStart ln
         e = lnEnd ln
-        lineToks = [(i, t) | i <- [s .. e], Just t <- [eTok (els ! i)], not (skipped brks i), tokKind t /= TkPragmaOpen]
+        lineToks = [(i, t) | i <- [s .. e], Just t <- [eTok (els ! i)], not (skipped brks i)]
         depth k = length (cxAnc (ctx ! k))
         nodeLast k = case cxAnc (ctx ! k) of
           (a : _) -> anLast a
@@ -670,27 +626,26 @@ layout opts normalise pr src
             let back x | x > 0, eCom (els ! (x - 1)) == 2, not (IS.member x brks) = back (x - 1)
                        | otherwise = x
                 j = back i0
-            in if j <= 0 || IS.member j brks || isFrozen j || isFrozen i0 || not (breakSafe k) then Nothing else Just j
+            in if j <= 0 || IS.member j brks || not (breakSafe k) then Nothing else Just j
         fresh ks = mapMaybe breakPoint ks
         candidates = filter (\(_, _, _, _, new) -> not (null new)) (lists ++ chains ++ typeChains ++ rhss ++ alternatives ++ elses)
 
         lists =
           [ (beyond c, depth o, rank, i, fresh (items ++ [c]))
           | (i, t) <- lineToks
-          , tokKind t `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkOpenUnboxed, TkThOpen]
+          , tokKind t `elem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkTightLt, TkThOpen]
           , let o = tokIndex t, let c = tokMatch t
           , c > o + 2, not (tokCond t)
           , let par = cxPar (ctx ! o)
-          , par `notElem` [KGenerics, KParenOp, KEOpRef, KTOpRef]
+          , par `notElem` [KGenerics, KParenOp, KEOpRef, KTOpRef, KAttribute]
           -- brackets around nothing but another pair of brackets stay with it: `f((`, `))`
           , not (isOpener (tokKind (toks ! (o + 1))) && tokMatch (toks ! (o + 1)) == c - 1)
           , let rank = if par `elem` plainParens || tokKind t == TkTightLt then 3 else 1 :: Int
           , let items = [k | k <- [o + 1 .. c - 1], let sk = struct ! k, stOpen sk == o, stIsItem sk || qualifier k
                            , tokKind (toks ! k) `notElem` [TkSemi, TkComma, TkEOF]]
-          , not (any (\k -> maybe False isFrozen (IM.lookup k elemOf)) [o + 1 .. c])
           ]
         qualifier k = qualifierBar k || qualifierStart k
-        plainParens = [KEParen, KETyped, KPParen, KTParen, KPSig, KPView, KTKindSig, KELeftSection, KERightSection]
+        plainParens = [KEParen, KETyped, KPParen, KTParen, KPSig, KTKindSig]
 
         chains =
           [ (beyond (nodeLast (tokIndex t0)), depth (tokIndex t0), 2, i0, fresh (map tokIndex chosen))
@@ -718,22 +673,13 @@ layout opts normalise pr src
           , let d = depth (tokIndex t0) - length tops + 1
           ]
 
-        -- the constructors of a data declaration: in front of every `|`, and
-        -- in front of the deriving clauses
+        -- the deriving clauses of a type declaration
         alternatives =
           [ (beyond (nodeLast (tokIndex t0)), depth (tokIndex t0), 1, i0, fresh (map (tokIndex . snd) group))
           | group@((i0, t0) : _) <- groupByNode
               [ (i, t) | (i, t) <- lineToks, let k = tokIndex t
-              , (tokKind t == TkReservedOp && tokText t == "|" && cxPar (ctx ! k) `elem` [KDData, KDDataInstance])
-                  || (tokIsKw "deriving" t && cxPar (ctx ! k) == KDeriving && grand k `elem` [KDData, KDDataInstance]
-                        && any (\(_, u) -> tokText u == "|" && cxNode (ctx ! tokIndex u) == grandId k) lineToks) ]
+              , tokIsKw "deriving" t, cxPar (ctx ! k) == KDeriving ]
               ]
-        grand k = case cxAnc (ctx ! k) of
-          (_ : g : _) -> anKind g
-          _ -> KModule
-        grandId k = case cxAnc (ctx ! k) of
-          (_ : g : _) -> anId g
-          _ -> -1
 
         -- `if (c) a else b`: in front of the `else`
         elses =
@@ -753,8 +699,8 @@ layout opts normalise pr src
           , let rank = if fromMaybe 0 (IM.lookup i ends) <= width then 0 else 9 :: Int
           ]
         rhsTokens =
-          [ ("=", KEqRhs), ("=", KGuardRhs), ("->", KArrowRhs), ("->", KGuardAlt), ("=>", KELambda)
-          , ("<-", KSBind), ("<-", KQBind), ("=", KDTypeAlias) ]
+          [ ("=", KEqRhs), ("->", KArrowRhs), ("->", KGuardAlt), ("=>", KELambda)
+          , ("<-", KSBind), ("<-", KQBind), ("=", KQLet), ("=", KDTypeAlias), ("=", KDTypeInstance) ]
         -- the kind of the expression behind the token: the outermost node that starts there
         rhsKind k = case takeWhile ((== k + 1) . anFirst) (cxAnc (ctx ! (k + 1))) of
           [] -> KEVar
@@ -762,7 +708,7 @@ layout opts normalise pr src
         -- these end in a bracket and are broken there
         bracketed =
           [ KECall, KETrailing, KEList, KETuple, KERecordCon, KERecordUpdate, KEListComp, KEBlock, KEMatch
-          , KEMatchLambda, KEFnCases, KEMDo, KEMultiIf, KEParen, KERange, KEUnboxed, KEQuote, KEUnit ]
+          , KEMatchLambda, KEParen, KERange, KEQuote, KEUnit ]
 
     -- May a line break stand in front of a token without becoming a semicolon?
     breakSafe k
@@ -781,12 +727,12 @@ opPrecedence :: Text -> Maybe Int
 opPrecedence op = lookup op table
   where
     table = concat
-      [ [(o, 0) | o <- ["$", "$!", "<|", "|>"]]
+      [ [(o, 0) | o <- ["|>"]]
       , [(o, 1) | o <- ["&", ">>=", ">>", "=<<", "<&>", ">>>", "<<<", ">=>", "<=<"]]
       , [(o, 2) | o <- ["||"]]
       , [(o, 3) | o <- ["&&", "<|>"]]
-      , [(o, 4) | o <- ["==", "/=", "<", "<=", ">", ">=", "<$>", "<$", "$>", "<*>", "*>", "<*", "<**>"]]
-      , [(o, 5) | o <- ["++", "::"]]
+      , [(o, 4) | o <- ["==", "!=", "<", "<=", ">", ">=", "<$>", "<$", "$>", "<*>", "*>", "<*", "<**>"]]
+      , [(o, 5) | o <- ["++"]]
       , [(o, 6) | o <- ["<>", "+", "-"]]
       , [(o, 7) | o <- ["*", "/"]]
       , [(o, 8) | o <- ["^", "^^", "**"]]

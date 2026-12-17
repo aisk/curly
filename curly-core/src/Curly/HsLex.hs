@@ -2,16 +2,12 @@
 -- Module      : Curly.HsLex
 -- Description : A lexical subset of Haskell
 --
--- curly never parses Haskell, but two parts of the emitter side have to read
--- Haskell /tokens/:
---
--- * the semicolon completion of raw declaration blocks needs the
---   first token of every line, the bracket depth and the layout keywords,
---   and must not be fooled by comments, strings and string gaps;
--- * the checker of the emission invariants ("Curly.Check") lexes
---   the generated file again and needs the /mapped/ position of every token,
---   that is the position after @LINE@ and @COLUMN@ pragmas, and GHC's
---   prefix \/ tight \/ loose classification of operators.
+-- curly never parses Haskell, but the checker of the emission invariants
+-- ("Curly.Check") and the rewriting of types in messages of GHC
+-- ("Curly.Ghc.Rewrite") have to read Haskell /tokens/.  The checker needs
+-- the /mapped/ position of every token, that is the position after @LINE@
+-- and @COLUMN@ pragmas, and GHC's prefix \/ tight \/ loose classification
+-- of operators.
 --
 -- The lexer is total: text it cannot make sense of becomes an 'HsError'
 -- token of one character.  It knows nothing about extensions except the
@@ -20,8 +16,8 @@
 -- @RecursiveDo@ (@rec@ also under @Arrows@, which reserves @proc@ as well);
 -- in every other file they are ordinary identifiers.
 --
--- The pragmas whose content is curly notation in the source
--- ("Curly.Pragma") are not one token here either: the opening @{-\# NAME@
+-- A @SPECIALIZE@ pragma, whose content is translated from curly, is not one
+-- token: the opening @{-\# NAME@
 -- and the closing @\#-}@ are 'HsPragma' tokens and the content between
 -- them is lexed, as GHC does it, so that the positions inside can be
 -- checked.
@@ -54,7 +50,6 @@ import Data.Text (Text)
 import qualified Data.Text as T
 
 import Curly.Lexer (isIdentChar, isIdentStart, isSymChar)
-import Curly.Pragma (isContentPragma)
 
 data HsTokenKind
   = HsVarId          -- ^ @x@, also qualified: @M.x@
@@ -195,6 +190,14 @@ data St = St
   , sPragma  :: !Bool    -- inside a pragma whose content is lexed
   }
 
+-- | Does the text, which starts with @{-\#@, open a pragma whose content is
+-- lexed?  Returns the length of the opening.
+contentPragma :: Text -> Maybe Int
+contentPragma text =
+  let ws = T.takeWhile isSpace (T.drop 3 text)
+      word = T.takeWhile isAlpha (T.drop (3 + T.length ws) text)
+  in if T.toUpper word `elem` ["SPECIALIZE", "SPECIALISE"] then Just (3 + T.length ws + T.length word) else Nothing
+
 hsLex :: HsLexOptions -> Text -> [HsToken]
 hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' True Nothing False)
   where
@@ -238,7 +241,7 @@ hsLex opts src = go (St src (hsStartLine opts) (hsStartCol opts) 1 0 '\n' '\n' T
     pragma st =
       let (body, rest) = T.breakOn "#-}" (sInput st)
           text = if T.null rest then body else body <> "#-}"
-      in case isContentPragma (sInput st) of
+      in case contentPragma (sInput st) of
            Just n | not (T.null rest) -> token HsPragma (T.take n (sInput st)) st { sPragma = True }
            _ -> token HsPragma text st
 

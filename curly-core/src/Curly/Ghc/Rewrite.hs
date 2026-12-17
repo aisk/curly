@@ -33,6 +33,7 @@
 --   scope:@, @Top-level binding with no type signature:@ and @In the type
 --   signature:@.  The @::@ becomes curly's @:@ there.
 --
+-- The operator @\/=@ on its own in quotation marks becomes curly's @!=@.
 -- Everything else is left alone, and that includes every expression
 -- (@In the expression: f x y@, @namely ‘length h’@): reading an expression
 -- needs the fixities of its operators, which the message does not have.
@@ -40,14 +41,14 @@
 --
 -- /Whether a fragment was understood/ is not left to the code that
 -- rewrites it.  The curly text is given to curly's own parser and emitter
--- as the type of a signature, and the Haskell that comes out must be the
+-- as the type of a @let@, and the Haskell that comes out must be the
 -- fragment again, token for token.  If it is not, or if curly rejects the
 -- text, the fragment stays as it was ('curlyType').  So a rewritten
 -- fragment is always a spelling of the same type that curly translates
 -- back to what GHC printed; what this module does not understand (an
--- unboxed tuple, redundant parentheses) is shown in Haskell notation.  The
--- one liberty taken is the kind @*@, which is written @Type@ and checked as
--- that.
+-- unboxed tuple, redundant parentheses) is shown in Haskell notation.  Two
+-- liberties are taken: the kind @*@ is written @Type@ and checked as that,
+-- and the tick of a promoted constructor is dropped, because curly has none.
 module Curly.Ghc.Rewrite
   ( rewriteMessage
   , rewriteMessageLines
@@ -199,7 +200,8 @@ quoted = go False ""
       Just (before, open, inner, close, rest) ->
         let lead = seen <> before
             isType = any (`T.isSuffixOf` lead) typeLeadIns || (afterType && before == " with ")
-            inner' = if isType then fromMaybe inner (curlyType inner) else inner
+            inner' | inner == "/=" = "!="
+                   | otherwise = if isType then fromMaybe inner (curlyType inner) else inner
         in bare seen before <> open <> inner' <> close <> go isType (lead <> open <> inner <> close) rest
 
     -- No instance for (Num String) arising from ...
@@ -281,7 +283,7 @@ curlyType fragment
           then Just (if squeeze curly == squeeze fragment then fragment else curly)
           else Nothing
   where
-    tokens = starKinds (hsLex defaultHsLexOptions fragment)
+    tokens = untick (starKinds (hsLex defaultHsLexOptions fragment))
     squeeze = T.filter (not . isSpace)
 
 -- | The kind @*@ is curly's @Type@ (a @*@ after an angle bracket would not
@@ -299,13 +301,21 @@ starKinds = go True
       | otherwise = t : go (hsText t `elem` ["(", "[", ",", "->", "=>", "::"]) rest
     opens x = x `elem` [")", "]", ",", "->", "=>"]
 
+-- | Without the tick of a promoted constructor.
+untick :: [HsToken] -> [HsToken]
+untick = \case
+  (tick : c : rest) | hsKind tick == HsTick, hsKind c == HsConId -> c : untick rest
+  (t : rest) -> t : untick rest
+  [] -> []
+
 -- | The Haskell tokens curly makes of a type: the type is the signature of
--- a one-line module.
+-- a @let@ in a one-line module, in a list
+-- because the type of a @let@ itself cannot have constraints.
 translated :: Text -> Maybe [Text]
 translated curly =
-  case emitSource (defaultEmitOptions "type") { eoPositions = PositionsHeader } ("t : " <> curly <> "\n") of
+  case emitSource (defaultEmitOptions "type") { eoPositions = PositionsHeader } ("let t: [" <> curly <> "] = t\n") of
     (_, Just r) -> case [hsText t | t <- hsLex defaultHsLexOptions (erText r), hsKind t /= HsPragma, not (hsIsTrivia t)] of
-      ("{" : "t" : "::" : rest@(_ : _)) | last rest == "}" -> Just (init rest)
+      ("{" : "t" : "::" : "[" : rest) | (ty@(_ : _), ";" : "t" : "=" : _) <- break (== ";") rest -> Just (init ty)
       _ -> Nothing
     _ -> Nothing
 
@@ -319,59 +329,70 @@ type Tokens = [HsToken]
 is :: Text -> HsToken -> Bool
 is s t = hsText t == s
 
--- | A whole type: @forall@, then operands with operators between them.
+-- | A whole type: a @forall@, a context, a function or operands with
+-- operators between them.  The arrows of a function are collected into one
+-- parameter list, as curly writes it: @(A, B) -> C@.
 typeText :: Tokens -> Maybe Text
-typeText ts = case ts of
-  (t : rest) | is "forall" t -> do
-    let (binders, body) = break (is ".") rest
-    bs <- mapM binderText (groups binders)
-    if null bs || null body then Nothing else Just ()
-    inner <- typeText (drop 1 body)
-    pure ("forall " <> T.unwords bs <> ". " <> inner)
-  _ -> do
-    (operand, rest) <- operandText ts
-    case rest of
-      [] -> pure operand
-      _ -> do
-        (op, rest') <- operatorText rest
-        more <- typeText rest'
-        pure (operand <> " " <> op <> " " <> more)
+typeText ts
+  | (t : rest) <- ts, is "forall" t = do
+      let (binders, body) = break (is ".") rest
+      bs <- mapM binderText (groups binders)
+      if null bs || null body then Nothing else Just ()
+      inner <- typeText (drop 1 body)
+      pure ("forall<" <> T.intercalate ", " bs <> "> " <> inner)
+  | Just (context, body) <- breakTop (is "=>") ts, maybe True ((> length context) . length . fst) (breakTop (is "->") ts) =
+      (\c b -> c <> " => " <> b) <$> infixText context <*> typeText body
+  | (params@(_ : _), result) <- arrows ts = do
+      ps <- mapM argumentText (if length params == 1 then [] else params)
+      p1 <- infixText (concat (take 1 params))
+      r <- typeText result
+      pure ((if length params > 1 then "(" <> T.intercalate ", " ps <> ")"
+             else if isTuple (concat params) then "(" <> p1 <> ")" else p1) <> " -> " <> r)
+  | otherwise = infixText ts
   where
     binderText = \case
       [t] | hsKind t == HsVarId -> Just (hsText t)
-      g@(open : _) | is "(" open -> atomText g
+      (open : rest) | is "(" open, not (null rest), Just ([v], kind) <- breakTop (is "::") (init rest) ->
+        ((hsText v <> " : ") <>) <$> typeText kind
       _ -> Nothing
+    arrows us
+      | (t : _) <- us, is "forall" t = ([], us)
+      | Just (p, rest) <- breakTop (is "->") us, maybe True (const False) (breakTop (is "=>") p) =
+          let (ps, r) = arrows rest in (p : ps, r)
+      | otherwise = ([], us)
+    -- `()` or `(a, b)`
+    isTuple g = case groups g of
+      [open : rest@(_ : _)] | is "(" open -> null (init rest) || length (commaParts (init rest)) > 1
+      _ -> False
+
+-- | Operands with operators between them.
+infixText :: Tokens -> Maybe Text
+infixText ts = do
+  (operand, rest) <- operandText ts
+  case rest of
+    [] -> pure operand
+    _ -> do
+      (op, rest') <- operatorText rest
+      more <- infixText rest'
+      pure (operand <> " " <> op <> " " <> more)
 
 -- | An operator between two operands.
 operatorText :: Tokens -> Maybe (Text, Tokens)
 operatorText = \case
-  (t : rest)
-    | hsKind t == HsReservedOp, hsText t `elem` ["->", "=>", "~"] -> Just (hsText t, rest)
-    | hsKind t `elem` [HsVarSym, HsConSym], not (is "!" t) -> Just (hsText t, rest)
-  -- the promoted cons
-  (tick : t : rest) | hsKind tick == HsTick, is ":" t -> Just ("'::", rest)
-  (open : t : close : rest)
-    | is "`" open, is "`" close, hsKind t `elem` [HsVarId, HsConId] -> Just ("`" <> hsText t <> "`", rest)
+  (t : rest) | is "~" t || hsKind t `elem` [HsVarSym, HsConSym] && not (is "!" t) -> Just (hsText t, rest)
   _ -> Nothing
 
--- | An application: a head, visible kind arguments, arguments.
+-- | An application: a head and its arguments.
 operandText :: Tokens -> Maybe (Text, Tokens)
 operandText ts = do
   let (operand, rest) = spanOperand ts
   (hd, args) <- case groups operand of
     (h : as) -> Just (h, as)
     [] -> Nothing
-  let (kinds, values) = kindArguments args
+  if any (any (is "@")) args then Nothing else Just ()
   hd' <- atomText hd
-  kinds' <- mapM atomText kinds
-  values' <- mapM argumentText values
-  if any (any (is "@")) values then Nothing else Just ()
-  pure ( hd' <> T.concat (map ("@" <>) kinds')
-              <> (if null values' then "" else "<" <> T.intercalate ", " values' <> ">")
-       , rest )
-  where
-    kindArguments ((at : g) : more) | is "@" at, not (null g) = let (ks, vs) = kindArguments more in (g : ks, vs)
-    kindArguments more = ([], more)
+  args' <- mapM argumentText args
+  pure (hd' <> (if null args' then "" else "<" <> T.intercalate ", " args' <> ">"), rest)
 
 -- | The tokens up to the next operator of this level.
 spanOperand :: Tokens -> (Tokens, Tokens)
@@ -411,9 +432,10 @@ groups (t : rest)
       | otherwise = keep depth
       where keep d = let (a, b) = matching d xs in (x : a, b)
 
--- | An argument of an application.  The parentheses Haskell needs around
--- an argument that is itself an application, a function or a qualified
--- type are not written between angle brackets.
+-- | An argument of an application, or one of several parameters.  The
+-- parentheses Haskell needs around an argument that is itself an
+-- application, a function or a qualified type are not written between angle
+-- brackets and commas.
 argumentText :: Tokens -> Maybe Text
 argumentText g = case g of
   (open : rest@(_ : _))
@@ -422,7 +444,7 @@ argumentText g = case g of
     , [_] <- commaParts inner
     , length (groups inner) > 1
     , not (any (is "::") (topLevel inner)) -> typeText inner
-  _ -> atomText g
+  _ -> typeText g
 
 -- | One atom, as it stands when it is not an argument.
 atomText :: Tokens -> Maybe Text
