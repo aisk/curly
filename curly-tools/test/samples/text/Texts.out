@@ -1,0 +1,4 @@
+a=1, b=2
+keyword, long word, word
+"a default type"
+[Entry {key = "a", value = 1},Entry {key = "b", value = 2}]
