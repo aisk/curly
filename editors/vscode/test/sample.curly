@@ -46,6 +46,11 @@ fn collected(xs: [Int]): [Int] {
   for (let y <- ys) { yield(y) }
   ys
 }
+fn marks(path: String): IO<Int> {
+  let n = length(readFile(load(path)?.log)?) + 1
+  let other = n ?? 0 ?. size
+  pure(n)
+}
 let var = break + 1
 let shown = "sum ${f(Pair { a = 1, b = "x ${y}" })} \${no} // not" ++ " end"
 let long = """

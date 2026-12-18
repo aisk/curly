@@ -13,6 +13,10 @@
       "required": false,
       "types": [
         {
+          "type": "bind_expression",
+          "named": true
+        },
+        {
           "type": "block",
           "named": true
         },
@@ -291,6 +295,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "bind_expression",
+            "named": true
+          },
           {
             "type": "block",
             "named": true
@@ -668,6 +676,142 @@
     }
   },
   {
+    "type": "bind_expression",
+    "named": true,
+    "fields": {
+      "action": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "call_expression",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "constructor",
+            "named": true
+          },
+          {
+            "type": "escaped_identifier",
+            "named": true
+          },
+          {
+            "type": "field_expression",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "integer",
+            "named": true
+          },
+          {
+            "type": "list_comprehension",
+            "named": true
+          },
+          {
+            "type": "list_expression",
+            "named": true
+          },
+          {
+            "type": "match_expression",
+            "named": true
+          },
+          {
+            "type": "name_quote",
+            "named": true
+          },
+          {
+            "type": "parenthesized_expression",
+            "named": true
+          },
+          {
+            "type": "parenthesized_operator",
+            "named": true
+          },
+          {
+            "type": "qualified_constructor",
+            "named": true
+          },
+          {
+            "type": "qualified_identifier",
+            "named": true
+          },
+          {
+            "type": "quasi_quote",
+            "named": true
+          },
+          {
+            "type": "quotation",
+            "named": true
+          },
+          {
+            "type": "range_expression",
+            "named": true
+          },
+          {
+            "type": "record_update",
+            "named": true
+          },
+          {
+            "type": "splice",
+            "named": true
+          },
+          {
+            "type": "string",
+            "named": true
+          },
+          {
+            "type": "tuple_constructor",
+            "named": true
+          },
+          {
+            "type": "tuple_expression",
+            "named": true
+          },
+          {
+            "type": "type_application",
+            "named": true
+          },
+          {
+            "type": "type_quotation",
+            "named": true
+          },
+          {
+            "type": "typed_expression",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "bind_statement",
     "named": true,
     "fields": {
@@ -871,6 +1015,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "bind_expression",
+            "named": true
+          },
           {
             "type": "block",
             "named": true
@@ -1236,6 +1384,10 @@
         "required": true,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -1405,6 +1557,10 @@
       "types": [
         {
           "type": "assignment",
+          "named": true
+        },
+        {
+          "type": "bind_expression",
           "named": true
         },
         {
@@ -1638,6 +1794,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "bind_expression",
+            "named": true
+          },
           {
             "type": "block",
             "named": true
@@ -1894,6 +2054,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "binding",
           "named": true
@@ -3343,6 +3507,10 @@
         "required": false,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -3671,6 +3839,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "bind_expression",
+            "named": true
+          },
           {
             "type": "block",
             "named": true
@@ -4096,6 +4268,10 @@
         "multiple": false,
         "required": false,
         "types": [
+          {
+            "type": "bind_expression",
+            "named": true
+          },
           {
             "type": "block",
             "named": true
@@ -4733,6 +4909,10 @@
             "named": true
           },
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -4899,6 +5079,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "binding",
           "named": true
@@ -5072,6 +5256,10 @@
         "types": [
           {
             "type": "assignment",
+            "named": true
+          },
+          {
+            "type": "bind_expression",
             "named": true
           },
           {
@@ -5252,6 +5440,10 @@
         "types": [
           {
             "type": "assignment",
+            "named": true
+          },
+          {
+            "type": "bind_expression",
             "named": true
           },
           {
@@ -5485,6 +5677,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "block",
           "named": true
@@ -6113,6 +6309,10 @@
       "required": false,
       "types": [
         {
+          "type": "bind_expression",
+          "named": true
+        },
+        {
           "type": "block",
           "named": true
         },
@@ -6716,6 +6916,10 @@
         "required": true,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -7114,6 +7318,10 @@
         "required": false,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -7292,6 +7500,10 @@
         "required": true,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -7454,6 +7666,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "binding",
           "named": true
@@ -7625,6 +7841,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "block",
           "named": true
@@ -8105,6 +8325,10 @@
             "named": true
           },
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -8327,6 +8551,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "block",
           "named": true
@@ -8565,6 +8793,10 @@
       "multiple": false,
       "required": true,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "block",
           "named": true
@@ -8940,6 +9172,10 @@
       "multiple": false,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "block",
           "named": true
@@ -9558,6 +9794,10 @@
       "required": false,
       "types": [
         {
+          "type": "bind_expression",
+          "named": true
+        },
+        {
           "type": "block",
           "named": true
         },
@@ -9725,6 +9965,10 @@
         "required": true,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -9887,6 +10131,10 @@
         "required": false,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -10048,6 +10296,10 @@
         "multiple": false,
         "required": false,
         "types": [
+          {
+            "type": "bind_expression",
+            "named": true
+          },
           {
             "type": "block",
             "named": true
@@ -10292,6 +10544,10 @@
         "required": true,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -10469,6 +10725,10 @@
       "multiple": false,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "block",
           "named": true
@@ -10701,6 +10961,10 @@
       "required": false,
       "types": [
         {
+          "type": "bind_expression",
+          "named": true
+        },
+        {
           "type": "block",
           "named": true
         },
@@ -10867,6 +11131,10 @@
       "multiple": false,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "block",
           "named": true
@@ -11273,6 +11541,10 @@
           "named": true
         },
         {
+          "type": "bind_expression",
+          "named": true
+        },
+        {
           "type": "bind_statement",
           "named": true
         },
@@ -11478,6 +11750,10 @@
         "required": true,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -11614,6 +11890,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "bind_expression",
+          "named": true
+        },
         {
           "type": "block",
           "named": true
@@ -11992,6 +12272,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "bind_expression",
+            "named": true
+          },
           {
             "type": "block",
             "named": true
@@ -13163,6 +13447,10 @@
       "required": false,
       "types": [
         {
+          "type": "bind_expression",
+          "named": true
+        },
+        {
           "type": "block",
           "named": true
         },
@@ -13663,6 +13951,10 @@
         "required": true,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -13956,6 +14248,10 @@
         "required": true,
         "types": [
           {
+            "type": "bind_expression",
+            "named": true
+          },
+          {
             "type": "block",
             "named": true
           },
@@ -14193,6 +14489,10 @@
   },
   {
     "type": ">",
+    "named": false
+  },
+  {
+    "type": "?",
     "named": false
   },
   {

@@ -29,6 +29,7 @@ module Curly.Emit
   ) where
 
 import Data.Char (isSpace)
+import qualified Data.IntMap.Strict as IM
 import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -93,7 +94,7 @@ emitModule opts parsed
       | otherwise = Nothing
     exportsAll = or [ any ((== "export") . tokText) (childTokens h) | h <- childNodes root, nodeKind h == KModuleHeader ]
     env = EmitEnv { envTokens = parseTokenArray parsed, envExpr = emitExpr, envTyVars = S.empty, envSections = exportsAll
-                  , envBreak = Nothing, envContinue = Nothing, envAcc = Nothing, envDepth = 1, envHelpers = S.empty
+                  , envBreak = Nothing, envContinue = Nothing, envAcc = Nothing, envMarks = IM.empty, envDepth = 1, envHelpers = S.empty
                   , envColumns = eoPositions opts == PositionsFull }
     run e = runE e (emitModuleTree (eoOverloadedStrings opts) filePragma root)
     (pieces, diags) = case run env of

@@ -22,7 +22,7 @@
 -- [@L12 pure-block-statement@]   (info) an expression statement in the middle of a block without a bind, in a function whose result type is not an application
 -- [@L14 pun-in-trailing-block@]  @p { age }@
 -- [@L16 constraint-in-return-type@] @fn f\<a>(x: a): Show\<a> => String@
--- [@L17 glued-operator@]         an unknown operator that starts with @=>@, @->@, @<-@ or @=@: @x=>-x@
+-- [@L17 glued-operator@]         an unknown operator that starts with @=>@, @->@, @<-@ or @=@: @x=>-x@; or with a @?@ that touches an operand: @f()?+1@
 -- [@L18 no-exports@]             a module with a header that exports nothing
 -- [@L19 curried-call@]           (info) @g(a)(b)@
 -- [@L20 piped-division@]         @n |> div(2)@: the piped value is the last argument
@@ -33,6 +33,8 @@
 -- [@L25 literal-guard@]          @0 | 1 -> e@: a guard that is a literal
 -- [@L26 loop-without-yield@]     a loop whose list is used and whose body has no @yield@
 -- [@L27 loop-as-comprehension@]  (info) a @for@ whose body is one @yield@
+-- [@L28 bind-mark-let@]         (info) @let x = e?@, which is @let x <- e@
+-- [@L29 bind-mark-pattern@]     @let Just(x) = e?@: the pattern is not checked where the @let@ stands
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 --
@@ -71,7 +73,7 @@ import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (Effects (..), blockStatements, effects, isPlain)
+import Curly.Control (Effects (..), blockStatements, effects, isPlain, markOperand, markedLet, rightSide)
 import Curly.Cst hiding (freeUses)
 import Curly.Diagnostic
 import Curly.Parser
@@ -117,6 +119,8 @@ lintRules =
   , LintRule "L25" "literal-guard" SevWarning "0 | 1 -> e has the guard 1; several patterns are 0, 1 -> e"
   , LintRule "L26" "loop-without-yield" SevWarning "a loop whose list is used yields nothing: the list is empty"
   , LintRule "L27" "loop-as-comprehension" SevInfo "a for whose body is one yield is a list comprehension"
+  , LintRule "L28" "bind-mark-let" SevInfo "let x = e? is let x <- e"
+  , LintRule "L29" "bind-mark-pattern" SevWarning "let Just(x) = e? does not stop the block when the pattern fails"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   ]
@@ -334,7 +338,7 @@ localRules ctx n = case nodeKind n of
   KETrailing -> punInTrailingBlock n ++ returnLast n
   KEReturn -> returnNothing n
   KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n
-  KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n
+  KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n ++ markedLets n
   KModule -> newlineStatements n
   KTVar -> lowercaseType n
   KGuardAlt -> literalGuard n
@@ -370,6 +374,8 @@ loopAsComprehension c =
   , [y] <- [collectedBody c], nodeKind y == KSYield
   , [e] <- [childNodes y]
   , Just cond <- [firstOfKind KECond l]
+    -- a comprehension runs no actions
+  , not (any ((== KEBind) . nodeKind) (universe c))
   , let comprehension = "[" <> nodeText e <> " | " <> T.intercalate ", " (map nodeText (childNodes cond)) <> "]"
   , Just t <- [firstToken c] ]
 
@@ -386,6 +392,32 @@ letCallUnit block =
   , (KEVar, (f : _)) <- [(nodeKind callee, childTokens callee)]
   , let pat = maybe "x" nodeText (listToMaybe [p | p <- childNodes d, isPatKind (nodeKind p)])
   ]
+
+-- L28, L29: @let p = e?@ as a statement, where the mark is all of the right
+-- side.  With a variable it is the bind, written the long way round; with a
+-- pattern that can fail it is a definition, which is lazy, and no bind.
+markedLets :: Node -> [Finding]
+markedLets block = concat
+  [ case markedLet d of
+      Just e ->
+        [ Finding "bind-mark-let" (tokSpan q)
+            ("`let " <> nodeText p <> " = " <> short e <> "?` is `let " <> nodeText p <> " <- " <> short e
+              <> "`: `<-` names the whole result of an action, and `?` is for a result that is used inside a larger expression") ]
+      Nothing ->
+        [ Finding "bind-mark-pattern" (spanOf p)
+            "this pattern is checked where its names are used, as in every `let p = …`, and not here: to stop the block when the result does not match write `let Just(x) <- e`, or give the `let` an `else`"
+        | not (irrefutable p) ]
+  | d <- childNodes block, nodeKind d == KDLet
+  , Just m <- [rightSide d], Just _ <- [markOperand m]
+  , q <- take 1 (reverse (childTokens m))
+  , p <- take 1 [c | c <- childNodes d, isPatKind (nodeKind c)] ]
+  where
+    short e = let text = nodeText e in if T.length text <= 40 then text else "e"
+    irrefutable p = case nodeKind p of
+      KPVar -> True
+      KPWild -> True
+      KPUnit -> True
+      k -> k `elem` [KPTuple, KPParen, KPBang, KPSig] && all irrefutable [c | c <- childNodes p, isPatKind (nodeKind c)]
 
 -- L3: @pure()@.
 unitCallPure :: Node -> [Finding]
@@ -645,9 +677,12 @@ gluedOperators ctx n =
   | t <- childTokens n, tokKind t == TkVarSym
   , let op = tokText t
   , not (S.member op (cxDefinedOps ctx)), op `notElem` wellKnown
-  , (r : _) <- [[r | r <- ["=>", "->", "<-", "="], r `T.isPrefixOf` op, r /= op]]
+  , (r : _) <- [[r | r <- ["=>", "->", "<-", "="] ++ ["?" | marks t], r `T.isPrefixOf` op, r /= op]]
   ]
   where
+    -- `f()?+1`: the `?` touches an operand, where alone it would take the
+    -- result of the action
+    marks t = not (tokWsBefore t)
     wellKnown = ["==", "=<<", "===", "==>", "=~", "=:=", "=.", "==.", "=>>", "=>=", "<-<", "<->"]
 
 -- ---------------------------------------------------------------------------

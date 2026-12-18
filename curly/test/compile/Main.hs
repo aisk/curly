@@ -164,7 +164,8 @@ dropped =
   , "Classes.curly:9:11 x", "Classes.curly:24:13 x", "Classes.curly:24:25 c", "Classes.curly:25:10 c"
   , "Classes.curly:19:2 minimal"
   , "Jumps.curly:196:10 True", "Jumps.curly:244:27 x"
-  , "Branches.curly:99:12 True", "Branches.curly:142:11 x" ]
+  , "Branches.curly:99:12 True", "Branches.curly:142:11 x"
+  , "Marks.curly:142:10 True" ]
 
 -- | Compare the identifiers and literals of a source with what GHC's lexer
 -- reports for the translation.

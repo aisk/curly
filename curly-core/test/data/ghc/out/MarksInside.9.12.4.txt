@@ -1,0 +1,21 @@
+[1 of 1] Compiling MarksInside      ( gen/MarksInside.hs, nothing )
+src/MarksInside.curly:4:25: error: [GHC-39999]
+    • No instance for ‘Num FilePath’ arising from the literal ‘42’
+    • In the first argument of ‘readFile’, namely ‘42’
+      In a stmt of a 'do' block: curly'b1 <- readFile 42
+      In the expression:
+        do curly'b1 <- readFile 42
+           print (length curly'b1 + 1)
+  |
+4 |   print(length(readFile(42)?) + 1)
+  |                         ^^
+
+src/MarksInside.curly:8:9: error: [GHC-39999]
+    • No instance for ‘Foldable IO’ arising from a use of ‘length’
+    • In the first argument of ‘(+)’, namely ‘length getLine’
+      In the first argument of ‘print’, namely ‘(length getLine + 1)’
+      In a stmt of a 'do' block: print (length getLine + 1)
+  |
+8 |   print(length(getLine()) + 1)
+  |         ^^^^^^
+

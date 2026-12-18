@@ -620,7 +620,7 @@ City {name = "Berne", zip = 3000}
 
 可是程序终究要做事情，为此有第二种值：动作。动作是对要做的某件事的描述，例如“打印这一行”。`IO<a>` 是这样一类动作的类型：它们被运行时产生一个类型为 `a` 的值。`IO<String>` 产生一个字符串，`IO<()>` 不产生什么值得关心的东西。计算 `putStrLn("hi")` 并不会打印任何东西。它是一个类型为 `IO<()>` 的值，被运行时才会打印。
 
-动作只有一种运行方式：作为一个本身被运行的块里的一步，也就是一条语句，或者 `let ... <-` 的右侧。程序运行 `main`，`main` 运行它的语句，依此类推。
+动作只有一种运行方式：作为一个本身被运行的块里的一步。一步可以是一条语句、`let ... <-` 的右侧，或者语句里后面带 `?` 的动作；后两种是接下来两节的内容。程序运行 `main`，`main` 运行它的语句，依此类推。
 
 ```curly
 fn main(): IO<()> {
@@ -677,9 +677,75 @@ fn main(): IO<()> {
 
 > *Haskell 写法*：块就是 `do` 块，`let x <- e` 即 `x <- e`，而 `pure(n)` 就是 Haskell 程序里常写的 `return n`。curly 的 `return` 是另一回事：见第 7 章。
 
+### 在表达式里使用结果
+
+`let x <- action` 给结果起一个名字。但这个名字常常只在下一行用一次，本身并不说明什么。在动作后面紧跟一个 `?`，它就在语句里的任何位置代表这个动作的结果：
+
+```curly
+fn measure(what: String, value: Int): IO<Int> {
+  putStrLn("measuring the ${what}")
+  pure(value)
+}
+
+fn main(): IO<()> {
+  writeFile("notes.txt", "milk\neggs\ntea\n")
+  let n = length(lines(readFile("notes.txt")?))
+  putStrLn("${show(n)} lines")
+  let area = measure("width", 3)? * measure("height", 4)?
+  putStrLn("area: ${show(area)}")
+  print(measure("volume", area * measure("depth", 2)?)?)
+}
+```
+
+```output
+3 lines
+measuring the width
+measuring the height
+area: 12
+measuring the depth
+measuring the volume
+24
+```
+
+`readFile("notes.txt")` 是一个动作，而 `readFile("notes.txt")?` 是文件的内容，是一个 `String`。含有它的那一行是下面两行的简写，只是用了一个谁也看不到的名字：
+
+```text
+let text <- readFile("notes.txt")
+let n = length(lines(text))
+```
+
+`?` 做的事情仅此而已：它的动作变成所在语句前面的一个 `let ... <-`。因此，凡是带 `?` 的动作，都在所在语句做其他任何事情之前运行。同一条语句里的动作从左到右运行，位于另一个动作的参数里的动作先运行，输出说明了这一点。这正是你熟悉的语言计算调用参数的顺序。
+
+`?` 紧贴着动作，中间没有空格：`readFile(path)?`。只由一个动作构成的语句会照原样运行，不需要 `?`。
+
+两种记法各有分工。`let x <- action` 给动作的整个结果起名字，`?` 则在更大的表达式里使用结果。`let x = action()?` 可以接受，意思就是 `let x <- action()`；curly 会提示用箭头来写更好。
+
+由于 `?` 的动作在语句之前运行，在动作只应当有时运行的地方写 `?` 就是错误。`&&` 的右侧就是这样的地方：
+
+```curly-error
+fn exists(path: String): IO<Bool> = pure(path == "notes.txt")
+
+fn main(): IO<()> {
+  let path = ""
+  if (not(null(path)) && exists(path)?) { putStrLn("found") }
+}
+```
+
+```diagnostic
+exists.curly:5:38: error: [syntax/bind-mark-short-circuit]
+    `?` after `&&`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x <- e`
+  |
+5 |   if (not(null(path)) && exists(path)?) { putStrLn("found") }
+  |                                      ^
+```
+
+在其他语言里，路径为空时不会调用 `exists(path)`。在这里它无论如何都会运行，所以 curly 要求你把意思写清楚。`||` 之后、用作值的 `if` 或 `match` 的分支，以及列表推导式也是如此；每种情况都有一条消息说明该怎么写。不过，curly 无法识别出所有这样的地方：如果某个库的运算符只是有时才查看它的右侧，那一侧的 `?` 仍然会运行。
+
+> *Haskell 写法*：作为语句的 `f(g()?)` 即 `do { x <- g; f x }`，其中的名字由 curly 生成。
+
 ### `f()` 的含义
 
-没有参数的函数在声明和使用时都带一对空的圆括号，`main` 就是这样。这对圆括号什么也不做：`f()` 就是 `f`。尤其要注意，它们不会运行任何东西。`getLine` 是从标准输入读取一行的动作，把它写成 `getLine()` 只是出于“动作带圆括号”这一约定；它在作为语句、或者作为 `let ... <-` 的右侧时才会运行。
+没有参数的函数在声明和使用时都带一对空的圆括号，`main` 就是这样。这对圆括号什么也不做：`f()` 就是 `f`。尤其要注意，它们不会运行任何东西。`getLine` 是从标准输入读取一行的动作，把它写成 `getLine()` 只是出于“动作带圆括号”这一约定；它在作为语句、作为 `let ... <-` 的右侧，或者后面带 `?` 时才会运行。
 
 有其他语言经验的人会以为 `let name = askName()` 会调用这个函数并把回答保存下来。实际上它只是给这个动作另起了一个名字。curly 知道这很可能是笔误，会给出警告：
 
@@ -984,6 +1050,32 @@ lift-off
 `collatz` 和 `stats` 是纯函数：它们的类型里没有 `IO`，可以在任何地方调用。之所以能这样，是因为 `var` 并不是一个内存单元。curly 把赋值翻译成在块的剩余部分对这个名字的一次新绑定，把循环翻译成以这些变量为参数的函数。`collatz` 的翻译结果就是 Haskell 程序员会手写的那个递归函数，速度也一样快。
 
 > *Haskell 写法*：`collatz` 本质上就是 `go start 0`，其中 `go n steps | n /= 1 = go (if even n then div n 2 else 3 * n + 1) (steps + 1) | otherwise = steps`。
+
+循环的条件也可以询问外部世界。`while` 的条件里带 `?` 的动作，在每一轮之前都会运行：
+
+```curly
+fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
+
+fn main(): IO<()> {
+  writeFile("log.txt", "")
+  var turns = 0
+  while (size("log.txt")? < 3) {
+    appendFile("log.txt", "turn ${show(turns)}\n")
+    turns = turns + 1
+  }
+  putStr(readFile("log.txt")?)
+  print(turns)
+}
+```
+
+```output
+turn 0
+turn 1
+turn 2
+3
+```
+
+在 `if` 的条件里，动作在做出选择之前运行一次；在 `for` 的条件里，它对每一个走到这一步的元素运行一次。带有多个条件的 `if` 或 `while` 只有第一个条件可以写 `?`：其余的条件只有在前面的条件成立时才会被检验。
 
 因为变量不是内存单元，所以它有一些其他语言的变量所没有的规则。
 
@@ -1461,12 +1553,18 @@ fn number<a>(name: String, text: String): Either<String, a> where Read<a> =
 
 fn order(fields: [(String, String)]): Either<String, Order> {
   let item <- field("item", fields)
-  let q <- field("quantity", fields)
-  let quantity <- number("quantity", q)
+  let quantity <- number("quantity", field("quantity", fields)?)
   if (quantity <= 0) { return Left("nothing ordered") }
-  let p <- field("price", fields)
-  let price <- number("price", p)
+  let price <- number("price", field("price", fields)?)
   pure(Order { item, quantity, price })
+}
+
+fn quantities(orders: [[(String, String)]]): Either<String, Int> {
+  var sum = 0
+  for (let fields <- orders) {
+    sum = sum + number("quantity", field("quantity", fields)?)?
+  }
+  pure(sum)
 }
 
 fn ratio(xs: [Int]): Maybe<Int> {
@@ -1480,6 +1578,8 @@ fn main(): IO<()> {
   print(order([("item", "tea"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "two"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "0"), ("price", "3.5")]))
+  print(quantities([[("quantity", "2")], [("quantity", "3")]]))
+  print(quantities([[("quantity", "2")], [("item", "tea")], [("quantity", "x")]]))
   print(map(ratio, [[7, 2, 0], [7, 0], [7]]))
 }
 ```
@@ -1489,10 +1589,37 @@ Right (Order {item = "tea", quantity = 2, price = 3.5})
 Left "missing field: quantity"
 Left "quantity is not a number: two"
 Left "nothing ordered"
+Right 5
+Left "missing field: quantity"
 [Just 4,Nothing,Nothing]
 ```
 
-`order` 读起来像使用异常的代码，但它是一个纯函数，它的类型准确地说明了它可能怎样失败。每个 `let ... <-` 都是一个它可能带着 `Left` 停下来的地方。Rust 用 `?` 来写这件事，而 curly 没有这个运算符。
+`order` 读起来像使用异常的代码，但它是一个纯函数，它的类型准确地说明了它可能怎样失败。每个 `let ... <-` 和每个 `?` 都是一个它可能带着 `Left` 停下来的地方：如果有这个字段，`field("quantity", fields)?` 就是它的文本；否则函数就在那里结束，`number` 不会被调用。在 `quantities` 里，这同时也结束了循环，发生在第二轮。
+
+这看起来像 Rust 的 `?`，在 `Either` 或 `Maybe` 的块里，它做的事情也和那个运算符一样。但它们不是同一个运算符。curly 的 `?` 取出的是构成所在块的那一类动作的结果，它对错误一无所知：curly 没有 Rust 的 `?`。在 `IO` 块里，写在 `Maybe` 或 `Either` 后面的 `?` 不会让函数返回，而是一个类型错误：
+
+```curly-error
+import Text.Read { readMaybe }
+
+fn main(): IO<()> {
+  let text = "12"
+  let n: Int = readMaybe(text)? + 1
+  print(n)
+}
+```
+
+```curly-diag
+parse.curly:5:16: error: [GHC-83865]
+    • Couldn't match type ‘Maybe’ with ‘IO’
+      Expected: IO<Int>
+        Actual: Maybe<Int>
+    curly: `readMaybe(text)` is a value of type `Maybe<Int>`, and the block is an action of another kind (`IO<Int>` is expected here). `?` takes the result of an action of the block's own kind; it does not look into a `Maybe` and leave the function. Take the value apart with `match`.
+  |
+5 |   let n: Int = readMaybe(text)? + 1
+  |                ^^^^^^^^^^^^^^
+```
+
+出于同样的原因，`user?.name` 不是 JavaScript 或 Kotlin 的可选链。它是动作 `user` 的结果的字段 `name`。
 
 末尾的 `pure(x)` 把结果包装起来：在 `Either` 的块中它是 `Right(x)`，在 `Maybe` 的块中是 `Just(x)`，在 `IO` 的块中是产生 `x` 的动作。`return` 还是原来的样子：它把给出的值原样作为函数的结果，所以要写 `return Left(...)` 和 `return Nothing`。
 
@@ -1750,8 +1877,7 @@ fn main(): IO<()> {
   print((a, b))
   let journal <- newIORef([])
   mapM_(word => modifyIORef'(journal, seen => [word, ...seen]), words("to be or not"))
-  let entries <- readIORef(journal)
-  print(reverse(entries))
+  print(reverse(readIORef(journal)?))
 }
 ```
 
@@ -1776,8 +1902,7 @@ fn transfer(amount: Int, from: TVar<Int>, to: TVar<Int>): STM<Bool> {
   let available <- readTVar(from)
   if (available < amount) { return pure(False) }
   writeTVar(from, available - amount)
-  let there <- readTVar(to)
-  writeTVar(to, there + amount)
+  writeTVar(to, readTVar(to)? + amount)
   pure(True)
 }
 
@@ -1795,8 +1920,7 @@ fn main(): IO<()> {
   let left <- readTVarIO(a)
   let moved <- readTVarIO(b)
   print((left, moved, left + moved))
-  let ok <- atomically(transfer(5000, a, b))
-  print(ok)
+  print(atomically(transfer(5000, a, b))?)
 }
 ```
 
@@ -2167,6 +2291,10 @@ path           hits   failed     mean  slowest
 | 在动作中写 `return x` | `return pure(x)` | 由 GHC 报告 |
 | `let x = x + 1` | 起一个新名字，或者用 `var` | `lint/shadowing-let` |
 | `let line = getLine()` | `let line <- getLine()` | `lint/let-call-unit` |
+| `putStrLn(getLine())` | `putStrLn(getLine()?)` | 由 GHC 报告 |
+| `ok && check()?` | 用 `if (ok) { ... }` 把使用 `check()?` 的地方包起来 | `syntax/bind-mark-short-circuit` |
+| 在 `IO` 里对 `Either` 或 `Maybe` 写 `parse(s)?`，对 `Maybe` 写 `user?.name` | `match`，或者 `let ... else` | 由 GHC 报告 |
+| `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | `a -b`、`a<b` | `a - b`、`a < b` | `syntax/prefix-minus-after-operand`、`syntax/angle-in-expression` |
 | `{` 单独占一行 | `{` 写在上一行的末尾 | `syntax/brace-on-new-line` |
 | `x: int` | `x: Int` | `lint/lowercase-type` |
@@ -2175,7 +2303,8 @@ path           hits   failed     mean  slowest
 
 还有一些陷阱是任何规则都抓不住的，因为程序本身有合法的含义：
 
-- `f()` 不会运行 `f`。动作在作为块中的语句或者 `let ... <-` 的右侧时才运行（第 6 章）。
+- `f()` 不会运行 `f`。动作在作为块中的语句、作为 `let ... <-` 的右侧，或者后面带 `?` 时才运行（第 6 章）。
+- 一条语句里的每个 `?` 都会在这条语句之前、按从左到右的顺序运行它的动作。库里那些并不总是查看右侧的运算符，也拦不住写在右侧的 `?`（第 6 章）。
 - 尾随块中的 `return` 结束的是这个块，而不是它外面的函数。想离开函数的地方请用 `if` 和 `for`（第 7 章）。
 - 在有两个生成器的 `for` 中，`break` 结束整个循环（第 7 章）。
 - 不能在 lambda 或尾随块中给 `var` 赋值，而且它的类型始终是第一个值的类型（第 7 章）。

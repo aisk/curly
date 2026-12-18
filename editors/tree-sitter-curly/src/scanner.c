@@ -19,6 +19,9 @@
 //  * `[name|` opens a quasi-quote, whose text runs to `|]`.
 //  * `yield` where a statement starts is the keyword if a blank and the
 //    start of an expression follow it on its line; otherwise it is a name.
+//  * A `?` that touches the operand in front of it takes the result of an
+//    action, if no operator character follows it; `?.` in front of a field
+//    name is that `?` and the dot of the field.
 //  * `/* */` comments nest.
 
 #include "tree_sitter/parser.h"
@@ -43,6 +46,7 @@ enum TokenType {
   QUASI_QUOTE_START,
   QUASI_QUOTE_BODY,
   YIELD_KEYWORD,
+  BIND_MARK,
   ERROR_SENTINEL,
 };
 
@@ -583,6 +587,20 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       if (is_symbol(lexer->lookahead)) return false;
       lexer->mark_end(lexer);
       lexer->result_symbol = TIGHT_LT;
+      return true;
+    }
+
+    // the result of an action: the `?` touches the operand before it
+    if (lexer->lookahead == '?' && valid[BIND_MARK]) {
+      advance(lexer);
+      lexer->mark_end(lexer);
+      if (lexer->lookahead == '.') {
+        advance(lexer);
+        if (!is_ident_start(lexer->lookahead) || is_upper(lexer->lookahead)) return false;
+      } else if (is_symbol(lexer->lookahead)) {
+        return false;
+      }
+      lexer->result_symbol = BIND_MARK;
       return true;
     }
   }

@@ -168,6 +168,31 @@ prettyTests work ghc = testGroup "to-hs --pretty"
         Right p -> do
           (prForm p, prVerified p) @?= (PrettyLayout, True)
           dropWhile (not . T.isPrefixOf "evens ::") (T.lines (prText p)) @?= expectedCollected
+  , testCase "the result of an action taken with `?`: a statement of its own in front of the one that uses it" $ do
+      let src = T.unlines
+            [ "data Config { log: String }"
+            , ""
+            , "fn load(path: String): IO<Config> = pure(Config { log = path })"
+            , ""
+            , "fn report(path: String): IO<()> {"
+            , "  let n = length(lines(readFile(path)?))"
+            , "  if (null(load(path)?.log)) { print(n + length(getLine()?)) }"
+            , "}" ]
+      case toHsPretty (defaultEmitOptions "Report.curly") src of
+        Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
+        Right p -> do
+          (prForm p, prVerified p) @?= (PrettyLayout, True)
+          dropWhile (not . T.isPrefixOf "report ::") (T.lines (prText p)) @?=
+            [ "report :: String -> IO ()"
+            , "report path = do"
+            , "  curly'b1 <- readFile path"
+            , "  let n = length (lines curly'b1)"
+            , "  curly'b2 <- load path"
+            , "  if (null (curly'b2).log)"
+            , "    then do"
+            , "      curly'b3 <- getLine"
+            , "      print (n + length curly'b3)"
+            , "    else Curly.pure ()" ]
   , testCase "the command line: --pretty and the plain translation" $ do
       let file = samplesDir </> "Statements.curly"
       p <- pretty "Statements"

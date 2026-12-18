@@ -760,3 +760,63 @@ fn emit(xs: [Int]): IO<()> {
             (identifier)
             (arguments
               (identifier))))))))
+
+================================================================================
+The result of an action
+================================================================================
+
+fn main(): IO<()> {
+  print(parse(readLine()?)?)
+  let cfg = load(path)?.log
+  let s = "n = ${count()?}"
+  step()?
+  next()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (bind_expression
+            (call_expression
+              (identifier)
+              (arguments
+                (bind_expression
+                  (call_expression
+                    (identifier)
+                    (arguments))))))))
+      (let_declaration
+        (identifier)
+        (field_expression
+          (bind_expression
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier))))
+          (field_identifier)))
+      (let_declaration
+        (identifier)
+        (string
+          (string_content)
+          (interpolation
+            (bind_expression
+              (call_expression
+                (identifier)
+                (arguments))))))
+      (bind_expression
+        (call_expression
+          (identifier)
+          (arguments)))
+      (call_expression
+        (identifier)
+        (arguments)))))

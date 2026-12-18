@@ -120,8 +120,13 @@ siteAt text offset
     chain = if dotted then T.takeWhileEnd (\c -> identChar c || c == '.') (T.dropEnd 1 rest) else ""
     modulePath = not (T.null chain) && all (\s -> maybe False (isUpper . fst) (T.uncons s)) (T.splitOn "." chain)
     qualifier = if modulePath then chain else ""
-    -- `record.field`, `f(x).field`
-    receiver = dotted && not modulePath && maybe False (\(_, c) -> identChar c || c `elem` [')', ']', '}', '"']) (T.unsnoc (T.dropEnd 1 rest))
+    -- `record.field`, `f(x).field`; `load(p)?.field`, where the `?` touches the action
+    receiver = dotted && not modulePath && maybe False operandEnd (T.unsnoc (afterMark (T.dropEnd 1 rest)))
+    operandEnd (_, c) = identChar c || c `elem` [')', ']', '}', '"']
+    afterMark t = case T.unsnoc t of
+      -- `m?.Name` is an operator and a constructor
+      Just (before, '?') | maybe False operandEnd (T.unsnoc before), not (maybe False (isUpper . fst) (T.uncons word)) -> before
+      _ -> t
     wordStart = offset - T.length word
     chainStart
       | modulePath = wordStart - T.length chain - 1

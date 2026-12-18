@@ -96,6 +96,7 @@
 
 [ "," ";" ":" ] @punctuation.delimiter
 
+(bind_expression "?" @operator)
 (field_expression "." @punctuation.delimiter)
 (field_assignment "." @punctuation.delimiter)
 

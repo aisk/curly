@@ -199,7 +199,7 @@ shown uri out = case published uri out of
 sourceMaps :: [TestTree]
 sourceMaps =
   [ testCase "every name of the source is found in the generated text, and back" $
-      forM_ [aText, bText, shifted, loops] $ \source -> do
+      forM_ [aText, bText, shifted, loops, marks] $ \source -> do
         let parsed = parseModule source
             sm = mapOf "/work/gen/M.hs" source
             index = lineIndex (plainText sm)
@@ -257,7 +257,7 @@ sourceMaps =
   ]
   where
     isPosition t = any (`T.isPrefixOf` t) ["{-# LINE ", "{-# COLUMN "]
-    isKeyword = (`elem` ["export", "var", "stock", "break", "continue", "while", "for"])
+    isKeyword = (`elem` ["export", "var", "stock", "break", "continue", "while", "for", "yield"])
     loops = T.unlines
       [ "module M"
       , "fn search(limit: Int, items: [Int]): Maybe<Int> {"
@@ -267,6 +267,18 @@ sourceMaps =
       , "    total = total + item"
       , "  }"
       , "  Just(total)"
+      , "}"
+      ]
+    -- results of actions: their statements are written in front of the
+    -- statement that uses them
+    marks = T.unlines
+      [ "module M"
+      , "fn count(h: Handle, paths: [String]): IO<Int> {"
+      , "  var n = 0"
+      , "  while (not(atEnd(h)?)) { n = n + length(nextLine(h)?) }"
+      , "  let sizes <- for (let p <- paths, exists(p)?) { yield length(readText(p)?.body) }"
+      , "  print(sum(sizes) + n + parse(input()?)?)"
+      , "  pure(n)"
       , "}"
       ]
     -- annotations that the translation moves into a signature, so that

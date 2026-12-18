@@ -28,7 +28,7 @@ lexTokens' = filter ((/= TkEOF) . tokKind) . elems . lexTokens . lexSource
 
 -- | Tokens in a compact notation: @;A@ automatic
 -- semicolon, @\<T@ TIGHT_LT (@\<T!@ mismatched), @>T@ CLOSE_ANGLE, @...S@
--- spread, sensitive symbols with their occurrence class (@-{p}@ prefix,
+-- spread, @?M@ the mark that takes the result of an action, sensitive symbols with their occurrence class (@-{p}@ prefix,
 -- @-{t}@ tight, @-{l}@ loose), @.R@ the dot that ends a forall binder list.
 showTokens :: Text -> Text
 showTokens = T.unwords . map one . lexTokens'
@@ -38,6 +38,7 @@ showTokens = T.unwords . map one . lexTokens'
       TkTightLt -> if tokMismatched t then "<T!" else "<T"
       TkCloseAngle -> ">T"
       TkSpread -> "...S"
+      TkBindMark -> "?M"
       TkReservedOp | tokText t == "." -> ".R"
       _ -> tokText t <> case tokOcc t of
         OccNone -> ""

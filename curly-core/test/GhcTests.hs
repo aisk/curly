@@ -160,7 +160,7 @@ textFormat diagnostics versions =
                  assertBool (name ++ " has diagnostics") (not (null (starts "9.6.6")))
                  mapM_ (\v -> assertEqual (name ++ " " ++ v) (starts "9.6.6") (starts v)) versions)
             ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Interp", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Quotes", "Return", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"
-            , "Missing", "TrailingReturn", "PairLambda", "PairShow"]
+            , "Missing", "TrailingReturn", "PairLambda", "PairShow", "Marks", "MarksInside"]
   , testCase "forms of the position" $ do
       shape (one "a.curly:3:5: error:\n    m\n") @?= ((3, 5), Nothing, False, GhcError, Nothing, [])
       shape (one "a.curly:3:5-9: error: m\n") @?= ((3, 5), Just (3, 10), False, GhcError, Nothing, [])
@@ -362,6 +362,8 @@ capturedHints sources diagnostics versions =
       , ("TextDefault", [(7, "interpolation")])
       , ("TupleArg", [(9, "tuple-argument"), (11, "tuple-argument"), (13, "tuple-argument")])
       , ("Vars", [(45, "block-value")])
+      , ("Marks", [(12, "bind-mark-value"), (16, "bind-mark-missing"), (17, "bind-mark-missing"), (21, "bind-mark-monad"), (22, "bind-mark-monad"), (23, "bind-mark-monad"), (27, "pure-block")])
+      , ("MarksInside", [])
       , ("Synth", [])
       , ("Synth2", [])
       , ("Tabs", [])
@@ -403,7 +405,43 @@ hintCases =
         , "interpolation", "return-value", "single-quotes", "generated-signature", "for-collection", "tuple-argument"
         , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return"
         , "tuple-pattern", "where-constraint", "import-constructors", "unused-result"
-        , "yield-name", "loop-list", "loop-action" ])
+        , "yield-name", "loop-list", "loop-action", "bind-mark-missing", "bind-mark-value", "bind-mark-monad" ])
+  , testCase "bind-mark-missing" $ do
+      let src = "fn f(): IO<()> {\n  putStrLn(getLine())\n  putStrLn(\"n = ${getLine()}\")\n  let s = getLine()\n  putStrLn(s)\n}\n"
+          msg = "• Couldn't match type: IO String\n                 with: [Char]\n  Expected: String\n    Actual: IO String\n• In the first argument of ‘putStrLn’, namely ‘getLine’"
+      fired src (diag 2 12 (Just 83865) msg) @?= ["bind-mark-missing"]
+      fired src (diag 2 12 Nothing (mismatchMsg "String" "IO String")) @?= ["bind-mark-missing"]
+      assertBool "the text" ("`getLine()?` runs it before this statement" `T.isInfixOf` hintText' src (diag 2 12 Nothing msg))
+      assertBool "the other way" ("`let x <- getLine()`" `T.isInfixOf` hintText' src (diag 2 12 Nothing msg))
+      -- inside a string: the mark, not `show`
+      fired src (diag 3 19 (Just 83865) msg) @?= ["bind-mark-missing"]
+      -- the name of a `let`: `<-` is the answer there
+      fired src (diag 5 12 (Just 83865) msg) @?= ["let-bind"]
+      -- no action; something around another type
+      fired src (diag 2 12 (Just 83865) (mismatchMsg "String" "Int")) @?= []
+      fired src (diag 2 12 (Just 83865) (mismatchMsg "String" "Maybe Int")) @?= []
+  , testCase "bind-mark-value and bind-mark-monad" $ do
+      let src = "fn f(xs: [Int], s: String): IO<()> {\n  print(length(xs?) + 1)\n  print(parseInt(s)? + 1)\n  putStrLn(find(s)?.name)\n  let x = find(s)?\n  print(count()? + 1)\n}\n"
+          msg t expected actual stmt = "• Couldn't match type ‘" <> t <> "’ with ‘IO’\n  Expected: " <> expected <> "\n    Actual: " <> actual <> "\n• In a stmt of a 'do' block: " <> stmt
+          list = msg "[]" "IO Int" "[Int]" "curly'b1 <- xs"
+          either' = msg "Either String" "IO Int" "Either String Int" "curly'b2 <- parseInt s"
+          maybe' = msg "Maybe" "IO User" "Maybe User" "curly'b3 <- find s"
+      fired src (diag 2 16 (Just 83865) list) @?= ["bind-mark-value"]
+      assertBool "the text" ("remove the `?`" `T.isInfixOf` hintText' src (diag 2 16 Nothing list))
+      fired src (diag 3 9 (Just 83865) either') @?= ["bind-mark-monad"]
+      assertBool "the text" ("it does not look into an `Either` and leave the function" `T.isInfixOf` hintText' src (diag 3 9 Nothing either'))
+      fired src (diag 4 12 (Just 83865) maybe') @?= ["bind-mark-monad"]
+      assertBool "the text" ("`find(s)?.name` is no optional chaining either" `T.isInfixOf` hintText' src (diag 4 12 Nothing maybe'))
+      -- `let x = e?` is a statement of its own
+      fired src (diag 5 11 (Just 83865) (msg "Maybe" "IO User" "Maybe User" "x <- find s")) @?= ["bind-mark-monad"]
+      -- not the operand of a mark; an operand whose statement is not the one of the message
+      fired src (diag 2 9 (Just 83865) list) @?= []
+      fired src (diag 6 9 (Just 83865) "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: String\n    Actual: Int\n• In the first argument of ‘putStrLn’, namely ‘curly'b4’") @?= []
+  , testCase "pure-block: a `?` in a function that is no action" $ do
+      let src = "fn plain(x: Int): Int = count()? + x\n"
+          msg = mismatchMsg "Int" "IO b0" <> "\n• In a stmt of a 'do' block: curly'b1 <- count"
+      fired src (diag 1 25 (Just 83865) msg) @?= ["pure-block"]
+      assertBool "the text" ("`count()?` takes the result of an action" `T.isInfixOf` hintText' src (diag 1 25 Nothing msg))
   , testCase "yield-name" $ do
       let src = "fn f(xs: [Int]): IO<[Int]> {\n  for (let x <- xs) { yield(x) }\n  let ys <- for (let x <- xs) {\n    forM_(xs, y => yield(y))\n    yield\n    yield x\n  }\n  yield(ys)\n}\n"
           scope = "Variable not in scope: yield :: Int -> IO a0"

@@ -365,6 +365,42 @@
   + Variable not in scope: yield : Int -> IO<()>
   - Variable not in scope: yield :: IO a0
   + Variable not in scope: yield : IO<a0>
+==== Marks.9.12.4.txt
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+==== Marks.9.4.8.txt
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+==== Marks.9.6.6.txt
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+  - • Couldn't match type: IO String
+  + • Couldn't match type: IO<String>
+  - Actual: IO String
+  + Actual: IO<String>
+==== MarksInside.9.12.4.txt
+  - • No instance for ‘Foldable IO’ arising from a use of ‘length’
+  + • No instance for ‘Foldable<IO>’ arising from a use of ‘length’
+==== MarksInside.9.4.8.txt
+  - • No instance for (Foldable IO) arising from a use of ‘length’
+  + • No instance for (Foldable<IO>) arising from a use of ‘length’
+==== MarksInside.9.6.6.txt
+  - • No instance for ‘Foldable IO’ arising from a use of ‘length’
+  + • No instance for ‘Foldable<IO>’ arising from a use of ‘length’
 ==== Missing.9.12.4.txt
   - In a case alternative:
   + In a `match`:

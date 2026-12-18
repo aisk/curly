@@ -692,7 +692,7 @@ pLet place m = do
           pExprAt PlaceRhs
           e <- cur
           when (isKw "else" e) $ syntaxError "syntax/bind-else"
-            "`else` follows only `let P = e`: write it in two lines, `let x <- act` and `let P = x else { … }`"
+            "`else` follows only `let P = e`: take the result of the action with `?`, `let P = act()? else { … }`"
           wrapFrom m KSBind
           pure True
       | isSym "<-" t' -> do
@@ -1453,7 +1453,7 @@ pStmt ctx = do
           pOptTypeAnn
           a <- cur
           when (isSym "<-" a) $ syntaxError "syntax/variable-bind"
-            ("a variable is declared with a value, `var " <> tokText t1 <> " = …`: take the result of the action with a `let` first, `let first <- …`, and write `var " <> tokText t1 <> " = first`")
+            ("a variable is declared with a value: take the result of the action with `?`, `var " <> tokText t1 <> " = act()?`")
           ok <- expectSym "="
           when ok pExpr
           wrapFrom m KSVar
@@ -1567,6 +1567,9 @@ exprSeq = go 0
                | isOpTok t, nodeKind l == KECollect ->
                    syntaxError "syntax/misplaced-loop"
                      ("no operator can follow a loop: put the loop in parentheses, `(for (…) { … }) " <> tokText t <> " …`, or give its list a name with `let`")
+        Just l | isK TkBindMark t, nodeKind l `elem` [KEFor, KEWhile, KECollect] ->
+                   syntaxError "syntax/bind-mark-operand"
+                     "a `?` cannot follow the block of a loop: put the loop in parentheses, `(for (…) { … })?`, or take its list with `let ys <- for (…) { … }`"
         _ -> pure ()
 
 -- | @x |> f(a)@ is @f(a, x)@ and binds weaker than every operator.
@@ -1600,7 +1603,7 @@ compoundAssignment t =
   where op = T.dropEnd 1 (tokText t)
 
 ternary :: Text
-ternary = "there is no `c ? a : b`: a choice between two values is `if (c) a else b`; an operator of a library that has this name is applied as a function, `(?)(a, b)`"
+ternary = "there is no `c ? a : b`: a choice between two values is `if (c) a else b`; an operator of a library that has this name is applied as a function, `(?)(a, b)`; to take the result of an action, `?` touches it: `f()?`"
 
 -- The definition of an operator that cannot be used between its operands.
 reservedOperator :: Token -> P ()
@@ -1670,6 +1673,9 @@ checkAfterExpr = do
       | isVName t, isSym "=" t1, Just p <- before, tokKind p == TkVarId, tokText p `elem` ["const", "val"], tokFirstOnLine p ->
           syntaxErrorAt "syntax/missing-let" (tokSpan p)
             ("there is no `" <> tokText p <> "`: a definition is written `let " <> tokText t <> " = …`, and a variable that is assigned to later `var " <> tokText t <> " = …`")
+      -- `c? a : b`
+      | startsOperand t || isEscapedName t, Just q <- before, isK TkBindMark q, not (tokFirstOnLine t) ->
+          syntaxErrorAt "syntax/ternary" (tokSpan q) ternary
       | startsOperand t || isEscapedName t -> do
           -- `# two words`, on a line of its own or behind a statement
           line <- tokensBefore 2
@@ -1932,6 +1938,11 @@ suffixes m bare = do
                    "a tight `.` is field access and must be followed by a field name; function composition needs whitespace on both sides: `f . g`"
     TkReservedOp | isTightSym "@" t -> syntaxError "syntax/type-application"
       "a type argument is written in angle brackets: `read<Int>(s)`"
+    -- `e?`: the result of the action `e`
+    TkBindMark -> do
+      bump
+      wrapFrom m KEBind
+      suffixes m False
     TkTightLt
       | tokMatch t > tokIndex t, not (tokMismatched t) -> do
           pTypeArgs
@@ -1945,6 +1956,10 @@ suffixes m bare = do
       t <- cur
       when ((isK TkOpenParen t || isK TkOpenBrace t) && not (tokFirstOnLine t)
             || isTightSym "." t) $ syntaxError rule msg
+      when (isK TkBindMark t) $ syntaxError "syntax/bind-mark-operand"
+        (if rule == "syntax/suffix-after-record"
+           then "a `?` cannot follow a record construction: parenthesise it first, `(Con { … })?`"
+           else "a `?` cannot follow a trailing block: parenthesise the call first, `(f(a) { … })?`")
 
 -- @'{' fields '}'@ after a bare constructor.
 pRecordFields :: P ()

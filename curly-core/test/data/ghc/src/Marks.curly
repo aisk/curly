@@ -1,0 +1,31 @@
+export module Marks
+
+data User { name: String }
+
+fn parseInt(s: String): Either<String, Int> = if (null(s)) Left("empty") else Right(length(s))
+
+fn find(s: String): Maybe<User> = if (null(s)) Nothing else Just(User { name = s })
+
+fn count(): IO<Int> = pure(3)
+
+fn value(xs: [Int]): IO<()> {
+  print(length(xs?) + 1)
+}
+
+fn missing(): IO<()> {
+  putStrLn(getLine())
+  putStrLn("n = ${getLine()}")
+}
+
+fn other(s: String): IO<()> {
+  print(parseInt(s)? + 1)
+  putStrLn(find(s)?.name)
+  let x = lookup(s, [("a", "b")])?
+  putStrLn(x)
+}
+
+fn plain(x: Int): Int = count()? + x
+
+fn number(): IO<()> {
+  putStrLn(count()?)
+}

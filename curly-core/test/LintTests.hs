@@ -187,6 +187,10 @@ ruleCases =
       , ("let v = (a, b) =>-a\n", [(1, 16)])
       , ("let v = (x ->- y)\n", [(1, 12)])
       , (block ["when(a =/ b) {", "  pure(())", "}"], [(2, 10)])
+        -- a `?` that touches its operand and is followed by more symbols
+      , (block ["print(g()?+1)"], [(2, 12)])
+      , (block ["print(g()?? 1)"], [(2, 12)])
+      , (block ["print((g()?: Int))"], [(2, 13)])
       ]
       [ "let v = x => -x\n"
       , "let v = a == b\n"
@@ -198,6 +202,9 @@ ruleCases =
       , "fn (=>-)(a, b) = a\nlet v = x =>- y\n"
       , "import Ops { (->-) }\nlet v = x ->- y\n"
       , "infixr 1 =>>>\nlet v = x =>>> y\n"
+        -- an operator with blanks around it, a mark with a blank behind it
+      , block ["print(a ?+ b)", "print(a ?? b)", "print(g()? + 1)"]
+      , "fn (?+)(a, b) = a\n" <> block ["print(g()?+1)"]
         -- reported by the js-operator rule
       , "let v = a === b\n"
       ]
@@ -320,6 +327,30 @@ ruleCases =
       , "fn f(xs) = while (c) { yield 1 }\n"
         -- a loop that is a statement, with a function called `yield`
       , block ["for (let x <- xs) { yield(x) }"]
+        -- a comprehension runs no actions
+      , block ["let ys <- for (let x <- xs) { yield g(x)? }", "pure(ys)"]
+      ]
+  , RuleCase "bind-mark-let"
+      [ (block ["let x = getLine()?", "pure(x)"], [(2, 20)])
+      , (block ["let n: Int = count()?", "pure(n)"], [(2, 23)])
+      , (block ["let !s = g()?", "pure(s)"], [(2, 15)])
+      ]
+      [ block ["let x <- getLine()", "pure(x)"]
+        -- the result is used inside a larger expression
+      , block ["let x = length(getLine()?)", "pure(x)"]
+        -- a pattern: the parts of the result
+      , block ["let (a, b) = pair()?", "pure(a)"]
+      ]
+  , RuleCase "bind-mark-pattern"
+      [ (block ["let Just(x) = find()?", "pure(x)"], [(2, 7)])
+      , (block ["let [a, b] = g()?", "pure(a + b)"], [(2, 7)])
+      ]
+      [ block ["let Just(x) <- find()", "pure(x)"]
+      , block ["let Just(x) = find()? else { return pure(0) }", "pure(x)"]
+        -- a pattern that always matches
+      , block ["let (a, b) = pair()?", "pure(a)"]
+        -- an ordinary definition whose right side uses a result
+      , block ["let Just(x) = h(find()?)", "pure(x)"]
       ]
   , RuleCase "newline-open-paren"
       [ (block ["foo(1)", "(a, b)"], [(3, 3)])
@@ -380,7 +411,8 @@ lintTests examples programs = testGroup "lint"
         , ("L21", "comparison-as-type-arguments", SevWarning)
         , ("L22", "return-nothing", SevWarning), ("L23", "return-last", SevWarning)
         , ("L24", "lowercase-type", SevWarning), ("L25", "literal-guard", SevWarning)
-        , ("L26", "loop-without-yield", SevWarning), ("L27", "loop-as-comprehension", SevInfo) ]
+        , ("L26", "loop-without-yield", SevWarning), ("L27", "loop-as-comprehension", SevInfo)
+        , ("L28", "bind-mark-let", SevInfo), ("L29", "bind-mark-pattern", SevWarning) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

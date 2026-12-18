@@ -1,0 +1,326 @@
+// `e?`: the result of an action, taken inside an expression.  The actions of
+// the marks of a statement run before it, from left to right and the inner
+// ones first.  Every function has a number in the output of `main`.
+import Control.Concurrent.STM { STM, TVar, atomically, newTVarIO, readTVar, writeTVar }
+import Control.Monad { forM_ }
+import Control.Monad.State { State, StateT, evalState, evalStateT, get, lift, modify, put }
+import Data.Char { isDigit }
+import Data.IORef { IORef, newIORef, readIORef, writeIORef }
+import Data.Map as Map
+import Data.Maybe { fromMaybe }
+
+// An action that says its name when it runs.
+fn say<a>(name: String, value: a): IO<a> {
+  putStrLn("  run " ++ name)
+  pure(value)
+}
+
+// The first element of a queue, which is taken out of it.
+fn pop<a>(queue: IORef<[a]>): IO<Maybe<a>> {
+  let xs <- readIORef(queue)
+  match (xs) {
+    [] -> pure(Nothing)
+    [x, ...more] -> {
+      writeIORef(queue, more)
+      pure(Just(x))
+    }
+  }
+}
+
+fn left<a>(queue: IORef<[a]>): IO<Int> = fmap(length, readIORef(queue))
+
+// The files of the examples: names and texts.
+type Files = Map.Map<String, String>
+
+fn doesFileExist(files: Files, path: String): IO<Bool> = pure(Map.member(path, files))
+
+fn readFile'(files: Files, path: String): IO<String> = pure(Map.findWithDefault("", path, files))
+
+// 1: marks in arguments and operands, `let x = e?`, the condition of an `if`.
+// The body of `readLine` is one expression with a mark.
+data Config deriving Show { log: String, level: Int }
+
+fn readLine(input: IORef<[String]>): IO<String> = pure(fromMaybe("", pop(input)?))
+
+fn parse(s: String): IO<Int> = pure(length(words(s)))
+
+fn load(path: String): IO<Config> = pure(Config { log = path ++ ".log", level = 2 })
+
+fn first(input: IORef<[String]>, files: Files): IO<()> {
+  print(parse(readLine(input)?)?)
+  let n = length(readLine(input)?) + 1
+  // curly-ignore: bind-mark-let
+  let cfg = load("app")?
+  if (doesFileExist(files, cfg.log)?) { putStrLn("exists") }
+  print((n, cfg.level))
+}
+
+// 2: `Either`: a `Left` ends the function, also inside a `for` with a
+// variable, `return` and `break`
+fn field(name: String, line: String): Either<String, String> =
+  match (lookup(
+    name,
+    [(k, drop(1, v)) | let w <- words(line), let (k, v) = break(c => c == '=', w)]
+  )) {
+    Just(v) -> Right(v)
+    Nothing -> Left("no field " ++ name ++ " in " ++ show(line))
+  }
+
+fn number(s: String): Either<String, Int> =
+  if (not(null(s)) && all(isDigit, s)) Right(read(s)) else Left("not a number: " ++ s)
+
+fn total(rows: [String], limit: Int): Either<String, Int> {
+  var sum = 0
+  for (let l <- rows) {
+    if (null(l)) { return Left("empty line") }
+    sum = sum + number(field("n", l)?)?
+    if (sum > limit) { break }
+  }
+  pure(sum)
+}
+
+// 3: the condition of a `while` is asked again in every turn
+type Handle = IORef<[String]>
+
+fn hIsEOF(h: Handle): IO<Bool> = fmap(null, readIORef(h))
+
+fn hGetLine(h: Handle): IO<String> = readLine(h)
+
+fn count(h: Handle): IO<Int> {
+  var n = 0
+  while (not(hIsEOF(h)?)) { n = n + length(hGetLine(h)?) }
+  pure(n)
+}
+
+// 4: a loop whose list is used; only the marks make it an action
+fn sizes(files: Files, paths: [String]): IO<[Int]> {
+  let found <- for (let p <- paths, doesFileExist(files, p)?) {
+    yield length(lines(readFile'(files, p)?))
+  }
+  pure(found)
+}
+
+// 5: the order.  Operands, a pipe, a record and its update, a string,
+// a list, a tuple, a range, a type annotation, a negation, a field and a
+// call of a result.
+fn minus(a: Int, b: Int): Int = a - b
+
+fn order(): IO<()> {
+  let n = say("a", 1)? + say("b", say("c", 2)? * 10)? + say("d", 3)?
+  print((n : Int))
+  print(say("x", 5)? |> minus(say("y", 1)?))
+  let cfg = Config { log = say("log", "l")?, level = say("level", 7)? }
+  print({ ...cfg, level = say("update", cfg.level)? + 1 })
+  putStrLn("${say("s1", "one")?} and ${say("s2", "two")?}")
+  print([say("e1", 1)?, 2, say("e3", (3 : Int))?])
+  print((say("t1", 'a')?, say("t2", True)?))
+  print([say("lo", (1 : Int))? .. say("hi", 4)?])
+  print((say("typed", 3)? : Int) + -say("negated", 4)?)
+  putStrLn(load("srv")?.log)
+  print(say("function", (x: Int) => x * 2)?(21))
+}
+
+// 6: `else if` asks only when the first condition did not hold; a branch
+// that is no block is a statement with its own marks; a condition with a
+// pattern
+fn classify(n: Int): IO<String> {
+  if (say("negative", n < 0)?) { pure("negative") }
+  else if (say("zero", n == 0)?) { pure("zero") }
+  else { pure("positive") }
+}
+
+fn branches(queue: IORef<[Int]>, c: Bool): IO<()> {
+  if (c) print(say("then", (1 : Int))?) else print(say("else", (2 : Int))?)
+  if (let Just(n) = pop(queue)?, n > 1) { print(n * 100) } else { putStrLn("small or none") }
+}
+
+// 7: `var x = e?`, `let P = e? else`, `x = e?`, `return g(e?)`
+fn capped(n: Int): IO<Int> = pure(min(n, 100))
+
+fn drain(queue: IORef<[Int]>): IO<Int> {
+  var sum = left(queue)?
+  while (True) {
+    let Just(n) = pop(queue)? else { break }
+    if (n < 0) { return pure(negate(left(queue)?)) }
+    sum = capped(sum + n)?
+  }
+  pure(sum)
+}
+
+// 8: the conditions of a `for`.  What the first generator goes through is
+// found once; the other conditions are asked for every element, in their
+// order, and not after one that did not hold.  The `yield` has no mark:
+// the conditions make the loop an action.
+fn visible(files: Files, dirs: [[String]]): IO<[String]> {
+  let found <-
+    for (
+      let d <- say("dirs", dirs)?,
+      not(null(d)),
+      let p <- say("a list of " ++ show(length(d)), d)?,
+      doesFileExist(files, p)?,
+      let text = readFile'(files, p)?
+    ) {
+      yield p ++ ":" ++ show(length(text))
+    }
+  pure(found)
+}
+
+// 9: a lambda is a scope of its own, with an expression or a block; so are
+// the block of a call and the alternatives of a `match` without a value
+fn lambdas(): IO<()> {
+  let double = (x: Int) => pure(say("double", x)? * 2)
+  let twice = (x: Int) => {
+    let y = double(x)? + 1
+    pure(double(y)? - 1)
+  }
+  let pick = match {
+    Just(k) -> pure(say("just", k)? + 1)
+    Nothing -> pure(0)
+  }
+  print(twice(3)?)
+  forM_([1, (2 : Int)]) { x => print(say("item", x)? + 1) }
+  print((pick(Just((4 : Int)))?, pick(Nothing)?))
+}
+
+// 10: the alternatives of a `match` that is a statement, and of one that
+// is the body of a function
+fn describe(input: IORef<[String]>): IO<()> {
+  match (readLine(input)?) {
+    "" -> putStrLn("nothing")
+    "twice" -> putStrLn(readLine(input)? ++ readLine(input)?)
+    other -> print(length(other))
+  }
+}
+
+fn step(queue: IORef<[Int]>, n: Int): IO<Int> = match (n) {
+  0 -> pure(0)
+  _ -> pure(fromMaybe(-1, pop(queue)?) + n)
+}
+
+// 11: other kinds of blocks.  `State`; `StateT` over `IO`, with a `while`
+// and a `return`; `STM`; `Maybe` with `break` and `continue`.
+fn fresh(): State<Int, Int> {
+  let n <- get()
+  put(n + 1)
+  pure(n)
+}
+
+fn label(name: String): State<Int, String> = pure(name ++ show(fresh()?))
+
+fn labels(): State<Int, [String]> {
+  let pair = (label("a")?, label("b")?)
+  let more <- for (let n <- ["x", "y"]) { yield label(n)? }
+  pure([fst(pair), snd(pair)] ++ more ++ [show(get()?)])
+}
+
+fn counted(queue: IORef<[Int]>): StateT<Int, IO, Int> {
+  while (lift(left(queue))? > 0) {
+    let Just(n) = lift(pop(queue))? else { break }
+    modify(c => c + 1)
+    if (n == 0) { return pure(negate(get()?)) }
+  }
+  get()
+}
+
+fn transfer(from: TVar<Int>, to: TVar<Int>, amount: Int): STM<Bool> {
+  if (readTVar(from)? < amount) { return pure(False) }
+  writeTVar(from, readTVar(from)? - amount)
+  writeTVar(to, readTVar(to)? + amount)
+  pure(True)
+}
+
+fn sumOf(table: [(String, Int)], keys: [String]): Maybe<Int> {
+  var acc = 0
+  for (let k <- keys) {
+    if (k == "stop") { break }
+    if (k == "skip") { continue }
+    acc = acc + lookup(k, table)?
+  }
+  Just(acc)
+}
+
+// 12: operators of a library whose names have a `?` are what they were,
+// with blanks around them
+infixr 2 ??
+fn (??)<a>(m: Maybe<a>, d: a): a = fromMaybe(d, m)
+
+infixl 9 ?.
+fn (?.)<a, b>(m: Maybe<a>, f: a -> b): Maybe<b> = fmap(f, m)
+
+fn operators(queue: IORef<[Int]>): IO<()> {
+  print(pop(queue)? ?? 0)
+  print(pop(queue)? ?? 0)
+  let cfg = Just(Config { log = "l", level = 3 })
+  print((cfg ?. level) ?? 0)
+  print(Just((5 : Int)) ?. Just)
+}
+
+// 13: a `let` with a mark.  With a pattern it defines the parts of the
+// result; with a variable it is the bind, also with a type or a bang.
+fn divide(a: Int, b: Int): IO<(Int, Int)> = pure(divMod(a, b))
+
+fn parts(): IO<()> {
+  let (q, r) = divide(17, 5)?
+  // curly-ignore: bind-mark-let
+  let whole: Int = say("whole", q * 5 + r)?
+  // curly-ignore: bind-mark-let
+  let !strict = say("strict", whole + 1)?
+  print((q, r, whole, strict))
+}
+
+fn main(): IO<()> {
+  let files = Map.fromList([("app.log", "one\ntwo\n"), ("b.txt", "x\ny\nz\n"), ("c.txt", "")])
+  putStrLn("1")
+  let input <- newIORef(["two words", "four", "left over"])
+  first(input, files)
+  putStrLn("2")
+  print(total(["n=1", "m=7 n=2"], 10))
+  print(total(["n=1", "", "n=2"], 10))
+  print(total(["n=1", "m=2"], 10))
+  print(total(["n=x"], 10))
+  print(total(["n=5", "n=6", "n=7"], 10))
+  putStrLn("3")
+  print(count(input)?)
+  print(count(input)?)
+  putStrLn("4")
+  print(sizes(files, ["a.txt", "b.txt", "app.log", "c.txt"])?)
+  putStrLn("5")
+  order()
+  putStrLn("6")
+  putStrLn(classify(-1)?)
+  putStrLn(classify(5)?)
+  let queue <- newIORef([7, 1])
+  branches(queue, True)
+  branches(queue, False)
+  branches(queue, False)
+  putStrLn("7")
+  print(drain(newIORef([1, 2, 3])?)?)
+  print(drain(newIORef([50, 60, 70])?)?)
+  print(drain(newIORef([5, -1, 7, 8])?)?)
+  putStrLn("8")
+  print(visible(files, [["b.txt", "none"], [], ["c.txt"]])?)
+  putStrLn("9")
+  lambdas()
+  putStrLn("10")
+  let said <- newIORef(["", "twice", "a", "b", "word"])
+  describe(said)
+  describe(said)
+  describe(said)
+  let numbers <- newIORef([10])
+  print((step(numbers, 0)?, step(numbers, 1)?, step(numbers, 2)?))
+  putStrLn("11")
+  print(evalState(labels(), 0))
+  print(evalStateT(counted(newIORef([3, 4])?), 0)?)
+  print(evalStateT(counted(newIORef([3, 0, 9])?), 0)?)
+  let a <- newTVarIO(10)
+  let b <- newTVarIO(0)
+  print(atomically(transfer(a, b, 7))?)
+  print(atomically(transfer(a, b, 7))?)
+  print((atomically(readTVar(a))?, atomically(readTVar(b))?))
+  print(sumOf([("a", 1), ("b", 2)], ["a", "skip", "b", "stop", "zzz"]))
+  print(sumOf([("a", 1), ("b", 2)], ["a", "c", "b"]))
+  putStrLn("12")
+  operators(newIORef([9])?)
+  putStrLn("13")
+  parts()
+}

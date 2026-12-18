@@ -156,6 +156,7 @@ data NodeKind
   | KEQuasiQuote       -- ^ @[name| ... |]@
   | KESplice           -- ^ @$(e)@
   | KEQuote            -- ^ @[| e |]@ or @[t| type |]@
+  | KEBind             -- ^ @e?@: the result of the action @e@, taken before the statement it stands in
   | KENameQuote        -- ^ @'name@ or @''Type@
   -- patterns
   | KPVar | KPCon | KPLit | KPWild

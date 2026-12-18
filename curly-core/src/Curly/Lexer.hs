@@ -13,7 +13,9 @@
 -- * the bracket stack with mismatch recovery, the @LAM@ \/ @COND@ marks;
 -- * automatic semicolons, rules N1–N3 including the transparent evaluation of
 --   angle brackets, and the statement @i++@, the one line that ends with an
---   operator.
+--   operator;
+-- * the @?@ that touches an operand ('TkBindMark'), which is no operator: a
+--   line can end with it.
 --
 -- How a file is split into tokens does not depend on any extension.
 --
@@ -117,6 +119,19 @@ isClosingToken t = case tokKind t of
   TkCloseParen -> True; TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
   TkBacktick -> True
   TkQuasiQuote -> True; TkThClose -> True
+  TkBindMark -> True
+  _ -> False
+
+-- Tokens that end an operand: a @?@ that touches one of them takes the
+-- result of the action in front of it.  A keyword does not.
+endsOperand :: Token -> Bool
+endsOperand t = case tokKind t of
+  TkVarId -> True; TkConId -> True; TkQVarId -> True; TkQConId -> True
+  TkInteger -> True; TkFloat -> True; TkChar -> True; TkString -> True; TkStrClose -> True
+  TkCloseParen -> True; TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
+  TkBacktick -> not (backtickIsOperator (tokText t))
+  TkQuasiQuote -> True
+  TkBindMark -> True
   _ -> False
 
 -- Tokens after which a tight @<@ is a generic open bracket.
@@ -261,6 +276,10 @@ symbol st
                    <> "`; a type operator starting with `>` inside an argument list needs parentheses, e.g. `F<(a " <> s <> " b)>`")) st
               | otherwise = st
       in emitTok TkCloseAngle 1 st1
+  -- `f()?`: the result of the action.  `f()?.x` is a field of that result,
+  -- so one character is cut there; every other run of symbols that starts
+  -- with `?` stays the operator it was.
+  | marks, s == "?" || s == "?." && startsField after = emitTok TkBindMark 1 st
   -- After an opening bracket or a comma, "..." is the spread token.
   | Just p <- lsPrev st, tokKind p `elem` [TkOpenBrace, TkOpenBracket, TkComma], "..." `T.isPrefixOf` s = emitTok TkSpread 3 st
   -- comments
@@ -304,6 +323,8 @@ symbol st
     s = run
     len = T.length s
     after = T.drop len (lsInput st)
+    marks = not (lsWs st) && maybe False endsOperand (lsPrev st)
+    startsField t = maybe False (\(c, _) -> isIdentStart c && not (isUpper c)) (T.uncons t)
     -- `i--` at the end of a statement
     decrement = maybe False ((== TkVarId) . tokKind) (lsPrev st)
       && maybe True ((`elem` ("};)\n\r" :: String)) . fst) (T.uncons (T.dropWhile isHSpace after))
@@ -620,6 +641,7 @@ endsStatement st a = case tokKind a of
   TkCloseParen -> not (IS.member (tokIndex a) (lsCondClose st))
   TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
   TkPragma -> True; TkQuasiQuote -> True; TkThClose -> True
+  TkBindMark -> True
   TkBacktick -> lsFixity st || not (backtickIsOperator (tokText a))
   TkVarSym -> lsFixity st || increment; TkConSym -> lsFixity st
   TkQVarSym -> lsFixity st; TkQConSym -> lsFixity st

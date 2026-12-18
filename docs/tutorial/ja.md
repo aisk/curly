@@ -620,7 +620,7 @@ City {name = "Berne", zip = 3000}
 
 それでもプログラムは何かを実行しなければなりません。そのために二つ目の種類の値、アクションがあります。アクションは、「この行を表示する」のような、行うべきことの記述です。`IO<a>` は、実行されると型 `a` の値をもたらすアクションの型です。`IO<String>` は文字列をもたらし、`IO<()>` は意味のあるものを何ももたらしません。`putStrLn("hi")` を計算しても何も表示されません。それは型 `IO<()>` の値であり、実行されたときに表示を行います。
 
-アクションが実行される形は一つしかありません。それ自体が実行されるブロックのステップ、つまり文または `let ... <-` の右辺になっている場合です。プログラムは `main` を実行し、`main` はその文を実行し、以下同様に続きます。
+アクションが実行される形は一つしかありません。それ自体が実行されるブロックのステップになっている場合です。ステップとは、文、`let ... <-` の右辺、または文の中で後ろに `?` を付けたアクションのことです。後の二つは、続く節で扱います。プログラムは `main` を実行し、`main` はその文を実行し、以下同様に続きます。
 
 ```curly
 fn main(): IO<()> {
@@ -677,9 +677,75 @@ fn main(): IO<()> {
 
 > *Haskell では：* ブロックは `do` ブロック、`let x <- e` は `x <- e` であり、`pure(n)` は Haskell のプログラムでよく `return n` と書かれるものです。curly の `return` はそれとは別のものです。7 章を参照してください。
 
+### 式の中で結果を使う
+
+`let x <- action` は結果に名前を付けます。けれども、その名前が次の行で一度使われるだけで、何も語らないこともよくあります。アクションのすぐ後ろに `?` を付けると、それは文の中のどこででも、そのアクションの結果を表します。
+
+```curly
+fn measure(what: String, value: Int): IO<Int> {
+  putStrLn("measuring the ${what}")
+  pure(value)
+}
+
+fn main(): IO<()> {
+  writeFile("notes.txt", "milk\neggs\ntea\n")
+  let n = length(lines(readFile("notes.txt")?))
+  putStrLn("${show(n)} lines")
+  let area = measure("width", 3)? * measure("height", 4)?
+  putStrLn("area: ${show(area)}")
+  print(measure("volume", area * measure("depth", 2)?)?)
+}
+```
+
+```output
+3 lines
+measuring the width
+measuring the height
+area: 12
+measuring the depth
+measuring the volume
+24
+```
+
+`readFile("notes.txt")` はアクションであり、`readFile("notes.txt")?` はファイルの中身、つまり `String` です。これを含む行は、誰にも見えない名前を使った次の 2 行を縮めたものです。
+
+```text
+let text <- readFile("notes.txt")
+let n = length(lines(text))
+```
+
+`?` がするのはこれだけです。そのアクションは、それを含む文の前に置かれた `let ... <-` になります。したがって、`?` の付いたアクションはすべて、その文がほかの何かをする前に実行されます。一つの文の中では左から右へ実行され、別のアクションの引数の中にあるものが先に実行されます。出力がそれを示しています。これは、みなさんの知っている言語が呼び出しの引数を計算する順序と同じです。
+
+`?` は、空白を入れずにアクションに付けます。`readFile(path)?` のように書きます。アクションだけからなる文は、そのまま実行されるので、`?` は付けません。
+
+二つの記法は役割を分け合っています。`let x <- action` はアクションの結果全体に名前を付け、`?` はより大きな式の中で結果を使います。`let x = action()?` は受け付けられ、`let x <- action()` と同じ意味になりますが、curly は矢印で書くほうがよいと指摘します。
+
+`?` のアクションは文の前に実行されるので、アクションをときどきしか実行してはならない場所に `?` を書くとエラーになります。`&&` の右辺がそのような場所です。
+
+```curly-error
+fn exists(path: String): IO<Bool> = pure(path == "notes.txt")
+
+fn main(): IO<()> {
+  let path = ""
+  if (not(null(path)) && exists(path)?) { putStrLn("found") }
+}
+```
+
+```diagnostic
+exists.curly:5:38: error: [syntax/bind-mark-short-circuit]
+    `?` after `&&`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x <- e`
+  |
+5 |   if (not(null(path)) && exists(path)?) { putStrLn("found") }
+  |                                      ^
+```
+
+他の言語では、空のパスに対して `exists(path)` は呼び出されません。ここではどちらの場合にも実行されてしまうので、curly は意図をはっきり書くように求めます。`||` の後ろ、値として使われる `if` や `match` の分岐、リスト内包表記でも同じで、それぞれのメッセージが何を書けばよいかを示します。ただし、curly がそのような場所をすべて見分けられるわけではありません。ライブラリの演算子が右辺をときどきしか見ない場合でも、その側の `?` は必ず実行されます。
+
+> *Haskell では：* 文としての `f(g()?)` は `do { x <- g; f x }` であり、その名前は curly が作ります。
+
 ### `f()` の意味
 
-引数のない関数は、`main` のように空の丸括弧を付けて宣言し、使います。この丸括弧は何もしません。`f()` は `f` です。とくに、何かを実行するわけではありません。標準入力から 1 行を読むアクション `getLine` を `getLine()` と書くのは、アクションには丸括弧を付けるという慣習によるものにすぎません。これが実行されるのは、文であるとき、または `let ... <-` の右辺であるときです。
+引数のない関数は、`main` のように空の丸括弧を付けて宣言し、使います。この丸括弧は何もしません。`f()` は `f` です。とくに、何かを実行するわけではありません。標準入力から 1 行を読むアクション `getLine` を `getLine()` と書くのは、アクションには丸括弧を付けるという慣習によるものにすぎません。これが実行されるのは、文であるとき、`let ... <-` の右辺であるとき、または後ろに `?` が付いているときです。
 
 他の言語の経験があると、`let name = askName()` は関数を呼び出してその答えを保持するものだと思ってしまいます。実際には、アクションに別の名前を付けるだけです。curly は、これがありがちな間違いであることを知っているので、警告を出します。
 
@@ -984,6 +1050,32 @@ lift-off
 `collatz` と `stats` は純粋関数です。型に `IO` がなく、どこからでも呼び出せます。これが可能なのは、`var` がメモリセルではないからです。curly は、代入を、ブロックの残りの部分に対するその名前の新しい束縛に変換し、ループを、変数を引数とする関数に変換します。`collatz` を変換した結果は、Haskell のプログラマが手で書く再帰関数そのものであり、速さも同じです。
 
 > *Haskell では：* `collatz` は、本質的には `go start 0` であり、`go` は `go n steps | n /= 1 = go (if even n then div n 2 else 3 * n + 1) (steps + 1) | otherwise = steps` と定義されます。
+
+ループの条件は、外の世界に問い合わせることもできます。`while` の条件の中で `?` を付けたアクションは、繰り返しのたびに、その前に実行されます。
+
+```curly
+fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
+
+fn main(): IO<()> {
+  writeFile("log.txt", "")
+  var turns = 0
+  while (size("log.txt")? < 3) {
+    appendFile("log.txt", "turn ${show(turns)}\n")
+    turns = turns + 1
+  }
+  putStr(readFile("log.txt")?)
+  print(turns)
+}
+```
+
+```output
+turn 0
+turn 1
+turn 2
+3
+```
+
+`if` の条件の中では、アクションは選択の前に一度だけ実行されます。`for` の条件の中では、そこまで進んだ要素ごとに実行されます。条件がいくつもある `if` や `while` では、`?` を書けるのは最初の条件だけです。残りの条件は、それより前の条件が成り立つときにしか調べられないからです。
 
 変数はメモリセルではないので、他の言語の変数にはない規則があります。
 
@@ -1461,12 +1553,18 @@ fn number<a>(name: String, text: String): Either<String, a> where Read<a> =
 
 fn order(fields: [(String, String)]): Either<String, Order> {
   let item <- field("item", fields)
-  let q <- field("quantity", fields)
-  let quantity <- number("quantity", q)
+  let quantity <- number("quantity", field("quantity", fields)?)
   if (quantity <= 0) { return Left("nothing ordered") }
-  let p <- field("price", fields)
-  let price <- number("price", p)
+  let price <- number("price", field("price", fields)?)
   pure(Order { item, quantity, price })
+}
+
+fn quantities(orders: [[(String, String)]]): Either<String, Int> {
+  var sum = 0
+  for (let fields <- orders) {
+    sum = sum + number("quantity", field("quantity", fields)?)?
+  }
+  pure(sum)
 }
 
 fn ratio(xs: [Int]): Maybe<Int> {
@@ -1480,6 +1578,8 @@ fn main(): IO<()> {
   print(order([("item", "tea"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "two"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "0"), ("price", "3.5")]))
+  print(quantities([[("quantity", "2")], [("quantity", "3")]]))
+  print(quantities([[("quantity", "2")], [("item", "tea")], [("quantity", "x")]]))
   print(map(ratio, [[7, 2, 0], [7, 0], [7]]))
 }
 ```
@@ -1489,10 +1589,37 @@ Right (Order {item = "tea", quantity = 2, price = 3.5})
 Left "missing field: quantity"
 Left "quantity is not a number: two"
 Left "nothing ordered"
+Right 5
+Left "missing field: quantity"
 [Just 4,Nothing,Nothing]
 ```
 
-`order` は例外を使うコードのように読めますが、どのように失敗しうるかを型が正確に示している純粋関数です。それぞれの `let ... <-` は、`Left` で止まるかもしれない地点です。Rust ではこれを `?` で書きますが、この演算子は curly にはありません。
+`order` は例外を使うコードのように読めますが、どのように失敗しうるかを型が正確に示している純粋関数です。それぞれの `let ... <-` と `?` は、`Left` で止まるかもしれない地点です。`field("quantity", fields)?` は、そのフィールドがあればその文字列であり、なければ関数はそこで、`number` が呼び出される前に終わります。`quantities` では、それによってループも 2 回目の繰り返しで終わります。
+
+これは Rust の `?` に似ていて、`Either` や `Maybe` のブロックの中では同じ働きをします。しかし、同じ演算子ではありません。curly の `?` は、そのブロックを作っている種類のアクションの結果を取り出すものであり、エラーについては何も知りません。curly に Rust の `?` はありません。`IO` のブロックの中で `Maybe` や `Either` の後ろに `?` を付けても、関数を抜けることはありません。型エラーになります。
+
+```curly-error
+import Text.Read { readMaybe }
+
+fn main(): IO<()> {
+  let text = "12"
+  let n: Int = readMaybe(text)? + 1
+  print(n)
+}
+```
+
+```curly-diag
+parse.curly:5:16: error: [GHC-83865]
+    • Couldn't match type ‘Maybe’ with ‘IO’
+      Expected: IO<Int>
+        Actual: Maybe<Int>
+    curly: `readMaybe(text)` is a value of type `Maybe<Int>`, and the block is an action of another kind (`IO<Int>` is expected here). `?` takes the result of an action of the block's own kind; it does not look into a `Maybe` and leave the function. Take the value apart with `match`.
+  |
+5 |   let n: Int = readMaybe(text)? + 1
+  |                ^^^^^^^^^^^^^^
+```
+
+同じ理由で、`user?.name` は JavaScript や Kotlin のオプショナルチェイニングではありません。アクション `user` の結果のフィールド `name` です。
 
 末尾の `pure(x)` は結果を包みます。`Either` のブロックでは `Right(x)`、`Maybe` のブロックでは `Just(x)`、`IO` のブロックでは `x` をもたらすアクションです。`return` はこれまでと変わりません。関数の結果をそのままの形で与えるので、`return Left(...)` や `return Nothing` と書きます。
 
@@ -1750,8 +1877,7 @@ fn main(): IO<()> {
   print((a, b))
   let journal <- newIORef([])
   mapM_(word => modifyIORef'(journal, seen => [word, ...seen]), words("to be or not"))
-  let entries <- readIORef(journal)
-  print(reverse(entries))
+  print(reverse(readIORef(journal)?))
 }
 ```
 
@@ -1776,8 +1902,7 @@ fn transfer(amount: Int, from: TVar<Int>, to: TVar<Int>): STM<Bool> {
   let available <- readTVar(from)
   if (available < amount) { return pure(False) }
   writeTVar(from, available - amount)
-  let there <- readTVar(to)
-  writeTVar(to, there + amount)
+  writeTVar(to, readTVar(to)? + amount)
   pure(True)
 }
 
@@ -1795,8 +1920,7 @@ fn main(): IO<()> {
   let left <- readTVarIO(a)
   let moved <- readTVarIO(b)
   print((left, moved, left + moved))
-  let ok <- atomically(transfer(5000, a, b))
-  print(ok)
+  print(atomically(transfer(5000, a, b))?)
 }
 ```
 
@@ -2167,6 +2291,10 @@ path           hits   failed     mean  slowest
 | アクションの中の `return x` | `return pure(x)` | GHC が報告 |
 | `let x = x + 1` | 新しい名前、または `var` | `lint/shadowing-let` |
 | `let line = getLine()` | `let line <- getLine()` | `lint/let-call-unit` |
+| `putStrLn(getLine())` | `putStrLn(getLine()?)` | GHC が報告 |
+| `ok && check()?` | `check()?` を使う箇所を `if (ok) { ... }` で囲む | `syntax/bind-mark-short-circuit` |
+| `IO` の中で `Either` や `Maybe` に付けた `parse(s)?`、`Maybe` に対する `user?.name` | `match`、または `let ... else` | GHC が報告 |
+| `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | `a -b`, `a<b` | `a - b`, `a < b` | `syntax/prefix-minus-after-operand`, `syntax/angle-in-expression` |
 | 単独の行に置いた `{` | 前の行の末尾に置いた `{` | `syntax/brace-on-new-line` |
 | `x: int` | `x: Int` | `lint/lowercase-type` |
@@ -2175,7 +2303,8 @@ path           hits   failed     mean  slowest
 
 プログラムとして意味を持ってしまうために、どのルールでも検出できない落とし穴があります。
 
-- `f()` は `f` を実行しません。アクションが実行されるのは、ブロックの文であるとき、または `let ... <-` の右辺であるときです（6 章）。
+- `f()` は `f` を実行しません。アクションが実行されるのは、ブロックの文であるとき、`let ... <-` の右辺であるとき、または後ろに `?` が付いているときです（6 章）。
+- 文の中の `?` はすべて、その文の前に、左から右へアクションを実行します。右辺をいつも見るとは限らないライブラリの演算子であっても、そこにある `?` を止めることはありません（6 章）。
 - 末尾ブロックの中の `return` は、そのブロックを終えるのであって、周囲の関数を終えるのではありません。関数を抜けたいところでは `if` と `for` を使ってください（7 章）。
 - ジェネレータを二つ持つ `for` の中の `break` は、ループ全体を終えます（7 章）。
 - `var` には、ラムダや末尾ブロックから代入することができません。また、`var` は最初の値の型を保ち続けます（7 章）。

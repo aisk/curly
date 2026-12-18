@@ -5,8 +5,8 @@
  * context-free grammar cannot express is done by the external scanner
  * (src/scanner.c): line breaks that end a statement, the `<` that opens type
  * arguments and the `>` that closes them, the parenthesis that starts the
- * parameters of a lambda, strings with `${}`, quasi-quotes and nested block
- * comments.
+ * parameters of a lambda, the `?` that takes the result of an action,
+ * strings with `${}`, quasi-quotes and nested block comments.
  */
 
 /// <reference types="tree-sitter-cli/dsl" />
@@ -55,6 +55,7 @@ module.exports = grammar({
     $.quasi_quote_start,
     $.quasi_quote_body,
     $._yield_keyword,
+    $._bind_mark,
     $._error_sentinel,
   ],
 
@@ -608,6 +609,15 @@ module.exports = grammar({
       $.call_expression,
       $.field_expression,
       $.type_application,
+      $.bind_expression,
+    ),
+
+    // `act()?`: the result of an action.  The `?` touches what is in front
+    // of it, and no other operator character follows it, except for the dot
+    // of a field.
+    bind_expression: $ => seq(
+      field('action', $._postfix),
+      alias($._bind_mark, '?'),
     ),
 
     call_expression: $ => seq(
@@ -884,7 +894,8 @@ module.exports = grammar({
 
     _immediate_con_id: _ => token.immediate(CON_ID),
 
-    _immediate_operator: _ => token.immediate(OPERATOR),
+    // Behind a qualifier slashes are an operator, not a comment: `A.//`.
+    _immediate_operator: _ => token.immediate(prec(2, OPERATOR)),
 
     qualified_identifier: $ => seq(
       alias($._qualifier, $.module),

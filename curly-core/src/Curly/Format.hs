@@ -301,6 +301,8 @@ tokSpace ctx ws a b
   | tokOcc a `elem` [OccPrefix, OccTight] = False
   | tokOcc b == OccTight = False
   | kb == TkTightLt = False
+  -- `e?`: with a blank in front of it the `?` would be an operator
+  | kb == TkBindMark = False
   | ka == TkTick = ws
   | otherwise = case wanted of
       Just True -> True

@@ -35,12 +35,14 @@ module Curly.Emit.Monad
   , report
   , needHelper
   , fresh
+  , freshMark
   , emitExprNode
   , tokenPos
   ) where
 
 import Control.Monad (unless, when)
 import Data.Array (Array, bounds, (!))
+import qualified Data.IntMap.Strict as IM
 import qualified Data.IntSet as IS
 import qualified Data.Set as S
 import Data.Text (Text)
@@ -69,6 +71,9 @@ data EmitEnv = EmitEnv
     -- ^ in the body of a loop: what @break@ and @continue@ do
   , envAcc      :: Maybe Text
     -- ^ in the body of a collecting loop: the name of the list so far
+  , envMarks    :: IM.IntMap Text
+    -- ^ the marks whose actions have been run: the index of the @?@ token,
+    -- and the name of the result
   , envDepth    :: !Int
     -- ^ numbers the synthesized names
   , envColumns  :: !Bool
@@ -95,6 +100,7 @@ data St = St
   , stDiags   :: [Diagnostic]
   , stHelpers :: !(S.Set Text)
   , stFresh   :: !Int               -- the last number given out by 'fresh'
+  , stMark    :: !Int               -- the last number given out by 'freshMark'
   }
 
 newtype E a = E { unE :: EmitEnv -> St -> (a, St) }
@@ -120,7 +126,7 @@ modify f = E (\_ st -> ((), f st))
 -- every token; and the helper functions it used.
 runE :: EmitEnv -> E () -> ([Piece], [Diagnostic], S.Set Text)
 runE env walk =
-  let ((), st) = unE walk env (St [] IS.empty IS.empty Nothing False False [] S.empty 0)
+  let ((), st) = unE walk env (St [] IS.empty IS.empty Nothing False False [] S.empty 0 0)
       (lo, hi) = bounds (envTokens env)
       missing = [i | i <- [lo .. hi], not (IS.member i (stSeen st))]
       internal what i =
@@ -154,6 +160,14 @@ fresh :: E Int
 fresh = do
   modify (\st -> st { stFresh = stFresh st + 1 })
   stFresh <$> get
+
+-- | A name for the result of an action that is taken with @?@.  No other
+-- name of the file is the same, so that none shadows another where the code
+-- of one statement is written inside that of another.
+freshMark :: E Text
+freshMark = do
+  modify (\st -> st { stMark = stMark st + 1 })
+  (\st -> "curly'b" <> T.pack (show (stMark st))) <$> get
 
 tokenPos :: Token -> (Int, Int)
 tokenPos t = let p = spanStart (tokSpan t) in (posLine p, posCol p)

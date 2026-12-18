@@ -1,0 +1,144 @@
+[1 of 1] Compiling Marks            ( gen/Marks.hs, nothing )
+
+src/Marks.curly:12:16: error:
+    • Couldn't match type ‘[]’ with ‘IO’
+      Expected: IO Int
+        Actual: [Int]
+    • In a stmt of a 'do' block: curly'b1 <- xs
+      In the expression:
+        do curly'b1 <- xs
+           print (length curly'b1 + 1)
+      In an equation for ‘value’:
+          value xs
+            = do curly'b1 <- xs
+                 print (length curly'b1 + 1)
+   |
+12 |   print(length(xs?) + 1)
+   |                ^^
+
+src/Marks.curly:16:12: error:
+    • Couldn't match type: IO String
+                     with: [Char]
+      Expected: String
+        Actual: IO String
+    • In the first argument of ‘putStrLn’, namely ‘getLine’
+      In a stmt of a 'do' block: putStrLn getLine
+      In the expression:
+        do putStrLn getLine
+           putStrLn ("n = " <> getLine)
+   |
+16 |   putStrLn(getLine())
+   |            ^^^^^^^
+
+src/Marks.curly:17:19: error:
+    • Couldn't match type: IO String
+                     with: [Char]
+      Expected: String
+        Actual: IO String
+    • In the second argument of ‘(<>)’, namely ‘getLine’
+      In the first argument of ‘putStrLn’, namely ‘("n = " <> getLine)’
+      In a stmt of a 'do' block: putStrLn ("n = " <> getLine)
+   |
+17 |   putStrLn("n = ${getLine()}")
+   |                   ^^^^^^^
+
+src/Marks.curly:21:9: error:
+    • Couldn't match type ‘Either String’ with ‘IO’
+      Expected: IO Int
+        Actual: Either String Int
+    • In a stmt of a 'do' block: curly'b2 <- parseInt s
+      In the expression:
+        do curly'b2 <- parseInt s
+           print (curly'b2 + 1)
+           curly'b3 <- find s
+           putStrLn curly'b3.name
+           ....
+      In an equation for ‘other’:
+          other s
+            = do curly'b2 <- parseInt s
+                 print (curly'b2 + 1)
+                 curly'b3 <- find s
+                 ....
+   |
+21 |   print(parseInt(s)? + 1)
+   |         ^^^^^^^^^^
+
+src/Marks.curly:22:12: error:
+    • Couldn't match type ‘Maybe’ with ‘IO’
+      Expected: IO User
+        Actual: Maybe User
+    • In a stmt of a 'do' block: curly'b3 <- find s
+      In the expression:
+        do curly'b2 <- parseInt s
+           print (curly'b2 + 1)
+           curly'b3 <- find s
+           putStrLn curly'b3.name
+           ....
+      In an equation for ‘other’:
+          other s
+            = do curly'b2 <- parseInt s
+                 print (curly'b2 + 1)
+                 curly'b3 <- find s
+                 ....
+   |
+22 |   putStrLn(find(s)?.name)
+   |            ^^^^^^
+
+src/Marks.curly:23:11: error:
+    • Couldn't match type ‘Maybe’ with ‘IO’
+      Expected: IO String
+        Actual: Maybe String
+    • In a stmt of a 'do' block: x <- lookup s [("a", "b")]
+      In the expression:
+        do curly'b2 <- parseInt s
+           print (curly'b2 + 1)
+           curly'b3 <- find s
+           putStrLn curly'b3.name
+           ....
+      In an equation for ‘other’:
+          other s
+            = do curly'b2 <- parseInt s
+                 print (curly'b2 + 1)
+                 curly'b3 <- find s
+                 ....
+   |
+23 |   let x = lookup(s, [("a", "b")])?
+   |           ^^^^^^^^^^^^^^^^^^^^^^
+
+src/Marks.curly:27:25: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘IO b0’
+    • In a stmt of a 'do' block: curly'b4 <- count
+      In the expression:
+        do curly'b4 <- count
+           curly'b4 + x
+      In an equation for ‘plain’:
+          plain x
+            = do curly'b4 <- count
+                 curly'b4 + x
+   |
+27 | fn plain(x: Int): Int = count()? + x
+   |                         ^^^^^^^^^^^^^
+
+src/Marks.curly:27:36: error:
+    • Couldn't match expected type ‘IO b0’ with actual type ‘Int’
+    • In the second argument of ‘(+)’, namely ‘x’
+      In a stmt of a 'do' block: curly'b4 + x
+      In the expression:
+        do curly'b4 <- count
+           curly'b4 + x
+   |
+27 | fn plain(x: Int): Int = count()? + x
+   |                                    ^
+
+src/Marks.curly:30:12: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the first argument of ‘putStrLn’, namely ‘curly'b5’
+      In a stmt of a 'do' block: putStrLn curly'b5
+      In the expression:
+        do curly'b5 <- count
+           putStrLn curly'b5
+   |
+30 |   putStrLn(count()?)
+   |            ^^^^^^^^

@@ -342,3 +342,68 @@ let d = (f(x))
         (identifier)
         (arguments
           (identifier))))))
+
+================================================================================
+A `?` that is an operator
+================================================================================
+
+let a = x ?? y
+let b = m ?. name
+let c = m?.Name
+let d = x?+1
+let e = (?)(x, y)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (constructor)))
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (operator)
+      (integer)))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (parenthesized_operator
+        (operator))
+      (arguments
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Slashes behind a qualifier are an operator
+================================================================================
+
+let twice = once A.// more // and this is a comment
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (identifier)
+      (qualified_operator
+        (module)
+        (operator))
+      (identifier)))
+  (line_comment))

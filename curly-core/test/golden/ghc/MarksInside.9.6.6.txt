@@ -1,0 +1,2 @@
+src/MarksInside.curly:4:25-4:27 error GHC-39999 | • No instance for ‘Num FilePath’ arising from the literal ‘42’
+src/MarksInside.curly:8:9-8:15 error GHC-39999 | • No instance for ‘Foldable IO’ arising from a use of ‘length’

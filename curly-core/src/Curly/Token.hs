@@ -77,6 +77,7 @@ data TokenKind
   | TkComma
   | TkSemi           -- ^ explicit or automatic (see 'tokAuto')
   | TkSpread         -- ^ @...@ after @{@, @[@ or a comma
+  | TkBindMark       -- ^ a @?@ that touches the operand in front of it: the result of that action
   | TkError          -- ^ characters that cannot start a token
   | TkEOF            -- ^ end of input; carries the final trivia
   deriving (Eq, Ord, Show, Enum, Bounded)

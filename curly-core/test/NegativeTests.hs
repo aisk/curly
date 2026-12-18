@@ -370,6 +370,41 @@ cases =
   , only "syntax/haskell-syntax" 1 1 "{- a header -}\nfn f(x: Int): Int = x\n"
   , only "syntax/haskell-syntax" 1 23 "fn f(x: Int): Int = x {- end -}\n"
   , among "syntax/haskell-syntax" 3 3 "fn f(x: Int): Int {\n  let y = x\n  {- add\n     one -}\n  y + 1\n}\n"
+  , only "syntax/bind-mark-branch" 2 19 "fn f(c) {\n  print(if (c) g()? else 0)\n}\n"
+  , only "syntax/bind-mark-branch" 2 26 "fn f(c) {\n  print(if (c) 0 else g()?)\n}\n"
+  , only "syntax/bind-mark-branch" 2 32 "fn f(c) {\n  print(match (c) { True -> g()?; False -> 0 })\n}\n"
+  , only "syntax/bind-mark-branch" 2 24 "fn f(c) {\n  let v <- h(if (c) g()? else 0)\n  print(v)\n}\n"
+  , only "syntax/bind-mark-short-circuit" 2 15 "fn f(a) {\n  if (a && g()?) { h() }\n}\n"
+  , only "syntax/bind-mark-short-circuit" 2 20 "fn f(a) {\n  let v = a || (g()?)\n  print(v)\n}\n"
+  , only "syntax/bind-mark-short-circuit" 2 22 "fn f(a) {\n  print(a && b || g()? && c)\n}\n"
+  , only "syntax/bind-mark-short-circuit" 2 19 "fn f(a) {\n  print(a P.&& g()?)\n}\n"
+  , only "syntax/bind-mark-condition" 2 13 "fn f(a) {\n  if (a, g()?) { h() }\n}\n"
+  , only "syntax/bind-mark-condition" 2 42 "fn f(a) {\n  if (let Just(x) = a, let Just(y) = g(x)?) { h(y) }\n}\n"
+  , only "syntax/bind-mark-condition" 2 16 "fn f(a) {\n  while (a, g()?) { h() }\n}\n"
+  , only "syntax/bind-mark-condition" 3 13 "fn f(x) {\n  match (x) {\n    n | g(n)? -> h()\n    _ -> pure(())\n  }\n}\n"
+  , only "syntax/bind-mark-condition" 2 19 "fn f(x) {\n  print(if (x, g()?) 1 else 2)\n}\n"
+  , only "syntax/bind-mark-comprehension" 2 14 "fn f(xs) {\n  print([g(x)? | let x <- xs])\n}\n"
+  , only "syntax/bind-mark-comprehension" 2 26 "fn f(xs) {\n  print([x | let x <- g()?])\n}\n"
+  , only "syntax/bind-mark-whole" 2 6 "fn f() {\n  g()?\n}\n"
+  , only "syntax/bind-mark-whole" 2 6 "fn f() {\n  g()?\n  h()\n}\n"
+  , only "syntax/bind-mark-whole" 2 13 "fn f() {\n  return g()?\n}\n"
+  , only "syntax/bind-mark-whole" 1 13 "fn f() = g()?\n"
+  , only "syntax/bind-mark-whole" 1 18 "let f = x => g(x)?\n"
+  , only "syntax/bind-mark-whole" 2 23 "fn f() {\n  let v = if (c) { g()? } else { 0 }\n  print(v)\n}\n"
+  , only "syntax/bind-mark-whole" 2 13 "fn f(c) {\n  if (c) g()? else h()\n}\n"
+  , only "syntax/bind-mark-outside-block" 1 12 "let v = g()?\n"
+  , only "syntax/bind-mark-outside-block" 1 14 "let v = h(g()?) + 1\n"
+  , only "syntax/bind-mark-outside-block" 2 16 "instance Default<T> {\n  let def = g()?\n}\n"
+  , only "syntax/bind-mark-outside-block" 2 17 "fn f() {\n  let q = [| g()? |]\n  print(q)\n}\n"
+  , only "syntax/bind-mark-outside-block" 2 14 "fn f() {\n  print($(g()?))\n}\n"
+  , only "syntax/bind-mark-operand" 2 22 "fn f(x) {\n  print(when(x) { y }?)\n}\n"
+  , only "syntax/bind-mark-operand" 2 22 "fn f(x) {\n  print(Con { a = x }?)\n}\n"
+  , only "syntax/bind-mark-operand" 2 38 "fn f(xs) {\n  print(for (let x <- xs) { yield x }?)\n}\n"
+  , only "syntax/bind-mark-whole" 2 21 "fn f(c) {\n  let v = if (c) g()? else 0\n  print(v)\n}\n"
+  , only "syntax/action-in-let" 2 25 "fn f(c) {\n  let v = if (c) { h(g()?) } else { 0 }\n  print(v)\n}\n"
+  , only "syntax/ternary" 2 12 "fn f(c) {\n  let x = c? 1 : 2\n  x\n}\n"
+  , only "syntax/ternary" 2 14 "fn f(c) {\n  let x = g()? h\n  x\n}\n"
+  , only "syntax/ternary" 2 13 "fn f() {\n  print(f() ?)\n}\n"
   , only "syntax/expected-declaration" 1 1 "struct P { x: Int }\n"
   , only "syntax/expected-declaration" 1 1 "impl T for Int { }\n"
   ]
@@ -401,7 +436,24 @@ wording =
   , ("let v = xs[0]\n", "syntax/juxtaposition", "`xs !! i`")
   , ("let v = match (x) { A -> 1, B -> 2 }\n", "syntax/unexpected-token", "line breaks or `;`")
   , ("let v = !a\n", "syntax/expected-expression", "`not(x)`")
-  , ("fn f(): IO<Int> {\n  var x <- pure(1)\n  pure(x)\n}\n", "syntax/variable-bind", "`let first <- …`, and write `var x = first`")
+  , ("fn f(): IO<Int> {\n  var x <- pure(1)\n  pure(x)\n}\n", "syntax/variable-bind", "`var x = act()?`")
+  , ("fn f(x) {\n  let Just(y) <- x else { return 1 }\n  y\n}\n", "syntax/bind-else", "`let P = act()? else { \8230 }`")
+  , ("let x = c ? 2 : 3\n", "syntax/ternary", "`?` touches it: `f()?`")
+  , ("fn f(c) {\n  let x = c? 1 : 2\n  x\n}\n", "syntax/ternary", "`if (c) a else b`")
+  , ("fn f(c) {\n  print(if (c) g()? else 0)\n}\n", "syntax/bind-mark-branch", "would run before the choice is made")
+  , ("fn f(c) {\n  print(match (c) { True -> g()?; False -> 0 })\n}\n", "syntax/bind-mark-branch", "Make the `match` a statement")
+  , ("fn f(a) {\n  let v = a || (g()?)\n  print(v)\n}\n", "syntax/bind-mark-short-circuit", "`?` after `||`")
+  , ("fn f(a) {\n  if (a, g()?) { h() }\n}\n", "syntax/bind-mark-condition", "Nest a second `if`")
+  , ("fn f(x) {\n  match (x) {\n    n | g(n)? -> h()\n    _ -> pure(())\n  }\n}\n", "syntax/bind-mark-condition", "take the result before the `match`")
+  , ("fn f(xs) {\n  print([g(x)? | let x <- xs])\n}\n", "syntax/bind-mark-comprehension", "`let ys <- for (\8230) { yield \8230 }`")
+  , ("fn f() {\n  g()?\n  h()\n}\n", "syntax/bind-mark-whole", "a statement runs its action as it is, remove the `?`")
+  , ("fn f() {\n  return g()?\n}\n", "syntax/bind-mark-whole", "write `return e`")
+  , ("fn f() = g()?\n", "syntax/bind-mark-whole", "the result here is the action itself")
+  , ("fn f(c) {\n  let v = if (c) g()? else 0\n  print(v)\n}\n", "syntax/bind-mark-whole", "use `<-`, and remove the `?`")
+  , ("let v = g()?\n", "syntax/bind-mark-outside-block", "this definition is not in one")
+  , ("fn f() {\n  let q = [| g()? |]\n  print(q)\n}\n", "syntax/bind-mark-outside-block", "a quotation or a splice")
+  , ("fn f(x) {\n  print(when(x) { y }?)\n}\n", "syntax/bind-mark-operand", "`(f(a) { \8230 })?`")
+  , ("fn f(c) {\n  let v = if (c) { h(g()?) } else { 0 }\n  print(v)\n}\n", "syntax/action-in-let", "takes the result of an action with `?`")
   , ("fn f(n: Int): Int {\n  for (let i = 0; i < n; i++) { return i }\n  0\n}\n", "syntax/for-generator", "`for (let i <- [0 .. n - 1]) { … }`")
   , ("fn f(xs: [Int]): Int {\n  for x in xs { return x }\n  0\n}\n", "syntax/missing-let", "`for (let x <- xs) { … }`, with parentheses")
   , ("# a header\nlet x = 1\n", "syntax/hash-comment", "a comment starts with `//`")
@@ -440,7 +492,22 @@ wording =
 -- Inputs that look like the cases above and are accepted.
 accepted :: [(String, Text)]
 accepted =
-  [ ("`const` is a function of the Prelude", "let k = const(1, 2)\nlet c = const\nfn f(const) = const\n")
+  [ ("a mark in arguments, operands, pipes and literals", "fn f(p) {\n  print(g(h()?, k(p)?) + m()? |> n(o()?))\n  print([a()?, b()?], (c()?, d()?), [e()? .. 9], (i()? : Int), (j()?))\n  print(P { x = a()? }, { ...p, x = b()? }, \"${c()?} and ${d()?}\")\n}\n")
+  , ("a mark on a name, a field, a call of a result and a mark", "fn f(x) {\n  print(x? + x.y? + g()?.z + g()?(1) + (g()?)?)\n  print(g()?\n    .z)\n}\n")
+  , ("a mark before the first `&&` or `||`", "fn f(a) {\n  print(g()? && a || a)\n}\n")
+  , ("a mark in the condition of a statement `if` and the scrutinee of a statement `match`", "fn f() {\n  if (g()?) { h() }\n  match (k()?) {\n    0 -> h()\n    _ -> pure(())\n  }\n}\n")
+  , ("a mark in a branch that is a statement, and in `else if`", "fn f() {\n  if (g()?) h(k()?) else if (m()?) h(n()?) else h(0)\n  match (k()?) {\n    0 -> h(n()?)\n    _ -> pure(())\n  }\n}\n")
+  , ("a mark in the condition of an `if` and the scrutinee of a `match` inside an expression", "fn f() {\n  print(if (g()?) 1 else 2)\n  print(match (k()?) { 0 -> 1; _ -> 2 })\n}\n")
+  , ("a mark in a branch that is a block", "fn f(c) {\n  let v <- if (c) { pure(g()? + 1) } else { pure(0) }\n  print(v)\n}\n")
+  , ("a mark in the first condition of `if` and `while`", "fn f() {\n  if (let Just(x) = m()?, x > 0) { h(x) }\n  while (g()?, k) { h(1) }\n}\n")
+  , ("marks in the generators and conditions of `for`", "fn f() {\n  for (let x <- g()?, k(x)?, let y = m(x)?, let z <- n(y)?) { h(z) }\n}\n")
+  , ("a mark on the right side of a definition, a variable and an assignment", "fn f(m) {\n  let (a, b) = g()?\n  let c <- h(k()?)\n  var x = g()?\n  x = h(g()?)?\n  let Just(n) = m()? else { return pure(0) }\n  return pure(a + b + c + x + n)\n}\n")
+  , ("a mark under `return` and `yield`", "fn f(xs) {\n  let ys <- for (let x <- xs) { yield g(h(x)?) }\n  return k(m()?, ys)\n}\n")
+  , ("a mark in the body of a function, of a lambda and of a method", "fn f(x) = g(h(x)?)\nlet k = x => g(h(x)?)\nlet m = (x, y) => { g(h(x)?, y) }\nclass C<a> { fn c(x: a): IO<Int> = g(h(x)?) }\ninstance C<Int> { fn c(x) = g(k(x)?) }\n")
+  , ("marks in the arms of a function that is a `match`", "fn f(x) = match (x) {\n  0 -> g(h()?)\n  _ -> g(k()?)\n}\n")
+  , ("a mark in the block of a list comprehension's lambda", "fn f(xs) {\n  print([x | let x <- xs, x > 0])\n  forM_(xs) { x => print(g(x)?) }\n}\n")
+  , ("`?` in operators", "let a = p?.Name\nlet b = p ?. x\nlet c = a ?? b\nlet d = o .:? \"k\"\nlet e = xs ^? l\nlet g = o ?~ 1\nlet h = (?)\nlet i = a M.? b\n")
+  , ("`const` is a function of the Prelude", "let k = const(1, 2)\nlet c = const\nfn f(const) = const\n")
   , ("a Unicode operator", "fn (\8853)(a, b) = a + b\nlet y = 1 \8853 2\n")
   , ("a prefix operator in a declaration head", "data (:*:)<a, b> { a :*: b }\ntype (<~)<a, b> = (b) -> a\nclass (<:)<a, b> { fn up(x: a): b }\n")
   , ("negative literals in patterns", "fn h((-1, [-2, -3])) = 1\nfn g((-1)) = 1\n")

@@ -218,7 +218,7 @@ behind `curly-lsp` know nothing of each other.
 The TextMate grammar knows comments (with documentation comments and nested
 block comments), pragmas, attributes, string, character and number literals,
 keywords, the name after `fn`, capitalised names, module qualifiers,
-operators and quasi-quotes. It does not tell types from constructors, and identifiers are
+operators, the `?` that takes the result of an action, and quasi-quotes. It does not tell types from constructors, and identifiers are
 taken to be ASCII. VS Code does not read tree-sitter grammars, so this
 grammar stays the one the extension uses; the tree-sitter grammar below is
 for the editors that do.
@@ -249,6 +249,10 @@ the same rules:
   them each `>` closes one list: the two of `IO<Maybe<Int>>` are two tokens.
 - A `(` starts the parameters of a lambda if `=>` follows its closing
   parenthesis. The scanner reads ahead to find out.
+- A `?` that touches the expression in front of it takes the result of an
+  action (`bind_expression`), if no other symbol follows it; in `f()?.name`
+  it is followed by the dot of a field. Any other `?` is part of an
+  operator.
 - Strings with `${}` and `"""` strings, quasi-quotes, and `/* */`
   comments, which nest.
 
@@ -266,13 +270,16 @@ tracked `.curly` file and every `curly` block of
 [docs/language.md](../docs/language.md) and of
 [docs/tutorial/en.md](../docs/tutorial/en.md) that `curly check --lint=off`
 accepts, and fails if a tree has an `ERROR` or a `MISSING` node. At the
-time of writing that is 100 of the 101 files (the one left out is a test of
-the lexer that `curly check` rejects) and all 62 blocks, and all of them
+time of writing that is 115 of the 116 files (the one left out is a test of
+the lexer that `curly check` rejects) and all 67 blocks, and all of them
 parse cleanly. `node test/compare-cst.js` goes further: it counts the nodes
 of `curly check --dump-cst` by kind and compares them with the counts of the
 corresponding nodes of the tree-sitter tree, which shows where the two
 parsers read a construct differently without either reporting an error. The
-counts agree for these sources and for the tests of the corpus.
+counts agree for these sources and for the tests of the corpus, with one
+exception: in `curly-core/test/golden/fmt/yield.curly` a loop that is an
+argument of a call and starts with a tuple pattern, `f(for (let (a, b) <- xs)
+{ … })`, is read as a call of a function named `for`.
 
 What the tree does not get right, or only roughly:
 

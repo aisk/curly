@@ -258,10 +258,17 @@ withoutTranslation place ls
       | otherwise = (shown, inner)
     doLabel = "In a stmt of a 'do' block:"
 
-    named l = selectors (unqualified (foldl (\t (name, what) -> T.replace ("‘" <> name <> "’") what (T.replace ("a use of ‘" <> name <> "’") what t)) l
+    -- ‘curly'b3’: the name of a result that was taken with `?`
+    results t = case T.breakOn "‘curly'b" t of
+      (before, after)
+        | T.null after -> t
+        | (digits, more) <- T.span (`elem` ['0' .. '9']) (T.drop 8 after), not (T.null digits), Just rest <- T.stripPrefix "’" more ->
+            fromMaybe before (T.stripSuffix "a use of " before) <> "the result of a `?`" <> results rest
+        | otherwise -> before <> T.take 8 after <> results (T.drop 8 after)
+    named l = selectors (unqualified (results (foldl (\t (name, what) -> T.replace ("‘" <> name <> "’") what (T.replace ("a use of ‘" <> name <> "’") what t)) l
       [ ("curly'for", "a `for` loop"), ("curly'while", "a `while` loop")
       , ("curly'set", "an assignment"), ("curly'join", "the rest of the block"), ("curly'var", "a variable")
-      , ("curly'yield", "a `yield`"), ("curly'collect", "the list of a loop") ]))
+      , ("curly'yield", "a `yield`"), ("curly'collect", "the list of a loop") ])))
     unqualified t = case T.breakOn "Curly." t of
       (before, after)
         | T.null after -> t

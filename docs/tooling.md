@@ -277,7 +277,8 @@ The style:
   does: none inside `( )`, `[ ]` and `< >`, one inside `{ }`; none between a
   function, a constructor or a type and its `(` or `<`; none before `,` and
   `;`; `x: T` for the annotation of a parameter, a result, a binding and a
-  field, ` : ` in `(e : T)`.
+  field, ` : ` in `(e : T)`; none in front of the `?` that takes the result
+  of an action, which is never moved to the next line.
 - Operators keep the blanks that give them their meaning. `a - b`, `-x`,
   `r.field` and `f . g` are different tokens to curly depending on the
   blanks around them, so a blank next to one of these symbols is never added
@@ -671,6 +672,11 @@ looks like this (the two long pragmas are shortened):
   misspelt type is reported where you wrote it. After such a place the
   physical line numbers of the generated file no longer equal the source
   line numbers; the mapped ones still do.
+- An action with a `?` becomes a statement in front of the one it is in,
+  `curly'b1 <- action`, with a name that is counted through the file. The
+  action keeps its place in the source, and the name stands where the action
+  was; in front of the dot of a field it is in parentheses, whose closing
+  one stands where the `?` was.
 - Loops, assignments and some uses of `return` become calls of small
   functions that stand at the end of the file, each with its signature and an
   `INLINE` pragma: `curly'for`, `curly'while`, `curly'join`, `curly'set`,
@@ -773,7 +779,7 @@ syntax error.
 | L12 | `pure-block-statement` | info | an expression statement that is not the last statement of the body block of a function with inline annotations, when the block has no `let p <- e` and the result type is not a type application (`IO<()>`, `m<a>`) or a type variable: a block in a pure function is a `let ... in`. Also an expression statement in the body of a `for` or `while` of such a function: its value is thrown away |
 | L14 | `pun-in-trailing-block` | warning | `p { age }`: a trailing block that passes `age` to `p`, not a record update |
 | L16 | `constraint-in-return-type` | warning | `=>` at the top of an inline result type: constraints go in the `where` clause |
-| L17 | `glued-operator` | warning | an operator that starts with `=>`, `->`, `<-` or `=`, as in `x=>-x`, and is neither defined in the file nor a well-known one: a space is probably missing |
+| L17 | `glued-operator` | warning | an operator that starts with `=>`, `->`, `<-` or `=`, as in `x=>-x`, or with a `?` that touches the operand in front of it, as in `f()?+1`, and is neither defined in the file nor a well-known one: a space is probably missing |
 | L18 | `no-exports` | warning | a module with a header, other than `Main`, that has declarations and exports nothing; a module with an instance is left alone |
 | L19 | `curried-call` | info | `g(a)(b)`, which is `g(a, b)` |
 | L20 | `piped-division` | warning | `n \|> div(2)`, which is `div(2, n)` because the piped value comes last; also with `mod`, `quot`, `rem`, `divMod`, `quotRem`, `shiftL` and `shiftR` |
@@ -783,7 +789,9 @@ syntax error.
 | L24 | `lowercase-type` | warning | a type variable with the name of a well-known type in another language, such as `int`, `string` or `bool`: the type is `Int`, `String`, `Bool` |
 | L25 | `literal-guard` | warning | a guard that is a literal, `0 \| 1 -> e`: several patterns for one branch are separated by commas, `0, 1 -> e` |
 | L26 | `loop-without-yield` | warning | a loop whose list is used, `let ys = for (…) { … }`, and no `yield` in its body belongs to it: the list is always empty |
-| L27 | `loop-as-comprehension` | info | a `for` whose list is used and whose body is one `yield`, `for (let x <- xs, x > 0) { yield x * x }`: the list comprehension `[x * x \| let x <- xs, x > 0]` says the same |
+| L27 | `loop-as-comprehension` | info | a `for` whose list is used and whose body is one `yield`, `for (let x <- xs, x > 0) { yield x * x }`: the list comprehension `[x * x \| let x <- xs, x > 0]` says the same. A body with a `?` is left alone |
+| L28 | `bind-mark-let` | info | `let x = e?`, with a variable on the left: it is `let x <- e`, and `<-` is the notation for naming the whole result of an action |
+| L29 | `bind-mark-pattern` | warning | `let Just(x) = e?`, with a pattern that can fail and no `else`: the pattern is checked where its names are used, as in every `let p = …`; `let Just(x) <- e` stops the block, and `else { … }` says what to do |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression, a definition or an assignment: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-` or `!` on a new line: not a binary operator |
 
@@ -857,7 +865,7 @@ comments and editor integrations should rely on. They fall into families:
 | Family | Reported by | Examples |
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/string-gap` (a `\` at the end of a line of a `"""` string without the `\` that ends the gap), `lex/cpp-directive`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop) |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), the rules for a `?` that takes the result of an action where it cannot: `syntax/bind-mark-short-circuit` (behind `&&` or `\|\|`), `syntax/bind-mark-branch` (in a branch of an `if` or a `match` inside an expression), `syntax/bind-mark-condition` (in a later condition, or in a guard), `syntax/bind-mark-comprehension`, `syntax/bind-mark-whole` (`e?` as a whole statement, result or body), `syntax/bind-mark-outside-block` (in a `let` that is not in a block, in a quotation or a splice), `syntax/bind-mark-operand` (behind a trailing block, a record construction or a loop without parentheses), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop) |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
@@ -924,6 +932,9 @@ The hints, by their identifiers:
 | Hint | When |
 |---|---|
 | `hint/let-bind` | a mismatch between `m a` and `a` at a variable bound with `let x = action()`: the action was named, not run (`let x <- action()`) |
+| `hint/bind-mark-missing` | a mismatch between `m a` and `a` at a call that is an argument or an operand, `putStrLn(getLine())`, also in `${…}`: `getLine()?` runs the action there and gives its result |
+| `hint/bind-mark-value` | a mismatch at `e?` where `e` is no action: there is nothing to run, the `?` goes |
+| `hint/bind-mark-monad` | a mismatch at `e?` where `e` is a `Maybe` or an `Either` and the block is of another kind, such as `IO`: a `?` does not look into the value and leave the function, the value is taken apart with `match`; `m?.name` is no optional chaining |
 | `hint/empty-call` | a function where a value is expected, at a call with empty parentheses such as `f()` |
 | `hint/field-access` | no `HasField` instance at `e.x`: a method call in the manner of `xs.map(f)`, or a field the type does not have |
 | `hint/operator-name` | an operator that is not in scope and has another name in Haskell: `!=`, `===`, `&&&`, ... |
@@ -949,7 +960,7 @@ The hints, by their identifiers:
 | `hint/if-without-else` | a value as the block of an `if` without `else`, which is a statement and has no value |
 | `hint/ambiguous-field` | an update of a field whose name two record types in scope share: GHC warns (`-Wambiguous-fields`), or rejects it where no signature gives the type |
 | `hint/block-value` | a plain value as the last statement of a block that is an action: `pure(e)` |
-| `hint/pure-block` | an expression statement that is not the last one in a block that is not an action |
+| `hint/pure-block` | an expression statement that is not the last one in a block that is not an action; a `?` in a function that is not an action |
 | `hint/tuple-pattern` | a pattern with several parts for a constructor that has one field, `Just(a, b)` for `Just((a, b))` |
 | `hint/where-constraint` | GHC's advice to add a constraint to the context of a signature: of a `fn` or a `let` it goes in a `where` clause after the result type |
 | `hint/import-constructors` | a constructor that is not in scope while the import list names its type: the constructors and fields come with `T(..)` |
@@ -1125,7 +1136,14 @@ A mismatch between the whole list and the place where the loop stands (a
 function that is declared to give a `[String]` and yields numbers, a loop
 where a number is expected) is reported at the `for` or `while` of the loop.
 In the text of a message, `curly'yield` is shown as a `yield` and
-`curly'collect` as the list of a loop. An entry of an `export { ... }` list that GHC does not accept
+`curly'collect` as the list of a loop.
+
+The result of an action that is taken with `?` has a name in the translation,
+`curly'b1`, `curly'b2` and so on, and a statement of its own in front of the
+statement of the source. A message about the action or about its result is
+reported at the action, `readFile(p)` in `readFile(p)?`; the items of the
+context that quote the added statement are left out, and where the name
+stands in the text of a message it is shown as the result of a `?`. An entry of an `export { ... }` list that GHC does not accept
 is reported at the entry.
 
 ### Patterns that are not matched
@@ -1205,7 +1223,7 @@ syntax tree; the first three work on files with syntax errors:
   further down is not offered, a name bound twice is offered once. The
   place decides the kind: types behind a `:`, in a type argument and in a
   `where` constraint, constructors in a pattern, fields behind the dot of a
-  record, nothing in a comment, in the text of a string or where a new name
+  record or of the result of an action (`load(p)?.`), nothing in a comment, in the text of a string or where a new name
   is being written. It works in a file with syntax errors: the cursor
   usually is in one. It does not know what an import without a list brings
   into scope, nor the Prelude; that takes
@@ -1613,6 +1631,8 @@ curly'join curly'k curly'f = curly'f curly'k
   such loop of the file. `yield e` is `case curly'yield curly'acc1 (e) of
   !curly'acc1 -> ...`, which puts the value in front, and the end of the
   loop is `curly'collect curly'acc1`, which turns the list round.
+- The result of an action taken with `?` is `curly'b1 <- action` on a line
+  of its own in front of the statement that uses `curly'b1`.
 - Nothing is rewritten into another expression: a `for` that could be a
   `foldl'` is still the `curly'for` of the plain translation. The text is
   the same program token for token, which is what the check below relies on.

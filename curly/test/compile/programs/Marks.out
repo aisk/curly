@@ -1,0 +1,103 @@
+1
+2
+exists
+(5,2)
+2
+Right 3
+Left "empty line"
+Left "no field n in \"m=2\""
+Left "not a number: x"
+Right 11
+3
+9
+0
+4
+[3,2,0]
+5
+  run a
+  run c
+  run b
+  run d
+24
+  run x
+  run y
+-4
+  run log
+  run level
+  run update
+Config {log = "l", level = 8}
+  run s1
+  run s2
+one and two
+  run e1
+  run e3
+[1,2,3]
+  run t1
+  run t2
+('a',True)
+  run lo
+  run hi
+[1,2,3,4]
+  run typed
+  run negated
+-1
+srv.log
+  run function
+42
+6
+  run negative
+negative
+  run negative
+  run zero
+positive
+  run then
+1
+700
+  run else
+2
+small or none
+  run else
+2
+small or none
+7
+9
+100
+-2
+8
+  run dirs
+  run a list of 2
+  run a list of 1
+["b.txt:6","c.txt:0"]
+9
+  run double
+  run double
+13
+  run item
+2
+  run item
+3
+  run just
+(5,0)
+10
+nothing
+ab
+4
+(0,11,1)
+11
+["a0","b1","x2","y3","4"]
+2
+-2
+True
+False
+(3,7)
+Just 3
+Nothing
+12
+9
+0
+3
+Just (Just 5)
+13
+  run whole
+  run strict
+(3,2,17,18)

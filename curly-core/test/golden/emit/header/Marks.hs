@@ -1,0 +1,328 @@
+{-# LINE 1 "Marks.curly" #-}
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns -Wno-name-shadowing #-}{ import qualified Data.Foldable as Curly; import qualified Data.List as Curly (reverse); import qualified Data.Monoid as Curly; import qualified Control.Applicative as Curly;
+
+
+import Control.Concurrent.STM ( STM, TVar, atomically, newTVarIO, readTVar, writeTVar);
+import Control.Monad ( forM_);
+import Control.Monad.State ( State, StateT, evalState, evalStateT, get, lift, modify, put);
+import Data.Char ( isDigit);
+import Data.IORef ( IORef, newIORef, readIORef, writeIORef);
+import qualified Data.Map as Map;
+import Data.Maybe ( fromMaybe); say :: forall a. String -> a -> IO a;
+
+
+   say    name          value = do {
+  putStrLn("  run " ++ name);
+  pure value
+}; pop :: forall a. IORef [a] -> IO (Maybe a);
+
+
+   pop    queue = do {
+      xs <- readIORef queue;
+  case  (xs) of {
+    [] -> pure Nothing;
+    (x :   more) -> do {
+      writeIORef queue  more;
+      pure(Just x)
+    }
+  }
+}; left :: forall a. IORef [a] -> IO Int;
+
+   left    queue                       = fmap length (readIORef queue);
+
+
+type Files = Map.Map String  String; doesFileExist :: Files -> String -> IO Bool;
+
+   doesFileExist files         path                    = pure(Map.member path  files); readFile' :: Files -> String -> IO String;
+
+   readFile' files         path                      = pure(Map.findWithDefault ""  path  files);
+
+
+
+data Config = Config      { log::String, level::Int } deriving stock (Show); readLine :: IORef [String] -> IO String;
+
+   readLine input                               = do {    curly'b1 <-pop input; pure (fromMaybe "" curly'b1) }; parse :: String -> IO Int;
+
+   parse s                   = pure(length(words s)); load :: String -> IO Config;
+
+   load path                      = pure Config { log = path ++ ".log", level = 2 }; first :: IORef [String] -> Files -> IO ();
+
+   first input                   files = do {
+   curly'b2 <-readLine input; curly'b3 <- parse curly'b2; print curly'b3;
+      curly'b4 <-readLine input; let { n = length curly'b4 + 1 };
+
+      cfg <-load "app";
+curly'b5 <- doesFileExist files cfg.log; if (curly'b5) then do { putStrLn "exists" } else Curly.pure ();
+  print (n, cfg.level)
+}; field :: String -> String -> Either String String;
+
+
+
+   field name          line                                  =
+  case  (lookup
+    name
+    [(k, drop 1  v ) |     w <- words line,      (k, v) <- [break (\c -> c == '=') w]]) of {
+
+    Just v  -> Right v;
+    Nothing -> Left("no field " ++ name ++ " in " ++ show line)
+  }; number :: String -> Either String Int;
+
+   number s                               =
+  if (not(null s)  && all isDigit  s ) then Right (read s) else Left ("not a number: " ++ s); total :: [String] -> Int -> Either String Int;
+
+   total rows            limit = (case
+            0 of { !sum -> curly'join (curly'var sum (\ !sum ->
+
+
+
+
+
+  pure sum)) (\curly'k1 -> curly'for rows (\l curly'next2 -> curly'var sum (\ !sum -> if (null l) then Left "empty line" else do { curly'b6 <- field "n" l; curly'b7 <- number curly'b6; case curly'set sum (sum + curly'b7) of { !sum -> if (sum > limit) then curly'k1 sum else curly'next2 sum } })) (\ !sum -> curly'k1 sum) sum) }
+);
+
+
+type Handle = IORef [String]; hIsEOF :: Handle -> IO Bool;
+
+   hIsEOF h                    = fmap null (readIORef h); hGetLine :: Handle -> IO String;
+
+   hGetLine h                      = readLine h; count :: Handle -> IO Int;
+
+   count h = (case
+          0 of { !n -> curly'while (\curly'next1 -> curly'var n (\ !n -> do {
+  curly'b8 <-hIsEOF h; if (not curly'b8) then do { curly'b9 <- hGetLine h; case curly'set n (n + length curly'b9) of { !n -> curly'next1 n } } else
+  pure n })) n }
+); sizes :: Files -> [String] -> IO [Int];
+
+
+   sizes files         paths = do {
+      found <- case [] of { !curly'acc1 -> curly'for paths (\p curly'next1 -> curly'var curly'acc1 (\ !curly'acc1 -> do { curly'b10 <- doesFileExist files p; if curly'b10 then do {
+           curly'b11 <-readFile' files  p; case curly'yield curly'acc1 (length (lines curly'b11)) of { !curly'acc1 -> curly'next1 curly'acc1 } } else curly'next1 curly'acc1 })) (\ !curly'acc1 -> Curly.pure (curly'collect curly'acc1)) curly'acc1 };
+
+  pure found
+}; minus :: Int -> Int -> Int;
+
+
+
+
+   minus a       b            = a - b; order :: IO ();
+
+   order = do {
+curly'b12 <- say "a" 1; curly'b13 <- say "c" 2; curly'b14 <- say "b" (curly'b13 * 10); curly'b15 <- say "d" 3; let { n = curly'b12 + curly'b14 + curly'b15 };
+  print (n ::Int);
+curly'b16 <- say "x" 5; curly'b17 <- say "y" 1; print (minus curly'b17 curly'b16);
+               curly'b18 <-say "log"  "l"; curly'b19 <- say "level" 7; let { cfg = Config { log = curly'b18, level = curly'b19 } };
+              curly'b20 <-say "update"  cfg.level; print cfg { level = curly'b20 + 1 };
+  curly'b21 <-say "s1"  "one"; curly'b22 <- say "s2" "two"; putStrLn ("" Curly.<> curly'b21 Curly.<> " and " Curly.<> curly'b22);
+curly'b23 <- say "e1" 1; curly'b24 <- say "e3" (3 :: Int); print [curly'b23, 2, curly'b24];
+curly'b25 <- say "t1" 'a'; curly'b26 <- say "t2" True; print (curly'b25, curly'b26);
+curly'b27 <- say "lo" (1 :: Int); curly'b28 <- say "hi" 4; print [curly'b27 .. curly'b28];
+curly'b29 <- say "typed" 3; curly'b30 <- say "negated" 4; print ((curly'b29 :: Int) + -curly'b30);
+curly'b31 <- load "srv"; putStrLn (curly'b31).log;
+curly'b32 <- say "function" (\(x :: Int) -> x * 2); print (curly'b32 21)
+}; classify :: Int -> IO String;
+
+
+
+
+   classify n = (do {
+curly'b33 <- say "negative" (n < 0); if (curly'b33) then pure "negative"
+  else do { curly'b34 <- say "zero" (n == 0); if (curly'b34) then do { pure "zero" }
+  else do { pure "positive" } } }
+); branches :: IORef [Int] -> Bool -> IO ();
+
+   branches queue                c = (curly'join (do {
+
+        curly'b35 <-pop queue; case () of { _ | Just n <- curly'b35, n > 1 -> do { print (n * 100) }; _ -> do { putStrLn "small or none" } } }) (\curly'k1 -> if (c) then do { curly'b36 <- say "then" (1 :: Int); print curly'b36; curly'k1 } else do { curly'b37 <- say "else" (2 :: Int); print curly'b37; curly'k1 })
+); capped :: Int -> IO Int;
+
+
+   capped n                = pure(min n  100); drain :: IORef [Int] -> IO Int;
+
+   drain queue = (do {
+curly'b38 <-left queue; case curly'b38 of { !sum -> curly'join (curly'var sum (\ !sum ->
+
+
+
+
+
+  pure sum)) (\curly'k1 -> curly'while (\curly'next2 -> curly'var sum (\ !sum -> do { curly'b39 <- pop queue; case curly'b39 of { Just n -> if (n < 0) then do { curly'b40 <- left queue; pure (negate curly'b40) } else do { curly'b41 <- capped (sum + n); case curly'set sum curly'b41 of { !sum -> curly'next2 sum } }; _ -> curly'k1 sum } })) sum) } }
+); visible :: Files -> [[String]] -> IO [String];
+
+
+
+
+
+   visible files         dirs = do {
+
+
+   curly'b42 <-say "dirs"  dirs; found <- case [] of { !curly'acc2 -> curly'for curly'b42 (\d curly'next1 -> curly'var curly'acc2 (\ !curly'acc2 -> if
+      not(null d) then do {
+   curly'b43 <-say("a list of " ++ show(length d))  d; curly'for curly'b43 (\p curly'next2 -> curly'var curly'acc2 (\ !curly'acc2 -> do {
+curly'b44 <- doesFileExist files p; if curly'b44 then do {
+     curly'b45 <-readFile' files  p; let { text = curly'b45 } in case
+
+      curly'yield curly'acc2 (p ++ ":" ++ show (length text)) of { !curly'acc2 -> curly'next2 curly'acc2 } } else curly'next2 curly'acc2 })) curly'next1 curly'acc2 } else curly'next1 curly'acc2)) (\ !curly'acc2 -> Curly.pure (curly'collect curly'acc2)) curly'acc2 };
+
+  pure found
+}; lambdas :: IO ();
+
+
+
+   lambdas = do {
+ let {double = \(x :: Int) -> do { curly'b46 <- say "double" x; pure (curly'b46 * 2) };
+      twice = \(x :: Int) -> do {
+curly'b47 <-double x; let { y = curly'b47 + 1 };
+curly'b48 <- double y; pure (curly'b48 - 1)
+  };
+      pick = \case {
+    Just k  -> do { curly'b49 <- say "just" k; pure (curly'b49 + 1) };
+    Nothing -> pure 0
+  } };
+curly'b50 <- twice 3; print curly'b50;
+  forM_ [1, (2 ::Int)]  (\x -> do { curly'b51 <- say "item" x; print (curly'b51 + 1) });
+curly'b52 <- pick (Just (4 :: Int)); curly'b53 <- pick Nothing; print (curly'b52, curly'b53)
+}; describe :: IORef [String] -> IO ();
+
+
+
+   describe input = (do {
+curly'b54 <- readLine input; case (curly'b54) of {
+    "" -> putStrLn "nothing";
+    "twice" -> do { curly'b55 <- readLine input; curly'b56 <- readLine input; putStrLn (curly'b55 ++ curly'b56) };
+    other -> print(length other)
+  } }
+); step :: IORef [Int] -> Int -> IO Int;
+
+   step queue                n                = case  (n) of {
+  0 -> pure 0;
+  _ -> do {   curly'b57 <-pop queue; pure (fromMaybe (-1) curly'b57 + n) }
+}; fresh :: State Int Int;
+
+
+
+   fresh = do {
+      n <- get;
+  put(n + 1);
+  pure n
+}; label :: String -> State Int String;
+
+   label name                              = do {  curly'b58 <-fresh; pure (name ++ show curly'b58) }; labels :: State Int [String];
+
+   labels = do {
+  curly'b59 <-label "a"; curly'b60 <- label "b"; let { pair = (curly'b59, curly'b60) };
+      more <- case [] of { !curly'acc3 -> curly'for ["x", "y"] (\n curly'next1 -> curly'var curly'acc3 (\ !curly'acc3 -> do { curly'b61 <- label n; case curly'yield curly'acc3 curly'b61 of { !curly'acc3 -> curly'next1 curly'acc3 } })) (\ !curly'acc3 -> Curly.pure (curly'collect curly'acc3)) curly'acc3 };
+                                   curly'b62 <-get; pure ([fst pair, snd pair] ++ more ++ [show curly'b62])
+}; counted :: IORef [Int] -> StateT Int IO Int;
+
+   counted queue = (curly'join
+
+
+
+
+
+ (get) (\curly'k1 -> curly'while (\curly'next2 -> do { curly'b63 <- lift (left queue); if (curly'b63 > 0) then do { curly'b64 <- lift (pop queue); case curly'b64 of { Just n -> do { modify (\c -> c + 1); if (n == 0) then do { curly'b65 <- get; pure (negate curly'b65) } else curly'next2 }; _ -> curly'k1 } } else curly'k1 }))
+); transfer :: TVar Int -> TVar Int -> Int -> STM Bool;
+
+   transfer from             to             amount = (do {
+curly'b66 <- readTVar from; if (curly'b66 < amount) then pure False else do {
+      curly'b67 <-readTVar from; writeTVar from (curly'b67 - amount);
+    curly'b68 <-readTVar to; writeTVar to (curly'b68 + amount);
+  pure True } }
+); sumOf :: [(String, Int)] -> [String] -> Maybe Int;
+
+   sumOf table                   keys = (case
+            0 of { !acc -> curly'join (curly'var acc (\ !acc ->
+
+
+
+
+
+  Just acc)) (\curly'k1 -> curly'for keys (\k curly'next2 -> curly'var acc (\ !acc -> if (k == "stop") then curly'k1 acc else if (k == "skip") then curly'next2 acc else do { curly'b69 <- lookup k table; case curly'set acc (acc + curly'b69) of { !acc -> curly'next2 acc } })) (\ !acc -> curly'k1 acc) acc) }
+);
+
+
+
+infixr 2 ??; (??) :: forall a. Maybe a -> a -> a;
+   (??)    m            d        = fromMaybe d  m;
+
+infixl 9 ?.; (?.) :: forall a b. Maybe a -> (a -> b) -> Maybe b;
+   (?.)       m            f                    = fmap f  m; operators :: IORef [Int] -> IO ();
+
+   operators queue = do {
+curly'b70 <- pop queue; print (curly'b70 ?? 0);
+curly'b71 <- pop queue; print (curly'b71 ?? 0);
+ let {cfg = Just Config { log = "l", level = 3 } };
+  print((cfg ?. level) ?? 0);
+  print(Just (5 ::Int)  ?. Just)
+}; divide :: Int -> Int -> IO (Int, Int);
+
+
+
+   divide a       b                       = pure(divMod a  b); parts :: IO ();
+
+   parts = do {
+   curly'b72 <-divide 17  5; let { (q, r) = curly'b72 };
+
+     (whole::Int)<-say "whole" (q * 5 + r);
+
+      !strict <-say "strict" (whole + 1);
+  print (q, r, whole, strict)
+}; main :: IO ();
+
+   main = do {
+ let {files = Map.fromList [("app.log", "one\ntwo\n"), ("b.txt", "x\ny\nz\n"), ("c.txt", "")] };
+  putStrLn "1";
+      input <- newIORef ["two words", "four", "left over"];
+  first input  files;
+  putStrLn "2";
+  print(total ["n=1", "m=7 n=2"]  10);
+  print(total ["n=1", "", "n=2"]  10);
+  print(total ["n=1", "m=2"]  10);
+  print(total ["n=x"]  10);
+  print(total ["n=5", "n=6", "n=7"]  10);
+  putStrLn "3";
+curly'b73 <- count input; print curly'b73;
+curly'b74 <- count input; print curly'b74;
+  putStrLn "4";
+curly'b75 <- sizes files ["a.txt", "b.txt", "app.log", "c.txt"]; print curly'b75;
+  putStrLn "5";
+  order;
+  putStrLn "6";
+curly'b76 <- classify (-1); putStrLn curly'b76;
+curly'b77 <- classify 5; putStrLn curly'b77;
+      queue <- newIORef [7, 1];
+  branches queue  True;
+  branches queue  False;
+  branches queue  False;
+  putStrLn "7";
+  curly'b78 <-newIORef [1, 2, 3]; curly'b79 <- drain curly'b78; print curly'b79;
+  curly'b80 <-newIORef [50, 60, 70]; curly'b81 <- drain curly'b80; print curly'b81;
+  curly'b82 <-newIORef [5, -1, 7, 8]; curly'b83 <- drain curly'b82; print curly'b83;
+  putStrLn "8";
+curly'b84 <- visible files [["b.txt", "none"], [], ["c.txt"]]; print curly'b84;
+  putStrLn "9";
+  lambdas;
+  putStrLn "10";
+      said <- newIORef ["", "twice", "a", "b", "word"];
+  describe said;
+  describe said;
+  describe said;
+      numbers <- newIORef [10];
+curly'b85 <- step numbers 0; curly'b86 <- step numbers 1; curly'b87 <- step numbers 2; print (curly'b85, curly'b86, curly'b87);
+  putStrLn "11";
+  print(evalState labels    0);
+               curly'b88 <-newIORef [3, 4]; curly'b89 <- evalStateT (counted curly'b88) 0; print curly'b89;
+               curly'b90 <-newIORef [3, 0, 9]; curly'b91 <- evalStateT (counted curly'b90) 0; print curly'b91;
+      a <- newTVarIO 10;
+      b <- newTVarIO 0;
+curly'b92 <- atomically (transfer a b 7); print curly'b92;
+curly'b93 <- atomically (transfer a b 7); print curly'b93;
+curly'b94 <- atomically (readTVar a); curly'b95 <- atomically (readTVar b); print (curly'b94, curly'b95);
+  print(sumOf [("a", 1), ("b", 2)]  ["a", "skip", "b", "stop", "zzz"]);
+  print(sumOf [("a", 1), ("b", 2)]  ["a", "c", "b"]);
+  putStrLn "12";
+curly'b96 <-newIORef [9]; operators curly'b96;
+  putStrLn "13";
+  parts
+}; curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}; curly'var :: a -> (a -> r) -> a -> r; curly'var _ curly'f = curly'f; {-# INLINE curly'var #-}; curly'yield :: [a] -> a -> [a]; curly'yield curly's curly'x = curly'x : curly's; {-# INLINE curly'yield #-}; curly'collect :: [a] -> [a]; curly'collect curly's = Curly.reverse curly's; {-# INLINE curly'collect #-}
+}

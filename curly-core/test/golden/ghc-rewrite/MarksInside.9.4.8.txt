@@ -1,0 +1,4 @@
+src/MarksInside.curly:4:25: error:
+    • No instance for (Num<FilePath>) arising from the literal ‘42’
+    • In the first argument of ‘readFile’, namely ‘42’
+

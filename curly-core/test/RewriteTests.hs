@@ -448,6 +448,22 @@ messageCases =
       , "    • Ambiguous type variable ‘a0’ arising from a use of ‘curly'collect’" ]
     , [ "    • No instance for ‘Show<Int -> Int>’ arising from a `yield`"
       , "    • Ambiguous type variable ‘a0’ arising from the list of a loop" ] )
+  , ( "the statement that takes the result of a `?`"
+    , [ "    • Couldn't match type ‘[]’ with ‘IO’"
+      , "      Expected: IO Int"
+      , "        Actual: [Int]"
+      , "    • In a stmt of a 'do' block: curly'b1 <- xs"
+      , "      In the expression:"
+      , "        do curly'b1 <- xs"
+      , "           print (length curly'b1 + 1)" ]
+    , [ "    • Couldn't match type ‘[]’ with ‘IO’"
+      , "      Expected: IO<Int>"
+      , "        Actual: [Int]" ] )
+  , ( "a use of the result of a `?`"
+    , [ "    • No instance for ‘Show (Int -> Int)’ arising from a use of ‘curly'b12’"
+      , "    • Ambiguous type variable ‘a0’ prevents the constraint ‘(Show a0)’ from being solved; probable fix: annotate ‘curly'b3’" ]
+    , [ "    • No instance for ‘Show<Int -> Int>’ arising from the result of a `?`"
+      , "    • Ambiguous type variable ‘a0’ prevents the constraint ‘(Show<a0>)’ from being solved; probable fix: annotate the result of a `?`" ] )
   , ( "a qualified name of the translation"
     , ["    • No instance for ‘Semigroup Int’ arising from a use of ‘Curly.<>’"]
     , ["    • No instance for ‘Semigroup<Int>’ arising from a use of ‘<>’"] )

@@ -32,7 +32,7 @@ import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (loopRunsActions)
+import Curly.Control (blockStatements, loopRunsActions, markOperand, markedLet, marksOf)
 import Curly.Cst
 import Curly.Ghc.Output
 import Curly.Ghc.Rewrite (curlyType)
@@ -118,6 +118,9 @@ mismatch s
 rules :: [(Text, Site -> Maybe Text)]
 rules =
   [ ("hint/let-bind", letBind)
+  , ("hint/bind-mark-monad", markMonad)
+  , ("hint/bind-mark-value", markValue)
+  , ("hint/bind-mark-missing", markMissing)
   , ("hint/empty-call", emptyCall)
   , ("hint/field-access", fieldAccess)
   , ("hint/operator-name", operatorName)
@@ -172,6 +175,78 @@ letBind s = do
       , [call] <- childNodes r, nodeKind call == KECall
       = Just (text call)
       | otherwise = Nothing
+
+-- The mark whose action GHC reports: `e?` with the site at the start of
+-- `e`, in a message about the statement that runs the action.  The name
+-- of the result stands at the same place, and a message about it (the
+-- result has a type that does not fit where it is used) is not about the
+-- action.  Gives the mark and the action.
+markAtSite :: Site -> Maybe (Node, Node)
+markAtSite s = listToMaybe
+  [ (m, e)
+  | m <- sitePath s, nodeKind m == KEBind, Just e <- [markOperand m], startsAtSite s e
+  , runs || any (\d -> nodeKind d == KDLet && markedLet d == Just e) (sitePath s) ]
+  where
+    -- the first item of the context is the bind of the result
+    runs = case [T.strip l | l <- T.lines (message s), "In " `T.isPrefixOf` T.dropWhile (\c -> isSpace c || c == '•') l] of
+      (l : _) -> "In a stmt of a 'do' block: curly'b" `T.isInfixOf` l
+      [] -> False
+
+-- The types of a mismatch at a mark where an action of the block is
+-- expected and the operand is something else.
+markMismatch :: Site -> Maybe (Node, Node, Text, Text)
+markMismatch s = do
+  Just (expected, actual) <- mismatch s
+  (m, e) <- markAtSite s
+  let headOf = listToMaybe . topWords
+  if length (topWords expected) >= 2 && headOf expected /= headOf actual then Just (m, e, expected, actual) else Nothing
+
+-- A type of a message in curly notation.
+curly :: Text -> Text
+curly t = fromMaybe t (curlyType t)
+
+optionTypes :: [Text]
+optionTypes = ["Either", "Maybe"]
+
+-- `parseInt(s)?` on an `Either` or a `Maybe` in a block of another kind.
+markMonad :: Site -> Maybe Text
+markMonad s = do
+  (m, e, expected, actual) <- markMismatch s
+  if take 1 (topWords actual) `elem` map pure optionTypes then Just () else Nothing
+  let chained = any (\f -> nodeKind f == KEField && take 1 (childNodes f) == [m]) (sitePath s)
+  pure (T.concat
+    [ "`", text e, "` is a value of type `", curly actual, "`, and the block is an action of another kind (`", curly expected
+    , "` is expected here). `?` takes the result of an action of the block's own kind; it does not look into "
+    , if take 1 (topWords actual) == ["Maybe"] then "a `Maybe`" else "an `Either`"
+    , " and leave the function. Take the value apart with `match`."
+    , if chained then " `" <> text e <> "?.name` is no optional chaining either." else "" ])
+
+-- `xs?` on a value that is no action.
+markValue :: Site -> Maybe Text
+markValue s = do
+  (_, e, expected, actual) <- markMismatch s
+  if take 1 (topWords actual) `elem` map pure optionTypes then Nothing else Just ()
+  pure (T.concat
+    [ "`", text e, "` has the type `", curly actual, "`, which is no action of this block (`", curly expected
+    , "` is expected here): there is nothing to run, remove the `?`." ])
+
+-- An action where its result is expected: a call that is an argument or an
+-- operand.
+markMissing :: Site -> Maybe Text
+markMissing s = do
+  Just (expected, actual) <- mismatch s
+  if wraps expected actual then Just () else Nothing
+  let around = zip (sitePath s) (map Just (drop 1 (sitePath s)) ++ [Nothing])
+      chain = takeWhile (\(n, _) -> startsAtSite s n && nodeKind n `elem` [KEVar, KECall, KETypeApp, KEField]) around
+  (call, parent) <- listToMaybe (reverse [c | c@(n, _) <- chain, nodeKind n == KECall])
+  up <- parent
+  -- the right side of a `let` is named, and a statement is run as it is
+  if nodeKind up `elem` [KEBind, KEqRhs, KEBlock, KSBind, KEReturn, KArrowRhs, KELambda] then Nothing else Just ()
+  if any ((`elem` [KEBlock, KDFn]) . nodeKind) (sitePath s) && not (any ((`elem` [KEListComp, KEQuote]) . nodeKind) (sitePath s))
+    then Just () else Nothing
+  pure (T.concat
+    [ "`", text call, "` is an action, and its result is wanted here: `", text call
+    , "?` runs it before this statement and gives its result. The other way is a name of its own, `let x <- ", text call, "`." ])
 
 -- The second type is some `m` applied to the first one; with type synonyms
 -- in the way (String, [Char]) an action in IO is still taken.
@@ -258,6 +333,8 @@ operatorNames =
 interpolation :: Site -> Maybe Text
 interpolation s = do
   if says "‘(<>)’" s || says "`(<>)'" s then Just () else Nothing
+  -- an action in the string wants to be run, not shown
+  if isJust (markMissing s) then Nothing else Just ()
   -- a string of another kind needs a conversion, not `show`
   case mismatch s of
     Just (Just (_, actual)) | actual `notElem` ["String", "[Char]", "Text", "T.Text", "Data.Text.Text"] -> Just ()
@@ -985,9 +1062,30 @@ blockValue s = do
       (c : cs@(_ : _)) -> c `elem` ['a' .. 'z'] && all (`elem` ['0' .. '9']) cs
       _ -> False
 
--- An expression statement in a block of a function that is not an action.
+-- An expression statement, or the result of an action, in a block of a
+-- function that is not an action.
 pureBlock :: Site -> Maybe Text
-pureBlock s = do
+pureBlock s = pureMark s <|> pureStatement s
+
+-- `h(x)? + 1` in a function that is not an action.
+pureMark :: Site -> Maybe Text
+pureMark s = do
+  Just (expected, actual) <- mismatch s
+  if unknownResult actual && not (unknownHead expected) && not (unknownResult expected) then Just () else Nothing
+  scope <- find ((`elem` [KDFn, KELambda, KEBlock]) . nodeKind) (sitePath s)
+  let statements = concat
+        [ if nodeKind c == KEBlock then blockStatements c else childNodes c
+        | c <- if nodeKind scope == KEBlock then [scope] else childNodes scope, nodeKind c `elem` [KEBlock, KEqRhs] ]
+          ++ [c | nodeKind scope == KELambda, c <- drop 1 (childNodes scope), nodeKind c /= KEBlock]
+  m <- listToMaybe (concatMap marksOf statements)
+  e <- markOperand m
+  pure (T.concat
+    [ "`", text e, "?` takes the result of an action, which makes the code around it an action; the type `"
+    , curly expected, "` expected here is not one. A function that is not an action cannot run one: give it the type of an action, "
+    , "or let the caller run `", text e, "` and pass the result." ])
+
+pureStatement :: Site -> Maybe Text
+pureStatement s = do
   Just (expected, actual) <- mismatch s
   -- the statement is some action `m0 b0` or `IO b1` whose result GHC does
   -- not know, because nothing asks for it

@@ -73,6 +73,19 @@ siteTests =
       -- a field of a record expression
       place (inMain ["  let c = Count { word = w, ti¦ }", "}"]) @?= (Field, "", "ti")
       locals (inMain ["  print(c.wo¦", "}"]) @?= []
+  , testCase "around a `?` that takes the result of an action" $ do
+      -- a field of the result
+      place (inMain ["  print(load(p)?.na¦", "}"]) @?= (Field, "", "na")
+      place (inMain ["  print(load(p)?.¦", "}"]) @?= (Field, "", "")
+      place (inMain ["  print(c?.inner.na¦)", "}"]) @?= (Field, "", "na")
+      -- `m?.Name` and `m ?. name` are operators
+      assertBool "an operator and a constructor" (siteMode (at (inMain ["  print(c?.Na¦", "}"])) /= Field)
+      assertBool "an operator with blanks" (siteMode (at (inMain ["  print(c ?. na¦", "}"])) /= Field)
+      -- behind a mark, and after a statement that ends with one
+      place (inMain ["  print(length(getLine()?) + cou¦", "}"]) @?= (Expression, "", "cou")
+      place (inMain ["  let line = getLine()?", "  print(li¦", "}"]) @?= (Expression, "", "li")
+      locals (inMain ["  let line = getLine()?", "  print(li¦", "}"]) @?= ["line", "counts"]
+      locals (inMain ["  let n = length(getLine()?)", "  print(¦", "}"]) @?= ["n", "counts"]
   , testCase "types" $ do
       let header ls = T.unlines (["module M", ""] ++ ls)
       place (header ["fn total(counts: M.Map<Text, Int>): In¦"]) @?= (Type, "", "In")

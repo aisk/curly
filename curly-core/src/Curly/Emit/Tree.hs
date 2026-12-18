@@ -22,6 +22,7 @@ module Curly.Emit.Tree
   ) where
 
 import Control.Monad (forM_, unless, void, when)
+import qualified Data.IntMap.Strict as IM
 import Data.Maybe (listToMaybe, mapMaybe)
 import qualified Data.Set as S
 import Data.Text (Text)
@@ -452,7 +453,8 @@ fnBody c = case bodyStatement c of
   Just e | not (isPlain e) -> local (\env -> env { envBreak = Nothing, envContinue = Nothing, envAcc = Nothing }) $ do
     mapM_ tok (childTokens c)
     chain Result [e]
-  _ -> rhs c
+  _ | nodeKind c == KEqRhs, [e] <- childNodes c, marks@(_ : _) <- marksOf e -> mapM_ tok (childTokens c) >> withMarks marks (expr e)
+    | otherwise -> rhs c
 
 -- A function.  With types, the signature is written in front of it:
 --
@@ -624,9 +626,11 @@ isPureBlock :: Node -> Bool
 isPureBlock n =
   let stmts = blockStatements n
   in all isPlain stmts && nodeKind n == KEBlock && length stmts >= 2 && all isDeclStmt (init stmts) && not (isDeclStmt (last stmts))
+     && not (hasMarks (last stmts))
 
+-- A `let` that takes the result of an action is a statement of its own.
 isDeclStmt :: Node -> Bool
-isDeclStmt = isDeclStmtKind . nodeKind
+isDeclStmt = isDeclaration
 
 -- A block, with the parameters of a trailing block in front:
 --
@@ -663,7 +667,7 @@ groups ss = case ss of
   [] -> []
   (s : rest)
     | isDeclStmt s -> let (g, more) = span isDeclStmt ss in letGroup g : groups more
-    | otherwise -> statement s : groups rest
+    | otherwise -> flat (statementMarks s) (statement s) : groups rest
 
 blockParams :: Node -> E ()
 blockParams b = case childNodes b of
@@ -681,7 +685,81 @@ letGroup ds = do
 statement :: Node -> E ()
 statement s = case nodeKind s of
   KSBind -> bindLike s
+  KDLet | Just e <- markedLet s -> markLet s e
+        | otherwise -> letGroup [s]
   _ -> expr s
+
+-- ---------------------------------------------------------------------------
+-- Results of actions
+
+-- `e?` is the result of the action `e`.  The actions of the marks of a
+-- statement are run before it, in their order, and the statement is written
+-- with the names of the results:
+--
+-- > print(parse(readLine()?)?)        curly'b1 <- readLine; curly'b2 <- parse curly'b1; print curly'b2
+--
+-- 'hoisting' gives the binds, as items of a `do`, to the walk over the
+-- statement, in which the marks are known by their names.  It serves every
+-- place that has statements: a block, a branch, the body of a function, a
+-- turn of a loop.
+hoisting :: [Node] -> ([E ()] -> E a) -> E a
+hoisting marks body = do
+  names <- mapM (const freshMark) marks
+  let table = IM.fromList [(tokIndex t, name) | (m, name) <- zip marks names, t <- take 1 (reverse (childTokens m))]
+  local (\env -> env { envMarks = IM.union table (envMarks env) }) $
+    body [lead (name <> " <-") >> mapM_ expr (markOperand m) | (m, name) <- zip marks names]
+
+-- > do { binds; e }
+withMarks :: [Node] -> E () -> E ()
+withMarks marks e
+  | null marks = e
+  | otherwise = hoisting marks $ \binds -> trail "do {" >> semicolons (binds ++ [e]) >> trail "}"
+
+-- The same as items of the `do` that is being written.
+flat :: [Node] -> E () -> E ()
+flat marks e
+  | null marks = e
+  | otherwise = hoisting marks $ \binds -> semicolons (binds ++ [e])
+
+-- The marks whose actions run before a statement.  `let x = e?` is
+-- `x <- e`: the mark on the right is the bind itself.
+statementMarks :: Node -> [Node]
+statementMarks s = maybe (marksOf s) marksOf (markedLet s)
+
+-- > let x: T = e?        (x :: T) <- e
+markLet :: Node -> Node -> E ()
+markLet d e = do
+  dropTokens d
+  mapM_ dropNode (kindsOf [KModifiers] d)
+  mapM_ (annotated (firstKind [KTypeAnn] d)) (take 1 (filter (isPatKind . nodeKind) (childNodes d)))
+  forM_ (kindsOf [KEqRhs] d) $ \r -> do
+    mapM_ (tokAs "<-") (childTokens r)
+    mapM_ dropTokens (childNodes r)
+    expr e
+
+-- The name of a result, where the mark stands.  It is written at the place
+-- of the action, so that GHC reports a result of the wrong type there.
+markName :: Node -> E ()
+markName = markNameWith False
+
+-- In front of the dot of a field the name is in parentheses, and the closing
+-- one stands where the mark was: the field keeps its column.
+markReceiver :: Node -> E ()
+markReceiver = markNameWith True
+
+markNameWith :: Bool -> Node -> E ()
+markNameWith receiver n = do
+  table <- asks envMarks
+  let question = take 1 (reverse (childTokens n))
+  case [name | t <- question, Just name <- [IM.lookup (tokIndex t) table]] of
+    (name : _) -> do
+      let text = if receiver then "(" <> name else name
+      case firstToken n of
+        Just t -> anchoredAt (tokenPos t) text
+        Nothing -> trail text
+      mapM_ (if receiver then tokAs ")" else dropTok) question
+    -- only in a place where the mark is an error
+    [] -> mapM_ dropTok question >> mapM_ expr (childNodes n)
 
 -- `let pat [: type] <- e`: Haskell has no keyword there.
 bindLike :: Node -> E ()
@@ -752,18 +830,20 @@ chain end ss = case break (not . isPlain) ss of
   (plain, s : rest) -> after plain (special end s rest)
   (plain, []) -> case end of
     Result | null plain -> pureUnit
-           | otherwise -> after (init plain) (statement (last plain))
+           | otherwise -> afterWith (init plain) (statementMarks (last plain)) (statement (last plain))
     Then _ quiet j
       | quiet, not (null plain), l <- last plain, isExprKind (nodeKind l) ->
-          braces (groups (init plain) ++ [trail "_ <-" >> expr l, jumpCode j])
+          braces (groups (init plain) ++ [flat (marksOf l) (trail "_ <-" >> expr l), jumpCode j])
       | otherwise -> after plain (jumpCode j)
     Value _ f | null plain -> pureUnit
-              | otherwise -> after (init plain) (f (expr (last plain)))
+              | otherwise -> afterWith (init plain) (marksOf (last plain)) (f (expr (last plain)))
   where
-    after plain e
-      | null plain = e
-      | all isDeclStmt plain = letGroup plain >> trail "in" >> e
-      | otherwise = braces (groups plain ++ [e])
+    after plain = afterWith plain []
+    -- the last item with the marks whose actions run before it
+    afterWith plain marks e
+      | null plain = withMarks marks e
+      | all isDeclStmt plain = letGroup plain >> trail "in" >> withMarks marks e
+      | otherwise = braces (groups plain ++ [flat marks e])
     braces items = trail "do {" >> semicolons items >> trail "}"
 
 -- A branch of a statement.
@@ -772,8 +852,13 @@ branchTo e b
   | nodeKind b == KEBlock = dropTokens b >> chain e (blockStatements b)
   | otherwise = chain e [b]
 
+-- A statement that is not plain, with what follows it.  The actions of
+-- its marks run before it.
 special :: End -> Node -> [Node] -> E ()
-special end s rest = case nodeKind s of
+special end s rest = withMarks (statementMarks s) (special' end s rest)
+
+special' :: End -> Node -> [Node] -> E ()
+special' end s rest = case nodeKind s of
   KEReturn -> dropTokens s >> mapM_ expr (childNodes s)
   KEVar -> do
     dropTokens s
@@ -970,7 +1055,7 @@ valueOf end s rest = do
     if nodeKind e == KECollect
       -- the loop goes on with its list, whether its rounds are actions or not
       then collect (Just (jumpLive j, k)) e
-      else special (Value j (if bind then \x -> trail ("do { " <> value <> " <-") >> x >> trail ";" >> k (trail value) >> trail "}" else k)) e []
+      else special' (Value j (if bind then \x -> trail ("do { " <> value <> " <-") >> x >> trail ";" >> k (trail value) >> trail "}" else k)) e []
 
 irrefutable :: Node -> Bool
 irrefutable p = case nodeKind p of
@@ -1065,12 +1150,18 @@ loopTo vars exit0 s = do
         let again = round_ exit (Jump (trail next >> arguments) (S.fromList vars))
         function vars $
           if isForever s then dropNode c >> again
-            else condition c [] again [] (jumpCode exit)
+            -- the action of a mark in the condition runs in every turn
+            else withMarks (concatMap qualifierMarks (take 1 (childNodes c))) (condition c [] again [] (jumpCode exit))
       arguments
 
-    -- one generator after the other; @skip@ goes on with the next element
+    -- one generator after the other; @skip@ goes on with the next element.
+    -- The actions of the marks of a condition run when the condition is
+    -- reached, for every element; those of the first generator have run
+    -- before the loop.
     for quals first skip exit = case quals of
       [] -> round_ exit (Jump skip (S.fromList vars))
+      (q : more) -> withMarks (if first then [] else qualifierMarks q) (for' q more first skip exit)
+    for' q0 more0 first skip exit = case q0 : more0 of
       (q : more) | nodeKind q == KQBind -> do
         depth <- asks envDepth
         let (pat, source) = splitAt 1 [c | c <- childNodes q, nodeKind c /= KTypeAnn]
@@ -1156,7 +1247,7 @@ atomic n = case nodeKind n of
   k -> k `elem`
     [ KEVar, KECon, KELit, KEWild, KEParen, KETyped, KETuple, KEUnit, KETupleCon, KEOpRef
     , KEList, KEInterp, KERange, KEListComp, KERecordCon, KERecordUpdate, KEField
-    , KEQuasiQuote, KESplice, KEQuote, KENameQuote ]
+    , KEQuasiQuote, KESplice, KEQuote, KENameQuote, KEBind ]
 
 callArgs :: Node -> [Node]
 callArgs = concatMap childNodes . kindsOf [KArgList]
@@ -1198,7 +1289,8 @@ expr n = case nodeKind n of
   KEMatchLambda -> do
     dropTokens n
     forM_ (take 1 (childTokens n)) $ \t -> anchoredAt (tokenPos t) "\\case"
-    alternatives expr n
+    alternatives ownScope n
+  KEBind -> markName n
   KEFor -> loop Result n []
   KEWhile -> loop Result n []
   KECollect -> collect Nothing n
@@ -1309,7 +1401,7 @@ lambda n = case childNodes n of
   (ps : body) | nodeKind ps == KParamList -> do
     dropTokens ps
     dropTokens n
-    if null (childNodes ps) then mapM_ expr body else binders (childNodes ps) body
+    if null (childNodes ps) then mapM_ ownScope body else binders (childNodes ps) body
   (p : body) -> dropTokens n >> binders [p] body
   [] -> dropTokens n
   where
@@ -1318,7 +1410,12 @@ lambda n = case childNodes n of
       lead "\\"
       lambdaParams ps
       trail "->"
-      withTyVars vs (mapM_ expr body)
+      withTyVars vs (mapM_ ownScope body)
+
+-- The body of a lambda that is an expression: one statement, a scope for
+-- the marks in it.
+ownScope :: Node -> E ()
+ownScope e = withMarks (marksOf e) (expr e)
 
 -- E11: a first parameter named `cases` is parenthesised, or GHC reads
 -- `\cases`.
@@ -1348,7 +1445,8 @@ trailing n = case childNodes n of
 fieldAccess :: Node -> E ()
 fieldAccess n = case nodeChildren n of
   (CNode e : CTok dot : rest) -> do
-    if nodeKind e `elem` [KEVar, KEField, KEParen, KETyped] then expr e else parens (expr e)
+    if nodeKind e == KEBind then markReceiver e
+      else if nodeKind e `elem` [KEVar, KEField, KEParen, KETyped] then expr e else parens (expr e)
     tokWith (\p -> p { pcPrefix = False, pcGlue = True, pcGlueNext = True }) dot
     mapM_ (\c -> case c of { CTok t -> nameTok t; CNode m -> emitName m }) rest
   _ -> copyChildren expr n

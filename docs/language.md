@@ -29,6 +29,7 @@ file header and the [helper functions](#control-flow).
 | `Map<k, [v]>` | `Map k [v]` |
 | `{ s1; s2; e }` | `do { s1; s2; e }` |
 | `let x <- e`, `let x = e` (statements) | `x <- e`, `let { x = e }` |
+| `f(g()?)` (a statement) | `do { x <- g; f x }` |
 | `match (e) { p -> a }` | `case e of { p -> a }` |
 | `if (c) a else b` | `if c then a else b` |
 | `data T deriving Show { A(Int), B }` | `data T = A Int \| B deriving stock (Show)` |
@@ -476,6 +477,7 @@ area w h =
 | Statement | |
 |---|---|
 | `let p <- e` | run the action `e` and take its result apart |
+| a statement with `e?` in it | run the action `e` first and use its result in the statement, see [below](#results-inside-an-expression) |
 | `let p = e`, `fn f(x) = e` | local definitions |
 | `let p = e else { ... }`, `var x = e`, `x = e` | see [Control flow](#control-flow) |
 | `return e`, `break`, `continue`, `for`, `while`, `if` without `else`, `yield e` | see [Control flow](#control-flow) |
@@ -487,6 +489,151 @@ assignment; the lint rule `shadowing-let` reports it.
 
 A block of nothing but definitions and a last expression, like `area`, needs
 no monad.
+
+### Results inside an expression
+
+`e?` is the result of the action `e` inside a larger expression. The action
+runs before the statement that the `?` is in: `s[e?]` means `let t <- e;
+s[t]`, with a name `t` that nothing else sees.
+
+```curly
+import System.Directory { doesFileExist }
+import System.IO { Handle, hGetLine, hIsEOF }
+
+data Config { log: String }
+
+fn load(path: String): IO<Config> = pure(Config { log = path ++ ".log" })
+
+fn report(path: String): IO<()> {
+  print(length(lines(readFile(path)?)))
+  let n = length(getLine()?) + 1
+  if (doesFileExist(load(path)?.log)?) { putStrLn("a log, and ${show(n)}") }
+}
+
+fn count(h: Handle): IO<Int> {
+  var n = 0
+  while (not(hIsEOF(h)?)) { n = n + length(hGetLine(h)?) }
+  pure(n)
+}
+
+fn sizes(paths: [String]): IO<[Int]> {
+  let found <- for (let p <- paths, doesFileExist(p)?) {
+    yield length(lines(readFile(p)?))
+  }
+  pure(found)
+}
+```
+
+```haskell
+report :: String -> IO ()
+report path = do
+  t1 <- readFile path
+  print (length (lines t1))
+  t2 <- getLine
+  let n = length t2 + 1
+  t3 <- load path
+  t4 <- doesFileExist t3.log
+  if t4 then putStrLn ("a log, and " <> show n) else pure ()
+
+count :: Handle -> IO Int
+count h = go 0
+  where
+    go n = do
+      t5 <- hIsEOF h
+      if not t5
+        then do
+          t6 <- hGetLine h
+          go (n + length t6)
+        else pure n
+
+sizes :: [String] -> IO [Int]
+sizes paths = do
+  found <- go [] paths
+  pure found
+  where
+    go acc [] = pure (reverse acc)
+    go acc (p : rest) = do
+      t7 <- doesFileExist p
+      if t7
+        then do
+          t8 <- readFile p
+          go (length (lines t8) : acc) rest
+        else go acc rest
+```
+
+The two notations divide the work: `<-` names the whole result of an action,
+and `?` uses a result inside a larger expression.
+
+- The `?` touches what is in front of it, a name, a literal or a closing
+  bracket, and no other symbol follows it. It binds tighter than every
+  operator and than a prefix `-`. `f()?.name` is a field of the result,
+  `f()?(x)` the result applied to `x`, and `(f()?)?` runs the action that the
+  first action gives. After a trailing block, a record construction or a loop
+  the expression goes in parentheses first, `(f(x) { … })?`
+  (`syntax/bind-mark-operand`).
+- The actions of one statement run from left to right, an inner one before
+  the one around it, and all of them before the statement does anything
+  else, as the arguments of a call do in a strict language. That holds for
+  the operands of every operator: curly knows `&&` and `||` and nothing about
+  an operator of a library that looks at its right side only sometimes, such
+  as `<|>`.
+- A `?` belongs to the nearest statement around it. That is a statement of a
+  block, a branch of an `if` or a `match` that is a statement, the right side
+  of a `let`, or the body of `fn f(x) = e` and of a lambda `x => e`, which
+  count as blocks of one statement. A block, a trailing block, a lambda and a
+  local `fn` start anew: a `?` in them runs when they run.
+- The function has to be one that can run the action: a `?` makes its block a
+  `do` block of the kind of the action. In a function that is not an action
+  GHC reports the type, and `curly diag` says which `?` it is about.
+
+| Where the `?` stands | Its action runs |
+|---|---|
+| an argument, an operand, a side of a pipe, an element of a list, a tuple or a range, a field of a record, `"${…}"`, `(e : T)` | before the statement |
+| the condition of an `if` or the value of a `match`, also inside an expression | before the statement |
+| a branch of a statement `if` or `match`; `else if (c()?)` | in that branch |
+| the first condition of a `while` | before every turn |
+| the collection of the first generator of a `for` | once, before the loop |
+| the other conditions, definitions and generators of a `for` | for every element that gets that far |
+| `let p = e?`, `var x = e?`, `x = e?`, `let p = e? else { … }`, `return f(e?)`, `yield f(e?)` | before the statement |
+
+Where the action would have to run only sometimes, or where there is no
+statement to run it before, a `?` is an error and never moves silently:
+
+| | |
+|---|---|
+| behind `&&` or `\|\|` in the same sequence of operators | `syntax/bind-mark-short-circuit` |
+| in a branch, not a block, of an `if` or a `match` that is part of an expression | `syntax/bind-mark-branch` |
+| in the second or a later condition of an `if` or a `while`; in a guard of a `match` | `syntax/bind-mark-condition` |
+| in a list comprehension | `syntax/bind-mark-comprehension` |
+| in a `let` at the top of a file or in an instance, in a quotation or a splice | `syntax/bind-mark-outside-block` |
+| `e?` as a whole statement, after `return`, or as a whole body: the action itself is what is wanted there | `syntax/bind-mark-whole` |
+
+A branch that is a block is a place of its own, so `let v <- if (c) {
+pure(f(g()?)) } else { pure(0) }` is fine; with `=` in the place of `<-` it
+is an error, since the branch runs an action (`syntax/action-in-let`). A loop
+whose list is used is an action as soon as a statement of its body has a
+`?`.
+
+`let x = e?` is `let x <- e`, and the lint says so (`bind-mark-let`). With
+another pattern, `let (a, b) = e?` defines the parts of the result. Such a
+pattern is checked where its names are used, as in every `let p = …`, so for
+one that can fail the lint points to `let Just(x) <- e` and to `let Just(x) =
+e? else { … }` (`bind-mark-pattern`).
+
+Three things have no form with `?` and stay with `<-`: a right side that is
+an `if` or a `match` whose branches leave or run actions of their own, `let t
+<- if (c) return pure(0) else readFile(p)`; a loop that gives a list and
+leaves the function or assigns to a variable, `let ys <- for …`; and a
+pattern that makes the block fail where it does not match, `let Just(x) <-
+find()`.
+
+Two things a `?` is not. It is not the `?` of Rust: it takes the result of an
+action of the kind of its block and knows nothing about errors. In a block of
+`Maybe` or `Either` that ends the function at the first `Nothing` or `Left`,
+because that is what such a block does; in an `IO` block, `parseInt(s)?` for
+an `Either` is a type error, and the value is taken apart with `match`. And
+`m?.name` is not optional chaining: it is the field `name` of the result of
+the action `m`.
 
 ## Control flow
 
@@ -883,8 +1030,8 @@ runs xs limit =
   so (`syntax/yield-outside-loop`), and so is `yield()`, which yields nothing
   (`syntax/yield-unit`): the unit value is `yield (())`.
 - Whether the loop is an action is read from its body. If a statement of the
-  body is an expression or a `let p <- e`, the loop runs these actions and is
-  an action that gives the list: `let ys <- for …`, or a function of type
+  body is an expression or a `let p <- e`, or has a `?` in it, the loop runs
+  these actions and is an action that gives the list: `let ys <- for …`, or a function of type
   `IO<[a]>`. If the body consists of definitions, assignments, jumps and
   `yield`, the value of the loop is the list itself: `let ys = for …`. `=`
   where `<-` is needed, and the other way round, are errors
@@ -1046,6 +1193,8 @@ arithmetic, `==`, `<=`, `&&`, `||`, `++`, `<>`, `.` for composition, `<$>`,
 - There is no `c ? a : b` (`syntax/ternary`): write `if (c) a else b`. There
   are no compound assignments (`syntax/compound-assignment`): `x += e` is
   written `x = x + e`, and there is no `i++` or `i--`: write `i = i + 1`.
+  A `?` that touches the operand in front of it is not an operator: it takes
+  the [result of an action](#results-inside-an-expression).
   The operators `?`, `+=`, `-=`, `*=`, `&&=`, `||=`,
   `??=` and `++=` are errors between two operands, and a file cannot define
   one of them, with `fn` or with `let` (`syntax/reserved-operator`). A library that has an operator of
@@ -1091,8 +1240,8 @@ parentheses (`syntax/pipe-mix`).
 
 ### Symbols and spaces
 
-`-`, `!`, `@` and `.` mean different things depending on the space around
-them:
+`-`, `!`, `@`, `.` and `?` mean different things depending on the space
+around them:
 
 | | |
 |---|---|
@@ -1102,11 +1251,15 @@ them:
 | `r.name` | field access, no spaces |
 | `f . g` | composition, spaces on both sides |
 | `xs@[x, ..._]` | as-pattern, no spaces |
+| `f()?`, `x?`, `f()?.name` | the result of an action: no space in front, and behind it nothing or the dot of a field |
+| `a ?? b`, `m ?. f`, `m?.Name`, `xs ^? l` | operators of a library |
 
 What can be misread is an error: `a -b` (`syntax/prefix-minus-after-operand`),
 `f .g` (`syntax/operator-spacing`), `-x ^ 2` (`syntax/negated-power`: write
 `(-x) ^ 2` or `-(x ^ 2)`). Symbols next to each other form one operator, so
-`x=>-x` needs a space behind the arrow.
+`x=>-x` needs a space behind the arrow, and `f()?+1` has the operator `?+`:
+write `f()? + 1`. The lint rule `glued-operator` reports both. `a ? b` with
+spaces is the `syntax/ternary` error, also in `c? a : b`.
 
 ## Data types
 
@@ -1501,6 +1654,9 @@ fn check(x: Int): String =
   name in front of it: `let ys = xs++`, `f(xs)++`, `p.items++`, `a ++ xs++`.
   Inside `( )` and `[ ]` a line break ends nothing. `i--` is an error
   wherever it stands (`lex/dash-operator`).
+- A `?` that takes the result of an action can end a line, and the
+  statement ends there, as it does after the operand in front of it. A
+  `.field` on the next line still continues it.
 - `as` and `hiding` and the list of an import stay on its line.
 
 ## Coming from Haskell
@@ -1515,6 +1671,7 @@ What a Haskell programmer looks for and does not find, with what is there:
 | `x : xs` | `[x, ...xs]` |
 | multi-way `if` | `if (a) ... else if (b) ... else ...` |
 | `return x` in a monad | `pure(x)`; `return` leaves the function |
+| `f <$> g <*> h`, `g >>= f` for the sake of one line | `f(g()?, h()?)`, `f(g()?)`, as statements |
 | `when c $ return ()` to skip the rest | `if (c) { return pure(()) }` |
 | lazy patterns, view patterns, `RecordWildCards` | a `let`, a guard, the fields by name |
 | pattern synonyms, functional dependencies, data families, arrows, CPP, implicit parameters, `MagicHash` | a Haskell module |

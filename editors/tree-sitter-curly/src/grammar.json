@@ -4084,6 +4084,32 @@
         {
           "type": "SYMBOL",
           "name": "type_application"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "bind_expression"
+        }
+      ]
+    },
+    "bind_expression": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "action",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_postfix"
+          }
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_bind_mark"
+          },
+          "named": false,
+          "value": "?"
         }
       ]
     },
@@ -6050,9 +6076,13 @@
     "_immediate_operator": {
       "type": "IMMEDIATE_TOKEN",
       "content": {
-        "type": "PATTERN",
-        "value": "[!#$%&*+.\\/<=>?@\\\\^|\\-~:\\u00D7\\u00F7\\u2190-\\u22FF\\u27F0-\\u27FF\\u2900-\\u2AFF]+",
-        "flags": "u"
+        "type": "PREC",
+        "value": 2,
+        "content": {
+          "type": "PATTERN",
+          "value": "[!#$%&*+.\\/<=>?@\\\\^|\\-~:\\u00D7\\u00F7\\u2190-\\u22FF\\u27F0-\\u27FF\\u2900-\\u2AFF]+",
+          "flags": "u"
+        }
       }
     },
     "qualified_identifier": {
@@ -6414,6 +6444,10 @@
     {
       "type": "SYMBOL",
       "name": "_yield_keyword"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_bind_mark"
     },
     {
       "type": "SYMBOL",

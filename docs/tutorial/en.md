@@ -789,7 +789,9 @@ interest. Computing `putStrLn("hi")` prints nothing. It is a value of type
 `IO<()>`, and it prints when it is run.
 
 An action runs in one way only: as a step of a block that is itself run.
-A step is a statement or the right side of a `let ... <-`. The program runs `main`, `main` runs its statements, and so on.
+A step is a statement, the right side of a `let ... <-`, or an action with a
+`?` behind it inside a statement; the last two are the subject of the next
+sections. The program runs `main`, `main` runs its statements, and so on.
 
 ```curly
 fn main(): IO<()> {
@@ -859,14 +861,102 @@ is an `IO<()>` already.
 > `pure(n)` is what Haskell programs often write as `return n`. curly's
 > `return` is something else: see chapter 7.
 
+### A result inside an expression
+
+`let x <- action` gives the result a name. Often that name is used once, in
+the next line, and says nothing. An action with a `?` directly behind it
+stands for its result, anywhere inside a statement:
+
+```curly
+fn measure(what: String, value: Int): IO<Int> {
+  putStrLn("measuring the ${what}")
+  pure(value)
+}
+
+fn main(): IO<()> {
+  writeFile("notes.txt", "milk\neggs\ntea\n")
+  let n = length(lines(readFile("notes.txt")?))
+  putStrLn("${show(n)} lines")
+  let area = measure("width", 3)? * measure("height", 4)?
+  putStrLn("area: ${show(area)}")
+  print(measure("volume", area * measure("depth", 2)?)?)
+}
+```
+
+```output
+3 lines
+measuring the width
+measuring the height
+area: 12
+measuring the depth
+measuring the volume
+24
+```
+
+`readFile("notes.txt")` is an action, and `readFile("notes.txt")?` is the
+text of the file, a `String`. The line with it is short for these two, with a
+name that nobody sees:
+
+```text
+let text <- readFile("notes.txt")
+let n = length(lines(text))
+```
+
+That is all a `?` does: its action becomes a `let ... <-` in front of the
+statement it is in. So every action that has a `?` runs before its statement
+does anything else. Those of one statement run from left to right, and one
+that is inside the arguments of another runs first, as the output shows. It
+is the order in which the languages you know compute the arguments of a
+call.
+
+The `?` touches the action, without a blank: `readFile(path)?`. A statement
+that is nothing but an action runs as it is and takes no `?`.
+
+The two notations divide the work between them. `let x <- action` names the
+whole result of an action, and `?` uses a result inside a larger expression.
+`let x = action()?` is accepted and means `let x <- action()`; curly remarks
+that the arrow says it better.
+
+Since the action of a `?` runs before the statement, a `?` is an error in a
+place where the action would have to run only sometimes. The right side of
+`&&` is such a place:
+
+```curly-error
+fn exists(path: String): IO<Bool> = pure(path == "notes.txt")
+
+fn main(): IO<()> {
+  let path = ""
+  if (not(null(path)) && exists(path)?) { putStrLn("found") }
+}
+```
+
+```diagnostic
+exists.curly:5:38: error: [syntax/bind-mark-short-circuit]
+    `?` after `&&`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x <- e`
+  |
+5 |   if (not(null(path)) && exists(path)?) { putStrLn("found") }
+  |                                      ^
+```
+
+In other languages `exists(path)` is not called for an empty path. Here it
+would run in any case, and curly asks you to say what you mean. The same
+holds after `||`, in a branch of an `if` or a `match` that is used as a
+value, and in a list comprehension; each has a message that says what to
+write. curly cannot recognise every such place, though: where an operator of
+a library looks at its right side only sometimes, a `?` on that side runs
+all the same.
+
+> *In Haskell:* `f(g()?)` as a statement is `do { x <- g; f x }`, with a name
+> the translator makes up.
+
 ### What `f()` means
 
 A function without parameters is declared and used with empty parentheses, as
 `main` is. The parentheses do nothing: `f()` is `f`. In particular they do
 not run anything. `getLine`, the action that reads a line from the standard
 input, is written `getLine()` only by the convention that actions carry
-parentheses, and it runs when it is a statement or the right side of a `let
-... <-`.
+parentheses, and it runs when it is a statement, the right side of a `let
+... <-`, or has a `?` behind it.
 
 From other languages one expects `let name = askName()` to call the function
 and keep the answer. It gives the action a second name instead. curly knows
@@ -1234,6 +1324,36 @@ programmer writes by hand, and it is as fast.
 
 > *In Haskell:* `collatz` is, in essence, `go start 0` with
 > `go n steps | n /= 1 = go (if even n then div n 2 else 3 * n + 1) (steps + 1) | otherwise = steps`.
+
+The condition of a loop can ask the outside world. An action with a `?` in
+the condition of a `while` runs before every turn:
+
+```curly
+fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
+
+fn main(): IO<()> {
+  writeFile("log.txt", "")
+  var turns = 0
+  while (size("log.txt")? < 3) {
+    appendFile("log.txt", "turn ${show(turns)}\n")
+    turns = turns + 1
+  }
+  putStr(readFile("log.txt")?)
+  print(turns)
+}
+```
+
+```output
+turn 0
+turn 1
+turn 2
+3
+```
+
+In the condition of an `if` the action runs once, before the choice, and in
+a condition of a `for` it runs for every element that gets that far. An `if`
+or a `while` with several conditions takes a `?` in the first one only: the
+others are tested only if those before them hold.
 
 Because a variable is not a memory cell, it has rules that the variables of
 other languages do not have.
@@ -1827,12 +1947,18 @@ fn number<a>(name: String, text: String): Either<String, a> where Read<a> =
 
 fn order(fields: [(String, String)]): Either<String, Order> {
   let item <- field("item", fields)
-  let q <- field("quantity", fields)
-  let quantity <- number("quantity", q)
+  let quantity <- number("quantity", field("quantity", fields)?)
   if (quantity <= 0) { return Left("nothing ordered") }
-  let p <- field("price", fields)
-  let price <- number("price", p)
+  let price <- number("price", field("price", fields)?)
   pure(Order { item, quantity, price })
+}
+
+fn quantities(orders: [[(String, String)]]): Either<String, Int> {
+  var sum = 0
+  for (let fields <- orders) {
+    sum = sum + number("quantity", field("quantity", fields)?)?
+  }
+  pure(sum)
 }
 
 fn ratio(xs: [Int]): Maybe<Int> {
@@ -1846,6 +1972,8 @@ fn main(): IO<()> {
   print(order([("item", "tea"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "two"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "0"), ("price", "3.5")]))
+  print(quantities([[("quantity", "2")], [("quantity", "3")]]))
+  print(quantities([[("quantity", "2")], [("item", "tea")], [("quantity", "x")]]))
   print(map(ratio, [[7, 2, 0], [7, 0], [7]]))
 }
 ```
@@ -1855,13 +1983,46 @@ Right (Order {item = "tea", quantity = 2, price = 3.5})
 Left "missing field: quantity"
 Left "quantity is not a number: two"
 Left "nothing ordered"
+Right 5
+Left "missing field: quantity"
 [Just 4,Nothing,Nothing]
 ```
 
 `order` reads like code with exceptions, yet it is a pure function whose type
-says exactly how it can fail. Each `let ... <-` is a point where it may stop
-with a `Left`. This is what Rust writes with `?`, an operator curly does not
-have.
+says exactly how it can fail. Each `let ... <-` and each `?` is a point where
+it may stop with a `Left`: `field("quantity", fields)?` is the text of the
+field if there is one, and otherwise the function ends there, before `number`
+is called. In `quantities` that ends the loop as well, in its second turn.
+
+This looks like the `?` of Rust, and in a block of `Either` or `Maybe` it
+does what that one does. It is not the same operator. curly's `?` takes the
+result of an action of the kind its block is made of, and knows nothing about
+errors: curly does not have Rust's `?`. In an `IO` block a `?` behind a
+`Maybe` or an `Either` does not leave the function. It is a type error:
+
+```curly-error
+import Text.Read { readMaybe }
+
+fn main(): IO<()> {
+  let text = "12"
+  let n: Int = readMaybe(text)? + 1
+  print(n)
+}
+```
+
+```curly-diag
+parse.curly:5:16: error: [GHC-83865]
+    • Couldn't match type ‘Maybe’ with ‘IO’
+      Expected: IO<Int>
+        Actual: Maybe<Int>
+    curly: `readMaybe(text)` is a value of type `Maybe<Int>`, and the block is an action of another kind (`IO<Int>` is expected here). `?` takes the result of an action of the block's own kind; it does not look into a `Maybe` and leave the function. Take the value apart with `match`.
+  |
+5 |   let n: Int = readMaybe(text)? + 1
+  |                ^^^^^^^^^^^^^^
+```
+
+For the same reason `user?.name` is not the optional chaining of JavaScript
+or Kotlin. It is the field `name` of the result of the action `user`.
 
 `pure(x)` at the end wraps the result: in an `Either` block it is `Right(x)`,
 in a `Maybe` block `Just(x)`, in an `IO` block the action that yields `x`.
@@ -2178,8 +2339,7 @@ fn main(): IO<()> {
   print((a, b))
   let journal <- newIORef([])
   mapM_(word => modifyIORef'(journal, seen => [word, ...seen]), words("to be or not"))
-  let entries <- readIORef(journal)
-  print(reverse(entries))
+  print(reverse(readIORef(journal)?))
 }
 ```
 
@@ -2216,8 +2376,7 @@ fn transfer(amount: Int, from: TVar<Int>, to: TVar<Int>): STM<Bool> {
   let available <- readTVar(from)
   if (available < amount) { return pure(False) }
   writeTVar(from, available - amount)
-  let there <- readTVar(to)
-  writeTVar(to, there + amount)
+  writeTVar(to, readTVar(to)? + amount)
   pure(True)
 }
 
@@ -2235,8 +2394,7 @@ fn main(): IO<()> {
   let left <- readTVarIO(a)
   let moved <- readTVarIO(b)
   print((left, moved, left + moved))
-  let ok <- atomically(transfer(5000, a, b))
-  print(ok)
+  print(atomically(transfer(5000, a, b))?)
 }
 ```
 
@@ -2672,6 +2830,10 @@ The names in the third column are the rules that report them.
 | `return x` in an action | `return pure(x)` | reported by GHC |
 | `let x = x + 1` | a new name, or `var` | `lint/shadowing-let` |
 | `let line = getLine()` | `let line <- getLine()` | `lint/let-call-unit` |
+| `putStrLn(getLine())` | `putStrLn(getLine()?)` | reported by GHC |
+| `ok && check()?` | `if (ok) { ... }` around the use of `check()?` | `syntax/bind-mark-short-circuit` |
+| `parse(s)?` in `IO` for an `Either` or a `Maybe`, `user?.name` for a `Maybe` | `match`, or `let ... else` | reported by GHC |
+| `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | `a -b`, `a<b` | `a - b`, `a < b` | `syntax/prefix-minus-after-operand`, `syntax/angle-in-expression` |
 | `{` on a line of its own | `{` at the end of the line before | `syntax/brace-on-new-line` |
 | `x: int` | `x: Int` | `lint/lowercase-type` |
@@ -2680,8 +2842,11 @@ The names in the third column are the rules that report them.
 
 Traps that no rule can catch, because the program means something:
 
-- `f()` does not run `f`. An action runs when it is a statement of a block or
-  the right side of `let ... <-` (chapter 6).
+- `f()` does not run `f`. An action runs when it is a statement of a block,
+  the right side of `let ... <-`, or has a `?` behind it (chapter 6).
+- Every `?` of a statement runs its action, from left to right, before the
+  statement. An operator of a library that does not always look at its right
+  side does not hold back a `?` there (chapter 6).
 - A `return` in a trailing block ends that block, not the function around it.
   Use `if` and `for` where you want to leave the function (chapter 7).
 - `break` in a `for` with two generators ends the whole loop (chapter 7).

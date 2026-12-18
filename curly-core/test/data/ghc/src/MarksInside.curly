@@ -1,0 +1,9 @@
+export module MarksInside
+
+fn inside(): IO<()> {
+  print(length(readFile(42)?) + 1)
+}
+
+fn missing(): IO<()> {
+  print(length(getLine()) + 1)
+}

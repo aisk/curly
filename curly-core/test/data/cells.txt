@@ -155,3 +155,17 @@ $(mkLenses(''Person))
 [re|...|]
 'map
 ''Maybe
+@@ results of actions
+fn t() { print(parse(readLine()?)?) }
+fn t() { let n = length(getLine()?) + 1; g(n) }
+fn t() { if (doesFileExist(load(path)?.log)?) putStrLn("exists") }
+fn t() { while (not(hIsEOF(h)?)) { g(hGetLine(h)?) } }
+fn t() { for (let p <- ps()?, ok(p)?, let q = get(p)?) { g(q) } }
+fn t() { let ys <- for (let p <- ps) { if (ok(p)?) { yield size(p)? } }; g(ys) }
+fn t() { let (a, b) = pair()?; let x = one()?; g(a, b, x) }
+fn t() { var n = count()?; n = n + more()?; return g(n, last()?) }
+fn t() { let Just(x) = find()? else { return g(0) }; g(x) }
+fn t() { if (a()?) g(b()?) else if (c()?) g(d()?) else g(e) }
+fn t() = match (x) { 0 -> g(a()?); _ -> g(b()?) }
+fn t() = g(x => h(k(x)?), y => { h(k(y)?) })
+fn t() = g("${a()?} ${b()?}", [c()?], P { x = d()? }, e()?.f, (h()? : Int))
