@@ -6,6 +6,9 @@
 --   @-Wall -Werror@ and run; the output must be the recorded one.  The
 --   modules below @programs\/lib@ are curly modules the programs import.
 -- * __formatted programs__: the same from the text @curly fmt@ makes of them.
+-- * __programs as to-hs --pretty prints them__: the Haskell for readers of
+--   every program (and, under __tutorial__, of every block of the tutorial)
+--   is laid out without braces, compiles, and prints the same ("Tutorial").
 -- * __parses__: GHC's parser accepts every translation.
 -- * __positions__: identifiers and literals of the source are reported by
 --   GHC's lexer at their @.curly@ line, and nearly all at their column.
@@ -70,6 +73,10 @@ textPrograms = ["Inventory", "Texts"]
 -- Scratch space: inside dist-newstyle, removed at the start of every run.
 workDir :: FilePath
 workDir = ".." </> "dist-newstyle" </> "curly-compile-tests"
+
+-- | @Data/Queue.curly@ as the name of its module.
+libName :: FilePath -> String
+libName = map (\c -> if c == pathSeparator then '.' else c) . dropExtension
 
 readText :: FilePath -> IO Text
 readText f = TE.decodeUtf8 <$> BS.readFile f
@@ -205,6 +212,10 @@ main = do
             out <- compileAndRun ghc ("program-" ++ name) name src
             T.pack out @?= expected
         | (name, src, expected) <- programs ]
+    , prettyGroup ghc (workDir </> "pretty-programs")
+        ("programs as to-hs --pretty prints them: " ++ ghc ++ " -Wall -Werror in one run, run, compare the output")
+        (Right ([programModule ("P" ++ name) (name `elem` textPrograms) src expected | (name, src, expected) <- programs]
+                ++ [Module (libName m) src False Nothing | (m, _, src) <- libs]))
     , testGroup ("formatted programs (curly fmt, 40 columns): " ++ ghc ++ " -Wall -Werror, run, the same output")
         [ testCase name $ case formatSource defaultFormatOptions { fmtWidth = 40 } src of
             Left err -> assertFailure (T.unpack (renderFormatError (name ++ ".curly") src err))

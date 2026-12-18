@@ -401,6 +401,8 @@
   + ([_, ..._], [])
   - ((_:_), (_:_))
   + ([_, ..._], [_, ..._])
+  - orZero :: Maybe Int -> Int
+  + orZero : Maybe<Int> -> Int
   - In a \case alternative:
   + In a `match`:
   - Patterns of type ‘Maybe Int’ not matched: Nothing
@@ -502,6 +504,8 @@
   + ([_, ..._], [])
   - ((_:_), (_:_))
   + ([_, ..._], [_, ..._])
+  - orZero :: Maybe Int -> Int
+  + orZero : Maybe<Int> -> Int
   - In a \case alternative:
   + In a `match`:
   - Patterns of type ‘Maybe Int’ not matched: Nothing
@@ -603,6 +607,8 @@
   + ([_, ..._], [])
   - ((_:_), (_:_))
   + ([_, ..._], [_, ..._])
+  - orZero :: Maybe Int -> Int
+  + orZero : Maybe<Int> -> Int
   - In a \case alternative:
   + In a `match`:
   - Patterns of type ‘Maybe Int’ not matched: Nothing
@@ -914,6 +920,21 @@
   + Variable not in scope: nul : Int
   - Variable not in scope: nam :: String
   + Variable not in scope: nam : String
+==== Stock.9.12.4.txt
+  - ‘Num Age’ with the stock strategy:
+  + ‘Num<Age>’ with the stock strategy:
+  - ‘Semigroup P’ with the stock strategy:
+  + ‘Semigroup<P>’ with the stock strategy:
+==== Stock.9.4.8.txt
+  - ‘Num Age’ with the stock strategy:
+  + ‘Num<Age>’ with the stock strategy:
+  - ‘Semigroup P’ with the stock strategy:
+  + ‘Semigroup<P>’ with the stock strategy:
+==== Stock.9.6.6.txt
+  - ‘Num Age’ with the stock strategy:
+  + ‘Num<Age>’ with the stock strategy:
+  - ‘Semigroup P’ with the stock strategy:
+  + ‘Semigroup<P>’ with the stock strategy:
 ==== TextAmbig.9.12.4.txt
   - prevents the constraint ‘(Foldable t0)’ from being solved.
   + prevents the constraint ‘(Foldable<t0>)’ from being solved.
@@ -1136,12 +1157,18 @@
 ==== Unused.9.12.4.txt
   - Top-level binding with no type signature: count :: Int -> Int
   + Top-level binding with no type signature: count : Int -> Int
+  - helper :: [Int] -> Maybe Int
+  + helper : [Int] -> Maybe<Int>
 ==== Unused.9.4.8.txt
   - Top-level binding with no type signature: count :: Int -> Int
   + Top-level binding with no type signature: count : Int -> Int
+  - helper :: [Int] -> Maybe Int
+  + helper : [Int] -> Maybe<Int>
 ==== Unused.9.6.6.txt
   - Top-level binding with no type signature: count :: Int -> Int
   + Top-level binding with no type signature: count : Int -> Int
+  - helper :: [Int] -> Maybe Int
+  + helper : [Int] -> Maybe<Int>
 ==== Update.9.6.6.txt
   - In a record update at field ‘Update.$sel:zip:City’,
   + In a record update at field ‘zip’,

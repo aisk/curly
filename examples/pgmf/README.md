@@ -10,6 +10,10 @@ generated directory and nothing that can go stale. `curly` has to be on the
 
     cabal run hello-pgmf
 
+With stack, `stack.yaml` is all it takes: `stack build` and
+`stack exec hello-pgmf`, with `curly` on the `PATH` of stack (tried with
+stack 3.11.1 and GHC 9.6.6).
+
 `curly.toml` turns on `overloaded-strings`, so string literals can be `Text`;
 the package then depends on `text`.
 

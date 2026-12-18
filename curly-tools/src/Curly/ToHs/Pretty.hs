@@ -11,12 +11,20 @@
 -- * the braces and semicolons of a block behind @where@, @of@, @do@, @let@
 --   and @\\case@ become layout: every item starts a line at the indentation
 --   of its block;
--- * the line breaks inside an item are kept, as continuation lines;
+-- * the line breaks inside an item are kept, as continuation lines, except
+--   in what a variable, a loop or a statement that leaves is translated to:
+--   there the lines of the source statements mean nothing, and the breaks
+--   are put where the parts of the translation begin ('step');
+-- * a conditional that is not short has @then@ and @else@ on lines of their
+--   own;
+-- * the functions the translation adds at the end of the module get a
+--   comment and an empty line each;
 -- * the blanks between two tokens are one or none, by the kind of the
 --   tokens; around an operator they are as the emitter wrote them, because
 --   they can decide what the operator means.
 --
--- An empty block keeps its braces.
+-- An empty block keeps its braces.  The body of a module without a header
+-- is a block like the others.
 --
 -- The result is not checked here.  The caller parses it and compares the
 -- tree with the one of the emitter's output ("Curly.ToHs").
@@ -99,6 +107,7 @@ data Structure = Structure
   , sKeep    :: IM.IntMap ()      -- ^ first token of an item that is written as it is
   , sNextItem :: IM.IntMap Int    -- ^ first token of an item: first token of the next item of the block
   , sPrevItem :: IM.IntMap Int    -- ^ and of the one before it
+  , sBranch  :: IM.IntMap ()      -- ^ the @then@ and the @else@ of a conditional that is not written on one line
   }
 
 isComment :: HsToken -> Bool
@@ -133,11 +142,15 @@ structure list
   | any ((`elem` [HsCppLine, HsError]) . hsKind) list = Nothing
   | otherwise = do
       match <- braces [] IM.empty [(i, t) | (i, t) <- zip [0 ..] list, isSpecial "{" t || isSpecial "}" t]
-      let layout = IM.fromList
+      let layout = IM.fromList $
             [ (i, hsText (toks ! k))
             | (i, t) <- zip [0 ..] list, isSpecial "{" t
             , Just k <- [prevCode toks i], opensBlock toks k
             , Just c <- [IM.lookup i match], nextCode toks i /= Just c ]
+            -- the body of a module without a header
+            ++ [ (i, "module") | (i, t) <- take 1 (dropWhile ((== HsPragma) . hsKind . snd) code), isSpecial "{" t
+               , Just c <- [IM.lookup i match], nextCode toks i /= Just c ]
+          code = [(i, t) | (i, t) <- zip [0 ..] list, not (isComment t)]
           items = concat [itemsOf match layout o | o <- IM.keys layout]
           implicit = [ k | (k, t) <- zip [0 ..] list, not (isComment t), opensBlock toks k
                      , maybe True (\j -> not (isSpecial "{" (toks ! j))) (nextCode toks k) ]
@@ -147,7 +160,14 @@ structure list
             | k <- implicit
             , Just (s, _) <- [innermost [(s, e) | (s, e) <- map fst items, s <= k, k <= e]] ]
           next = IM.fromList [(s, n) | ((s, _), Just n) <- items]
-      pure (Structure toks match layout (IM.fromList (map fst items)) keep next (IM.fromList [(n, p) | (p, n) <- IM.toList next]))
+          -- a conditional with a block in it, or a long one: `if`, `then`, `else`
+          branches = IM.fromList
+            [ (k, ())
+            | (a, b, c) <- conditionals [] code
+            , any (\k -> IM.member k layout) [a .. c] || hsOffset (toks ! c) - hsOffset (toks ! a) > 72
+                || chained (nextCode toks c) || chained (prevCode toks a)
+            , k <- [b, c] ]
+      pure (Structure toks match layout (IM.fromList (map fst items)) keep next (IM.fromList [(n, p) | (p, n) <- IM.toList next]) branches)
   where
     toks = listArray (0, length list - 1) list
     braces stack m [] = if null stack then Just m else Nothing
@@ -156,6 +176,17 @@ structure list
       | otherwise = case stack of
           (o : more) -> braces more (IM.insert o i (IM.insert i o m)) rest
           [] -> Nothing
+    -- `if`, `then` and `else` nest; the `if` of a multi-way if has neither
+    conditionals stack = \case
+      [] -> []
+      ((i, t) : rest)
+        | hsKind t /= HsKeyword -> conditionals stack rest
+        | hsText t == "if", not (opensBlock toks i) -> conditionals ((i, Nothing) : stack) rest
+        | hsText t == "then", ((a, Nothing) : more) <- stack -> conditionals ((a, Just i) : more) rest
+        | hsText t == "else", ((a, Just b) : more) <- stack -> (a, b, i) : conditionals more rest
+        | otherwise -> conditionals stack rest
+    -- `else if`: the conditionals of such a chain are written alike
+    chained = maybe False (\k -> hsKind (toks ! k) == HsKeyword && hsText (toks ! k) `elem` ["if", "else"] && not (opensBlock toks k))
     innermost [] = Nothing
     innermost ranges = Just (foldr1 (\a b -> if fst a >= fst b then a else b) ranges)
 
@@ -222,6 +253,15 @@ blank was a b
 
 -- ---------------------------------------------------------------------------
 -- Layout
+
+-- | The comment in front of the functions that the translation of loops,
+-- @return@ and assignments adds to a module.
+helperNote :: Text
+helperNote = T.intercalate "\n"
+  [ "-- What `for`, `while`, `var`, assignments and statements that leave are"
+  , "-- translated to.  A variable is a new binding of the same name every time"
+  , "-- it is assigned to; what follows a statement that can leave is a function"
+  , "-- (curly'k...), and so is the next round of a loop (curly'next...)." ]
 
 data Frame = Frame
   { fIndent :: !Int    -- ^ the column of the items of the block
@@ -320,7 +360,10 @@ step s st i
             Nothing -> False
             Just j -> not (isSpecial ";" (toks ! j)) && not (isSpecial "}" (toks ! j) && closesLayout j)
           closesLayout j = maybe False (`IM.member` sLayout s) (IM.lookup j (sMatch s))
-          outermost = length (stStack st) == 1 && fFirst top0 == "module"
+          outermost = length (stStack st) == 1 && (fFirst top0 == "module" || kw == "module" && prevCode toks i == fmap fst lastPragma)
+          lastPragma = case takeWhile ((== HsPragma) . hsKind . snd) [(k, toks ! k) | k <- [0 .. i - 1], not (isComment (toks ! k))] of
+            [] -> Nothing
+            ps -> Just (last ps)
           inline = T.takeWhileEnd (/= '.') kw == "let" && not (stBreak st)
           ind | outermost = 0
               | inline = stCol st + 1
@@ -352,10 +395,16 @@ step s st i
     -- line of its definition.
     blankBefore k
       | afterOpening = False
+      -- the imports the translation adds stand with the others, and an
+      -- empty line follows the imports
+      | base == 0, Just p <- IM.lookup k (sPrevItem s), isImport p =
+          if isImport k then gapLines >= 2 && not (addedImport p) else True
       | Just n <- IM.lookup k (sNextItem s), gapLines == 0, sameName k n, noComment (fromMaybe k (IM.lookup k (sItemEnd s))) n = gapOf n >= 2
       | Just p <- IM.lookup k (sPrevItem s)
       , gapOf p == 0, sameName p k, noComment (fromMaybe p (IM.lookup p (sItemEnd s))) k = False
       | otherwise = gapLines >= 2
+    isImport k = hsKind (toks ! k) == HsKeyword && hsText (toks ! k) == "import"
+    addedImport k = maybe False (\e -> hsText (toks ! e) == "Curly") (IM.lookup k (sItemEnd s))
     gapOf k = if k <= 0 then 0 else hsPhysLine (toks ! k) - endLine (toks ! (k - 1))
     sameName a b = names a == names b
     names k = take (if isSpecial "(" (toks ! k) then 3 else 1) [hsText (toks ! j) | j <- [k .. snd (bounds toks)]]
@@ -376,19 +425,44 @@ step s st i
             && maybe False (`IM.member` sLayout s) (nextCode toks i)
             && fFirst top0 `notElem` ["module", "class", "instance", "data", "newtype", "type", "pattern", ""]
           st1 = case stPending st of
-            NewItem -> newline (blankBefore i) base st
+            NewItem
+              | helperSignature, not (afterHelper i) ->
+                  newline False base (write helperNote (newline True base st))
+              | helperSignature -> newline True base st
+              | otherwise -> newline (blankBefore i) base st
             Inline | stBreak st -> newline False base st
                    | otherwise -> write " " st
             Behind
               | isSpecial ")" t || isSpecial "]" t, not (stBreak st) -> st
-              | otherwise -> newline False (base + 2) st
+              | otherwise -> newline False (continuation depth) st
             Running
               | pragmaBefore -> newline (gapLines >= 2) base st
               | guardStart -> newline False base st
               | ownWhere -> newline False (base + 2) st
-              | stBreak st || gapLines > 0 -> newline False (continuation depth) st
+              | stBreak st || (gapLines > 0 && not joined) || continuationArgument || IM.member i (sBranch s) -> newline False (continuation depth) st
               | maybe False (\p -> blank wasBlank p t) (previousWritten i) -> write " " st
               | otherwise -> st
+          -- Where the translation of a variable or a loop is spread over
+          -- the lines of the statements it was made from, the line goes
+          -- on: behind `case`, `if`, `then` and `else`, behind the variable
+          -- of an assignment, and behind the arrow of a strict variable.
+          joined = case stPrev st of
+            j | j < 1 -> False
+              | any (`isKeyword` (toks ! j)) ["case", "if", "then", "else"] -> True
+              | hsText (toks ! (j - 1)) == "curly'set" -> True
+              | j >= 2, isArrow (toks ! j), hsKind (toks ! (j - 1)) == HsVarId, hsText (toks ! (j - 2)) == "!" -> True
+              | otherwise -> False
+          -- The function that stands for the rest of a block or for a
+          -- round of a loop, and the arguments behind it, start a line.
+          continuationArgument = isSpecial "(" t && i + 1 <= snd (bounds toks) && hsText (toks ! (i + 1)) == "\\"
+            && (maybe False (isSpecial ")") prev || any helperName (takeWhile (not . isArrow) [toks ! k | k <- [i + 2 .. snd (bounds toks)]]))
+          helperName u = hsKind u == HsVarId && any (`T.isPrefixOf` hsText u) ["curly'k", "curly'next"]
+          isArrow u = hsKind u == HsReservedOp && hsText u == "->"
+          isKeyword w u = hsKind u == HsKeyword && hsText u == w
+          -- the signature of a function the translation adds, at the end of the module
+          helperSignature = base == 0 && hsKind t == HsVarId && "curly'" `T.isPrefixOf` hsText t
+            && maybe False (\j -> hsText (toks ! j) == "::") (nextCode toks i)
+          afterHelper k = maybe False (\p -> hsKind (toks ! p) == HsPragma && "curly'" `T.isInfixOf` hsText (toks ! p)) (prevCode toks k >>= prevCode toks)
           first = stPending st `elem` [NewItem, Inline] || pragmaBefore
           stack = case stStack st1 of
             (f : rest) -> f { fDepth = if isOpen t then depth0 + 1 else depth

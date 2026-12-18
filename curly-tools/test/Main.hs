@@ -137,6 +137,26 @@ prettyTests work ghc = testGroup "to-hs --pretty"
       case toHsPretty (defaultEmitOptions "Geometry.curly") src of
         Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
         Right p -> dropWhile (not . T.isPrefixOf "module") (T.lines (prText p)) @?= expectedLook
+  , testCase "a loop with a variable: layout, and the functions of the translation as definitions at the end" $ do
+      let src = T.unlines
+            [ "fn total(xs: [Int]): Int {"
+            , "  var sum = 0"
+            , "  for (let x <- xs) {"
+            , "    if (x < 0) { continue }"
+            , "    if (x > 100) { break }"
+            , "    sum = sum + x"
+            , "  }"
+            , "  sum"
+            , "}"
+            , ""
+            , "fn main(): IO<()> {"
+            , "  print(total([1, 2, -3, 4, 500, 6]))"
+            , "}" ]
+      case toHsPretty (defaultEmitOptions "Loop.curly") src of
+        Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
+        Right p -> do
+          (prForm p, prVerified p) @?= (PrettyLayout, True)
+          dropWhile (not . T.isPrefixOf "total ::") (T.lines (prText p)) @?= expectedLoop
   , testCase "the command line: --pretty and the plain translation" $ do
       let file = samplesDir </> "Statements.curly"
       p <- pretty "Statements"
@@ -204,4 +224,43 @@ expectedLook =
   , "  let xs = sort (map area shapes)"
   , "  mapM_ (\\x -> print x) xs"
   , "  putStrLn (if (length xs > 1) then \"several\" else \"one\")"
+  ]
+
+expectedLoop :: [Text]
+expectedLoop =
+  [ "total :: [Int] -> Int"
+  , "total xs = (case 0 of"
+  , "    !sum -> curly'join (curly'var sum (\\ !sum -> sum))"
+  , "      (\\curly'k1 -> curly'for xs"
+  , "        (\\x curly'next2 -> curly'var sum (\\ !sum -> if (x < 0)"
+  , "            then curly'next2 sum"
+  , "            else if (x > 100)"
+  , "            then curly'k1 sum"
+  , "            else case curly'set sum (sum + x) of"
+  , "              !sum -> curly'next2 sum))"
+  , "        (\\ !sum -> curly'k1 sum) sum))"
+  , ""
+  , "main :: IO ()"
+  , "main = do"
+  , "  print (total [1, 2, -3, 4, 500, 6])"
+  , ""
+  , "-- What `for`, `while`, `var`, assignments and statements that leave are"
+  , "-- translated to.  A variable is a new binding of the same name every time"
+  , "-- it is assigned to; what follows a statement that can leave is a function"
+  , "-- (curly'k...), and so is the next round of a loop (curly'next...)."
+  , "curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r"
+  , "curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's"
+  , "{-# INLINE curly'for #-}"
+  , ""
+  , "curly'join :: k -> (k -> r) -> r"
+  , "curly'join curly'k curly'f = curly'f curly'k"
+  , "{-# INLINE curly'join #-}"
+  , ""
+  , "curly'set :: a -> a -> a"
+  , "curly'set _ curly'x = curly'x"
+  , "{-# INLINE curly'set #-}"
+  , ""
+  , "curly'var :: a -> (a -> r) -> a -> r"
+  , "curly'var _ curly'f = curly'f"
+  , "{-# INLINE curly'var #-}"
   ]

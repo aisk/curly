@@ -48,6 +48,7 @@ module Curly.Ghc.Output
   , buildOutputChunks
   , buildOutputChunksFrom
   , parseBuildOutput
+  , splitBuildPrefix
   , ghcCodeText
   ) where
 
@@ -144,12 +145,30 @@ data Line = Line
 stripPrefixes :: Text -> (Maybe Text, Text)
 stripPrefixes raw =
   let t = stripAnsi (T.dropWhileEnd (== '\r') raw)
-      (name, rest) = T.span (\c -> isAlphaNum c || c `elem` ("-_." :: String)) t
+  in case toolPrefix t of
+       Just (name, _, body) -> (Just name, body)
+       Nothing -> (Nothing, t)
+
+-- The name of the package, the prefix as it is written, and the rest of a
+-- line of a stack build of several packages: @pkg> text@, with the names
+-- padded to the same width, @pkg   > text@.
+toolPrefix :: Text -> Maybe (Text, Text, Text)
+toolPrefix t =
+  let (name, rest) = T.span (\c -> isAlphaNum c || c `elem` ("-_." :: String)) t
       afterPad = T.dropWhile (== ' ') rest
+      pad = T.length rest - T.length afterPad
   in case T.stripPrefix "> " afterPad of
-       Just body | not (T.null name), T.length rest - T.length afterPad <= 40 -> (Just name, body)
-       _ | not (T.null name), afterPad == ">" -> (Just name, "")
-         | otherwise -> (Nothing, t)
+       Just body | not (T.null name), pad <= 40 -> Just (name, T.take (T.length name + pad + 2) t, body)
+       _ | not (T.null name), afterPad == ">" -> Just (name, t, "")
+         | otherwise -> Nothing
+
+-- | A line of build output without the @package> @ that stack writes in
+-- front of it, and that prefix (empty if the line has none), so that the
+-- line can be changed and written with its prefix again.
+splitBuildPrefix :: Text -> (Text, Text)
+splitBuildPrefix raw = case toolPrefix raw of
+  Just (_, prefix, body) -> (prefix, body)
+  Nothing -> ("", raw)
 
 stripAnsi :: Text -> Text
 stripAnsi t

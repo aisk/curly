@@ -98,11 +98,14 @@ watching dir args body = do
         Nothing -> assertFailure "no pipe")
 
 awaitLine :: Handle -> String -> IO String
-awaitLine h prefix = do
-  r <- timeout 30000000 go
+awaitLine = awaitLineWithin 30
+
+awaitLineWithin :: Int -> Handle -> String -> IO String
+awaitLineWithin seconds h prefix = do
+  r <- timeout (seconds * 1000000) go
   case r of
     Just l -> pure l
-    Nothing -> assertFailure ("no line starting with " ++ show prefix ++ " within 30 seconds")
+    Nothing -> assertFailure ("no line starting with " ++ show prefix ++ " within " ++ show seconds ++ " seconds")
   where
     go = do
       l <- hGetLine h
@@ -392,6 +395,47 @@ main = defaultMain $ testGroup "curly command line"
             getProcessExitCode process >>= (@?= Nothing)
           err <- readFile (dir </> "stderr.txt")
           length (filter ("error: [config]" `isInfixOf`) (lines err)) @?= 1
+          _ <- succeeds dir ["build", "--check"]
+          pure ()
+      , testCase "changes are noticed promptly, whatever the mechanism: in a new directory, in a replaced one, in curly.toml" $ do
+          -- Each step has three seconds.  A watcher that is told about
+          -- changes, and not about these, would find them only when it
+          -- looks without being told, which is later than that.
+          dir <- package "watch-prompt" [("src/A.curly", textModule)]
+          errFile <- openFile (dir </> "stderr.txt") WriteMode
+          bracket
+            (createProcess (proc "curly" ["build", "--watch"])
+               { cwd = Just dir, std_out = CreatePipe, std_err = UseHandle errFile, std_in = NoStream, create_group = True })
+            (\(_, _, _, ph) -> killGroup ph >> waitForProcess ph >> hClose errFile)
+            $ \(_, out, _, _) -> case out of
+                Nothing -> assertFailure "no pipe"
+                Just h -> do
+                  let soon = awaitLineWithin 3 h "curly: "
+                      one = "curly: 1 changed, 1 written, 0 removed"
+                  _ <- awaitLine h "curly: watching src"
+                  -- a directory two levels deep, made together with its first file
+                  write (dir </> "src/New/Deep/C.curly") "module New.Deep.C\n\nexport let c: Int = 3\n"
+                  soon >>= (@?= one)
+                  -- later files in it, and changes of them
+                  threadDelay 300000
+                  writeAtOnce dir "src/New/Deep/D.curly" "module New.Deep.D\n\nexport let d: Int = 4\n"
+                  soon >>= (@?= one)
+                  writeAtOnce dir "src/New/Deep/D.curly" "module New.Deep.D\n\nexport let d: Int = 5\n"
+                  soon >>= (@?= one)
+                  -- the directory is moved away and another made in its place
+                  renameDirectory (dir </> "src/New") (dir </> "away")
+                  soon >>= (@?= "curly: 0 changed, 0 written, 2 removed")
+                  createDirectoryIfMissing True (dir </> "src/New/Deep")
+                  threadDelay 300000
+                  writeAtOnce dir "src/New/Deep/E.curly" "module New.Deep.E\n\nexport let e: Int = 6\n"
+                  soon >>= (@?= one)
+                  -- the project file, which is not below the source directory
+                  writeAtOnce dir "curly.toml" "overloaded-strings = true\n"
+                  soon >>= (@?= "curly: 2 changed, 2 written, 0 removed")
+                  writeAtOnce dir "curly.toml" "overloaded-strings = maybe\n"
+                  soon >>= (@?= "curly: 2 changed, 0 written, 0 removed, 2 failed")
+                  removeFile (dir </> "curly.toml")
+                  soon >>= (@?= "curly: 2 changed, 2 written, 0 removed")
           _ <- succeeds dir ["build", "--check"]
           pure ()
       , testCase "a curly.toml with a mistake does not end the first build of --watch either" $ do
@@ -691,6 +735,30 @@ main = defaultMain $ testGroup "curly command line"
           -- the other package has a file of that name, without that mistake
           (_, other, _) <- curlyWith dir ["diag"] ("Building executable 'x' for pkg-b-0.1.0.0...\n" ++ ghcOutput)
           assertBool other (not ("    curly: " `isInfixOf` other))
+      , testCase "the output of stack: the padded `package> ` stays in front of every line, absolute paths" $ do
+          dir <- package "diag-stack" [("pkg-a/pkg-a.cabal", "name: pkg-a\n"), ("pkg-a/src/Main.curly", letBind)]
+          root <- makeAbsolute dir
+          -- the lines of `stack build` for a project of several packages
+          let stack = unlines . map ("pkg-a        > " ++)
+              message types =
+                [ "[1 of 1] Compiling Main"
+                , ""
+                , root </> "pkg-a/src/Main.curly:5:12: error: [GHC-83865]"
+                , "    \8226 Couldn't match type: " ++ fst types
+                , "                     with: [Char]"
+                , "      Expected: String"
+                , "        Actual: " ++ fst types
+                , "    \8226 In the first argument of \8216putStrLn\8217, namely \8216line\8217" ]
+                ++ snd types ++
+                [ "   |"
+                , "5 |   putStrLn(line)"
+                , "   |            ^^^^" ]
+              hint = "    curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`."
+          (code, out, _) <- curlyWith dir ["diag"] (stack (message ("IO String", [])))
+          code @?= ExitSuccess
+          out @?= stack (message ("IO<String>", [hint]))
+          (_, raw, _) <- curlyWith dir ["diag", "--raw-messages"] (stack (message ("IO String", [])))
+          raw @?= stack (message ("IO String", [hint]))
       , testCase "a diagnostic written as JSON stays one line" $ do
           dir <- package "diag-json" [("src/Main.curly", letBind)]
           let json = "{\"span\":{\"file\":\"src/Main.curly\",\"start\":{\"line\":5,\"column\":12},\"end\":{\"line\":5,\"column\":16}},\"severity\":\"Error\",\"message\":[\"Couldn't match expected type `String' with actual type `IO String'\"]}\n"
@@ -794,7 +862,7 @@ main = defaultMain $ testGroup "curly command line"
           before <- fileTree dir
           there <- succeeds dir ["migrate", "--to=pgmf"]
           pgmf <- fileTree dir
-          map fst pgmf @?= ["README.md", "cabal.project", "curly.toml", "expected-output.txt", "src/Main.hs", "src/WordFreq/Count.hs", "wordfreq.cabal"]
+          map fst pgmf @?= ["README.md", "cabal.project", "curly.toml", "expected-output.txt", "src/Main.hs", "src/WordFreq/Count.hs", "stack.yaml", "wordfreq.cabal"]
           -- the source behind the line that makes curly the preprocessor
           lookup "src/Main.hs" pgmf @?= fmap (pgmfLine ++) (lookup "src/Main.curly" before)
           assertBool there ("src/Main.curly -> src/Main.hs" `isInfixOf` there && "removed gen/Main.hs" `isInfixOf` there

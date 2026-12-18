@@ -22,6 +22,10 @@ under `other-modules` (or `exposed-modules`) and again under
 - Any cabal-install that builds `build-type: Custom` packages. `Setup.hs` was
   built with the Cabal library 3.8.1 (GHC 9.4.8), 3.10.3 (GHC 9.6.6) and
   3.14.2 (GHC 9.12.4), with cabal-install 3.12.1 and 3.14.2.
+- Or stack: with the `stack.yaml` here, `stack build` and
+  `stack exec shapes-custom` work, a changed `.curly` file is translated
+  again, and the errors of curly and of GHC name the `.curly` file (tried
+  with stack 3.11.1, the snapshot lts-22.43 and GHC 9.6.6).
 
 ## What is rebuilt when
 

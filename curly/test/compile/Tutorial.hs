@@ -18,8 +18,16 @@
 --   @curly-diag@ block) has to be the text of the block.  The text is
 --   compared with GHC 9.6; another compiler has to report the same
 --   positions.
+--
+-- The same blocks, and the programs of @programs@, are also compiled from
+-- what @curly-tools to-hs --pretty@ makes of them ('prettyGroup'): the text
+-- for readers has to be laid out without braces, has to compile with the
+-- same flags, and the programs have to print the same.
 module Tutorial
   ( tutorialTests
+  , Module (..)
+  , programModule
+  , prettyGroup
   ) where
 
 import Control.Monad (forM, forM_, when)
@@ -40,6 +48,7 @@ import Test.Tasty.HUnit
 import Curly.Analyse
 import Curly.Emit
 import Curly.Lint
+import Curly.ToHs
 import Timed
 
 tutorial :: FilePath
@@ -86,6 +95,22 @@ asModule (line, src) output = case (header, output) of
     named _ = Nothing
     rename l = if T.words l == ["module", "Main"] then "export module " <> T.pack block else l
 
+-- | A program of the test-suite as a module that can be compiled next to
+-- the others: under a name of its own, with everything exported.
+programModule :: String -> Bool -> Text -> Text -> Module
+programModule name overloaded src output
+  | any isHeader ls = Module name (T.unlines (map (\l -> if isHeader l then header else exported l) ls)) overloaded (Just output)
+  | otherwise = Module name (header <> "; " <> T.unlines (map exported ls)) overloaded (Just output)
+  where
+    ls = T.lines src
+    isHeader l = T.words l `elem` [["module", "Main"], ["export", "module", "Main"]]
+    -- a module that marks its exports keeps them, and exports `main` too
+    marks = any (\l -> "export " `T.isPrefixOf` l && not (isHeader l)) ls
+    header = (if marks then "module " else "export module ") <> T.pack name
+    exported l = if marks && not listed && "fn main(" `T.isPrefixOf` l then "export " <> l else l
+    -- an export list names `main` itself
+    listed = any ("export {" `T.isPrefixOf`) ls
+
 readText :: FilePath -> IO Text
 readText f = TE.decodeUtf8 <$> BS.readFile f
 
@@ -97,17 +122,44 @@ translate overloaded path src = case emitSource (defaultEmitOptions (T.pack path
   (_, Just r) -> pure (erText r)
   (diags, Nothing) -> assertFailure (path ++ ": emission failed:\n" ++ unlines (map show diags))
 
+-- | What @curly-tools to-hs --pretty@ prints for a module.  It has to be the
+-- text with layout, and GHC's parser has to have read it as the tree of the
+-- plain translation.
+translatePretty :: Bool -> FilePath -> Text -> IO Text
+translatePretty overloaded path src = case toHsPretty (defaultEmitOptions (T.pack path)) { eoOverloadedStrings = overloaded } src of
+  Left diags -> assertFailure (path ++ ": emission failed:\n" ++ concatMap (T.unpack . snd) diags)
+  Right p -> do
+    when (prForm p /= PrettyLayout || not (prVerified p)) $
+      assertFailure (path ++ ": --pretty keeps the braces: " ++ show (prForm p) ++ maybe "" (("\n" ++) . snd) (prRejected p))
+    when (any (`T.isInfixOf` prText p) ["{-# LINE", "{-# COLUMN"]) $ assertFailure (path ++ ": a position pragma is left")
+    pure (prText p)
+
+-- | Modules compiled from the text for readers, in one run of GHC with the
+-- flags of the plain translation, and the output of those that are
+-- programs.
+prettyGroup :: String -> FilePath -> String -> Either String [Module] -> TestTree
+prettyGroup ghc dir title modules =
+  withResource (build translatePretty ghc dir modules) (const (pure ())) $ \built ->
+    testGroup title $
+      testCase "every module is laid out without braces and compiles" (built >>= either assertFailure (const (pure ())))
+      : [ testCase (mName m) $ do
+            programs <- built >>= either (const (assertFailure "the modules do not compile")) pure
+            (code, out, err) <- runTimed 60 (proc ("." </> "main") [mName m, "+RTS", "-M512m", "-RTS"]) { cwd = Just programs } ""
+            when (code /= ExitSuccess) $ assertFailure ("the program failed:\n" ++ err)
+            T.pack out @?= expected
+        | Right ms <- [modules], m <- ms, Just expected <- [mOutput m] ]
+
 -- | All the modules in one directory, a program that runs the @main@ named
 -- by its argument, and one run of GHC.  The result is the directory, or
 -- what went wrong.
-build :: String -> FilePath -> Either String [Module] -> IO (Either String FilePath)
-build _ _ (Left problem) = pure (Left problem)
-build ghc dir (Right modules)
+build :: (Bool -> FilePath -> Text -> IO Text) -> String -> FilePath -> Either String [Module] -> IO (Either String FilePath)
+build _ _ _ (Left problem) = pure (Left problem)
+build translator ghc dir (Right modules)
   | not (null twice) = pure (Left ("modules defined by more than one block: " ++ unwords twice))
   | otherwise = do
       forM_ modules $ \m -> do
         writeText (dir </> file m <.> "curly") (mSource m)
-        writeText (dir </> file m <.> "hs") =<< translate (mOverloaded m) (file m <.> "curly") (mSource m)
+        writeText (dir </> file m <.> "hs") =<< translator (mOverloaded m) (file m <.> "curly") (mSource m)
       writeFile (dir </> "Main.hs") $ unlines $
         [ "module Main (main) where"
         , "import Control.Monad (void)"
@@ -167,7 +219,7 @@ tutorialTests ghc workDir = do
               , null (anDiagnostics (analyseSource defaultLintConfig (defaultEmitOptions "Source.curly") src)) ]
       dir = workDir </> "tutorial"
   pure $ testGroup "tutorial"
-    [ withResource (build ghc (dir </> "programs") (sequence modules)) (const (pure ())) $ \built ->
+    [ withResource (build translate ghc (dir </> "programs") (sequence modules)) (const (pure ())) $ \built ->
         testGroup ("the code blocks: " ++ ghc ++ " -Wall -Werror in one run; the programs print the output shown") $
           testCase (show (length modules) ++ " blocks compile") (built >>= either assertFailure (const (pure ())))
           : [ testCase ("line " ++ drop 5 (mName m)) $ do
@@ -176,6 +228,9 @@ tutorialTests ghc workDir = do
                 when (code /= ExitSuccess) $ assertFailure ("the program failed:\n" ++ err)
                 T.pack out @?= expected
             | Right m <- modules, Just expected <- [mOutput m] ]
+    , prettyGroup ghc (dir </> "pretty")
+        ("the code blocks as to-hs --pretty prints them: " ++ ghc ++ " -Wall -Werror in one run; the programs print the output shown")
+        (sequence modules)
     , testGroup ("the mistakes: " ++ ghc ++ " -Wall reports what is shown")
         [ testCase ("line " ++ show line) $ do
             let name = T.takeWhile (/= ':') (T.strip shown)

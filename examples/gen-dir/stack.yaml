@@ -1,0 +1,4 @@
+# For `stack build`. The compiler of this snapshot is GHC 9.6.6.
+resolver: lts-22.43
+packages:
+  - .

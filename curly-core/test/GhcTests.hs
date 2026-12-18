@@ -268,6 +268,33 @@ buildTools diagnostics =
             , "pkg-a> " ])
       (ghcFile d, ghcStart d, ghcEnd d, ghcPackage d, ghcMessage d) @?=
         ("/work/pkg-a/src/A.curly", (3, 5), Just (3, 6), Just "pkg-a", "Variable not in scope: x")
+  , testCase "the prefix of stack 3.11 for a project of several packages: padded to the longest name" $ do
+      let ds = parseBuildOutput (T.unlines
+            [ "hello-pgmf   > [1 of 1] Compiling Main"
+            , "hello-pgmf   > "
+            , "hello-pgmf   > /work/multi/pgmf/app/Main.hs:12:23: error: [GHC-83865]"
+            , "hello-pgmf   >     \8226 Couldn't match expected type: Maybe Int"
+            , "hello-pgmf   >                   with actual type: [Text]"
+            , "hello-pgmf   >     \8226 In the expression: names"
+            , "hello-pgmf   >    |"
+            , "hello-pgmf   > 12 |   let n: Maybe<Int> = names"
+            , "hello-pgmf   >    |                       ^^^^^"
+            , "shapes-custom> [1 of 3] Compiling Shapes.Area"
+            , "shapes-custom> "
+            , "shapes-custom> /work/multi/cabal-custom/src/Shapes/Area.curly:12:24: error: [GHC-83865]"
+            , "shapes-custom>     \8226 Couldn't match expected type \8216Double\8217 with actual type \8216Int\8217"
+            , "shapes-custom>    |"
+            , "shapes-custom> 12 |   Circle(r) -> 3 * r * length(show(r))"
+            , "shapes-custom>    |                        ^^^^^^^^^^^^^^"
+            , "Completed 3 action(s)." ])
+      [(ghcFile d, ghcStart d, ghcEnd d, ghcPackage d) | d <- ds] @?=
+        [ ("/work/multi/pgmf/app/Main.hs", (12, 23), Just (12, 28), Just "hello-pgmf")
+        , ("/work/multi/cabal-custom/src/Shapes/Area.curly", (12, 24), Just (12, 38), Just "shapes-custom") ]
+      map ghcMessage ds @?=
+        [ "\8226 Couldn't match expected type: Maybe Int\n              with actual type: [Text]\n\8226 In the expression: names"
+        , "\8226 Couldn't match expected type \8216Double\8217 with actual type \8216Int\8217" ]
+      splitBuildPrefix "hello-pgmf   >     text" @?= ("hello-pgmf   > ", "    text")
+      splitBuildPrefix "src/A.curly:1:1: error: x > y" @?= ("", "src/A.curly:1:1: error: x > y")
   , testCase "curly's own diagnostics in the output of `curly build`" $ do
       let d = one "src/A.curly:7:11: error: [syntax/juxtaposition]\n    juxtaposition is not function application\n  |\n7 | let v = f x\n  |           ^\n"
       (ghcStart d, ghcEnd d, ghcRule d) @?= ((7, 11), Just (7, 12), Just "syntax/juxtaposition")

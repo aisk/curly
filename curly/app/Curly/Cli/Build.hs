@@ -328,20 +328,39 @@ snapshot opts = do
 watch :: Options -> IO ()
 watch opts = do
   hSetBuffering stdout LineBuffering
-  withWakeups (optSourceDirs opts) $ \wait -> do
+  withWatcher (optSourceDirs opts) $ \watcher -> do
+    -- Every directory is watched before the files are looked at, so that
+    -- what happens after the look is reported.
+    let look = do
+          unwatched <- rewatch watcher (sourceDirectories opts)
+          if unwatched then look else snapshot opts
     -- taken before the build: a change during the build is seen afterwards
-    before <- snapshot opts
+    before <- look
     _ <- build True opts
     putStrLn ("curly: watching " ++ unwords (optSourceDirs opts) ++ " (" ++ watchBackend ++ "); Ctrl-C to stop")
     let loop seen = do
-          wait
-          now <- snapshot opts
+          waitForChange watcher
+          now <- look
           r <- try (rebuildChanged opts seen now) :: IO (Either IOException ())
           case r of
             Left e -> warn ("watch: " ++ show e)
             Right () -> pure ()
           loop now
     loop before
+
+-- | The source directories and the directories below them that can hold
+-- sources.
+sourceDirectories :: Options -> IO [FilePath]
+sourceDirectories opts = fmap concat $ forM (optSourceDirs opts) $ \d -> do
+  r <- try (go d) :: IO (Either IOException [FilePath])
+  pure (either (const []) id r)
+  where
+    go dir = do
+      names <- listDirectory dir
+      below <- forM [n | n <- names, not ("." `isPrefixOf` n)] $ \name -> do
+        isDir <- doesDirectoryExist (dir </> name)
+        if isDir then either (const []) id <$> (try (go (dir </> name)) :: IO (Either IOException [FilePath])) else pure []
+      pure (dir : concat below)
 
 -- | Translate the sources that are new or whose stamp changed, remove the
 -- outputs of the sources that are gone, and bring the manifest up to date.

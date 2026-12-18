@@ -126,11 +126,19 @@ annotate rewrite base packages cache output = do
             -- in curly notation already, and a message about a Haskell
             -- module of the package is best left in Haskell
             curlySource = maybe (takeExtension (ghcFile d) == ".curly") srcCurly found
+            -- the `package> ` of a stack build stays in front of every
+            -- line, and the message is read without it
+            (prefixes, texts) = unzip (map splitBuildPrefix message)
+            prefix = T.concat (take 1 prefixes)
+            rewritten = maybe rewriteMessageLines (\s -> rewriteMessageLinesAt (srcParsed s) (ghcStart d)) found texts
+            -- lines that the rewriting leaves out are few, and all lines
+            -- of a diagnostic have the same prefix
+            shown | all (== prefix) prefixes = map (prefix <>) rewritten
+                  | length rewritten == length message = zipWith (<>) prefixes rewritten
+                  | otherwise = message
         mapM_ TIO.putStrLn
-          (if rewrite && not json && curlySource && ghcRule d == Nothing
-             then maybe rewriteMessageLines (\s -> rewriteMessageLinesAt (srcParsed s) (ghcStart d)) found message
-             else message)
-        mapM_ (\h -> TIO.putStrLn ("    " <> renderHint h)) (if json then [] else hints)
+          (if rewrite && not json && curlySource && ghcRule d == Nothing then shown else message)
+        mapM_ (\h -> TIO.putStrLn (prefix <> "    " <> renderHint h)) (if json then [] else hints)
         mapM_ TIO.putStrLn excerpt
 
     sourceOf d = do

@@ -17,8 +17,9 @@
 -- * in quotation marks, when the words in front of it end in @type@ or
 --   @kind@ (@expected type ‘T’@, @actual type ‘T’@, @of type ‘T’@), in
 --   @No instance for@, @Could not deduce@, @instance for@,
---   @instances for@, @constraint@ or @standing for@, or when it follows a
---   quoted type and the word @with@ (@Couldn't match type ‘A’ with ‘B’@);
+--   @instances for@, @instance of@, @constraint@ or @standing for@ (the
+--   words can be the end of the line in front), or when it follows a quoted
+--   type and the word @with@ (@Couldn't match type ‘A’ with ‘B’@);
 -- * in parentheses after @No instance for@ and @Could not deduce@, as
 --   older compilers write the constraint, and in @add (C a) to the context
 --   of@;
@@ -28,7 +29,8 @@
 --   context:@ or @or from:@;
 -- * after the @::@ of a line @name :: type@, in a list of bindings (after
 --   a line that ends in @include@, as in @Relevant bindings include@ and
---   @Valid hole fits include@, or in @the type signature for:@) and after
+--   @Valid hole fits include@, in @the type signature for:@, in @Top-level
+--   binding with no type signature:@ or in @When matching types@) and after
 --   @Found hole:@, @Variable not in scope:@, @Data constructor not in
 --   scope:@, @Top-level binding with no type signature:@ and @In the type
 --   signature:@.  The @::@ becomes curly's @:@ there.
@@ -462,12 +464,14 @@ patternAtom g = case g of
       _ -> False
 
 rewriteTypes :: [Text] -> [Text]
-rewriteTypes ls = go Nothing (zip ls (drop 1 (map Just ls) ++ [Nothing]))
+rewriteTypes ls = go "" Nothing (zip ls (drop 1 (map Just ls) ++ [Nothing]))
   where
-    go _ [] = []
-    go list ((l, next) : rest)
+    -- before: the text of the line in front, for a fragment in quotation
+    -- marks that GHC moved to a line of its own
+    go _ _ [] = []
+    go before list ((l, next) : rest)
       -- colours, and diagnostics written as JSON, are not looked into
-      | T.any (== '\ESC') l || "{" `T.isPrefixOf` l = l : go list rest
+      | T.any (== '\ESC') l || "{" `T.isPrefixOf` l = l : go "" list rest
       | otherwise =
           let (prefix, content) = splitLead l
               indent = if isHeaderLine l then 0 else T.length (T.takeWhile isSpace l)
@@ -476,10 +480,10 @@ rewriteTypes ls = go Nothing (zip ls (drop 1 (map Just ls) ++ [Nothing]))
                 Just h | indent <= h, not (T.null (T.strip l)) -> Nothing
                 other -> other
               continued = continues indent next
-              content' = fromMaybe (quoted content) $ listToMaybe
+              content' = fromMaybe (quoted before content) $ listToMaybe
                 [ r | Just r <- [signatureLine (list' /= Nothing) continued content, labelLine (T.length prefix) next content] ]
               opens = any (`T.isSuffixOf` T.stripEnd content) listHeaders
-          in (prefix <> content') : go (if opens then Just indent else list') rest
+          in (prefix <> content') : go content (if opens then Just indent else list') rest
 
     -- the type after `name ::` goes on in the next line
     continues indent = \case
@@ -490,7 +494,9 @@ rewriteTypes ls = go Nothing (zip ls (drop 1 (map Just ls) ++ [Nothing]))
       _ -> False
 
 listHeaders :: [Text]
-listHeaders = ["include", "the type signature for:", "In the type signature:"]
+listHeaders =
+  [ "include", "the type signature for:", "In the type signature:"
+  , "Top-level binding with no type signature:", "When matching types", "When matching kinds" ]
 
 isHeaderLine :: Text -> Bool
 isHeaderLine l = not (T.null l) && not (isSpace (T.head l)) && any (`T.isInfixOf` l) [": error:", ": warning:"]
@@ -578,10 +584,18 @@ typeLabels =
   , "Expected kind", "Actual kind" ]
 
 -- | The fragments in quotation marks, and the constraint in parentheses of
--- older compilers.
-quoted :: Text -> Text
-quoted = go False ""
+-- older compilers.  The first argument is the line in front: the words
+-- that say what a fragment is can end there, as in
+--
+-- > Can't make a derived instance of
+-- >   ‘Num Age’ with the stock strategy:
+quoted :: Text -> Text -> Text
+quoted before = go False carried
   where
+    carried | any (`T.isSuffixOf` (before <> " ")) typeLeadIns = T.stripEnd before <> " "
+            | otherwise = ""
+    bare seen = bareAt (T.drop (T.length carried) seen)
+
     -- afterType: the fragment before this text was a type; seen: the text
     -- of the line up to here, for the words in front of a fragment
     go afterType seen t = case nextFragment t of
@@ -596,7 +610,7 @@ quoted = go False ""
         in bare seen before <> open <> inner' <> close <> go isType (lead <> open <> inner <> close) rest
 
     -- No instance for (Num String) arising from ...
-    bare seen t = case [ (p, r, after) | (p, after) <- bareLeadIns
+    bareAt seen t = case [ (p, r, after) | (p, after) <- bareLeadIns
                                        , let (b, r) = T.breakOn p t, not (T.null r), T.null (T.strip (seen <> b)) ] of
       ((p, r, after) : _)
         | Just (group, rest) <- parenthesised (T.drop (T.length p) r)
@@ -623,7 +637,7 @@ bareLeadIns = [("No instance for ", " "), ("Could not deduce ", " "), ("add ", "
 typeLeadIns :: [Text]
 typeLeadIns =
   [ "type ", "kind ", "No instance for ", "Could not deduce ", "instance for ", "instances for "
-  , "constraint ", "standing for " ]
+  , "instance of ", "constraint ", "standing for " ]
 
 -- | The first fragment in quotation marks that ends on this line: the text
 -- before it, the opening mark, the fragment, the closing mark, the rest.

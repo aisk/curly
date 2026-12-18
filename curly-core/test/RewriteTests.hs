@@ -529,6 +529,39 @@ messageCases =
     , [ "    • Found hole: _ : Maybe<Int>"
       , "    Variable not in scope: (+++) : ([a], Maybe<a>) -> t"
       , "    Top-level binding with no type signature: helper : Maybe<p> -> p" ] )
+  , ( "a missing signature that GHC wrote on a line of its own"
+    , [ "src/T.curly:5:4: warning: [GHC-38417] [-Wmissing-signatures]"
+      , "    Top-level binding with no type signature:"
+      , "      orZero :: Maybe Int -> Int"
+      , "   |" ]
+    , [ "src/T.curly:5:4: warning: [GHC-38417] [-Wmissing-signatures]"
+      , "    Top-level binding with no type signature:"
+      , "      orZero : Maybe<Int> -> Int"
+      , "   |" ] )
+  , ( "the kinds of the types that do not match"
+    , [ "    • Couldn't match kind ‘k’ with ‘Type’"
+      , "      When matching types"
+      , "        t1 :: Type -> Type"
+      , "        t :: k -> Type"
+      , "      Expected: t1 a1"
+      , "        Actual: t a" ]
+    , [ "    • Couldn't match kind ‘k’ with ‘Type’"
+      , "      When matching types"
+      , "        t1 : Type -> Type"
+      , "        t : k -> Type"
+      , "      Expected: t1<a1>"
+      , "        Actual: t<a>" ] )
+  , ( "a quoted type on the line after the words that say it is one; other quoted text there stays"
+    , [ "    • Can't make a derived instance of"
+      , "        ‘Num Age’ with the stock strategy:"
+      , "        ‘Num’ is not a stock derivable class (Eq, Show, etc.)"
+      , "    • In the first argument of ‘f’, namely"
+      , "        ‘(g x y)’" ]
+    , [ "    • Can't make a derived instance of"
+      , "        ‘Num<Age>’ with the stock strategy:"
+      , "        ‘Num’ is not a stock derivable class (Eq, Show, etc.)"
+      , "    • In the first argument of ‘f’, namely"
+      , "        ‘(g x y)’" ] )
   , ( "the signature a type variable is bound by"
     , [ "      ‘a’ is a rigid type variable bound by"
       , "        the type signature for:"

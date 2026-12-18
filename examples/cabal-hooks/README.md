@@ -58,6 +58,9 @@ young, and `SetupHooks.hs` may need changes for a later Cabal.
   directory of `curly build`.
 - GHC's errors point into the `.curly` files, but an editor with HLS cannot
   open the translated modules, which only exist below `dist-newstyle`.
-- stack does not build `build-type: Hooks` packages. It does build
-  `build-type: Custom` ones; see [cabal-custom](../cabal-custom), which has
-  not been tried with stack itself.
+- stack does not build `build-type: Hooks` packages: stack 3.11.1 with GHC
+  9.12.4 and `Cabal-hooks` as an extra dependency builds `Cabal-hooks` and
+  then stops with "No Setup.hs or Setup.lhs file found" (S-3118). With a
+  snapshot for GHC 9.6.6 it does not get that far, because the snapshot has
+  Cabal 3.10. It does build `build-type: Custom` ones; see
+  [cabal-custom](../cabal-custom).

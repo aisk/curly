@@ -199,10 +199,22 @@ It watches the `.curly` files and the `curly.toml` that applies to them.
 When that file changes, appears or disappears, every source it applies to is
 translated again. A mistake in it is reported once, the sources it applies
 to count as failed and keep their outputs, and the watch goes on; they are
-translated when the file is corrected. Built with `fsnotify`, the watch
-notices a `curly.toml` outside the source directories within a few seconds
-rather than at once. After a change of the command line options or of curly
-itself, restart it.
+translated when the file is corrected. After a change of the command line
+options or of curly itself, restart it.
+
+Both mechanisms print the same lines for the same changes, except that
+several saves of a file in quick succession can be one translation with
+`fsnotify` and two with polling. With `fsnotify` every directory below the
+source directories has a watch of its own (Linux limits their number per
+user, `fs.inotify.max_user_watches`), and the directories above them are
+watched for `curly.toml`. A directory that cannot be watched is named in
+a warning, once; changes there are found within five seconds, because the
+directories are also looked at every five seconds without a notification.
+The test-suite of the command line tool runs against either mechanism:
+
+```sh
+cabal test curly:test:cli --constraint='curly +fsnotify'
+```
 
 ## `curly fmt`
 
@@ -563,9 +575,43 @@ Where they differ:
 |---|---|---|
 | a `.curly` file changed | that file is translated again | every curly module is translated again; GHC compiles those that came out different |
 | another version of curly, other `curlyOptions` | no effect until the source changes or `dist-newstyle` is removed | in effect at the next build that cabal has a reason to run |
-| stack | builds `Custom` packages (the template was not tried with it) | does not build `Hooks` packages |
+| stack | builds the template (see [stack](#stack)) | does not build `Hooks` packages: "No Setup.hs or Setup.lhs file found" |
 
 The two READMEs have the details.
+
+### stack
+
+The two layouts and the `Custom` setup program work with stack as they do
+with cabal. Each of [examples/gen-dir](../examples/gen-dir),
+[examples/pgmf](../examples/pgmf) and
+[examples/cabal-custom](../examples/cabal-custom) has a `stack.yaml` that
+names a snapshot and the package, and nothing else.
+
+```sh
+curly build      # generated directory only
+stack build
+stack exec wordfreq
+```
+
+- `curly` has to be on the `PATH` of stack for the preprocessor and for the
+  setup program; without it the build stops with `ghc: could not execute:
+  curly`, or with `The program 'curly' is required but it could not be
+  found`.
+- GHC's messages name the curly source, line and column, as with cabal.
+  stack writes the path in absolute form.
+- With `build-type: Custom`, stack builds again after a change to a `.curly`
+  file, as cabal does.
+- `build-type: Hooks` is not built. With a snapshot for GHC 9.6.6 the plan
+  fails because the snapshot has Cabal 3.10. With `resolver: ghc-9.12.4` and
+  `Cabal-hooks-3.14` under `extra-deps`, stack builds `Cabal-hooks` and then
+  stops with "No Setup.hs or Setup.lhs file found" (S-3118).
+- [`curly diag -- stack build`](#hints-for-ghcs-diagnostics-curly-diag)
+  understands the output, also that of a project with several packages,
+  where stack writes the name of the package in front of every line.
+
+Tried with stack 3.11.1, the snapshot lts-22.43 and GHC 9.6.6 (the snapshots
+lts-22.33 to lts-22.43 have that compiler), on the three examples one by one
+and as three packages of one `stack.yaml`; `Hooks` also with GHC 9.12.4.
 
 ## Position mapping
 
@@ -858,6 +904,12 @@ src/Main.curly:5:12: error: [GHC-83865]
   building). A diagnostic whose file is not found is printed as it is.
 - `--raw-messages` prints GHC's messages as GHC wrote them; the hints are
   still added.
+- `curly diag -- stack build` works the same way. stack writes absolute
+  paths, and for a project with several packages it puts the name of the
+  package in front of every line, padded to the longest name
+  (`wordfreq     > `). That prefix stays where it is: the message behind it
+  is rewritten and the hint gets the same prefix. (Tried with stack 3.11.1
+  and GHC 9.6.6, on one package and on three in one project.)
 - Every other line of the output is passed through as it is. So are the
   diagnostics that GHC writes as JSON (`-fdiagnostics-as-json`), without a
   hint, and the messages about files that are not curly sources.
@@ -948,19 +1000,23 @@ either):
 
 - in quotation marks after the words `type` or `kind` (`expected type ‘T’`,
   `actual type ‘T’`, `of type ‘T’`, `has kind ‘K’`), after `No instance for`,
-  `Could not deduce`, `instance for`, `instances for`, `constraint` and
-  `standing for`, and after a quoted type and the word `with` (`Couldn't
-  match type ‘A’ with ‘B’`);
+  `Could not deduce`, `instance for`, `instances for`, `instance of`,
+  `constraint` and `standing for`, and after a quoted type and the word
+  `with` (`Couldn't match type ‘A’ with ‘B’`); the words may end the line
+  before, as in `Can't make a derived instance of` with `‘Num Age’` on the
+  next line;
 - in parentheses after `No instance for` and `Could not deduce`, as GHC 9.4
   writes a constraint, and in `add (C a) to the context of`;
 - the rest of a line that starts with `Expected:`, `Actual:`, `with:`,
   `Couldn't match type:`, `Couldn't match expected type:`, `with actual
   type:` (and the same with `kind`), `from the context:` or `or from:`;
 - the type of a line `name :: type`, in the lists that follow `Relevant
-  bindings include`, `Valid hole fits include` and `the type signature for:`,
-  and after `Found hole:`, `Variable not in scope:`, `Data constructor not in
-  scope:`, `Top-level binding with no type signature:` and `In the type
-  signature:`.
+  bindings include`, `Valid hole fits include`, `the type signature for:`
+  and `When matching types`, and after `Found hole:`, `Variable not in
+  scope:`, `Data constructor not in scope:`, `Top-level binding with no type
+  signature:` and `In the type signature:`, on the same line or, as GHC
+  writes the warning about a missing signature for all but the shortest
+  ones, on the line below.
 
 Everything else stays as GHC printed it:
 
@@ -969,7 +1025,10 @@ Everything else stays as GHC printed it:
   fixities of the operators in them, which a message does not carry.
   Patterns are rewritten in one place, the list of a warning about an
   incomplete match ([below](#patterns-that-are-not-matched)).
-- A type that GHC broke over several lines is left alone.
+- A type that GHC broke over several lines is left alone, and so is the
+  list under `Potentially matching instances:`, whose entries are instance
+  heads (`instance Read a => Read (ZipList a)`), which curly writes with
+  `where`.
 - A fragment is rewritten only if curly's own parser and translator turn the
   rewritten text back into the fragment, token for token. Whatever fails
   that test stays in Haskell notation: an unboxed tuple, a type with
@@ -1169,8 +1228,10 @@ something.
 - The command gets nothing on standard input; its standard output and
   standard error are read together. Any output with diagnostics in GHC's
   format will do: `cabal build`, a `make` target, plain `ghc`. The
-  `package> ` that `stack build` puts in front of every line is removed, but
-  that has only been tried on made-up output.
+  `package> ` that `stack build` puts in front of every line is removed; the
+  reading of such output is tested on lines that stack 3.11.1 printed, but
+  the language server itself has not been run with `stack build` as its
+  command.
   The JSON lines of `-fdiagnostics-as-json` are understood too.
 - The diagnostics go to the `.curly` file GHC names, whether it is open or
   not, with `ghc` as their `source`, the error code (`GHC-83865`) or else the
@@ -1452,16 +1513,79 @@ main = do
 ```
 
 It is the emitter's output rewritten token by token, not a pretty-printed
-syntax tree: the tokens and the line breaks inside a declaration are those
-of the plain translation, so the parentheses the emitter writes to be safe
-are still there, and lines are not wrapped. The functions that loops,
-`return` and assignments are translated to stand at the end.
+syntax tree: the tokens are those of the plain translation, so the
+parentheses the emitter writes to be safe are still there, and so are the
+line breaks inside a declaration, with the exceptions below.
+
+A loop, a `var`, an assignment and a statement that leaves (`return`,
+`break`, `continue`) have no counterpart in Haskell, and `--pretty` shows
+what they are translated to, with the same tokens as the plain translation:
+
+```curly
+fn total(xs: [Int]): Int {
+  var sum = 0
+  for (let x <- xs) {
+    if (x < 0) { continue }
+    if (x > 100) { break }
+    sum = sum + x
+  }
+  sum
+}
+```
+
+```haskell
+total :: [Int] -> Int
+total xs = (case 0 of
+    !sum -> curly'join (curly'var sum (\ !sum -> sum))
+      (\curly'k1 -> curly'for xs
+        (\x curly'next2 -> curly'var sum (\ !sum -> if (x < 0)
+            then curly'next2 sum
+            else if (x > 100)
+            then curly'k1 sum
+            else case curly'set sum (sum + x) of
+              !sum -> curly'next2 sum))
+        (\ !sum -> curly'k1 sum) sum))
+
+-- What `for`, `while`, `var`, assignments and statements that leave are
+-- translated to.  A variable is a new binding of the same name every time
+-- it is assigned to; what follows a statement that can leave is a function
+-- (curly'k...), and so is the next round of a loop (curly'next...).
+curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r
+curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's
+{-# INLINE curly'for #-}
+
+curly'join :: k -> (k -> r) -> r
+curly'join curly'k curly'f = curly'f curly'k
+{-# INLINE curly'join #-}
+```
+
+- A variable is `case e of !sum -> ...`, and an assignment the same with
+  `curly'set sum e`: a binding that replaces the one before it. The `!` is
+  what makes the assignment strict. The `!` of `\ !sum ->` is the emitter's
+  too; it is never the first to evaluate the variable, and it is printed
+  because the text has to be the program that `curly build` compiles.
+- The lines of such a translation are not those of the statements it was
+  made from. A line goes on behind `case`, `if`, `then` and `else`, behind
+  the variable of an assignment and behind `!x ->`; a function that stands for the rest of a
+  block or for a round of a loop starts a line, and so do the arguments
+  behind it; `then` and `else` start a line when the conditional has a block
+  in it, is long, or is part of an `else if` chain.
+- The functions the translation uses (`curly'for`, `curly'while`,
+  `curly'join`, `curly'set`, `curly'var`; only those the module needs) stand
+  at the end, each with its signature, its equation and its pragma on lines
+  of their own, under a comment that says what they are.
+- Nothing is rewritten into another expression: a `for` that could be a
+  `foldl'` is still the `curly'for` of the plain translation. The text is
+  the same program token for token, which is what the check below relies on.
 
 - Before the text is printed, GHC's parser reads it and the plain
   translation, and the two syntax trees are compared. Only a text that passes
   is printed with layout. Otherwise the braces and semicolons stay, only the
   position pragmas go, and a note on standard error says why; the exit code
-  is still 0.
+  is still 0. The test-suite prints every program of
+  `curly/test/compile/programs` and every code block of the tutorial this
+  way: all of them come out with layout, compile with `-Wall -Werror`, and
+  the programs print what they print from the plain translation.
 - An empty block keeps its braces (`case (x) of {}`).
 - Positions are gone: an error GHC reports for this text does not point into
   the curly file. Do not build from it.

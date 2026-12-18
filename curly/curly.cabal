@@ -91,5 +91,6 @@ test-suite compile
         ghc           ==9.6.*,
         ghc-boot,
         curly-core,
+        curly-tools,
         tasty         >=1.4 && <1.6,
         tasty-hunit   >=0.10 && <0.11

@@ -1,8 +1,8 @@
 src/Classes.curly:5:17: error: [GHC-25897]
     • Couldn't match kind ‘k’ with ‘Type’
       When matching types
-        a :: k
-        a1 :: Type
+        a : k
+        a1 : Type
       Expected: t1<a1>
         Actual: t<a>
       ‘k’ is a rigid type variable bound by

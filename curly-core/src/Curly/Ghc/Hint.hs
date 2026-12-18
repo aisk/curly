@@ -28,12 +28,13 @@ module Curly.Ghc.Hint
 import Control.Applicative ((<|>))
 import Data.Char (isAlphaNum, isSpace, isUpper)
 import Data.List (find)
-import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
 import Curly.Cst
 import Curly.Ghc.Output
+import Curly.Ghc.Rewrite (curlyType)
 import Curly.Ghc.Site
 import Curly.Parser (ParseResult (..))
 import Curly.Position
@@ -438,7 +439,8 @@ extensionNames =
 notStockDerivable :: Site -> Maybe Text
 notStockDerivable s = do
   if says "is not a stock derivable class" s || says "is not a derivable class" s then Just () else Nothing
-  let name = maybe "the class" (\c -> "`" <> c <> "`") (listToMaybe (quoted (message s)))
+  -- GHC names the instance, `Num Age`: in curly notation, as the message is shown
+  let name = maybe "the class" (\c -> "`" <> fromMaybe c (curlyType c) <> "`") (listToMaybe (quoted (message s)))
   pure (T.concat
     [ name, " cannot be derived this way. For a `newtype` write `deriving newtype C`, which reuses the instance of the type inside; "
     , "`deriving (C) via T` reuses the instance of `T`; `deriving anyclass C` takes the default methods of the class." ])
