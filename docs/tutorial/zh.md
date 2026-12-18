@@ -181,7 +181,7 @@ Dear Ada,
 
 `++` 连接两个字符串，也可以连接两个任意类型的列表：`String` 就是 `Char` 的列表，所有列表函数，例如 `length` 和 `reverse`，都能用在它上面。
 
-字符串中的 `${...}` 插入一个表达式的值，这个值本身必须是字符串。`#{...}` 则显示一个值：它插入的是 `show` 对这个值给出的结果，而 `show` 就是把值变成其文本形式的函数。所以字符串放进 `${}`，数值以及其他有文本形式的值放进 `#{}`。两者用反了会被报告：`${}` 里的数值不是字符串，`#{}` 里的字符串则会连同引号一起显示出来。第 14 章会展示这两条消息。后面没有跟着 `{` 的 `$` 或 `#` 是普通字符。
+字符串中的 `${...}` 插入一个表达式的值，这个值本身必须是字符串。`#{...}` 则显示一个值：它插入的是 `show` 对这个值给出的结果，而 `show` 就是把值变成其文本形式的函数。所以字符串放进 `${}`，数值以及其他有文本形式的值放进 `#{}`。两者用反了会被报告：`${}` 里的数值不是字符串，`#{}` 里的字符串本来会连同引号一起显示出来。第 14 章会展示这两条消息。`#{}` 就是 `show`，仅此而已。没有格式说明：数值 0.01 显示为 `1.0e-2`。后面没有跟着 `{` 的 `$` 或 `#` 是普通字符。
 
 写在 `"""` 之间的字符串可以跨多行。开头引号之后的换行、结尾引号之前的换行，以及所有行共有的缩进，都不属于字符串的内容。
 
@@ -679,7 +679,7 @@ fn main(): IO<()> {
 
 ### 在表达式里使用结果
 
-`let x <- action` 给结果起一个名字。但这个名字常常只在下一行用一次，本身并不说明什么。在动作后面紧跟一个 `?`，它就在语句里的任何位置代表这个动作的结果：
+`let x <- action` 给结果起一个名字。但这个名字常常只在下一行用一次，本身并不说明什么。后面紧跟着一个 `?` 的动作，在语句里的任何位置都代表它的结果：
 
 ```curly
 fn measure(what: String, value: Int): IO<Int> {
@@ -720,7 +720,7 @@ let n = length(lines(text))
 
 两种记法各有分工。`let x <- action` 给动作的整个结果起名字，`?` 则在更大的表达式里使用结果。`let x = action()?` 可以接受，意思就是 `let x <- action()`；curly 会提示用箭头来写更好。
 
-由于 `?` 的动作在语句之前运行，在动作只应当有时运行的地方写 `?` 就是错误。`&&` 的右侧就是这样的地方：
+由于 `?` 的动作在语句之前运行，在动作只该在某些情况下运行的地方写 `?` 就是错误。`&&` 的右侧就是这样的地方：
 
 ```curly-error
 fn exists(path: String): IO<Bool> = pure(path == "notes.txt")
@@ -808,7 +808,7 @@ done
 
 `when(c) { ... }` 就是调用 `when(c, { ... })`，`when` 是模块 `Control.Monad` 中的一个普通函数，条件成立时它运行这个块。`forM_(items) { x => ... }` 对每个元素运行这个块；块以它的参数和 `=>` 开头，由于这里的参数是一个二元组，所以带有第 3 章讲过的双层圆括号。`mapM_(f, xs)` 就是参数顺序反过来的 `forM_`。
 
-第 7 章会介绍作为语句的 `if` 和 `for`。它们承担 `when` 和 `forM_` 的工作，而且通常是更好的选择，因为 `return`、`break` 和赋值在它们里面都能用。`for` 还可以给出各轮所得结果的列表，这是 `forM` 和 `mapM` 的工作。其他所有接受动作的场合仍然用尾随块来写：处理异常、事务、线程。
+第 7 章会介绍作为语句的 `if` 和 `for`。它们承担 `when` 和 `forM_` 的工作，而且通常是更好的选择，因为 `return`、`break` 和赋值在它们里面都能用。`for` 还可以给出各轮所得结果的列表，这是 `forM` 和 `mapM` 的工作。其他所有接受动作的场合仍然用尾随块来写：新线程、事务、库的回调。
 
 ### 没有动作的块
 
@@ -891,8 +891,7 @@ fn main(): IO<()> {
   print(map(a => fee(a, True), [3, 12, 40]))
   putStrLn(describe(Just(-1)) ++ ", " ++ describe(Just(7)))
   writeFile("empty.txt", "")
-  let line <- firstLine("empty.txt", True)
-  putStrLn(line)
+  putStrLn(firstLine("empty.txt", True)?)
 }
 ```
 
@@ -1051,33 +1050,7 @@ lift-off
 
 > *Haskell 写法*：`collatz` 本质上就是 `go start 0`，其中 `go n steps | n /= 1 = go (if even n then div n 2 else 3 * n + 1) (steps + 1) | otherwise = steps`。
 
-循环的条件也可以询问外部世界。`while` 的条件里带 `?` 的动作，在每一轮之前都会运行：
-
-```curly
-fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
-
-fn main(): IO<()> {
-  writeFile("log.txt", "")
-  var turns = 0
-  while (size("log.txt")? < 3) {
-    appendFile("log.txt", "turn #{turns}\n")
-    turns = turns + 1
-  }
-  putStr(readFile("log.txt")?)
-  print(turns)
-}
-```
-
-```output
-turn 0
-turn 1
-turn 2
-3
-```
-
-在 `if` 的条件里，动作在做出选择之前运行一次；在 `for` 的条件里，它对每一个走到这一步的元素运行一次。带有多个条件的 `if` 或 `while` 只有第一个条件可以写 `?`：其余的条件只有在前面的条件成立时才会被检验。
-
-因为变量不是内存单元，所以它有一些其他语言的变量所没有的规则。还有一条规则属于唯一一个进一步限制赋值的语句 `try`，留到第 10 章再讲。
+因为变量不是内存单元，所以它有一些其他语言的变量所没有的规则。第 10 章还会针对 `try` 的块再加一条。
 
 **变量属于它所在的函数**。lambda 或尾随块可以读取它，但不能给它赋值：
 
@@ -1126,6 +1099,32 @@ total.curly:4:9: error: [syntax/compound-assignment]
 **第一个值确定类型**。变量从声明到结束只有一个类型，赋给它另一种类型的值是错误。如果第一个值没有把类型定死，就像 `var total = 0` 中的 `0` 那样，那么由第一次使用来决定；想表明自己的意图，就把类型写出来：`var total: Double = 0`。
 
 **名字已被占用**。变量在作用域内时，`let` 和 `var` 都不能再次定义它的名字。
+
+循环的条件也可以询问外部世界。`while` 的条件里带 `?` 的动作，在每一轮之前都会运行：
+
+```curly
+fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
+
+fn main(): IO<()> {
+  writeFile("log.txt", "")
+  var turns = 0
+  while (size("log.txt")? < 3) {
+    appendFile("log.txt", "turn #{turns}\n")
+    turns = turns + 1
+  }
+  putStr(readFile("log.txt")?)
+  print(turns)
+}
+```
+
+```output
+turn 0
+turn 1
+turn 2
+3
+```
+
+在 `if` 的条件里，动作在做出选择之前运行一次；在 `for` 的条件里，它对每一个走到这一步的元素运行一次。带有多个条件的 `if` 或 `while` 只有第一个条件可以写 `?`：其余的条件只有在前面的条件成立时才会被检验。
 
 ### 给出列表的循环
 
@@ -1190,11 +1189,11 @@ hello, bo
 9
 ```
 
-这取决于循环所在的位置。`for` 或 `while` 处在需要值的地方时，就给出它的列表：像 `spread` 那样，在 `=` 之后作为函数的整个函数体；在 `let`、`let ... <-` 或 `var` 的右边；以及在表达式里面，例如 `main` 最后一行中 `sum` 的参数。像前几节那样作为语句的循环，不给出列表。
+起决定作用的是循环所在的位置。`for` 或 `while` 处在需要值的地方时，就给出它的列表：像 `spread` 那样，在 `=` 之后作为函数的整个函数体；在 `let`、`let ... <-` 或 `var` 的右侧；以及在表达式里面，例如 `main` 最后一行中 `sum` 的参数。像前几节那样作为语句的循环，不给出列表。
 
-循环的一轮可以不加入任何值，也可以加入一个或几个值，这些值按加入的先后顺序排列。`continue` 不加入值就进入下一轮。`break` 结束循环，循环给出到那时为止加入的值：`digitsOf` 在 `#` 处停下。位于 `let` 右边的循环是它外面那个块的一部分，所以可以给那个块的变量赋值，`digitsOf` 和 `collatz` 就是这样做的。在那里 `return` 会离开函数，列表和其他东西一起被丢弃。
+循环的一轮可以不加入任何值，也可以加入一个或几个值，这些值按加入的先后顺序排列。`continue` 不加入值就进入下一轮。`break` 结束循环，循环给出到那时为止加入的值：`digitsOf` 在 `#` 处停下。位于 `let` 右侧的循环是它外面那个块的一部分，所以可以给那个块的变量赋值，`digitsOf` 和 `collatz` 就是这样做的。在那里 `return` 会离开函数，列表和其他东西一起被丢弃。
 
-`spread`、`digitsOf` 和 `collatz` 是纯函数，它们的循环用 `=` 书写。`greetAll` 中循环的循环体每一轮都运行一个动作。这样的循环是一个给出列表的动作，它的结果用 `<-` 取得。curly 从循环体读出这一点：只有一个表达式的语句，或者 `let ... <-`，都使循环成为动作。`=` 和 `<-` 用错了是错误：
+`spread`、`digitsOf` 和 `collatz` 是纯函数，它们的循环用 `=` 书写。`greetAll` 中循环的循环体每一轮都运行一个动作。这样的循环是一个给出列表的动作，它的结果用 `<-` 取得。curly 从循环体读出这一点：由一个表达式构成的语句、`let ... <-` 或者 `?`，都使循环成为动作。`=` 和 `<-` 用错了就是错误：
 
 ```curly-error
 fn sizes(names: [String]): IO<[Int]> {
@@ -1232,7 +1231,7 @@ evens.curly:3:20: error: [syntax/yield-outside-loop]
   |                    ^^^^^
 ```
 
-这里的循环是块的最后一条语句，而那也是语句。本来想写的函数是 `fn evens(xs: [Int]): [Int] = for (let x <- xs) { ... }`。在这样的循环之外，`yield` 是一个普通的名字，这对含有同名函数的库很重要。
+这里的循环是块的最后一条语句，而最后一条语句也还是语句。本来想写的函数是 `fn evens(xs: [Int]): [Int] = for (let x <- xs) { ... }`。在这样的循环之外，`yield` 是一个普通的名字，这对含有同名函数的库很重要。
 
 循环先建好整个列表，然后才给出它。第 8 章介绍列表推导式 `[x * x | let x <- xs, odd(x)]`，以及 `map`、`filter` 这样的函数；当循环体只是一个 `yield` 时，列表推导式是更短的写法。循环适用于带有语句的循环体：一轮中有几个值、用到变量、`break`，或者运行动作。
 
@@ -1524,7 +1523,7 @@ Metres 5.5
 
 手写的 `Show` 实例让类型拥有自己的文本形式。`Semigroup` 是运算符 `<>` 所属的类，这个运算符把两个值合并起来；`Monoid` 再加上一个单位元。有了这两个实例，`mconcat` 这样的库函数就能用于 `Money`。字符串、列表、`Text` 和映射也都是幺半群，所以 `<>` 可以连接所有这些类型的值。`deriving newtype Num` 让 `Metres` 拥有它内部那个 `Double` 的算术运算，于是米只能与米相加，不能与别的东西相加。
 
-有些类针对的是 `Maybe` 或列表这样的容器，而不是完整的类型，你其实已经用过它们了。`Functor` 是内容可以用 `fmap` 变换的容器所属的类，`fmap` 对列表、`Maybe` 和映射同样适用。`Foldable` 是可以遍历的容器所属的类：`sum`、`length`、`elem` 以及 `for` 语句对它们全都适用。这一家族的第三个成员是 `Monad`，也就是能用带 `let x <- e` 的块来书写的那些类型所属的类。`IO` 是其中之一，下一章还会用到另外两个。
+有些类针对的是 `Maybe` 或列表这样的容器，而不是完整的类型，你其实已经用过它们了。`Functor` 是内容可以用 `fmap` 变换的容器所属的类，`fmap` 对列表、`Maybe` 和映射同样适用。`Foldable` 是可以遍历的容器所属的类：`sum`、`length`、`elem` 以及 `for` 语句对它们全都适用。这一家族的第三个成员是 `Monad`，也就是能用带 `let x <- e` 和 `?` 的块来书写的那些类型所属的类。`IO` 是其中之一，下一章还会用到另外两个。
 
 ## 10. 错误
 
@@ -1596,7 +1595,7 @@ Left "missing field: quantity"
 
 `order` 读起来像使用异常的代码，但它是一个纯函数，它的类型准确地说明了它可能怎样失败。每个 `let ... <-` 和每个 `?` 都是一个它可能带着 `Left` 停下来的地方：如果有这个字段，`field("quantity", fields)?` 就是它的文本；否则函数就在那里结束，`number` 不会被调用。在 `quantities` 里，这同时也结束了循环，发生在第二轮。
 
-这看起来像 Rust 的 `?`，在 `Either` 或 `Maybe` 的块里，它做的事情也和那个运算符一样。但它们不是同一个运算符。curly 的 `?` 取出的是构成所在块的那一类动作的结果，它对错误一无所知：curly 没有 Rust 的 `?`。在 `IO` 块里，写在 `Maybe` 或 `Either` 后面的 `?` 不会让函数返回，而是一个类型错误：
+这看起来像 Rust 的 `?`，在 `Either` 或 `Maybe` 的块里，它做的事情也和那个运算符一样。但它们不是同一个运算符。curly 的 `?` 取出的是构成所在块的那一类动作的结果，它对错误一无所知：curly 没有 Rust 的 `?`。在 `IO` 的块里，写在 `Maybe` 或 `Either` 后面的 `?` 不会让函数返回，而是一个类型错误：
 
 ```curly-error
 import Text.Read { readMaybe }
@@ -1656,8 +1655,7 @@ fn withdraw(balance: Int, amount: Int): IO<Int> {
 
 fn main(): IO<()> {
   try {
-    let text <- readFile("no-such-file.txt")
-    putStr(text)
+    putStr(readFile("no-such-file.txt")?)
   } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
   }
@@ -1696,7 +1694,7 @@ a list of 3 elements
 no sum: boom
 ```
 
-- `catch (e: IOException)` 写明它所捕获的异常的类型，而且类型不能省略：选定异常的正是它。别的类型的异常会穿过 `try`，交给调用这个函数的一方。子句可以有好几个；第一个合适的子句运行。
+- `catch (e: IOException)` 写明它所捕获的异常的类型，而且类型不能省略：选定异常的正是它。别的类型的异常会穿过 `try`，交给调用这个函数的一方。子句可以有好几个；运行的是第一个合适的子句。
 - `catch (InsufficientFunds(missing))` 用模式把异常拆开。构造器已经说明了指的是哪个类型，所以不用写类型。
 - `instance Exception<BankError>` 让一个带有 `Show` 实例的类型成为异常类型，`throwIO` 抛出这个类型的一个值。
 - `try` 有值：块的值，或者运行了的那个子句的值。`left` 要么是新的余额，要么是子句里的 `0`，所以块和各个子句都以同一类型的动作结尾。没有值可给的子句就改为离开：用 `return`，或者再次抛出。
@@ -1705,7 +1703,7 @@ no sum: boom
 
 第三个和第四个 `try` 展示了惰性的实际影响。`div(1, 0)` 和 `error("boom")` 是纯表达式，在被求值时才失败。`try` 的块的值会在离开块之前求值，所以除法在内部失败，它的子句随之运行。但求值只进行到最外层的构造器为止。一个列表只要已知是列表，就算有了：那个含有 `error` 的列表原封不动地从 `try` 里出来，长度完全正常，因为 `length` 从不查看元素。那个元素要到后面 `sum` 需要它的时候才失败。
 
-最后这一步用的是 `Control.Exception` 里的函数 `try`，有了语句，它并没有被取代。`try(action)` 运行一个动作并返回一个 `Either`：装着异常的 `Left`，或者装着结果的 `Right`。这里由模式 `Left(ErrorCall(message))` 说明指的是哪些异常；如果用变量来接，就写成 `Left((e : IOException))`。当结果是一个要留着的值，要放进列表或者交给别人时，用函数；当代码要当场说明失败了怎么办时，用语句。`try(...)` 和后面什么都不跟的 `try { ... }` 永远是函数；只有 `}` 后面跟着 `catch` 或 `finally`，才是语句。
+最后这一步用的是 `Control.Exception` 里的函数 `try`，它与语句并存。`try(action)` 运行一个动作并返回一个 `Either`：装着异常的 `Left`，或者装着结果的 `Right`。这里由模式 `Left(ErrorCall(message))` 说明指的是哪些异常；如果用变量来接，就写成 `Left((e : IOException))`。当结果是一个要留着的值，要放进列表或者交给别人时，用函数；当代码要当场说明失败了怎么办时，用语句。`try(...)` 和后面什么都不跟的 `try { ... }` 永远是函数；只有 `}` 后面跟着 `catch` 或 `finally`，才是语句。
 
 子句从它前面那个 `}` 所在的行开始。写在行首的 `catch` 是一个函数的名字，和在别的任何地方一样：
 
@@ -1776,9 +1774,9 @@ cannot read: no-such-file.txt: openFile: does not exist (No such file or directo
 0
 ```
 
-出于同样的原因，块里的 `yield` 不能往 `try` 外面的循环里添加值。子句里可以赋值，也可以 `yield`，因为没有什么会把它撤销；`try` 后面的代码也一样。如果某个状态在块执行到一半发生异常后仍然要保留，比如到目前为止读了多少行，就把它放进 `IORef`（第 12 章），那才是内存。`finally` 块既不能给外面的变量赋值，也不能用 `return`、`break` 或 `continue` 离开：它是在离开的途中运行的，并不决定往哪里去。
+出于同样的原因，块里的 `yield` 不能往 `try` 外面的循环里加入值。子句里可以赋值，也可以 `yield`，因为没有什么会把它撤销；`try` 后面的代码也一样。如果某个状态在块执行到一半发生异常后仍然要保留，比如到目前为止读了多少行，就把它放进 `IORef`（第 12 章），那才是内存。`finally` 块既不能给外面的变量赋值，也不能用 `return`、`break` 或 `continue` 离开：它是在离开的途中运行的，并不决定往哪里去。
 
-`try` 在 `IO` 中使用。在别种块里，GHC 会把它报告为一个类型对不上的 `IO` 动作，那里要用的工具是函数：`Control.Exception` 的 `catch`、`handle`、`finally` 和 `bracket` 都仍然是函数，要打开某个东西并确保把它关上，仍然用 `bracket`。
+这种语句是为 `IO` 准备的：在其他种类的块里，GHC 会把它报告为一个类型不匹配的 `IO` 动作。`Control.Exception` 的 `catch`、`handle`、`finally` 和 `bracket` 同 `try(...)` 一样是函数，要打开某个东西并确保把它关上，就用 `bracket`。
 
 `error("message")` 可以在纯代码中让程序停止。它用于程序正确时不可能出现的情形。对于可能发生的失败，请返回 `Maybe` 或 `Either`。
 
@@ -2166,8 +2164,7 @@ fn count(path: String): IO<Int> {
 }
 
 fn main(): IO<()> {
-  let n <- count("notes.txt")
-  print(n)
+  print(count("notes.txt")?)
 }
 ```
 
@@ -2233,7 +2230,7 @@ shape.curly:3:21: error: [GHC-39999]
 
 ## 15. 一个较大的程序
 
-这个程序读取一个 Web 服务器的日志，每行一个请求，然后打印一张表格，列出各个路径及其统计数字。它用到了本教程讲过的大部分内容：数据类型和记录，用 `Either` 和 `let ... else` 做解析，一个实例，一个映射，纯函数中带变量的循环，以及一个在没有文件可读时退而使用内置数据的 `main`。
+这个程序读取一个 Web 服务器的日志，每行一个请求，然后打印一张表格，列出各个路径及其统计数字。它用到了本教程讲过的大部分内容：数据类型和记录，用 `Either` 和 `let ... else` 做解析，一个实例，一个映射，纯函数中带变量的循环，以及一个在没有文件可读时用 `try` 退而使用内置数据的 `main`。
 
 ```curly
 import Control.Exception { IOException }
@@ -2386,7 +2383,7 @@ path           hits   failed     mean  slowest
 | `f x y` | `f(x, y)` | `syntax/juxtaposition` |
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`，针对 `var` 变量 | `syntax/compound-assignment` |
-| 在循环里写 `out.push(x)` | 在 `let out = for (…) { … }` 里写 `yield x` | |
+| 在循环里写 `out.push(x)` | 在 `let out = for (...) { ... }` 里写 `yield x` | |
 | `!done`、`a !== b` | `not(done)`、`a != b` | |
 | `"a" + "b"`、`'text'` | `"a" ++ "b"`、`"text"` | 由 GHC 报告 |
 | 对数值写 `"n = ${n}"` | `"n = #{n}"` | 由 GHC 报告 |

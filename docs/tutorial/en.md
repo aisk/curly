@@ -239,8 +239,9 @@ and `show` is the function that turns a value into its text. So a string
 goes into `${}` and a number, or any other value with a text form, into
 `#{}`. Swapping the two is reported: a number in `${}` is no string, and a
 string in `#{}` would appear with its quotes. Chapter 14 shows both
-messages. A `$` or a `#` that is not followed by `{` is an ordinary
-character.
+messages. `#{}` is `show` and nothing else. There are no format specifiers: the number
+0.01 appears as `1.0e-2`. A `$` or a `#` that is not followed by `{` is an
+ordinary character.
 
 A string between `"""` goes over several lines. The line break after the
 opening quotes, the one before the closing quotes and the indentation that
@@ -319,8 +320,8 @@ as far to the right as it can.
 
 An operator in parentheses, `(+)`, is an ordinary function. The reverse does
 not exist: a named function is never written between its arguments, and an
-operator with one argument missing (Haskell's "section") is a lambda, `x => x
-- 1`.
+operator with one argument missing (Haskell's "section") is a lambda,
+`x => x - 1`.
 
 ### Currying and partial application
 
@@ -477,9 +478,9 @@ True
 
 A `Shape` is a circle with a radius, a rectangle with two sides, or a dot.
 Rust calls this an enum whose variants carry data, Swift an enum with
-associated values; TypeScript models it as a union of tagged objects, Kotlin as a sealed class. A constructor builds
-a value like a function, `Circle(1)`, or stands alone if it carries nothing,
-`Dot`.
+associated values; TypeScript models it as a union of tagged objects, Kotlin
+as a sealed class. A constructor builds a value like a function, `Circle(1)`,
+or stands alone if it carries nothing, `Dot`.
 
 `match` takes a value apart. A branch has a pattern on the left of `->` and a
 result on the right; the first branch whose pattern fits is taken, and the
@@ -912,7 +913,7 @@ that is inside the arguments of another runs first, as the output shows. It
 is the order in which the languages you know compute the arguments of a
 call.
 
-The `?` touches the action, without a blank: `readFile(path)?`. A statement
+The `?` touches the action, without a space: `readFile(path)?`. A statement
 that is nothing but an action runs as it is and takes no `?`.
 
 The two notations divide the work between them. `let x <- action` names the
@@ -921,7 +922,7 @@ whole result of an action, and `?` uses a result inside a larger expression.
 that the arrow says it better.
 
 Since the action of a `?` runs before the statement, a `?` is an error in a
-place where the action would have to run only sometimes. The right side of
+place where the action is meant to run only in some cases. The right side of
 `&&` is such a place:
 
 ```curly-error
@@ -1036,8 +1037,9 @@ the arguments the other way round.
 Chapter 7 introduces `if` and `for` as statements. They do the job of `when`
 and `forM_` and are usually the better choice, because `return`, `break` and
 assignments work in them. A `for` can also give the list of what its turns
-produce, which is the job of `forM` and `mapM`. Trailing blocks remain the notation for everything
-else that takes an action: handling exceptions, transactions, threads.
+produce, which is the job of `forM` and `mapM`. Trailing blocks remain the
+notation for everything else that takes an action: a new thread, a
+transaction, a callback of a library.
 
 ### Blocks without actions
 
@@ -1137,8 +1139,7 @@ fn main(): IO<()> {
   print(map(a => fee(a, True), [3, 12, 40]))
   putStrLn(describe(Just(-1)) ++ ", " ++ describe(Just(7)))
   writeFile("empty.txt", "")
-  let line <- firstLine("empty.txt", True)
-  putStrLn(line)
+  putStrLn(firstLine("empty.txt", True)?)
 }
 ```
 
@@ -1328,39 +1329,9 @@ programmer writes by hand, and it is as fast.
 > *In Haskell:* `collatz` is, in essence, `go start 0` with
 > `go n steps | n /= 1 = go (if even n then div n 2 else 3 * n + 1) (steps + 1) | otherwise = steps`.
 
-The condition of a loop can ask the outside world. An action with a `?` in
-the condition of a `while` runs before every turn:
-
-```curly
-fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
-
-fn main(): IO<()> {
-  writeFile("log.txt", "")
-  var turns = 0
-  while (size("log.txt")? < 3) {
-    appendFile("log.txt", "turn #{turns}\n")
-    turns = turns + 1
-  }
-  putStr(readFile("log.txt")?)
-  print(turns)
-}
-```
-
-```output
-turn 0
-turn 1
-turn 2
-3
-```
-
-In the condition of an `if` the action runs once, before the choice, and in
-a condition of a `for` it runs for every element that gets that far. An `if`
-or a `while` with several conditions takes a `?` in the first one only: the
-others are tested only if those before them hold.
-
 Because a variable is not a memory cell, it has rules that the variables of
-other languages do not have. One more of them belongs to the one statement
-that restricts assignments further, `try`, and waits in chapter 10.
+other languages do not have. Chapter 10 adds one more, for the block of a
+`try`.
 
 **A variable belongs to its function.** A lambda or a trailing block can read
 it and cannot assign to it:
@@ -1416,6 +1387,36 @@ first use decides; write the type to say what you mean, `var total: Double =
 
 **The name is taken.** While a variable is in scope, neither `let` nor `var`
 can define its name again.
+
+The condition of a loop can ask the outside world. An action with a `?` in
+the condition of a `while` runs before every turn:
+
+```curly
+fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
+
+fn main(): IO<()> {
+  writeFile("log.txt", "")
+  var turns = 0
+  while (size("log.txt")? < 3) {
+    appendFile("log.txt", "turn #{turns}\n")
+    turns = turns + 1
+  }
+  putStr(readFile("log.txt")?)
+  print(turns)
+}
+```
+
+```output
+turn 0
+turn 1
+turn 2
+3
+```
+
+In the condition of an `if` the action runs once, before the choice, and in
+a condition of a `for` it runs for every element that gets that far. An `if`
+or a `while` with several conditions takes a `?` in the first one only: the
+others are tested only if those before them hold.
 
 ### Loops that give a list
 
@@ -1481,7 +1482,7 @@ hello, bo
 9
 ```
 
-The place of the loop decides. A `for` or a `while` gives its list where a
+Where a loop stands decides whether it gives a list. A `for` or a `while` gives its list where a
 value is expected: as the whole body of a function behind `=`, like `spread`;
 on the right side of `let`, `let ... <-` or `var`; and inside an expression,
 like the argument of `sum` in the last line of `main`. A loop that is a
@@ -1498,8 +1499,9 @@ list is dropped with everything else.
 `spread`, `digitsOf` and `collatz` are pure functions, and their loops are
 written with `=`. The body of the loop in `greetAll` runs an action in every
 turn. Such a loop is an action that gives the list, and its result is taken
-with `<-`. curly reads this from the body: an expression statement or a `let
-... <-` makes the loop an action. The wrong one of `=` and `<-` is an error:
+with `<-`. curly reads this from the body: an expression statement, a `let
+... <-` or a `?` makes the loop an action. Using `=` where `<-` is needed, or
+the other way round, is an error:
 
 ```curly-error
 fn sizes(names: [String]): IO<[Int]> {
@@ -1540,8 +1542,8 @@ evens.curly:3:20: error: [syntax/yield-outside-loop]
   |                    ^^^^^
 ```
 
-Here the loop is the last statement of a block, and that is a statement
-too. `fn evens(xs: [Int]): [Int] = for (let x <- xs) { ... }` is the
+Here the loop is the last statement of a block, and a loop in that place
+is still a statement. `fn evens(xs: [Int]): [Int] = for (let x <- xs) { ... }` is the
 function that was meant. Outside of such a loop `yield` is an ordinary name,
 which matters for libraries that have a function of that name.
 
@@ -1590,9 +1592,9 @@ The statements of this chapter work in pure functions and in actions alike.
 The difference is what the body of a loop can contain. In an action it can
 run other actions. In a pure function there is nothing to run, so the body
 consists of definitions, assignments, `if`, `match`, the jumps and `yield`: a
-pure loop is a computation of its variables and its list. For many loops a library function
-says the same in one line (`sum`, `maximum`, `filter`, `any`); use whichever
-reads better. The loop is not slower.
+pure loop is a computation of its variables and its list. For many loops a
+library function says the same in one line (`sum`, `maximum`, `filter`,
+`any`); use whichever reads better. The loop is not slower.
 
 ## 8. Collections and the standard library
 
@@ -1918,8 +1920,8 @@ containers whose contents can be transformed with `fmap`, which works on a
 list, a `Maybe` and a map alike. `Foldable` is the class of containers that
 can be walked through: `sum`, `length`, `elem` and the `for` statement work
 for all of them. The third of the family is `Monad`, the class of the types
-that a block with `let x <- e` works for. `IO` is one, and the next chapter
-uses two more.
+that a block with `let x <- e` and `?` works for. `IO` is one, and the next
+chapter uses two more.
 
 ## 10. Errors
 
@@ -2072,8 +2074,7 @@ fn withdraw(balance: Int, amount: Int): IO<Int> {
 
 fn main(): IO<()> {
   try {
-    let text <- readFile("no-such-file.txt")
-    putStr(text)
+    putStr(readFile("no-such-file.txt")?)
   } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
   }
@@ -2139,8 +2140,8 @@ known to be a list: the one with an `error` in it comes out of the `try`
 untouched and has a perfectly good length, since `length` never looks at the
 elements. The element fails later, when `sum` needs it.
 
-That last step uses the function `try` of `Control.Exception`, which the
-statement did not replace. `try(action)` runs an action and returns an
+That last step uses the function `try` of `Control.Exception`, which exists
+next to the statement. `try(action)` runs an action and returns an
 `Either`: `Left` with the exception or `Right` with the result. Here the
 pattern `Left(ErrorCall(message))` says which exceptions are meant; with a
 variable it is written `Left((e : IOException))`. Use the function when the
@@ -2225,18 +2226,17 @@ cannot read: no-such-file.txt: openFile: does not exist (No such file or directo
 ```
 
 For the same reason a `yield` in the block cannot add to a loop around the
-`try`. A clause can assign and yield, since nothing can undo it, and so can
+`try`. A clause can assign and yield, since nothing undoes what it did, and so can
 the code behind the `try`. State that has to survive an exception in the
-middle of a block, a count of the lines read so far, goes into an `IORef`
+middle of a block, such as a count of the lines read so far, goes into an `IORef`
 (chapter 12), which is memory. A `finally` block neither assigns to
 variables from outside nor leaves with `return`, `break` or `continue`: it
 runs on the way out and does not decide where the way goes.
 
-`try` works in `IO`. In a block of another kind GHC reports it as an `IO`
-action that does not fit, and the functions are the tools there: `catch`,
-`handle`, `finally` and `bracket` of `Control.Exception` are all still
-functions, and `bracket` remains the way to open something and be sure to
-close it.
+The statement is for `IO`: in a block of another kind GHC reports it as an
+`IO` action that does not fit. `catch`, `handle`, `finally` and `bracket` of
+`Control.Exception` are functions, as `try(...)` is, and `bracket` is the way
+to open something and be sure to close it.
 
 `error("message")` stops the program from pure code. It is for situations
 that cannot arise if the program is right. For failures that can happen,
@@ -2600,10 +2600,10 @@ typical mistakes get an extra line that starts with `curly:` and says what to
 write. The next chapter shows such lines.
 
 `curly-lsp` is a language server. In an editor it shows curly's diagnostics
-while you type, gives an outline, completes the names defined in the file and formats
-on request; it can also run the build when a file is saved and show GHC's
-messages in place. [editors/](../../editors/README.md) has the setup for VS
-Code and Neovim and the grammars for syntax highlighting.
+while you type, gives an outline, completes the names defined in the file and
+formats on request; it can also run the build when a file is saved and show
+GHC's messages in place. [editors/](../../editors/README.md) has the setup
+for VS Code and Neovim and the grammars for syntax highlighting.
 
 Every command prints its options with `--help`, and
 [tooling.md](../tooling.md) describes them all.
@@ -2724,8 +2724,7 @@ fn count(path: String): IO<Int> {
 }
 
 fn main(): IO<()> {
-  let n <- count("notes.txt")
-  print(n)
+  print(count("notes.txt")?)
 }
 ```
 
@@ -2807,7 +2806,8 @@ This program reads the log of a web server, one request to a line, and prints
 a table of the paths with their numbers. It uses most of what the tutorial
 has covered: data types and records, parsing with `Either` and `let ...
 else`, an instance, a map, loops with variables in pure functions, and a
-`main` that falls back to built-in data when there is no file to read.
+`main` whose `try` falls back to built-in data when there is no file to
+read.
 
 ```curly
 import Control.Exception { IOException }
@@ -2949,8 +2949,8 @@ Some things to notice when reading it:
   <-` for a function that can fail itself, and an `if` with `return`.
 - `parseLog` collects two lists in one loop, one more than a loop with
   `yield` gives. It adds at the front, which is cheap for a list, and
-  reverses at the end. `zip([(1 : Int) ..], ...)`
-  numbers the lines with an endless list.
+  reverses at the end. `zip([(1 : Int) ..], ...)` numbers the lines with an
+  endless list.
 - `Stats` is a `Semigroup`, so that `Map.insertWith((<>), ...)` can combine
   the numbers of a request with those already in the table.
 - `cell . show` composes two functions: first `show`, then `cell`.
@@ -2970,7 +2970,7 @@ The names in the third column are the rules that report them.
 | `f x y` | `f(x, y)` | `syntax/juxtaposition` |
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`, for a `var` | `syntax/compound-assignment` |
-| `out.push(x)` in a loop | `yield x`, in `let out = for (…) { … }` | |
+| `out.push(x)` in a loop | `yield x`, in `let out = for (...) { ... }` | |
 | `!done`, `a !== b` | `not(done)`, `a != b` | |
 | `"a" + "b"`, `'text'` | `"a" ++ "b"`, `"text"` | reported by GHC |
 | `"n = ${n}"` for a number | `"n = #{n}"` | reported by GHC |
