@@ -147,7 +147,7 @@ data Fidelity = Fidelity
 notCopied :: [Text]
 notCopied =
   [ "export", "opaque", "inline", "noinline", "role", "nominal"
-  , "var", "for", "break", "continue", "yield" ]
+  , "var", "for", "break", "continue", "yield", "try", "catch", "finally" ]
 
 -- | Single tokens that are not copied: the parameter names of class methods
 -- and foreign functions, whose signature has only the types; the text of an
@@ -165,7 +165,8 @@ dropped =
   , "Classes.curly:19:2 minimal"
   , "Jumps.curly:196:10 True", "Jumps.curly:244:27 x"
   , "Branches.curly:99:12 True", "Branches.curly:142:11 x"
-  , "Marks.curly:142:10 True" ]
+  , "Marks.curly:142:10 True"
+  , "Tries.curly:84:10 True", "Tries.curly:232:21 True" ]
 
 -- | Compare the identifiers and literals of a source with what GHC's lexer
 -- reports for the translation.

@@ -1359,7 +1359,8 @@ or a `while` with several conditions takes a `?` in the first one only: the
 others are tested only if those before them hold.
 
 Because a variable is not a memory cell, it has rules that the variables of
-other languages do not have.
+other languages do not have. One more of them belongs to the one statement
+that restricts assignments further, `try`, and waits in chapter 10.
 
 **A variable belongs to its function.** A lambda or a trailing block can read
 it and cannot assign to it:
@@ -2040,16 +2041,16 @@ it in place of `read`, which stops the program.
 ### Exceptions
 
 Actions can fail in ways no type announces: a file is missing, the network is
-down. Such failures are exceptions. They are thrown and caught in `IO`, with
-the functions of the module `Control.Exception`.
+down. Such failures are exceptions. They are thrown and caught in `IO`. The
+statement for it is `try`: it runs a block, and a `catch` clause takes over
+when the block throws an exception of the type the clause names.
 
 ```curly
 import Control.Exception {
   ArithException,
+  ErrorCall(..),
   Exception,
   IOException,
-  SomeException,
-  catch,
   evaluate,
   throwIO,
   try
@@ -2060,59 +2061,182 @@ data BankError deriving Show { InsufficientFunds(Int) }
 instance Exception<BankError>
 
 fn withdraw(balance: Int, amount: Int): IO<Int> {
-  if (amount > balance) { return throwIO(InsufficientFunds(amount - balance)) }
-  pure(balance - amount)
+  try {
+    putStrLn("withdrawing #{amount}")
+    if (amount > balance) { throwIO(InsufficientFunds(amount - balance)) }
+    pure(balance - amount)
+  } finally {
+    putStrLn("closing the books")
+  }
 }
 
 fn main(): IO<()> {
-  let r <- try(readFile("no-such-file.txt"))
-  match (r) {
-    Left((e : IOException)) -> putStrLn("cannot read: #{e}")
-    Right(text) -> putStr(text)
+  try {
+    let text <- readFile("no-such-file.txt")
+    putStr(text)
+  } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
   }
-  let left <- catch(withdraw(100, 300), (e: BankError) => {
-    putStrLn("refused: #{e}")
+  let left <- try { withdraw(100, 300) } catch (InsufficientFunds(missing)) {
+    putStrLn("refused: #{missing} missing")
     pure(0)
-  })
-  print(left)
-  let q <- try(evaluate(div(1, 0)))
-  match (q) {
-    Left((e : ArithException)) -> putStrLn("arithmetic: #{e}")
-    Right(n) -> print((n : Int))
   }
-  let counted <- try(evaluate(length([1, 2, error("boom")])))
-  match (counted) {
-    Left((e : SomeException)) -> putStrLn("failed: #{e}")
-    Right(n) -> putStrLn("a list of #{n} elements")
+  print(left)
+  let q <- try { pure(div(1, 0)) } catch (e: ArithException) {
+    putStrLn("arithmetic: #{e}")
+    pure(0)
+  }
+  print((q : Int))
+  let xs <- try { pure([1, 2, error("boom")]) } catch (ErrorCall(message)) {
+    putStrLn("never printed: ${message}")
+    pure([])
+  }
+  putStrLn("a list of #{length(xs)} elements")
+  let total <- try(evaluate(sum(xs)))
+  match (total) {
+    Left(ErrorCall(message)) -> putStrLn("no sum: ${message}")
+    Right(n) -> print((n : Int))
   }
 }
 ```
 
 ```output
 cannot read: no-such-file.txt: openFile: does not exist (No such file or directory)
-refused: InsufficientFunds 200
+withdrawing 300
+closing the books
+refused: 200 missing
 0
 arithmetic: divide by zero
+0
 a list of 3 elements
+no sum: boom
 ```
 
-- `try(action)` runs an action and returns an `Either`: `Left` with the
-  exception or `Right` with the result. The type of the exception has to be
-  written somewhere, because it decides which exceptions are caught; here it
-  is in the pattern, `Left((e : IOException))`.
-- `catch(action, handler)` runs the handler if the action throws; the type of
-  the handler's parameter selects the exceptions.
+- `catch (e: IOException)` names the type of the exceptions it catches, and
+  the type is not optional: it is what chooses them. An exception of another
+  type passes through the `try` to whoever called the function. There can be
+  several clauses; the first one that fits runs.
+- `catch (InsufficientFunds(missing))` takes the exception apart with a
+  pattern. The constructor says which type is meant, so no type is written.
 - `instance Exception<BankError>` makes a type with a `Show` instance an
   exception type, and `throwIO` throws a value of it.
-- `SomeException` catches everything. Use it at the outermost level of a
-  program and nowhere else.
+- A `try` has a value: that of its block, or that of the clause that ran.
+  `left` is the new balance or the `0` of the clause, so the block and the
+  clauses end with actions of one type. A clause that has no value to give
+  leaves instead, with `return` or by throwing again.
+- The `finally` block of `withdraw` runs when the `try` is left, whichever
+  way: at the end of the block, with a `return`, and with an exception,
+  caught or not. The books are closed before `main` hears of the refusal.
+- `catch (e: SomeException)` catches everything. Use it at the outermost
+  level of a program and nowhere else.
 
-The last two `try` show laziness at work. `div(1, 0)` and `error("boom")` are
-pure expressions that fail when they are evaluated, and `evaluate` is the
-action that evaluates its argument now, inside the `try`. Without it,
-`try(pure(div(1, 0)))` would succeed and hand back a value that fails later,
-when somebody prints it. And the list with an `error` in it has a perfectly
-good length, since `length` never looks at the elements.
+The third and the fourth `try` show laziness at work. `div(1, 0)` and
+`error("boom")` are pure expressions that fail when they are evaluated. The
+value of the block of a `try` is evaluated before the block is left, which
+is why the division fails inside and its clause runs. But it is evaluated
+only as far as its outermost constructor. A list is there as soon as it is
+known to be a list: the one with an `error` in it comes out of the `try`
+untouched and has a perfectly good length, since `length` never looks at the
+elements. The element fails later, when `sum` needs it.
+
+That last step uses the function `try` of `Control.Exception`, which the
+statement did not replace. `try(action)` runs an action and returns an
+`Either`: `Left` with the exception or `Right` with the result. Here the
+pattern `Left(ErrorCall(message))` says which exceptions are meant; with a
+variable it is written `Left((e : IOException))`. Use the function when the
+outcome is a value to keep, to put in a list or to hand to someone else, and
+the statement when the code says what to do about the failure on the spot.
+`try(...)` and `try { ... }` alone are always the function; the statement
+begins where a `catch` or a `finally` follows the `}`.
+
+A clause begins on the line of the `}` in front of it. At the start of a
+line `catch` is the name of a function, as it is everywhere else:
+
+```curly-error
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  try {
+    putStr(readFile("no-such-file.txt")?)
+  }
+  catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+  }
+}
+```
+
+```diagnostic
+newline.curly:7:3: error: [syntax/clause-on-new-line]
+    a `catch` belongs to the `try` only on the line of its `}`: write `} catch (e: T) {`
+  |
+7 |   catch (e: IOException) {
+  |   ^^^^^
+```
+
+One thing the block of a `try` cannot do is assign to a variable from
+outside:
+
+```curly-error
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  var count = 0
+  try {
+    let text <- readFile("no-such-file.txt")
+    count = length(lines(text))
+  } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+  }
+  print(count)
+}
+```
+
+```diagnostic
+count.curly:7:5: error: [syntax/outer-variable]
+    `count` cannot be assigned to here: it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v <- try { … } catch …` and then `count = v`, or declare the variable inside the block; a `catch` clause can assign to it
+  |
+7 |     count = length(lines(text))
+  |     ^^^^^
+```
+
+The reason is the one of chapter 7: an assignment is not a change in memory
+but a new value for the rest of the code, and when an exception cuts the
+block short there is no rest that could carry it. A clause would see the old
+value, silently. So curly asks for the way that cannot go wrong, which is to
+let the `try` give the value:
+
+```curly
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  var count = 0
+  let found <- try { pure(length(lines(readFile("no-such-file.txt")?))) } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+    pure(0)
+  }
+  count = count + found
+  print(count)
+}
+```
+
+```output
+cannot read: no-such-file.txt: openFile: does not exist (No such file or directory)
+0
+```
+
+For the same reason a `yield` in the block cannot add to a loop around the
+`try`. A clause can assign and yield, since nothing can undo it, and so can
+the code behind the `try`. State that has to survive an exception in the
+middle of a block, a count of the lines read so far, goes into an `IORef`
+(chapter 12), which is memory. A `finally` block neither assigns to
+variables from outside nor leaves with `return`, `break` or `continue`: it
+runs on the way out and does not decide where the way goes.
+
+`try` works in `IO`. In a block of another kind GHC reports it as an `IO`
+action that does not fit, and the functions are the tools there: `catch`,
+`handle`, `finally` and `bracket` of `Control.Exception` are all still
+functions, and `bracket` remains the way to open something and be sure to
+close it.
 
 `error("message")` stops the program from pure code. It is for situations
 that cannot arise if the program is right. For failures that can happen,
@@ -2359,7 +2483,9 @@ content. The box itself is an ordinary value: it can be passed around, stored
 in a record and captured by a lambda, which is how a callback gets the state
 that a `var` cannot give it. Use an `IORef` when state has to outlive a
 function call or is shared between parts of a program. For a running total
-inside one function, `var` is simpler and keeps the function pure.
+inside one function, `var` is simpler and keeps the function pure. An
+`IORef` is also how the code after an exception sees what the block of a
+`try` had done before it was cut short.
 
 ### Threads and transactions
 
@@ -2421,7 +2547,9 @@ threads.
 
 Notice `return pure(False)` in a function that is not `IO`. The rule of
 chapter 7 is general: `return` leaves the function with the given result, and
-the result of `transfer` is a transaction.
+the result of `transfer` is a transaction. The `try` statement is not general
+in this way: it is for `IO`. A transaction has `orElse` to go on with
+another one when the first cannot proceed.
 
 ## 13. The tools
 
@@ -2682,7 +2810,7 @@ else`, an instance, a map, loops with variables in pure functions, and a
 `main` that falls back to built-in data when there is no file to read.
 
 ```curly
-import Control.Exception { IOException, try }
+import Control.Exception { IOException }
 import Data.List { isPrefixOf, sortOn }
 import Data.Map.Strict as Map { Map }
 import Text.Read { readMaybe }
@@ -2789,13 +2917,9 @@ let sample = """
   """
 
 fn main(): IO<()> {
-  let file <- try(readFile("access.log"))
-  let text <- match (file) {
-    Right(content) -> pure(content)
-    Left((_ : IOException)) -> {
-      putStrLn("no access.log here, using the built-in sample")
-      pure(sample)
-    }
+  let text <- try { readFile("access.log") } catch (_: IOException) {
+    putStrLn("no access.log here, using the built-in sample")
+    pure(sample)
   }
   let (requests, problems) = parseLog(text)
   mapM_(putStrLn, report(requests))
@@ -2865,6 +2989,9 @@ The names in the third column are the rules that report them.
 | `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | `a -b`, `a<b` | `a - b`, `a < b` | `syntax/prefix-minus-after-operand`, `syntax/angle-in-expression` |
 | `{` on a line of its own | `{` at the end of the line before | `syntax/brace-on-new-line` |
+| `catch (e) { ... }` | `catch (e: IOException) { ... }` | `syntax/catch-type` |
+| `}` and `catch (...) {` on the next line | `} catch (...) {` | `syntax/clause-on-new-line` |
+| `total = ...` inside `try { }` | `let v <- try { ... } catch ...`, then `total = v` | `syntax/outer-variable` |
 | `x: int` | `x: Int` | `lint/lowercase-type` |
 | `(a, b) => ...` for a pair | `((a, b)) => ...` | reported by GHC |
 | `-- comment` | `// comment` | `lex/dash-comment` |
@@ -2886,8 +3013,12 @@ Traps that no rule can catch, because the program means something:
 - An update `{ ...r, name = x }` of a field that two record types share is
   ambiguous (chapter 5).
 - Values are computed when they are needed. An exception in a pure value
-  appears where the value is used, and `try` needs `evaluate` to catch it
+  appears where the value is used. The value of a `try` is evaluated inside
+  it only as far as its outermost constructor, so an element of a list that
+  fails does so later; the function `try` needs `evaluate` even for that
   (chapter 10).
+- `catch (e: SomeException)` catches everything, also the exception that
+  stops a thread from outside. Name the type you expect (chapter 10).
 - `x |> f(a)` puts `x` last: `n |> div(2)` is `div(2, n)` (chapter 3).
 - `#{x}` is `show(x)` and nothing else: the number 0.01 is shown as
   `1.0e-2`, and a string inside a list or a `Just` keeps its quotes

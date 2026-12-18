@@ -178,3 +178,12 @@ fn t() = g("${a()?} ${b()?}", [c()?], P { x = d()? }, e()?.f, (h()? : Int))
 "#{if (c) 1 else 2} #{match (x) { 0 -> a; _ -> b }}"
 fn t() { putStrLn("n = #{count(path)?} of #{total()?}") }
 fn t() { let ys = for (let i <- xs) { yield "#{i}: ${name}" }; g(ys) }
+@@ exceptions
+fn t() { try { f(x) } catch (e: IOException) { g(e) } }
+fn t() { try { f(x) } finally { g(x) } }
+fn t() { try { f(x) } catch (e: IOException) { g(e) } catch (ErrorCall(m)) { h(m) } catch (_: M.Oops<Int>) { k } finally { g(x) }; k }
+fn t() { let v <- try { f(x) } catch (e: IOException) { return g(e) }; h(v) }
+fn t() = g(try { pure(f(x)?) } catch (_: IOException) { pure(0) }, (try { h(x) } finally { k })?)
+fn t() { var n = 0; for (let x <- xs) { try { if (f(x)?) { break } } catch (e: IOException) { n = n + 1; continue } finally { g(x) }; h(x) }; pure(n) }
+fn t() { let ys <- for (let x <- xs) { let v <- try { f(x) } catch (_: IOException) { continue }; yield v }; g(ys) }
+fn t() { try(f(x)); try { f(x) }; catch(f(x)) { e => g(e) }; finally(f(x)) { g(x) } }

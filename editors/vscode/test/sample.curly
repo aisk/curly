@@ -46,6 +46,12 @@ fn collected(xs: [Int]): [Int] {
   for (let y <- ys) { yield(y) }
   ys
 }
+fn guarded(path: String): IO<String> {
+  let text <- try { readFile(path) } catch (e: IOException) { pure("") } finally { print(0) }
+  let tried <- try(readFile(path))
+  catch(print(tried)) { (e: IOException) => print(e) }
+  pure(text)
+}
 fn marks(path: String): IO<Int> {
   let n = length(readFile(load(path)?.log)?) + 1
   let other = n ?? 0 ?. size

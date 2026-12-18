@@ -23,6 +23,12 @@
 -- the statements around it, and can leave with @return@ and assign to their
 -- variables; anywhere else it is closed.
 --
+-- A @try@ ('KETry') in one of the positions of a statement is a part of the
+-- statements around it: its block and its clauses can leave, and the clauses
+-- can assign.  The block cannot assign to a variable of the outside and
+-- cannot @yield@: an exception would take that back.  Anywhere else a @try@
+-- is closed, as a block of its own is.
+--
 -- @e?@ ('KEBind') is the result of the action @e@.  The action is run
 -- before the statement the mark stands in ('marksOf'), and that statement
 -- is the nearest of the positions above: a block, a lambda and a function
@@ -45,6 +51,10 @@ module Curly.Control
   , ends
   , isForever
   , collected
+  , tryBlock
+  , tryClauses
+  , tryFinally
+  , tryOf
   , loopRunsActions
   , statementActs
   , turnConditions
@@ -117,6 +127,7 @@ marksOf n = case nodeKind n of
   KEMatch -> concatMap marksOf [c | c <- childNodes n, nodeKind c /= KAlt]
   KEFor -> concat [marksOf e | c <- take 1 (childNodes n), q <- take 1 (childNodes c), nodeKind q == KQBind, Just e <- [rightSide q]]
   KEWhile -> []
+  KETry -> []
   KSLetElse -> maybe [] marksOf (rightSide n)
   KEListComp -> []
   KEQuote -> []
@@ -207,7 +218,8 @@ effects ss =
       KECollect -> (foldMap loop (childNodes s)) { efYields = False }
       KSYield -> mempty { efYields = True }
       KSLetElse -> foldMap (effects . blockStatements) [b | b <- drop 1 (childNodes s), nodeKind b == KEBlock]
-      k | k `elem` [KDLet, KSBind], Just e <- rightSide s, nodeKind e `elem` [KEIf, KEMatch] -> one e
+      KETry -> foldMap (effects . blockStatements) (tryBlock s ++ map snd (tryClauses s))
+      k | k `elem` [KDLet, KSBind], Just e <- rightSide s, nodeKind e `elem` [KEIf, KEMatch, KETry] -> one e
         | Just e <- collected s -> one e
       KEVar | Just j <- jumpName s -> mempty { efBreaks = j == "break", efContinues = j == "continue" }
       _ -> mempty
@@ -219,6 +231,25 @@ effects ss =
 collected :: Node -> Maybe Node
 collected s
   | nodeKind s `elem` [KDLet, KSBind, KSVar], Just e <- rightSide s, nodeKind e == KECollect = Just e
+  | otherwise = Nothing
+
+-- | The block of a @try@.
+tryBlock :: Node -> [Node]
+tryBlock t = take 1 [b | b <- childNodes t, nodeKind b == KEBlock]
+
+-- | The @catch@ clauses of a @try@, each with its block.
+tryClauses :: Node -> [(Node, Node)]
+tryClauses t = [(c, b) | c <- childNodes t, nodeKind c == KCatch, b <- take 1 [b | b <- childNodes c, nodeKind b == KEBlock]]
+
+-- | The @finally@ block of a @try@.
+tryFinally :: Node -> [Node]
+tryFinally t = take 1 [b | f <- childNodes t, nodeKind f == KFinally, b <- childNodes f, nodeKind b == KEBlock]
+
+-- | The @try@ that is the whole right side of a @let@ or a bind.  Such a
+-- @try@ is a part of the statements around it.
+tryOf :: Node -> Maybe Node
+tryOf s
+  | nodeKind s `elem` [KDLet, KSBind], Just e <- rightSide s, nodeKind e == KETry = Just e
   | otherwise = Nothing
 
 -- | Does the body of a loop run actions?  Then the loop is an action that
@@ -248,6 +279,7 @@ statementActs s = case nodeKind s of
   KSLetElse -> any (any statementActs . blockStatements) [b | b <- drop 1 (childNodes s), nodeKind b == KEBlock]
   KEVar | Just _ <- jumpName s -> False
   KEReturn -> False
+  KETry -> True
   k | isPlain s -> isExprKind k
   KEIf -> any (any statementActs . branchStatements) (drop 1 (childNodes s))
   KEMatch -> any (any statementActs . branchStatements) (concatMap altBranches [a | a <- childNodes s, nodeKind a == KAlt])
@@ -256,9 +288,10 @@ statementActs s = case nodeKind s of
   _ -> False
 
 -- | A statement the rest of the block simply follows: nothing in it leaves,
--- and it introduces no variable and no early exit.
+-- and it introduces no variable and no early exit.  A @try@ is none: the
+-- ways out of it meet behind its @finally@ block.
 isPlain :: Node -> Bool
-isPlain s = nodeKind s `notElem` [KSVar, KSLetElse] && effects [s] == mempty && not (hasEmptyBranch s) && not (markedBranch s)
+isPlain s = nodeKind s `notElem` [KSVar, KSLetElse, KETry] && effects [s] == mempty && not (hasEmptyBranch s) && not (markedBranch s)
 
 -- | Has an @if@ or a @match@ a branch that does nothing, @{ }@?  The rest
 -- of the block follows such a branch directly, so the statement is not an
@@ -270,12 +303,13 @@ hasEmptyBranch s = case nodeKind s of
   _ -> False
   where branch b = nodeKind b == KEBlock && null (blockStatements b) || any hasEmptyBranch (branchStatements b)
 
--- | The body of @fn f(x) = match (x) { … }@ and of
--- @fn f(x) = if (c) … else …@: the @match@ or the @if@, which is then the
--- one statement of the function, as in @fn f(x) { match (x) { … } }@.
+-- | The body of @fn f(x) = match (x) { … }@, of
+-- @fn f(x) = if (c) … else …@ and of @fn f(x) = try { … } catch …@: the
+-- @match@, the @if@ or the @try@, which is then the one statement of the
+-- function, as in @fn f(x) { match (x) { … } }@.
 bodyStatement :: Node -> Maybe Node
 bodyStatement r = case childNodes r of
-  [e] | nodeKind r == KEqRhs, nodeKind e == KEMatch || nodeKind e == KEIf && length (childNodes e) == 3 -> Just e
+  [e] | nodeKind r == KEqRhs, nodeKind e `elem` [KEMatch, KETry] || nodeKind e == KEIf && length (childNodes e) == 3 -> Just e
   _ -> Nothing
 
 -- | At how many places does control reach the end of the statements?  Zero:
@@ -292,6 +326,7 @@ ends ss = case reverse ss of
     KEWhile | isForever s, not (or [efBreaks (effects (blockStatements b)) | b <- drop 1 (childNodes s)]) -> 0
     -- an alternative with several patterns is written once for each
     KEMatch -> sum [ends (branchStatements b) * length (filter (isPatKind . nodeKind) (childNodes a)) | a <- childNodes s, nodeKind a == KAlt, b <- altBranches a]
+    KETry -> sum (map (ends . blockStatements) (tryBlock s ++ map snd (tryClauses s)))
     _ -> 1
 
 -- | @while (True)@: it ends only with @break@.
@@ -327,6 +362,21 @@ noLoop = "there is no loop around it; `break` and `continue` are statements of t
 noCollecting, otherFunction :: (Text, Text)
 noCollecting = ("syntax/yield-outside-loop", "`yield` adds a value to the list a loop gives, and no loop around it has a value that is used: give the loop a name, `let ys = for (…) { … }`")
 otherFunction = ("syntax/yield-in-function", "`yield` belongs to the loop, and this is another function or a block of its own: use `for` and `if` in the place of `forM_` and `when`")
+
+-- Why a block that is part of an expression cannot use `return`.
+blockInExpression :: Text
+blockInExpression = "this block is part of an expression, and `return` leaves a function: only the block of a function, a lambda or a call can use it, and the branches of a `match` or an `if` that is the whole body of a function, `fn f(x) = match (x) { … }`"
+
+-- The block of a `try` and a `finally` block.
+inTryBlock :: Text -> Text
+inTryBlock x = "it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v <- try { … } catch …` and then `" <> x <> " = v`, or declare the variable inside the block; a `catch` clause can assign to it"
+
+inFinally, leavesFinally :: Text
+inFinally = "a `finally` block also runs when an exception passes through, and nothing after it could see the new value then"
+leavesFinally = "cannot stand in a `finally` block: the block runs when the `try` is left, and does not decide where control goes"
+
+yieldInTry :: (Text, Text)
+yieldInTry = ("syntax/yield-in-try", "`yield` in the block of a `try`: an exception would take back what the block has added to the list. Let the `try` give the value and yield it after it: `let x <- try { … } catch (e: T) { continue }`, then `yield x`")
 
 -- Why the result of an action cannot be taken in a place.
 outsideBlock, inComprehension, inQuotation, laterCondition, inGuard :: (Text, Text)
@@ -404,8 +454,8 @@ expression cx n = case nodeKind n of
   KETrailing -> case childNodes n of
     [f, b] -> expression cx f ++ block (trailingCtx f) Result b
     cs -> concatMap (expression cx) cs
-  KEBlock -> block (inner cx { cxReturn = Just "this block is part of an expression, and `return` leaves a function: only the block of a function, a lambda or a call can use it, and the branches of a `match` or an `if` that is the whole body of a function, `fn f(x) = match (x) { … }`" })
-                   Result n
+  KEBlock -> block (inner cx { cxReturn = Just blockInExpression }) Result n
+  KETry -> try_ False cx Result n
   KEReturn -> at n "syntax/misplaced-return" inExpression ++ below
   KEIf ->
     [d | length (childNodes n) == 2, d <- at n "syntax/if-without-else" "an `if` inside an expression needs an `else`; without one it can only be a statement of a block"]
@@ -473,6 +523,45 @@ block cx need b = case blockStatements b of
     | t <- take 1 (reverse (childTokens b)) ]
   ss -> statements cx need ss
 
+-- A `try`.  One that is a part of the statements around it (@open@) can
+-- leave from its block and its clauses, and its clauses can assign and
+-- `yield`; one that stands in an expression is checked as a block of its own
+-- is.  The block of either cannot change what is outside it, and the
+-- `finally` block can neither do that nor leave.
+try_ :: Bool -> Ctx -> Need -> Node -> [Diagnostic]
+try_ open cx0 need0 t = concat
+  [ concat [expression cx c | c <- childNodes t, nodeKind c `notElem` [KEBlock, KCatch, KFinally]]
+  , concatMap protected (tryBlock t)
+  , concat [concat [expression cx c | c <- childNodes clause, c /= b] ++ untyped clause ++ block cx need b | (clause, b) <- tryClauses t]
+  , concat [block final Nothing_ f ++ stale f | f <- tryFinally t] ]
+  where
+    cx = if open then cx0 { cxMark = Nothing } else inner cx0 { cxReturn = Just blockInExpression }
+    need = case need0 of
+      Value _ -> Value True
+      _ | open -> need0
+        | otherwise -> Result
+    protected b = case blockStatements b of
+      [] -> [ mkError "syntax/block-must-end-with-expression" (tokSpan c) "the block of a `try` cannot be empty"
+            | c <- take 1 (reverse (childTokens b)) ]
+      ss -> statements cx { cxVars = M.mapWithKey (\x -> maybe (Just (inTryBlock x)) Just) (cxVars cx)
+                          , cxYield = Just (maybe yieldInTry id (cxYield cx)) } need ss
+    final = (inner cx)
+      { cxReturn = Just ("`return` " <> leavesFinally)
+      , cxLoop = Just leavesFinally
+      , cxYield = Just ("syntax/finally-leaves", "`yield` " <> leavesFinally)
+      , cxVars = M.map (const (Just inFinally)) (cxVars cx) }
+    untyped clause = case [p | p <- childNodes clause, isPatKind (nodeKind p)] of
+      [p] | all ((/= KTypeAnn) . nodeKind) (childNodes clause), name p ->
+        at p "syntax/catch-type" "a `catch` names the type of the exceptions it catches: `catch (e: IOException) { … }`; every exception is `catch (e: SomeException)`, and a pattern with a constructor needs no type, `catch (ErrorCall(msg))`"
+      _ -> []
+    name p = nodeKind p `elem` [KPVar, KPWild] || nodeKind p `elem` [KPParen, KPBang] && all name (childNodes p)
+    -- the `finally` block is made before a clause runs
+    assigned = S.intersection (efAssigns (foldMap (effects . blockStatements . snd) (tryClauses t))) (M.keysSet (cxVars cx))
+    stale f =
+      [ mkError "syntax/finally-variable" (tokSpan u)
+          ("`" <> tokText u <> "` is assigned to in a `catch` clause of this `try`, and the `finally` block would see the value from before the `try`: read it after the `try`")
+      | open, u <- freeUses f, S.member (tokText u) assigned ]
+
 -- A collecting loop.  One that is a part of the statements around it
 -- (@open@) can do what a loop that is a statement can; one that stands in an
 -- expression can neither leave the function nor change a variable of the
@@ -521,7 +610,7 @@ statements cx1 need ss0 = earlier ss0 ++ go cx0 ss0
     declare s cx = cx { cxVars = M.union (M.fromList [(v, Nothing) | v <- variables s]) (cxVars cx) }
     variables s = [tokText t | nodeKind s == KSVar, p <- take 1 (childNodes s), t <- patBinders p]
 
-    isAction s = nodeKind s == KSBind || isExprKind (nodeKind s) && isPlain s
+    isAction s = nodeKind s `elem` [KSBind, KETry] || isExprKind (nodeKind s) && isPlain s
 
     -- one name for one variable: nothing in its scope takes the name again
     shadowed s rest =
@@ -560,12 +649,18 @@ statement cx0 need s = case nodeKind s of
       Value False -> "this branch is an action, so the `let` has to take its value out of an action: use `<-`, and remove the `?`"
       Value True -> "the `<-` takes the result of the branch already: remove the `?`") s
     ++ concatMap (expression cx) (childNodes s)
-  KEReturn -> [d | Just why <- [cxReturn cx], d <- at s "syntax/misplaced-return" why]
+  KEReturn -> [d | Just why <- [cxReturn cx], d <- at s (if why == "`return` " <> leavesFinally then "syntax/finally-leaves" else "syntax/misplaced-return") why]
     ++ concatMap (wholeMark "the result of the function is the action itself, and `return e?` would run it and then give its result back as the action: write `return e`") (childNodes s)
     ++ below
-  KEVar | Just j <- jumpName s -> [d | Just why <- [cxLoop cx], d <- at s "syntax/break-outside-loop" ("`" <> j <> "`: " <> why)]
+  KEVar | Just j <- jumpName s ->
+    [ d | Just why <- [cxLoop cx]
+        , d <- if why == leavesFinally then at s "syntax/finally-leaves" ("`" <> j <> "` " <> why)
+               else at s "syntax/break-outside-loop" ("`" <> j <> "`: " <> why) ]
   KSAssign -> case childNodes s of
-    (v : e) -> expression' e ++ case assignment v of
+    (v : e) -> expression' e ++ concat
+        [ atStart r "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: take it with `let v <- try …` and assign `x = v`"
+        | r <- e, nodeKind r == KETry ]
+      ++ case assignment v of
       [] | need /= Nothing_ -> at s "syntax/block-must-end-with-expression"
              "this block ends with an assignment, which is no value: the last statement of the block must be an expression"
       wrong -> wrong
@@ -573,7 +668,10 @@ statement cx0 need s = case nodeKind s of
   KSVar -> case childNodes s of
     (p : e) | not (isVarPat p) -> at p "syntax/variable-pattern" "`var` declares one variable: `var x = …`" ++ expression' e
             | Just l <- collected s -> collecting True cx l ++ listOfAction l ++ selfReference l
-            | otherwise -> expression' e
+            | otherwise -> expression' e ++ concat
+                [ atStart r "syntax/variable-bind"
+                    ("a variable is declared with a value: take the result of the `try` with a `let` first, `let first <- try …`, and write `var " <> T.concat (map tokText (take 1 (nodeTokens p))) <> " = first`")
+                | r <- e, nodeKind r == KETry ]
     _ -> []
   KSLetElse -> letElse
   KSYield -> [d | Just (rule, why) <- [cxYield cx], d <- at s rule why]
@@ -581,6 +679,7 @@ statement cx0 need s = case nodeKind s of
                                      "this block ends with a `yield`, which is no value: the last statement of the block must be an expression"]
     ++ below
   KECollect -> collecting False cx s
+  KETry -> try_ True cx need s
   KEIf -> [ d | isValue need, length (childNodes s) < 3
               , d <- at s "syntax/if-without-else" "this `if` gives the value of a `let` and needs an `else`" ]
           ++ concatMap (conditions cx) (take 1 (childNodes s)) ++ concatMap branch (drop 1 (childNodes s))
@@ -588,6 +687,9 @@ statement cx0 need s = case nodeKind s of
   KEFor -> generatorFirst ++ loop
   KEWhile -> loop
   k | k `elem` [KDLet, KSBind], Just e <- rightSide s, nodeKind e `elem` [KEIf, KEMatch] -> statement cx (Value (k == KSBind)) e ++ selfReference e
+  k | Just e <- tryOf s ->
+    concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs, c /= e] ++ try_ True cx (Value True) e ++ selfReference e
+    ++ [d | k == KDLet, d <- atStart e "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: use `let x <- try …`"]
   -- GHC cannot check `=` against `<-` here: where the loop leaves or
   -- assigns, what follows the statement is a function of the list
   KDLet | Just l <- collected s ->

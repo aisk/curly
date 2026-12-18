@@ -1420,6 +1420,23 @@ stmtItem ctx (i, prevTag) = do
   when (isK TkOpenBrace t && tokFirstOnLine t && prevTag == StExpr && maybe False tokAuto before) $
     syntaxError "syntax/brace-on-new-line"
       "a `{` at the start of a line does not become the trailing block of the call on the previous line: move the `{` up to the previous line; if a standalone block is really intended, put an explicit `;` between the two"
+  -- a clause of the `try` that ends the statement before
+  previous <- lastNodeBefore
+  t1 <- peek 1
+  ahead0 <- lookahead
+  let typed = isCtxKw "catch" t && not (null [() | x <- headOfClause ahead0, isSym ":" x])
+      headOfClause ts = case ts of
+        (c : o : rest) | isCtxKw "catch" c, isK TkOpenParen o, tokMatch o > tokIndex o
+                       , inside <- takeWhile ((< tokMatch o) . tokIndex) rest
+                       , (_ : b : _) <- dropWhile ((< tokMatch o) . tokIndex) rest, opensHere TkOpenBrace b -> outermost inside
+        _ -> []
+      outermost ts = case ts of
+        (x : xs) | isOpener (tokKind x), tokMatch x > tokIndex x -> outermost (dropWhile ((<= tokMatch x) . tokIndex) xs)
+                 | otherwise -> x : outermost xs
+        [] -> []
+  when (i > 0 && isClause t t1 && maybe False tokAuto before) $ case previous of
+    Just p | endsWithTry False p || typed && endsWithTry True p -> clauseOnNewLine t
+    _ -> pure ()
   tag <- pStmt ctx
   -- a lambda that looks like the parameters of a trailing block
   c <- lastNode
@@ -1570,6 +1587,15 @@ exprSeq = go 0
         Just l | isK TkBindMark t, nodeKind l `elem` [KEFor, KEWhile, KECollect] ->
                    syntaxError "syntax/bind-mark-operand"
                      "a `?` cannot follow the block of a loop: put the loop in parentheses, `(for (…) { … })?`, or take its list with `let ys <- for (…) { … }`"
+        Just l | nodeKind l == KETry -> do
+          t1 <- peek 1
+          case () of
+            _ | isK TkBindMark t -> syntaxError "syntax/bind-mark-operand"
+                  "a `?` cannot follow the block of a `try`: put the `try` in parentheses, `(try { … } catch (e: T) { … })?`, or take its value with `let x <- try { … } catch (e: T) { … }`"
+              | isClause t t1 -> clauseOnNewLine t
+              | isOpTok t || (isK TkOpenParen t || isTightSym "." t) && not (tokFirstOnLine t) -> syntaxError "syntax/try-operand"
+                  "nothing follows the last block of a `try` in an expression: put the `try` in parentheses, `(try { … } catch (e: T) { … })`, or give its value a name with `let x <- try …`"
+              | otherwise -> pure ()
         _ -> pure ()
 
 -- | @x |> f(a)@ is @f(a, x)@ and binds weaker than every operator.
@@ -1649,6 +1675,7 @@ checkAfterExpr = do
   t1 <- peek 1
   before <- prevToken
   br <- inBrackets
+  previous <- lastNode
   let lineStartInBrackets = br && tokFirstOnLine t
   case () of
     _ | isPrefixSym "-" t -> syntaxError "syntax/prefix-minus-after-operand"
@@ -1663,6 +1690,7 @@ checkAfterExpr = do
           "a `<` that touches what precedes it opens type arguments: write a comparison with whitespace on both sides, `a < b`"
       | isEscapedName t, startsOperand t1 || isK TkOpenParen t1 -> syntaxError "syntax/backtick-infix"
           ("a function is not used between its arguments: write `" <> backtickBody t <> "(a, b)`; backticks only escape a name that is a keyword")
+      | lineStartInBrackets, isClause t t1, maybe False (endsWithTry True) previous -> clauseOnNewLine t
       | (isK TkOpenParen t || isK TkOpenBrace t) && lineStartInBrackets ->
           syntaxError "syntax/missing-comma-or-operator"
             "a comma or operator is missing here: an opening bracket at the start of a line is not a call or trailing block of the previous line"
@@ -1731,6 +1759,11 @@ pOperand place = do
                 ("a loop is written `for (let " <> tokText name <> " <- xs) { … }`, with parentheses")
               pure True
             else pPostfixAt place >> pure False
+      | isCtxKw "try" t, isK TkOpenBrace t1, not (tokFirstOnLine t1), tokMatch t1 > tokIndex t1 -> do
+          ahead <- lookahead
+          case dropWhile ((<= tokMatch t1) . tokIndex) ahead of
+            behind : next : _ | isClause behind next, not (tokFirstOnLine behind) -> pTry >> pure True
+            _ -> pPostfixAt place >> pure False
       | isPrefixSym "-" t -> node KENeg (bump >> pPostfix) >> pure False
       | isSym "-" t -> do
           if tokOcc t == OccTight
@@ -1777,6 +1810,64 @@ pLoopWith yields kind place = node kind $ do
         then syntaxError "syntax/for-generator"
                "there is no loop in three parts: a `for` goes through a collection, and a counting loop through a range, `for (let i <- [0 .. n - 1]) { … }`"
         else leftoverIn ")"
+
+-- The first two tokens of a clause of a @try@: @catch (@ or @finally {@.
+isClause :: Token -> Token -> Bool
+isClause t t1 = isCtxKw "catch" t && isK TkOpenParen t1 || isCtxKw "finally" t && isK TkOpenBrace t1
+
+-- @try ::= 'try' block {'catch' '(' pat [':' type] ')' block} ['finally' block]@,
+-- with at least one clause.  The cursor is on the @try@, and the caller has
+-- seen that a clause follows the block on the line of its @}@: without one,
+-- @try { … }@ is the call of a function with a trailing block.  The words
+-- are names everywhere else.  A clause that begins a line is not read here:
+-- there the word is a name again.
+pTry :: P ()
+pTry = node KETry $ do
+  bump
+  first <- peek 1
+  second <- peek 2
+  let parameters = (isVName first || isK TkUnderscore first) && isSym "=>" second || isK TkOpenParen first && tokLam first
+  when parameters $ softError "syntax/try-block-parameters" (tokSpan first) "the block of a `try` takes no parameters"
+  pBlock (if parameters then BlockTrailing else BlockPlain)
+  clauses False
+  where
+    clauses final = do
+      t <- cur
+      t1 <- peek 1
+      case () of
+        _ | tokFirstOnLine t || not (isClause t t1) -> pure ()
+          | isCtxKw "catch" t -> do
+              when final $ softError "syntax/try-clause-order" (tokSpan t)
+                "the `catch` clauses come before `finally`: `try { … } catch (e: T) { … } finally { … }`"
+              node KCatch $ do
+                bump
+                group (leftoverIn ")") (pPat >> pOptTypeAnn)
+                body "the body of a `catch` clause is a block"
+              clauses final
+          | otherwise -> do
+              when final $ softError "syntax/try-clause-order" (tokSpan t) "a `try` has one `finally` block"
+              node KFinally (bump >> body "what follows `finally` is a block")
+              clauses True
+    body what = do
+      b <- cur
+      if opensHere TkOpenBrace b then pBlock BlockPlain else unexpected ("`{`: " <> what)
+
+-- A clause of a @try@ at the start of a line, where it is no part of the
+-- @try@ in front of it.
+clauseOnNewLine :: Token -> P ()
+clauseOnNewLine t = syntaxError "syntax/clause-on-new-line"
+  ("a `" <> tokText t <> "` belongs to the `try` only on the line of its `}`: write `} " <> tokText t
+    <> (if tokText t == "catch" then " (e: T) {`" else " {`"))
+
+-- Does the node end with a @try@ and its clauses, so that a clause could
+-- follow?  With @call@, does it end with the call @try { … }@, which a
+-- clause would have made a @try@?
+endsWithTry :: Bool -> Node -> Bool
+endsWithTry call n = case reverse (nodeChildren n) of
+  _ | nodeKind n == KETry -> not call
+  [CNode b, CNode f] | nodeKind n == KETrailing, nodeKind b == KEBlock, nodeKind f == KEVar -> call && map tokText (childTokens f) == ["try"]
+  CNode c : _ -> endsWithTry call c
+  _ -> False
 
 -- A branch of an @if@ or of a @match@: an expression, or an assignment
 -- where the whole construct is a statement.

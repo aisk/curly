@@ -40,6 +40,7 @@ file header and the [helper functions](#control-flow).
 | `"n = #{n}"` | `"n = " <> show n` |
 | `a != b` | `a /= b` |
 | `return`, `for`, `while`, `break`, `var` | expressions, see [Control flow](#control-flow) |
+| `try { a } catch (e: T) { b } finally { c }` (in `IO`) | `` (a `catch` \(e :: T) -> b) `finally` c ``, see [`try`](#try) |
 
 ## One dialect
 
@@ -201,12 +202,14 @@ instance let match module newtype of pattern return then type where while
 ```
 
 Some of them (`case`, `do`, `of`, `then`, `in`) have no use in curly and are
-reserved because Haskell reserves them. `as`, `break`, `continue`, `export`,
-`family`, `for`, `hiding`, `opaque`, `stock`, `var`, `via`, `yield` and the
-like are special only in their own places and are ordinary names elsewhere:
-`for` in front of `(let … <- …)`, `yield` in front of a value in the body of
-a loop whose list is used. A function called `for` or `yield` is called like
-any other, `for(xs, f)`, `yield(x)`.
+reserved because Haskell reserves them. `as`, `break`, `catch`, `continue`,
+`export`, `family`, `finally`, `for`, `hiding`, `opaque`, `stock`, `try`,
+`var`, `via`, `yield` and the like are special only in their own places and
+are ordinary names elsewhere: `for` in front of `(let … <- …)`, `yield` in
+front of a value in the body of a loop whose list is used, `try` in front of
+a block that a `catch` or a `finally` follows on the line of its `}`. A
+function called `for`, `yield` or `try` is called like any other,
+`for(xs, f)`, `yield(x)`, `try(action)`.
 
 A Haskell name that is a keyword of curly but not of Haskell goes between
 backticks: `` `match`(re, s) ``, `` import Text.Regex { `match` } ``.
@@ -471,6 +474,10 @@ run counter names = do
 `{ ((k, v)) => ... }`. Nothing may follow a trailing block, and a constructor
 does not take one: `Just({ ... })`.
 
+`try { ... }` alone is such a call, of the function `try` of
+`Control.Exception`, which gives an `Either`. With a `catch (` or a
+`finally {` on the line of its `}` it is the [`try` statement](#try).
+
 ## Blocks
 
 `{ s1; s2; e }` is Haskell's `do`. The statements are separated by line
@@ -517,6 +524,7 @@ area w h =
 | `let p = e`, `fn f(x) = e` | local definitions |
 | `let p = e else { ... }`, `var x = e`, `x = e` | see [Control flow](#control-flow) |
 | `return e`, `break`, `continue`, `for`, `while`, `if` without `else`, `yield e` | see [Control flow](#control-flow) |
+| `try { ... } catch (p: T) { ... } finally { ... }` | run the block, with clauses for exceptions, see [`try`](#try) |
 | `e` | run the action `e` |
 
 Definitions next to each other can refer to each other in any order.
@@ -676,16 +684,19 @@ the action `m`.
 The statements of this section are translated to expressions: the rest of the
 block moves into a branch, a loop becomes a fold or a local recursive
 function. They work in every function, pure or in a monad, and do not change
-its type.
+its type. The one exception is [`try`](#try), which runs `IO` actions and
+stands in an `IO` block.
 
 The Haskell in this section is simplified. The translator writes the same
 thing with small helper functions, which it puts at the end of the file:
 `curly'for` is a right fold, `curly'while` a local recursion, `curly'join`
 gives the rest of a block a name, `curly'set(x, y)` is `y`,
 `curly'var(x, f)` is `f`, with a parameter of the type of `x`,
-`curly'yield(ys, y)` is `y : ys`, and `curly'collect` is `reverse`. The
-`curly'show` of a [string](#strings) with `#{…}` stands there too, with the
-class that refuses strings.
+`curly'yield(ys, y)` is `y : ys`, and `curly'collect` is `reverse`.
+`curly'catch` adds a clause to the block of a `try`, and `curly'try` runs
+what the clause that caught an exception decided on. The `curly'show` of a
+[string](#strings) with `#{…}` stands there too, with the class that refuses
+strings.
 
 ### `if` and `return`
 
@@ -968,6 +979,138 @@ From this follow the rules:
 - `while (True) { ... }` ends with `break` or `return`.
 
 `break`, `continue` and `return` are as in `for`.
+
+### `try`
+
+`try` runs a block of `IO` actions. A `catch` clause takes over when the
+block throws an exception of its type, and the `finally` block runs when the
+`try` is left, whichever way:
+
+```curly
+import Control.Exception { ErrorCall(..), IOException }
+import System.IO { Handle, hFlush, hPutStr }
+
+fn summary(path: FilePath): IO<Int> {
+  try {
+    let text <- readFile(path)
+    putStr(text)
+    pure(length(lines(text)))
+  } catch (e: IOException) {
+    putStrLn("cannot read ${path}: #{e}")
+    pure(0)
+  } catch (ErrorCall(message)) {
+    putStrLn(message)
+    pure(0)
+  } finally {
+    putStrLn("done")
+  }
+}
+
+fn copyAll(paths: [FilePath], out: Handle): IO<Int> {
+  var copied = 0
+  for (let p <- paths) {
+    let text <- try { readFile(p) } catch (_: IOException) { continue } finally { hFlush(out) }
+    hPutStr(out, text)
+    copied = copied + 1
+  }
+  pure(copied)
+}
+```
+
+```haskell
+import Control.Exception (ErrorCall (..), IOException, catch, evaluate, finally)
+import System.IO (Handle, hFlush, hPutStr)
+
+summary :: FilePath -> IO Int
+summary path =
+  ( ( do
+        text <- readFile path
+        putStr text
+        evaluate (length (lines text))
+    )
+      `catch` (\(e :: IOException) -> do
+                 putStrLn ("cannot read " <> path <> ": " <> show e)
+                 pure 0)
+      `catch` (\(ErrorCall message) -> do
+                 putStrLn message
+                 pure 0)
+  )
+    `finally` putStrLn "done"
+
+copyAll :: [FilePath] -> Handle -> IO Int
+copyAll paths out = go paths 0
+  where
+    go [] !copied = pure copied
+    go (p : rest) !copied = do
+      next <-
+        ( (do text <- readFile p >>= evaluate
+              pure (do hPutStr out text
+                       go rest (copied + 1)))
+            `catch` (\(_ :: IOException) -> pure (go rest copied))
+        )
+          `finally` hFlush out
+      next
+```
+
+The second translation shows how a `try` is left. Its block and its clauses
+give, as their result, the action that goes on behind the `try`: the rest of
+the loop body, the next round for `continue`, the end of the function for
+`return`. That action runs when the `finally` block is over. In the
+translator's output the clauses are added with `curly'catch`, which keeps an
+exception that a clause throws away from the clauses next to it.
+
+- The clauses are tried in the order they are written, and the first whose
+  type is that of the exception and whose pattern fits takes it. An
+  exception that no clause takes goes on to the caller, after the `finally`
+  block.
+- `catch (e: T)` and `catch (_: T)` name the type: any type with an
+  instance of `Exception`, and `SomeException` for every exception. A
+  pattern with a constructor needs no type, `catch (ErrorCall(message))`,
+  and an exception of its type that the pattern does not fit is not caught.
+  `catch (e)` alone is an error (`syntax/catch-type`): the type is what
+  chooses the exceptions.
+- A clause handles the exceptions of the block, not those of the other
+  clauses or of the `finally` block.
+- The `finally` block runs once on every way out: at the end of the block
+  or of a clause, with `return`, `break` and `continue`, and with an
+  exception, caught or not. Its value is dropped, and it cannot leave
+  itself: `return`, `break`, `continue` and `yield` in it are errors
+  (`syntax/finally-leaves`).
+- `return e` in the block runs the action `e` there, inside the `try`, so a
+  clause still catches what it throws; the result then leaves the function
+  through the `finally` block.
+- A `try` has a value where one is used: `let v <- try { ... } catch ...`,
+  the last statement of a function, an argument. It is the value of the
+  block or of the clause that ran, so they end with actions of one type; a
+  clause that leaves, or throws, needs none. The value of the block is
+  evaluated before the block is left, so `try { pure(div(1, 0)) }` throws
+  inside. Only its outermost constructor is: the elements of a list or the
+  fields of a record are evaluated where they are used, and throw there.
+- The block cannot assign to a variable of the code around the `try`
+  (`syntax/outer-variable`), and no `yield` in it adds to a loop around the
+  `try` (`syntax/yield-in-try`): an exception would take the change back,
+  because an assignment is a new binding and not a change in memory. Let
+  the `try` give the value, `let v <- try { ... } catch ...`, and assign or
+  yield it behind the `try`; a clause may do both. What has to survive an
+  exception in the middle of the block goes into an `IORef`. A variable
+  that is declared inside the block is assigned to as anywhere else. A
+  `finally` block assigns to nothing from outside, and does not read a
+  variable that a clause assigns to (`syntax/finally-variable`).
+- A clause begins on the line of the `}` in front of it, `} catch (e: T) {`
+  and `} finally {`. At the start of a line the words are the functions of
+  these names (`syntax/clause-on-new-line`, lint rule
+  `clause-on-new-line`).
+- Nothing follows the last block in an expression: for an operator, a field
+  or a `?` behind it the `try` goes in parentheses,
+  `(try { ... } catch (e: T) { ... })?` (`syntax/try-operand`).
+- The statement is for `IO`. In another monad GHC reports the `try` as an
+  `IO` action that does not fit; there the functions of a library that
+  knows the monad do the work, or the `IO` part is run as one action,
+  `lift(try { ... } catch (e: T) { ... })`. The functions `try`, `catch`,
+  `handle`, `finally` and `bracket` of `Control.Exception` are what they
+  were, and `bracket` is still the way to acquire something and release it.
+- Asynchronous exceptions are masked as in `Control.Exception.finally`: in
+  the `finally` block, and not in the block and the clauses.
 
 ### Loops that give a list
 
@@ -1695,6 +1838,8 @@ fn check(x: Int): String =
 - A `?` that takes the result of an action can end a line, and the
   statement ends there, as it does after the operand in front of it. A
   `.field` on the next line still continues it.
+- `catch` and `finally` do not continue a line the way `else` does: the
+  clause of a [`try`](#try) begins on the line of the `}` in front of it.
 - `as` and `hiding` and the list of an import stay on its line.
 
 ## Coming from Haskell
@@ -1711,6 +1856,7 @@ What a Haskell programmer looks for and does not find, with what is there:
 | `return x` in a monad | `pure(x)`; `return` leaves the function |
 | `f <$> g <*> h`, `g >>= f` for the sake of one line | `f(g()?, h()?)`, `f(g()?)`, as statements |
 | `when c $ return ()` to skip the rest | `if (c) { return pure(()) }` |
+| `catch`, `handle`, `finally` around an `IO` action | the statement `try { ... } catch (e: T) { ... } finally { ... }`; the functions are still there, and `bracket` stays a function |
 | lazy patterns, view patterns, `RecordWildCards` | a `let`, a guard, the fields by name |
 | pattern synonyms, functional dependencies, data families, arrows, CPP, implicit parameters, `MagicHash` | a Haskell module |
 | an orphan signature, `name :: T` on its own | types in the head of the function |

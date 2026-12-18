@@ -22,6 +22,9 @@
 //  * A `?` that touches the operand in front of it takes the result of an
 //    action, if no operator character follows it; `?.` in front of a field
 //    name is that `?` and the dot of the field.
+//  * `catch` in front of a `(` and `finally` in front of a `{` are the
+//    clauses of a `try` on the line of the `}` in front of them; the grammar
+//    asks for them only there.  At the start of a line they are names.
 //  * `/* */` comments nest.
 
 #include "tree_sitter/parser.h"
@@ -48,6 +51,8 @@ enum TokenType {
   YIELD_KEYWORD,
   BIND_MARK,
   SHOW_INTERPOLATION_START,
+  CATCH_KEYWORD,
+  FINALLY_KEYWORD,
   ERROR_SENTINEL,
 };
 
@@ -565,6 +570,21 @@ static bool scan_yield(TSLexer *lexer) {
   return true;
 }
 
+// A clause of a `try`: the word, and behind it on the same line the bracket
+// that opens its head or its block.  The token is the word.
+static bool scan_clause(TSLexer *lexer, const char *word, int32_t open, int symbol) {
+  for (unsigned i = 0; word[i] != 0; i++) {
+    if (lexer->lookahead != word[i]) return false;
+    advance(lexer);
+  }
+  if (is_ident_char(lexer->lookahead)) return false;
+  lexer->mark_end(lexer);
+  while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+  if (lexer->lookahead != open) return false;
+  lexer->result_symbol = symbol;
+  return true;
+}
+
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   bool recovering = valid[ERROR_SENTINEL];
 
@@ -672,6 +692,9 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   }
 
   if (c == 'y' && valid[YIELD_KEYWORD] && !(semicolon && newline)) return scan_yield(lexer);
+
+  if (c == 'c' && valid[CATCH_KEYWORD] && !newline) return scan_clause(lexer, "catch", '(', CATCH_KEYWORD);
+  if (c == 'f' && valid[FINALLY_KEYWORD] && !newline) return scan_clause(lexer, "finally", '{', FINALLY_KEYWORD);
 
   if (semicolon && newline) {
     if (c == '(' || c == '[' || c == '"' || !continues_statement(lexer)) {

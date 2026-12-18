@@ -253,6 +253,10 @@ the same rules:
   action (`bind_expression`), if no other symbol follows it; in `f()?.name`
   it is followed by the dot of a field. Any other `?` is part of an
   operator.
+- `catch` in front of a `(` and `finally` in front of a `{` are the clauses
+  of a `try` (`catch_clause`, `finally_clause`) on the line of the `}` in
+  front of them. Everywhere else, and at the start of a line, the two words
+  are names.
 - Strings with `${}` and `#{}`, `"""` strings, quasi-quotes, and `/* */`
   comments, which nest.
 
@@ -270,8 +274,8 @@ tracked `.curly` file and every `curly` block of
 [docs/language.md](../docs/language.md) and of
 [docs/tutorial/en.md](../docs/tutorial/en.md) that `curly check --lint=off`
 accepts, and fails if a tree has an `ERROR` or a `MISSING` node. At the
-time of writing that is 123 of the 124 files (the one left out is a test of
-the lexer that `curly check` rejects) and all 67 blocks, and all of them
+time of writing that is 129 of the 130 files (the one left out is a test of
+the lexer that `curly check` rejects) and all 69 blocks, and all of them
 parse cleanly. `node test/compare-cst.js` goes further: it counts the nodes
 of `curly check --dump-cst` by kind and compares them with the counts of the
 corresponding nodes of the tree-sitter tree, which shows where the two
@@ -292,6 +296,9 @@ What the tree does not get right, or only roughly:
   `for` are keywords where a statement or an expression can start: a
   function called `for` can be called, but a lambda `for => ...` or a
   statement `var => ...` is an error.
+- `try` is a keyword where an expression can start: `try { … }` followed by
+  a clause is a `try_expression`, and without one the call of a function
+  named `try`, but a lambda `try => ...` is an error.
 - `yield e` is a `yield_statement` wherever a statement starts with the
   word, a blank and the start of an expression on the same line. The
   translator reads it so only in the body of a loop whose list is used: the

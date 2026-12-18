@@ -257,13 +257,30 @@ globalTests =
       [(ownLabel o, ownKind o) | o <- siteOwn s, ownRank o == Global] @?=
         [ ("Circle", 4), ("Rect", 4), ("width", 5), ("height", 5), ("area", 2), ("unit", 6), ("describe", 3)
         , ("sortOn", 3), ("comparing", 3), ("Down", 4), ("getDown", 3), ("M", 9) ]
-      named Keyword s @?= ["let", "var", "fn", "if", "else", "match", "for", "while", "return"]
+      named Keyword s @?= ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
   , testCase "`yield` in the body of a loop whose list is used, and nowhere else" $ do
-      let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return"]
+      let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
       named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] = for (let s <- ss) {", "  ¦", "}"])) @?= keywords ++ ["yield"]
       named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] {", "  let out = for (let s <- ss) { if (True) { ¦ } }", "  out", "}"]))
         @?= keywords ++ ["yield"]
       named Keyword (at (shapes ["fn sizes(ss: [Shape]): IO<()> {", "  for (let s <- ss) {", "    ¦", "  }", "}"])) @?= keywords
+  , testCase "`catch` and `finally` behind the `}` of a `try`, on its line" $ do
+      let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
+          load rest = at (shapes (["fn load(p: FilePath): IO<()> {"] ++ rest ++ ["}"]))
+      named Keyword (load ["  try { print(p) } ¦"]) @?= keywords ++ ["catch", "finally"]
+      named Keyword (load ["  try {", "    print(p)", "  } ca¦"]) @?= keywords ++ ["catch", "finally"]
+      named Keyword (load ["  try { print(p) } catch (e: IOException) { print(e) } ¦"]) @?= keywords ++ ["catch", "finally"]
+      named Keyword (load ["  try { print(p) } catch (e: IOException) { print(e) } fin¦"]) @?= keywords ++ ["catch", "finally"]
+      -- a clause does not begin on a new line, behind `finally` there is none, and other blocks have none
+      named Keyword (load ["  try { print(p) }", "  ¦"]) @?= keywords
+      named Keyword (load ["  try { print(p) } finally { print(1) } ¦"]) @?= keywords
+      named Keyword (load ["  if (null(p)) { print(p) } ¦"]) @?= keywords
+  , testCase "the exception of a `catch` clause is a name in its block" $ do
+      let load rest = at (shapes (["fn load(p: FilePath): IO<()> {"] ++ rest ++ ["}"]))
+      named Local (load ["  try { print(p) } catch (err: IOException) { print(¦) }"]) @?= ["err", "p"]
+      named Local (load ["  try { print(p) } catch (Failed(why)) { print(¦) } finally { print(0) }"]) @?= ["why", "p"]
+      named Local (load ["  try { print(p) } catch (err: IOException) { print(err) } finally { print(¦) }"]) @?= ["p"]
+      named Local (load ["  try { let x = 1; print(¦) } catch (err: IOException) { print(err) }"]) @?= ["x", "p"]
   , testCase "types" $ do
       let s = at (shapes ["fn describe(s: ¦"])
       [(ownLabel o, ownKind o) | o <- siteOwn s] @?= [("Shape", 22), ("Area", 7), ("Name", 22), ("Down", 22), ("M", 9)]
@@ -407,7 +424,7 @@ mergeTests =
       labelsOf (merge True s (JArray [item "sortOn" 3 (from "GHC.OldList"), item "sortOn" 3 (from "Data.OldList")])) @?= ["sortOn"]
   , testCase "without the other server: everything in scope, for the editor to choose from" $ do
       let s = at (inMain ["  let total = 1", "  print(to¦", "}"])
-      labelsOf (ownAnswer False s) @?= ["total", "counts", "main", "let", "var", "fn", "if", "else", "match", "for", "while", "return"]
+      labelsOf (ownAnswer False s) @?= ["total", "counts", "main", "let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
       field "isIncomplete" (ownAnswer False s) @?= Just (JBool False)
       labelsOf (ownAnswer True s) @?= ["total"]
       labelsOf (ownAnswer False (at (inMain ["  // to¦", "}"]))) @?= []

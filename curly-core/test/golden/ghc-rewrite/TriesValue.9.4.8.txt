@@ -1,0 +1,21 @@
+src/TriesValue.curly:6:63: error:
+    • Couldn't match type ‘()’ with ‘[Char]’
+      Expected: IO<String>
+        Actual: IO<()>
+
+src/TriesValue.curly:12:5: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: IO<Int>
+        Actual: IO<String>
+
+src/TriesValue.curly:23:5: error:
+    • Couldn't match type ‘()’ with ‘Int’
+      Expected: IO<Int>
+        Actual: IO<()>
+
+src/TriesValue.curly:30:56: error:
+    • Couldn't match expected type ‘t0<a0>’
+                  with actual type ‘IOException’
+    • In the first argument of ‘length’, namely ‘e’
+      In the first argument of ‘pure’, namely ‘(length e)’
+

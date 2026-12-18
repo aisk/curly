@@ -238,6 +238,51 @@ cases =
   , only "syntax/action-in-let" 2 18 "fn f(xs) {\n  let Just(ys) = for (let x <- xs) { print(x); yield x } else { return 1 }\n  ys\n}\n"
   , only "syntax/pure-loop-bind" 2 13 "fn f(xs) {\n  let ys <- for (let x <- xs) { yield x }\n  pure(ys)\n}\n"
   , only "syntax/pure-loop-bind" 2 13 "fn f(xs) {\n  let ys <- while (c) { if (c) { yield 1 } else { break } }\n  pure(ys)\n}\n"
+  -- `try` with `catch` clauses and `finally`
+  , only "syntax/catch-type" 2 22 "fn f() {\n  try { g() } catch (e) { h() }\n}\n"
+  , only "syntax/catch-type" 2 22 "fn f() {\n  try { g() } catch (_) { h() }\n}\n"
+  , only "syntax/clause-on-new-line" 3 3 "fn f() {\n  try { g() }\n  catch (e: T) { h() }\n}\n"
+  , only "syntax/clause-on-new-line" 3 3 "fn f() {\n  try { g() } catch (e: T) { h() }\n  catch (e: U) { h() }\n}\n"
+  , only "syntax/clause-on-new-line" 3 3 "fn f() {\n  try { g() } catch (e: T) { h() }\n  finally { h() }\n}\n"
+  , only "syntax/clause-on-new-line" 3 3 "fn f() {\n  try { g() } finally { h() }\n  catch (Con(x)) { h() }\n}\n"
+  , only "syntax/clause-on-new-line" 2 3 "fn f() = (try { g() }\n  catch (e: T) { h() })\n"
+  , only "syntax/clause-on-new-line" 2 3 "fn f() = [try { g() } catch (e: T) { h() }\n  finally { h() }]\n"
+  , only "syntax/clause-on-new-line" 3 3 "fn f() {\n  let x <- try { g() } finally { h() }\n  catch (e: T) { h() }\n  x\n}\n"
+  , only "syntax/juxtaposition" 2 17 "fn f() {\n  `try` { g() } catch (e: T) { h() }\n}\n"
+  , only "syntax/juxtaposition" 2 17 "fn f() {\n  E.try { g() } catch (e: T) { h() }\n}\n"
+  , only "syntax/juxtaposition" 2 17 "fn f() {\n  r.try { g() } catch (e: T) { h() }\n}\n"
+  , only "syntax/juxtaposition" 2 18 "fn f() {\n  try(x) { g() } catch (e: T) { h() }\n}\n"
+  , only "syntax/juxtaposition" 2 18 "fn f() {\n  try<T> { g() } catch (e: T) { h() }\n}\n"
+  , only "syntax/outer-variable" 3 9 "fn f() {\n  var x = 0\n  try { x = 1 } catch (e: T) { h() }\n  x\n}\n"
+  , only "syntax/outer-variable" 3 18 "fn f() {\n  var x = 0\n  try { if (c) { x = x + 1 } } finally { h() }\n  x\n}\n"
+  , only "syntax/outer-variable" 3 25 "fn f() {\n  var x = 0\n  try { g() } finally { x = 1 }\n  pure(x)\n}\n"
+  , only "syntax/yield-in-try" 3 11 "fn f(xs) {\n  let ys <- for (let x <- xs) {\n    try { yield x } catch (e: T) { h() }\n  }\n  ys\n}\n"
+  , only "syntax/yield-in-try" 3 20 "fn f(xs) {\n  let ys <- for (let x <- xs) {\n    try { if (x) { yield x } } finally { h() }\n  }\n  ys\n}\n"
+  , only "syntax/finally-leaves" 3 27 "fn f(xs) {\n  let ys <- for (let x <- xs) {\n    try { g() } finally { yield x }\n  }\n  ys\n}\n"
+  , only "syntax/finally-leaves" 2 25 "fn f() {\n  try { g() } finally { return 1 }\n}\n"
+  , only "syntax/finally-leaves" 3 27 "fn f(xs) {\n  for (let x <- xs) {\n    try { g() } finally { break }\n  }\n}\n"
+  , only "syntax/finally-leaves" 3 36 "fn f(xs) {\n  for (let x <- xs) {\n    try { g() } finally { if (x) { continue } }\n  }\n}\n"
+  , only "syntax/finally-variable" 3 54 "fn f() {\n  var x = 0\n  try { g() } catch (e: T) { x = 1 } finally { print(x) }\n  pure(x)\n}\n"
+  , only "syntax/try-clause-order" 2 31 "fn f() {\n  try { g() } finally { h() } catch (e: T) { h() }\n}\n"
+  , only "syntax/try-clause-order" 2 31 "fn f() {\n  try { g() } finally { h() } finally { h() }\n}\n"
+  , only "syntax/try-block-parameters" 2 9 "fn f() {\n  try { x => g(x) } catch (e: T) { h() }\n}\n"
+  , only "syntax/action-in-let" 2 11 "fn f() {\n  let x = try { g() } catch (e: T) { h() }\n  x\n}\n"
+  , only "syntax/action-in-let" 3 7 "fn f() {\n  var x = 0\n  x = try { g() } catch (e: T) { h() }\n  pure(x)\n}\n"
+  , only "syntax/variable-bind" 2 11 "fn f() {\n  var x = try { g() } catch (e: T) { h() }\n  pure(x)\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 9 "fn f() {\n  try { } catch (e: T) { h() }\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 39 "fn f() {\n  let x <- try { g() } catch (e: T) { }\n  x\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 49 "fn f() {\n  let x <- try { g() } catch (e: T) { let y = 1 }\n  x\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 28 "fn f() {\n  let x <- try { let y = 1 } catch (e: T) { h() }\n  x\n}\n"
+  , only "syntax/misplaced-return" 1 18 "fn f() = k(try { return 1 } catch (e: T) { h() })\n"
+  , only "syntax/break-outside-loop" 3 13 "fn f(xs) {\n  for (let x <- xs) {\n    k(try { break } catch (e: T) { h() })\n  }\n}\n"
+  , only "syntax/unreachable" 3 3 "fn f() {\n  try { return 1 } catch (e: T) { return 2 }\n  h()\n}\n"
+  , only "syntax/try-operand" 2 45 "fn f() {\n  let x <- try { g() } catch (e: T) { h() } + 1\n  x\n}\n"
+  , only "syntax/try-operand" 2 35 "fn f() {\n  try { g() } catch (e: T) { h() }.field\n}\n"
+  , only "syntax/try-operand" 2 30 "fn f() {\n  try { g() } finally { h() }(1)\n}\n"
+  , only "syntax/bind-mark-operand" 2 37 "fn f() {\n  k(try { g() } catch (e: T) { h() }?)\n}\n"
+  , only "syntax/unexpected-token" 2 26 "fn f() {\n  try { g() } catch (e: T, x) { h() }\n}\n"
+  , only "syntax/expected-pattern" 2 22 "fn f() {\n  try { g() } catch () { h() }\n}\n"
+  , only "syntax/unexpected-token" 2 28 "fn f() {\n  try { g() } catch (e: T) h()\n}\n"
   -- a loop inside an expression is closed
   , only "syntax/misplaced-return" 1 43 "fn f(xs) = g(for (let x <- xs) { if (x) { return 1 }; yield x })\n"
   , only "syntax/misplaced-return" 2 39 "fn f(xs) {\n  return for (let x <- xs) { if (x) { return [] }; yield x }\n}\n"
@@ -421,7 +466,24 @@ cases =
 -- come from another language: (source, rule, a part of the message).
 wording :: [(Text, Text, Text)]
 wording =
-  [ ("let s = \"a #{} b\"\n", "syntax/empty-interpolation", "`#{}` needs an expression: `#{count}`; for the characters `#{` in a string write `\\#{`")
+  [ ("fn f() {\n  var x = 0\n  try { x = 1 } catch (e: T) { h() }\n  x\n}\n", "syntax/outer-variable", "an exception would leave it with the value it had before the block")
+  , ("fn f() {\n  var x = 0\n  try { g() } finally { x = 1 }\n  pure(x)\n}\n", "syntax/outer-variable", "a `finally` block also runs when an exception passes through")
+  , ("fn f(xs) {\n  let ys <- for (let x <- xs) {\n    try { yield x } catch (e: T) { h() }\n  }\n  ys\n}\n", "syntax/yield-in-try", "an exception would take back what the block has added to the list")
+  , ("fn f() {\n  try { g() } finally { return 1 }\n}\n", "syntax/finally-leaves", "`return` cannot stand in a `finally` block")
+  , ("fn f(xs) {\n  for (let x <- xs) {\n    try { g() } finally { break }\n  }\n}\n", "syntax/finally-leaves", "`break` cannot stand in a `finally` block")
+  , ("fn f(xs) {\n  let ys <- for (let x <- xs) {\n    try { g() } finally { yield x }\n  }\n  ys\n}\n", "syntax/finally-leaves", "`yield` cannot stand in a `finally` block")
+  , ("fn f() {\n  try { g() } catch (e) { h() }\n}\n", "syntax/catch-type", "every exception is `catch (e: SomeException)`")
+  , ("fn f() {\n  try { g() }\n  catch (e: T) { h() }\n}\n", "syntax/clause-on-new-line", "write `} catch (e: T) {`")
+  , ("fn f() {\n  try { g() } catch (e: T) { h() }\n  finally { h() }\n}\n", "syntax/clause-on-new-line", "a `finally` belongs to the `try` only on the line of its `}`: write `} finally {`")
+  , ("fn f() {\n  try { g() } finally { h() } catch (e: T) { h() }\n}\n", "syntax/try-clause-order", "the `catch` clauses come before `finally`")
+  , ("fn f() {\n  try { g() } finally { h() } finally { h() }\n}\n", "syntax/try-clause-order", "a `try` has one `finally` block")
+  , ("fn f() {\n  let x = try { g() } catch (e: T) { h() }\n  x\n}\n", "syntax/action-in-let", "use `let x <- try …`")
+  , ("fn f() {\n  var x = 0\n  x = try { g() } catch (e: T) { h() }\n  pure(x)\n}\n", "syntax/action-in-let", "assign `x = v`")
+  , ("fn f() {\n  var x = try { g() } catch (e: T) { h() }\n  pure(x)\n}\n", "syntax/variable-bind", "take the result of the `try` with a `let` first")
+  , ("fn f() {\n  try { } catch (e: T) { h() }\n}\n", "syntax/block-must-end-with-expression", "the block of a `try` cannot be empty")
+  , ("fn f() {\n  try { g() } catch (e: T) { h() }.field\n}\n", "syntax/try-operand", "put the `try` in parentheses")
+  , ("fn f() {\n  k(try { g() } catch (e: T) { h() }?)\n}\n", "syntax/bind-mark-operand", "a `?` cannot follow the block of a `try`")
+  , ("let s = \"a #{} b\"\n", "syntax/empty-interpolation", "`#{}` needs an expression: `#{count}`; for the characters `#{` in a string write `\\#{`")
   , ("let s = \"a ${} b\"\n", "syntax/empty-interpolation", "`${}` needs an expression: `${name}`")
   , ("let s = \"a ${x:5.2f}\"\n", "syntax/interpolation-format", "an insertion takes no format: `#{e}` is `show(e)` and nothing else")
   , ("let s = \"a #{x: Int}\"\n", "syntax/interpolation-format", "an expression with its type is written `${(e : T)}`")
@@ -507,7 +569,16 @@ wording =
 -- Inputs that look like the cases above and are accepted.
 accepted :: [(String, Text)]
 accepted =
-  [ ("both insertions, and a hash that opens none", "fn f(x, n) = \"a ${x} b #{n + 1} \\#{n} # #1 ##{n}\"\n")
+  [ ("a `try` as a statement, with several clauses and `finally`", "fn f() {\n  try {\n    g()\n  } catch (e: T) {\n    h(e)\n  } catch (Con(x)) {\n    h(x)\n  } catch (_: M.U<Int>) {\n    k()\n  } finally {\n    k()\n  }\n}\n")
+  , ("a `try` with `finally` alone, and one whose clause is empty", "fn f() {\n  try { g() } finally { h() }\n  try { g() } catch (_: T) { }\n  h()\n}\n")
+  , ("the value of a `try`: bound, the value of a function, an argument, in parentheses with a mark", "fn f() {\n  let x <- try { g() } catch (e: T) { h() }\n  k(try { g() } catch (e: T) { h() }, x)\n  k((try { g() } finally { h() })?)\n}\nfn v() = try { g() } catch (e: T) { h() }\n")
+  , ("leaving a `try` that is a statement: `return`, `break`, `continue` in the block and in a clause", "fn f(xs) {\n  for (let x <- xs) {\n    try {\n      if (x) { break }\n      g()\n    } catch (e: T) {\n      if (e) { return 1 }\n      continue\n    } finally {\n      h()\n    }\n  }\n  pure(0)\n}\n")
+  , ("a variable in a `try`: read everywhere, assigned to in a clause, its own in the block", "fn f() {\n  var n = 0\n  try {\n    var m = n\n    m = m + 1\n    g(m)\n  } catch (e: T) {\n    n = n + 1\n  } finally {\n    var k = 0\n    k = k + 1\n    h(k)\n  }\n  pure(n)\n}\n")
+  , ("`yield` in a clause and behind the `try`, a mark in the block and in a clause", "fn f(xs) {\n  let ys <- for (let x <- xs) {\n    let v <- try { pure(g(x)?) } catch (e: T) { yield 0; continue }\n    yield v + h()?\n  }\n  ys\n}\n")
+  , ("a loop of its own in a `finally` block, and a function with a `return`", "fn f(xs) {\n  try { g() } finally {\n    for (let x <- xs) { if (x) { break } }\n    forM_(xs) { x => return x }\n  }\n}\n")
+  , ("`try`, `catch` and `finally` as functions", "fn f() {\n  let r <- try(g())\n  let s <- try<IOException>(g())\n  let t <- try { g() }\n  try { g() }\n  catch(g()) { e => h(e) }\n  catch(g(), h)\n  finally(g()) { h() }\n  finally(g(), h())\n  g().catch { e => h(e) }\n  E.try(g()) |> finally(h())\n}\n")
+  , ("`try`, `catch` and `finally` as names", "import M { try, catch, finally }\nlet try = 1\nlet catch = try + 1\nfn finally(catch) = x => try\nfn g(c) = if (c) try else catch\n")
+  , ("both insertions, and a hash that opens none", "fn f(x, n) = \"a ${x} b #{n + 1} \\#{n} # #1 ##{n}\"\n")
   , ("an expression with its type in an insertion", "fn f(x, xs) = \"${(x : String)} #{(xs : [Int])} #{[y + 1 | let y <- xs]}\"\n")
   , ("a show insertion with a block, a match, a string and a lambda in it", "fn f(x) = \"#{if (x) 1 else 2} #{match (x) { True -> 1; _ -> 2 }} #{length(\"a #{x}\")} #{map(y => y, [x])}\"\n")
   , ("a mark in a show insertion", "fn f(p) {\n  putStrLn(\"n = #{count(p)?} of #{total()?}\")\n}\n")
@@ -623,6 +694,32 @@ loopPlaces =
   , ("fn f(xs) {\n  let v <- match (xs) { [] -> for (let x <- xs) { g(x) }; _ -> g(xs) }\n  g(xs) { for (let x <- xs) { g(x) } }\n}\n", 0)
   ]
 
+-- Lines with `try`, each with the number of `try` statements and
+-- expressions in them: elsewhere the word is the name of a function.
+tryPlaces :: [(Text, Int)]
+tryPlaces =
+  [ ("fn f() {\n  try(g())\n}\n", 0)
+  , ("fn f() {\n  try<IOException>(g())\n}\n", 0)
+  , ("fn f() {\n  try { g() }\n}\n", 0)
+  , ("fn f() {\n  let r <- try { g() }\n  r\n}\n", 0)
+  , ("fn f() {\n  try { g() }\n  catch (e) { h() }\n}\n", 0)
+  , ("fn f() {\n  try { g() }\n  catch (Con(x)) { h() }\n}\n", 0)
+  , ("fn f() {\n  try { g() }\n  finally { h() }\n}\n", 0)
+  , ("fn f() {\n  try { g() }; finally { h() }\n}\n", 0)
+  , ("fn f() {\n  catch(g()) { e => h(e) }\n  finally(g()) { h() }\n}\n", 0)
+  , ("fn f() {\n  try { g() } catch (e: T) { h() }\n}\n", 1)
+  , ("fn f() {\n  try { g() } finally { h() }\n}\n", 1)
+  , ("fn f() {\n  try { g() } catch (Con(x)) { h() }\n}\n", 1)
+  , ("fn f() {\n  try {\n    g()\n  } catch (e: T) {\n    h()\n  } finally {\n    h()\n  }\n}\n", 1)
+  , ("fn f() {\n  let x <- try { g() } catch (e: T) { h() }\n  x\n}\n", 1)
+  , ("fn f() = try { g() } catch (e: T) { h() }\n", 1)
+  , ("fn f() = k(try { g() } catch (e: T) { h() }, 1)\n", 1)
+  , ("fn f() = k((try { g() } finally { h() }), [try { g() } finally { h() }])\n", 2)
+  , ("fn f() {\n  try { try { g() } finally { h() } } catch (e: T) { try { g() } catch (_: U) { h() } }\n}\n", 3)
+  -- a comment between the block and the clause
+  , ("fn f() {\n  try { g() } /* why */ catch (e: T) { h() }\n}\n", 1)
+  ]
+
 -- Rules of the lexer and the parser, read from the source: a message without
 -- a case above is a message nobody has seen.
 ruleNames :: IO [Text]
@@ -662,6 +759,12 @@ negativeTests = testGroup "targeted diagnostics"
           (KSYield `elem` kindsOf (parseTree (parseModule src))) @?= want
           assertLossless src
       | (form, inLoop, inStatement) <- yieldForms, (collecting, want) <- [(True, inLoop), (False, inStatement)] ]
+  , testGroup "`try`: the statement or the name of a function"
+      [ testCase (show src) $ do
+          length (filter (== KETry) (kindsOf (parseTree (parseModule src)))) @?= n
+          diagAt src @?= []
+          assertLossless src
+      | (src, n) <- tryPlaces ]
   , testGroup "the loops whose list is used"
       [ testCase (show src) $ do
           length (filter (== KECollect) (kindsOf (parseTree (parseModule src)))) @?= n

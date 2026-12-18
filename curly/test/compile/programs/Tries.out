@@ -1,0 +1,141 @@
+1
+way 0
+  block
+  end of the block
+  finally
+  after
+  reached the end
+way 1
+  block
+  finally
+  returned from the block
+way 2
+  block
+  caught Boom 2
+  finally
+  after
+  reached the end
+way 3
+  block
+  finally
+  thrown: Other
+way 4
+  block
+  caught Boom 4
+  finally
+  thrown: Other
+2
+  turn 1
+  caught 3
+  turn 4
+(2,5,5)
+  while 1
+  while 3
+  leaving at 4: Other
+(4,2,9)
+3
+  caught divide by zero
+(5,-1)
+3
+  the element throws where it is used
+4
+  the pattern Boom(0)
+  second clause, throws Other
+  passed on: Other
+  the clause for Other
+  every exception: three
+  passed on: three
+  no exception
+  Boom 8 passed
+  seven
+5
+  inner block
+  inner finally
+  between
+  outer finally
+  from the end
+  inner finally
+  outer finally
+  from the inner block
+  inner clause 2
+  inner finally
+  outer finally
+  from the inner clause
+  inner finally
+  outer clause
+  outer finally
+  from the end
+  turn 1
+  inner finally 1
+  outer finally 1
+  inner finally 2
+  outer finally 2
+  turn 3
+  inner finally 3
+  outer finally 3
+  inner finally 4
+  outer finally 4
+2
+6
+([1,-1,22],2)
+  looked at 3
+  looked at 2
+  looked at 1
+  looked at 0
+[3,-200,5]
+7
+  block: Unmasked
+  clause: Unmasked
+  finally: MaskedInterruptible
+  clause: thread killed
+  finally
+  Boom 9 has replaced Other
+8
+(0,-1,14)
+[0,2]
+0
+[1,20]
+9
+  compute 5
+  finally
+20
+  compute 0
+  caught Boom
+  finally
+-2
+  has 50
+  finally
+10
+  has 50
+  caught divide by zero
+  finally
+-2
+10
+  try with a block alone is the function
+  the function catch: Other
+  the function finally: first
+  the function finally: second
+6
+11
+6
+  not a number
+0
+12
+  value: not positive
+  finally 1
+  value: divide by zero
+  finally 2
+  value: 12
+  finally 3
+  three leaves
+13
+  inner finally
+  the outer clause has it
+  outer finally
+-1
+  inner finally
+  outer finally
+100
+  inner finally
+  outer finally
+5

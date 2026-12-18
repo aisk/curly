@@ -1,0 +1,54 @@
+[1 of 1] Compiling TriesClause      ( gen/TriesClause.hs, nothing )
+src/TriesClause.curly:6:19: error: [GHC-39999]
+    • No instance for ‘Curly.Exception Oops’
+        arising from a use of ‘curly'catch’
+    • In the first argument of ‘curly'try’, namely
+        ‘(fmap Right (Curly.evaluate =<< pure 1)
+            `curly'catch` (\ (_ :: Oops) -> Just (pure 0)))’
+      In the expression:
+        curly'try
+          (fmap Right (Curly.evaluate =<< pure 1)
+             `curly'catch` (\ (_ :: Oops) -> Just (pure 0)))
+      In an equation for ‘oops’:
+          oops
+            = (curly'try
+                 (fmap Right (Curly.evaluate =<< pure 1)
+                    `curly'catch` (\ (_ :: Oops) -> Just (pure 0))))
+  |
+6 |   try { pure(1) } catch (_: Oops) { pure(0) }
+  |                   ^^^^^^^^^^^^^
+
+src/TriesClause.curly:14:5: error: [GHC-39999]
+    • No instance for ‘Curly.Exception (Int, String)’
+        arising from a use of ‘curly'catch’
+    • In the first argument of ‘curly'try’, namely
+        ‘(fmap Right (Curly.evaluate =<< pure 1)
+            `curly'catch`
+              (\ curly'e1
+                 -> case curly'e1 of
+                      Oops | null [] -> Just (pure 0)
+                      _ -> Nothing)
+            `curly'catch` (\ (_ :: (Int, String)) -> Just (pure 2)))’
+      In the expression:
+        curly'try
+          (fmap Right (Curly.evaluate =<< pure 1)
+             `curly'catch`
+               (\ curly'e1
+                  -> case curly'e1 of
+                       Oops | null [] -> Just (pure 0)
+                       _ -> Nothing)
+             `curly'catch` (\ (_ :: (Int, String)) -> Just (pure 2)))
+      In an equation for ‘pair’:
+          pair
+            = (curly'try
+                 (fmap Right (Curly.evaluate =<< pure 1)
+                    `curly'catch`
+                      (\ curly'e1
+                         -> case curly'e1 of
+                              Oops | null [] -> Just (pure 0)
+                              _ -> Nothing)
+                    `curly'catch` (\ (_ :: (Int, String)) -> Just (pure 2))))
+   |
+14 |   } catch (_: (Int, String)) {
+   |     ^^^^^^^^^^^^^
+

@@ -1,0 +1,38 @@
+src/Tries.curly:7:3: error:
+    • Couldn't match type ‘IO’ with ‘StateT<Int, IO>’
+      Expected: StateT<Int, IO, StateT<Int, IO, ()>>
+        Actual: IO<StateT<Int, IO, ()>>
+
+src/Tries.curly:9:5: error:
+    • Couldn't match type ‘t0<IO>’ with ‘IO’
+      Expected: IO<()>
+        Actual: t0<IO, ()>
+    • In a stmt of a 'do' block: lift (putStrLn "x")
+
+src/Tries.curly:11:5: error:
+    • Couldn't match type ‘t1<IO>’ with ‘IO’
+      Expected: IO<()>
+        Actual: t1<IO, ()>
+    • In a stmt of a 'do' block: lift (print e)
+
+src/Tries.curly:17:3: error:
+    • Couldn't match expected type: StateT<Int, IO, Int>
+                  with actual type: IO<s0>
+
+src/Tries.curly:20:32: error:
+    • Couldn't match expected type: Maybe<Int>
+                  with actual type: IO<Int>
+
+src/Tries.curly:20:38: error:
+    • Couldn't match type ‘Maybe’ with ‘IO’
+      Expected: IO<Int>
+        Actual: Maybe<Int>
+
+src/Tries.curly:20:73: error:
+    • Couldn't match expected type: IO<Int>
+                  with actual type: Maybe<a0>
+
+src/Tries.curly:23:3: error:
+    • Couldn't match expected type: StateT<Int, IO, ()>
+                  with actual type: IO<()>
+

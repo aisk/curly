@@ -85,9 +85,21 @@ emitModuleTree overloadedStrings filePragma root = do
         ++ [importText "Data.List" <> " (reverse)" | S.member "collect" helpers]
         ++ [importText "Data.Monoid" | S.member "append" helpers]
         ++ [importText "Control.Applicative" | S.member "pure" helpers]
+        -- what a `try` needs, name by name: a name that is imported and not
+        -- used is a warning
+        ++ listed "Control.Exception" [("try", "Exception"), ("evaluate", "evaluate"), ("finally", "finally"), ("try", "tryJust")]
+        ++ listed "Control.Monad" [("leave", "join"), ("evaluate", "(=<<)"), ("try", "(>>=)")]
+        ++ listed "Data.Either" [("try", "Either (..)"), ("try", "either")]
+        ++ listed "Data.Function" [("try", "id")]
+        ++ listed "Data.Functor" [("fmap", "fmap")]
+        ++ listed "Data.Maybe" [("try", "Maybe (..)")]
+        ++ listed "System.IO" [("try", "IO")]
         ++ concat [ [ importText "Data.String" <> " (IsString, String, fromString)", importText "Text.Show" <> " (Show, show)"
                     , importText "Data.Char" <> " (Char)", importText "GHC.TypeLits" <> " (TypeError, ErrorMessage (Text))" ]
                   | S.member "show" helpers ]
+      listed m names = case [n | (h, n) <- names, S.member h helpers] of
+        [] -> []
+        ns -> [importText m <> " (" <> T.intercalate ", " ns <> ")"]
       defaults = ["default (Integer, Double, Curly.Text)" | overloadedStrings]
   mapM_ dropNode (kindsOf [KExportList] root)
   semicolons (map trail support ++ map import_ imports ++ map trail defaults ++ map (decl TopLevel) decls ++ map trail (helperCode overloadedStrings helpers))
@@ -105,6 +117,14 @@ emitModuleTree overloadedStrings filePragma root = do
 -- The helper functions of the statements, written into the files that use
 -- them.  They only arrange what is there already; their shape decides in
 -- which order GHC infers the types.
+--
+-- @curly'catch@ runs the block of a `try`, whose result is a @Right@.  If
+-- the block throws an exception for which the clause gives @Just h@, the
+-- result is @Left h@: the clause, as an action that has not run yet.
+-- @curly'try@ runs the clause that was chosen.  No clause runs inside the
+-- handler of another, so an exception from a clause is not caught by a
+-- sibling.  The types say @IO@, so that a `try` in another monad is one
+-- mismatch at the `try`.
 --
 -- @curly'show@ is the `show` of `#{e}`.  Its class has one method, which
 -- gives its argument back, and an instance for every type; the instances
@@ -138,7 +158,12 @@ helperCode overloadedStrings used = concat [code | (name, code) <- table, S.memb
                  , "class Curly'Shown a where { curly'shown :: a -> a; curly'shown curly'x = curly'x }"
                  , "instance {-# OVERLAPPABLE #-} Curly'Shown a"
                  , refused string "Curly.String", refused char "Curly.Char" ]
-                 ++ [refused string "Curly.Text" | overloadedStrings]) ]
+                 ++ [refused string "Curly.Text" | overloadedStrings])
+      , ("try", [ "curly'try :: Curly.IO (Curly.Either (Curly.IO k) k) -> Curly.IO k"
+                , "curly'try curly'a = curly'a Curly.>>= Curly.either Curly.id Curly.pure", "{-# INLINE curly'try #-}"
+                , "curly'catch :: Curly.Exception e => Curly.IO (Curly.Either h k) -> (e -> Curly.Maybe h) -> Curly.IO (Curly.Either h k)"
+                , "curly'catch curly'a curly'f = Curly.tryJust curly'f curly'a Curly.>>= Curly.either (\\curly'h -> Curly.pure (Curly.Left curly'h)) Curly.pure"
+                , "{-# INLINE curly'catch #-}" ]) ]
 
 -- Separate items by semicolons.
 semicolons :: [E ()] -> E ()
@@ -469,7 +494,7 @@ rhs c = case nodeKind c of
 -- > f x = case (x) of { A -> if c then 1 else 2; B -> 3 }
 fnBody :: Node -> E ()
 fnBody c = case bodyStatement c of
-  Just e | not (isPlain e) -> local (\env -> env { envBreak = Nothing, envContinue = Nothing, envAcc = Nothing }) $ do
+  Just e | not (isPlain e) -> local ownStatements $ do
     mapM_ tok (childTokens c)
     chain Result [e]
   _ | nodeKind c == KEqRhs, [e] <- childNodes c, marks@(_ : _) <- marksOf e -> mapM_ tok (childTokens c) >> withMarks marks (expr e)
@@ -660,7 +685,7 @@ isDeclStmt = isDeclaration
 -- A block with statements that leave, or with variables, is translated by
 -- 'chain'.
 block :: Node -> E ()
-block n = local (\env -> env { envBreak = Nothing, envContinue = Nothing, envAcc = Nothing }) $ do
+block n = local ownStatements $ do
   dropTokens n
   mapM_ blockParams (kindsOf [KBlockParams] n)
   let stmts = blockStatements n
@@ -679,6 +704,11 @@ block n = local (\env -> env { envBreak = Nothing, envContinue = Nothing, envAcc
       trail "do {"
       semicolons (groups stmts)
       closing "}"
+
+-- The statements of a function, a lambda or a block of its own: no loop and
+-- no `try` of the outside is around them.
+ownStatements :: EmitEnv -> EmitEnv
+ownStatements env = env { envBreak = Nothing, envContinue = Nothing, envAcc = Nothing, envRegion = 0, envProtected = False }
 
 -- The statements of a @do@ block; adjacent definitions form one group.
 groups :: [Node] -> [E ()]
@@ -831,14 +861,16 @@ data End
   | Then Bool Bool Jump
     -- ^ go on there.  Is the code short enough to be written several times?
     -- Is the value of the last statement dropped without a warning?
-  | Value Jump (E () -> E ())
-    -- ^ go on there with the value of the last statement
+  | Value Jump Bool (E () -> E ())
+    -- ^ go on there with the value of the last statement, given the action
+    -- that gives it.  Is the value evaluated first, as the value of the
+    -- block of a `try` is?
 
 endLive :: End -> S.Set Text
 endLive e = case e of
   Result -> S.empty
   Then _ _ j -> jumpLive j
-  Value j _ -> jumpLive j
+  Value j _ _ -> jumpLive j
 
 -- The end of the statements is reached.
 atEnd :: End -> E ()
@@ -854,8 +886,9 @@ chain end ss = case break (not . isPlain) ss of
       | quiet, not (null plain), l <- last plain, isExprKind (nodeKind l) ->
           braces (groups (init plain) ++ [flat (marksOf l) (trail "_ <-" >> expr l), jumpCode j])
       | otherwise -> after plain (jumpCode j)
-    Value _ f | null plain -> pureUnit
-              | otherwise -> afterWith (init plain) (marksOf (last plain)) (f (expr (last plain)))
+    Value _ strict f
+      | null plain -> pureUnit
+      | otherwise -> afterWith (init plain) (marksOf (last plain)) (f (if strict then evaluated (last plain) else expr (last plain)))
   where
     after plain = afterWith plain []
     -- the last item with the marks whose actions run before it
@@ -878,7 +911,8 @@ special end s rest = withMarks (statementMarks s) (special' end s rest)
 
 special' :: End -> Node -> [Node] -> E ()
 special' end s rest = case nodeKind s of
-  KEReturn -> dropTokens s >> mapM_ expr (childNodes s)
+  KEReturn -> dropTokens s >> returning (childNodes s)
+  KETry -> withRest end s rest (ends [s] <= 1) (\e -> tryStatement e Nothing s)
   KEVar -> do
     dropTokens s
     target <- asks (if jumpName s == Just "break" then envBreak else envContinue)
@@ -1071,10 +1105,12 @@ valueOf end s rest = do
         | otherwise = lambda_ (const (trail "->" >> function vars (chain end rest)))
   vars <- variablesOf s live
   joined vars (pure ()) (Just (const (continueWith vars))) $ \j k -> forM_ (rightSide s) $ \e ->
-    if nodeKind e == KECollect
-      -- the loop goes on with its list, whether its rounds are actions or not
-      then collect (Just (jumpLive j, k)) e
-      else special' (Value j (if bind then \x -> trail ("do { " <> value <> " <-") >> x >> trail ";" >> k (trail value) >> trail "}" else k)) e []
+    let taking = Value j False (if bind then \x -> trail ("do { " <> value <> " <-") >> x >> trail ";" >> k (trail value) >> trail "}" else k)
+    in case nodeKind e of
+         -- the loop goes on with its list, whether its rounds are actions or not
+         KECollect -> collect (Just (jumpLive j, k)) e
+         KETry -> tryStatement taking (if bind then Just (value, k) else Nothing) e
+         _ -> special' taking e []
 
 irrefutable :: Node -> Bool
 irrefutable p = case nodeKind p of
@@ -1083,13 +1119,162 @@ irrefutable p = case nodeKind p of
   KPUnit -> True
   k -> k `elem` [KPTuple, KPParen, KPBang] && all irrefutable (childNodes p)
 
+-- `return e`.  Inside a `try` the action `e` runs at that place, and its
+-- result leaves through every `try` around it.
+returning :: [Node] -> E ()
+returning es = do
+  region <- asks envRegion
+  protected <- asks envProtected
+  if region == 0 then mapM_ expr es else do
+    needHelper "pure"
+    needHelper "fmap"
+    trail "Curly.fmap"
+    if region == 1 then trail "Curly.pure"
+      else parens (trail ("\\curly'r -> " <> T.replicate region "Curly.pure (" <> "curly'r" <> T.replicate region ")"))
+    parens (mapM_ (if protected then evaluated else expr) es)
+
+-- The value of an action, evaluated to its outermost constructor before
+-- the action is over: an exception in it belongs to the block it is the
+-- value of.
+evaluated :: Node -> E ()
+evaluated e = evaluating (if nodeKind e == KEOpSeq then parens (expr e) else expr e)
+
+evaluating :: E () -> E ()
+evaluating e = needHelper "evaluate" >> trail "Curly.evaluate Curly.=<<" >> e
+
+-- `try { … } catch (p: T) { … } finally { … }`, in `IO`.
+--
+-- > try { a } catch (e: T) { b } finally { c }
+-- > curly'try (Curly.fmap Curly.Right (a) `curly'catch` (\(e :: T) -> Curly.Just (b))) `Curly.finally` (c)
+--
+-- Each clause is a function that says whether it takes an exception, and
+-- with what.  A pattern that can fail is looked at there:
+--
+-- > catch (ErrorCall(m)) { b }
+-- > `curly'catch` (\e -> case e of { ErrorCall m | Curly.null [] -> Curly.Just (b); _ -> Curly.Nothing })
+--
+-- The first clause is the innermost, so it is asked first.  The helper
+-- stands where the `try` is and each `curly'catch` where its `catch` is, so
+-- that GHC reports a block of another monad and a type that is no exception
+-- there.
+--
+-- A `try` whose value is used as it is and that leaves nowhere is written
+-- like that ('tryDirect'); the value of its block is evaluated in the block.
+-- Any other `try` is a region: its block and its clauses give, as their
+-- result, the action that goes on afterwards, and `Curly.join` runs it when
+-- the `try` and its `finally` block are over.
+--
+-- > for (let p <- ps) {                 curly'for ps (\p next ->
+-- >   try {                               Curly.join (curly'try (Curly.fmap Curly.Right (do {
+-- >     if (skip(p)) { continue }             if skip p then Curly.pure next else do {
+-- >     work(p)                                 work p; Curly.pure (do { rest; next }) } })
+-- >   } catch (e: T) { return r }           `curly'catch` (\(e :: T) -> Curly.Just (Curly.fmap Curly.pure (r))))
+-- >   finally { c }                         `Curly.finally` (c)))
+-- >   rest
+-- > }
+--
+-- Inside a region every way out is wrapped once more: a jump is
+-- `Curly.pure (jump)`, and `return e` runs `e` and wraps its result
+-- ('returning').  A `try` inside the region of another wraps a second time,
+-- and each `Curly.join` takes one layer off after its own `finally` block.
+--
+-- A jump is code that is written when it is taken, and it reads the
+-- environment then.  The code a region jumps to belongs to the outside of
+-- the `try`: it is written with the jumps and the count of regions that were
+-- there when the `try` was entered.
+tryStatement :: End -> Maybe (Text, E () -> E ()) -> Node -> E ()
+tryStatement end taking t
+  | effects [t] == mempty, Result <- end = tryDirect t
+  | effects [t] == mempty, Value _ strict f <- end = f (if strict then evaluating (tryDirect t) else tryDirect t)
+  | otherwise = do
+      outside <- asks id
+      needHelper "pure"
+      let depth = envDepth outside
+          -- written inside the region, for the outside of it
+          out code = trail "Curly.pure" >> parens (local (\env -> outside { envDepth = envDepth env, envMarks = envMarks env }) code)
+          wrap j = Jump (out (jumpCode j)) (jumpLive j)
+          value = "curly'v" <> T.pack (show depth)
+          bindTo name k x = trail ("do { " <> name <> " <-") >> x >> trail ";" >> out (k (trail name)) >> trail "}"
+          inside protected = case end of
+            Then short quiet j -> Then short quiet (wrap j)
+            Value j strict f -> Value j (strict || protected) $ case taking of
+              Just (name, k) -> bindTo name k
+              Nothing -> bindTo value (\v -> f (trail "Curly.pure" >> v))
+            Result -> Value (Jump pureUnit S.empty) protected (\x -> needHelper "fmap" >> trail "Curly.fmap Curly.pure" >> parens x)
+          region protected b = local (\env -> env
+            { envBreak = wrap <$> envBreak env, envContinue = wrap <$> envContinue env
+            , envRegion = envRegion env + 1, envProtected = envProtected env || protected, envDepth = depth + 1 })
+            (chain (inside protected) (blockStatements b))
+      needHelper "leave"
+      mapM_ (\w -> anchoredAt (tokenPos w) "Curly.join") (take 1 (childTokens t))
+      parens (tryShape t (region True) (region False))
+
+-- A `try` as the action it is: nothing in it leaves.
+tryDirect :: Node -> E ()
+tryDirect t = tryShape t (part True) (part False)
+  where
+    part protected b = local (\env -> env { envDepth = envDepth env + 1 }) $
+      chain (Value (Jump pureUnit S.empty) protected id) (blockStatements b)
+
+-- The parts of a `try` in the order of the source, with the code for its
+-- block and for the block of a clause.
+tryShape :: Node -> (Node -> E ()) -> (Node -> E ()) -> E ()
+tryShape t protected handler = do
+  depth <- asks envDepth
+  let clauses = tryClauses t
+      finals = kindsOf [KFinally] t
+      inBraces code b = do
+        dropTokens b
+        mapM_ dropNode (kindsOf [KBlockParams] b)
+        parens (code b)
+      body = mapM_ (inBraces protected) (tryBlock t)
+      at w text = mapM_ (tokAs text) (take 1 (childTokens w)) >> mapM_ dropTok (drop 1 (childTokens w))
+      clause (c, b) = do
+        let pats = filter (isPatKind . nodeKind) (childNodes c)
+            ann = firstKind [KTypeAnn] c
+            name = "curly'e" <> T.pack (show depth)
+            taken = trail "Curly.Just" >> inBraces handler b
+        at c "`curly'catch`"
+        vs <- newTyVars (maybe [] childNodes ann)
+        withTyVars vs $ parens $
+          if all (\p -> nodeKind p `elem` [KPVar, KPWild]) pats
+            then do
+              lead "\\"
+              mapM_ (\p -> maybe (pattern_ PatArg p) (\a -> annotated (Just a) p) ann) pats
+              trail "->"
+              taken
+            else do
+              needHelper "null"
+              trail ("\\" <> name <> " -> case " <> name <> " of {")
+              mapM_ (annotated ann) pats
+              trail "| Curly.null [] ->" >> taken >> trail "; _ -> Curly.Nothing }"
+  -- without clauses the bracket stands where the `try` is: there GHC
+  -- reports an action that does not fit the place
+  if null clauses then at t "(" >> body >> trail ")" else do
+    needHelper "try"
+    needHelper "pure"
+    needHelper "fmap"
+    at t "curly'try"
+    parens (trail "Curly.fmap Curly.Right" >> body >> mapM_ clause clauses)
+  forM_ (zip finals (True : repeat False)) $ \(f, first) ->
+    if not first then dropNode f else do
+      needHelper "finally"
+      at f "`Curly.finally`"
+      forM_ (kindsOf [KEBlock] f) $ \b -> do
+        dropTokens b
+        let ss = blockStatements b
+        parens $ local ownStatements $
+          if not (null ss) && all isPlain ss && isExprKind (nodeKind (last ss))
+            then trail "do {" >> semicolons (groups ss) >> trail "}"
+            else chain (Then True True (Jump pureUnit S.empty)) ss
+
 -- `for` and `while`.  The variables that the body assigns to are arguments
 -- of the next round, and of what follows the loop.
 loop :: End -> Node -> [Node] -> E ()
 loop end0 s rest = do
   vars <- S.toList <$> assignedIn s
   withRest end0 s rest (not (efBreaks (effects (loopStatements s)))) $ \end ->
-    loopTo vars (case end of { Then _ _ j -> j; _ -> Jump pureUnit S.empty }) s
+    loopTo vars (case end of { Then _ _ j -> j; Value j _ f -> Jump (f pureUnit) (jumpLive j); Result -> Jump pureUnit S.empty }) s
 
 loopStatements :: Node -> [Node]
 loopStatements s = concat [blockStatements b | b <- drop 1 (childNodes s)]
@@ -1313,6 +1498,7 @@ expr n = case nodeKind n of
   KEFor -> loop Result n []
   KEWhile -> loop Result n []
   KECollect -> collect Nothing n
+  KETry -> local ownStatements (tryDirect n)
   KEOpRef -> mapM_ nameTok (childTokens n)
   KEList | any (tokIs TkSpread) (childTokens n) -> consList (map operand (childNodes n)) n
   KEListComp -> do
@@ -1369,7 +1555,9 @@ opSeq cs = case break pipe (reverse cs) of
       CTok t -> tokKind t == TkVarSym && tokText t == "|>"
       _ -> False
     part c = case c of
-      CNode e -> expr e
+      -- the clauses of a `try` are written as operators
+      CNode e | nodeKind e == KETry -> parens (expr e)
+              | otherwise -> expr e
       CTok t -> operator t
 
 operator :: Token -> E ()

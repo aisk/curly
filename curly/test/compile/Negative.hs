@@ -126,6 +126,20 @@ negativeCases =
       "\"${e.key}=#{e.value}\"" "\"#{e.key}=#{e.value}\"" 1
   , Negative "n50" "a number in a string insertion next to a show insertion" "Shows"
       "sum #{sum(xs)}, largest" "sum ${sum(xs)}, largest" 10
+  , Negative "n51" "a `catch` clause for a type that is no exception: the position of the `catch`" "Tries"
+      "} catch (e: Other) {\n      say(\"leaving at" "} catch (e: Int) {\n      say(\"leaving at" 2
+  , Negative "n52" "undefined name in the block of a `try`" "Tries"
+      "say(\"end of the block\")" "sy(\"end of the block\")" 0
+  , Negative "n53" "undefined name in a `catch` clause" "Tries"
+      "say(\"caught Boom #{k}\")" "say(\"caught Boom #{kk}\")" 19
+  , Negative "n54" "undefined name in a `finally` block" "Tries"
+      "    say(\"finally\")\n  }\n  say(\"after\")" "    say(finaly)\n  }\n  say(\"after\")" 8
+  , Negative "n55" "a constructor with one field too many in the pattern of a clause" "Tries"
+      "} catch (Boom(k)) {\n      caught" "} catch (Boom(k, j)) {\n      caught" 9
+  , Negative "n56" "a clause whose value is of another type than that of the `try`" "Tries"
+      "    pure(\"the clause for Other\")" "    say(\"the clause for Other\")" 4
+  , Negative "n57" "a block whose value is of another type than that of the `try`" "Tries"
+      "      _ -> pure(\"no exception\")" "      _ -> pure(n)" 16
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

@@ -135,6 +135,8 @@
 
 [ "return" "yield" ] @keyword.return
 
+[ "try" "catch" "finally" ] @keyword.exception
+
 ; Literals
 
 (integer) @number

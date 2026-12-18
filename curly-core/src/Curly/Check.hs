@@ -108,7 +108,7 @@ facts parsed = Facts
                        , f <- drop 1 (reverse [c | c <- childNodes n, nodeKind c == KName]), t <- childTokens f ]
     checked t = isIdentKind (tokKind t) || isLiteralKind (tokKind t) || tokKind t == TkBacktick
     -- the identifiers directly below these are contextual keywords
-    keywordKinds = [KModuleHeader, KModifiers, KAttribute, KImport, KDeriving, KDDeriving, KDTypeFamily, KEFor, KSVar, KSYield]
+    keywordKinds = [KModuleHeader, KModifiers, KAttribute, KImport, KDeriving, KDDeriving, KDTypeFamily, KEFor, KSVar, KSYield, KETry, KCatch, KFinally]
     nodes = allNodes (parseTree parsed)
     -- attributes become pragmas, whose arguments are not looked for
     -- and the names of an `export { … }` move to the export list of the header

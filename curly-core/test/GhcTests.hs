@@ -161,7 +161,7 @@ textFormat diagnostics versions =
                  mapM_ (\v -> assertEqual (name ++ " " ++ v) (starts "9.6.6") (starts v)) versions)
             ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Interp", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Quotes", "Return", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"
             , "Missing", "TrailingReturn", "PairLambda", "PairShow", "Marks", "MarksInside"
-            , "Shows", "ShowsTypes", "ShowsString", "TextShows"]
+            , "Shows", "ShowsTypes", "ShowsString", "TextShows", "Tries", "TriesValue", "TriesClause"]
   , testCase "forms of the position" $ do
       shape (one "a.curly:3:5: error:\n    m\n") @?= ((3, 5), Nothing, False, GhcError, Nothing, [])
       shape (one "a.curly:3:5-9: error: m\n") @?= ((3, 5), Just (3, 10), False, GhcError, Nothing, [])
@@ -370,6 +370,10 @@ capturedHints sources diagnostics versions =
         -- the message of the instance says it all
       , ("ShowsString", [])
       , ("TextShows", [])
+      , ("Tries", [(7, "try-monad"), (9, "try-monad"), (11, "try-monad"), (17, "try-monad"), (20, "try-monad"), (20, "try-monad"), (20, "try-monad"), (23, "try-monad")])
+        -- a clause that uses the exception as something else: the message says it
+      , ("TriesValue", [(6, "try-value"), (12, "try-value"), (23, "try-value")])
+      , ("TriesClause", [(6, "catch-exception"), (14, "catch-exception")])
       , ("Synth", [])
       , ("Synth2", [])
       , ("Tabs", [])
@@ -412,7 +416,55 @@ hintCases =
         , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return"
         , "tuple-pattern", "where-constraint", "import-constructors", "unused-result"
         , "yield-name", "loop-list", "loop-action", "bind-mark-missing", "bind-mark-value", "bind-mark-monad"
-        , "show-insertion" ])
+        , "show-insertion", "try-monad", "catch-exception", "try-value" ])
+  , testCase "try-monad" $ do
+      let src = "fn f(): StateT<Int, IO, ()> {\n  try {\n    modify(n => n + 1)\n    lift(putStrLn(\"x\"))\n  } catch (e: IOException) {\n    lift(print(e))\n  }\n  lift(putStrLn(\"bye\"))\n}\nfn g(x: Int): Maybe<Int> = try { Just(x) } finally { Nothing }\n"
+          atTry = "• Couldn't match type ‘IO’ with ‘StateT Int IO’\n  Expected: StateT Int IO (StateT Int IO ())\n    Actual: IO (StateT Int IO ())"
+          direct = "• Couldn't match expected type: StateT Int IO Int\n              with actual type: IO s0"
+          inside = "• Couldn't match type ‘t0 IO’ with ‘IO’\n  Expected: IO ()\n    Actual: t0 IO ()\n• In a stmt of a 'do' block: lift (putStrLn \"x\")"
+      fired src (diag 2 3 (Just 83865) atTry) @?= ["try-monad"]
+      fired src (diag 2 3 Nothing direct) @?= ["try-monad"]
+      assertBool "the monad" ("a `try` is an `IO` action, and an action of `StateT<Int, IO>` is expected here" `T.isInfixOf` hintText' src (diag 2 3 Nothing atTry))
+      assertBool "what to do" ("`lift(try { … } catch (e: T) { … })`" `T.isInfixOf` hintText' src (diag 2 3 Nothing atTry))
+      -- a statement of the block and one of a clause
+      fired src (diag 4 5 (Just 83865) inside) @?= ["try-monad"]
+      fired src (diag 6 5 (Just 83865) inside) @?= ["try-monad"]
+      assertBool "the statement" ("the statements of its blocks are `IO` actions" `T.isInfixOf` hintText' src (diag 4 5 Nothing inside))
+      -- where a value is expected
+      fired src (diag 10 28 (Just 83865) (mismatchMsg "Maybe Int" "IO Int")) @?= ["try-monad"]
+      assertBool "no action" ("an action of `Maybe` is expected here" `T.isInfixOf` hintText' src (diag 10 28 Nothing (mismatchMsg "Maybe Int" "IO Int")))
+      fired src (diag 10 28 (Just 83865) (mismatchMsg "Int" "IO Int")) @?= ["try-monad"]
+      assertBool "a value" ("a value of type `Int` is expected here" `T.isInfixOf` hintText' src (diag 10 28 Nothing (mismatchMsg "Int" "IO Int")))
+      -- a statement behind the `try`; a mismatch between two `IO` types at the `try`; one inside an argument
+      fired src (diag 8 3 (Just 83865) (mismatchMsg "Int" "Bool")) @?= []
+      fired src (diag 2 3 (Just 83865) (mismatchMsg "IO Int" "IO ()")) @?= []
+      fired src (diag 4 10 (Just 83865) inside) @?= []
+  , testCase "catch-exception" $ do
+      let src = "fn f(): IO<Int> {\n  try { pure(1) } catch (_: Oops) { pure(0) } catch (_: (Int, String)) { pure(2) }\n}\n"
+          none = "• No instance for ‘Curly.Exception Oops’\n    arising from a use of ‘curly'catch’"
+          old = "• No instance for (Curly.Exception Oops)\n    arising from a use of ‘curly'catch’"
+          pair = "• No instance for ‘Curly.Exception (Int, String)’\n    arising from a use of ‘curly'catch’"
+          oldPair = "• No instance for (Curly.Exception (Int, String))\n    arising from a use of ‘curly'catch’"
+      fired src (diag 2 19 (Just 39999) none) @?= ["catch-exception"]
+      fired src (diag 2 19 Nothing old) @?= ["catch-exception"]
+      hintText' src (diag 2 19 Nothing none) @?= "`Oops` is not a type of exceptions: `instance Exception<Oops>` makes it one (it needs `Show`)."
+      hintText' src (diag 2 19 Nothing old) @?= hintText' src (diag 2 19 Nothing none)
+      assertBool "a tuple" ("`(Int, String)` is not a type of exceptions" `T.isInfixOf` hintText' src (diag 2 46 Nothing pair))
+      hintText' src (diag 2 46 Nothing oldPair) @?= hintText' src (diag 2 46 Nothing pair)
+      -- another instance; at the `try`
+      fired src (diag 2 19 (Just 39999) "• No instance for ‘Show Oops’ arising from a use of ‘print’") @?= []
+      fired src (diag 2 3 (Just 39999) none) @?= []
+  , testCase "try-value" $ do
+      let src = "fn f(path: FilePath): IO<Int> {\n  let text <- try { readFile(path) } catch (_: IOException) { putStrLn(\"none\") }\n  try {\n    print(text)\n    pure(length(text))\n  } catch (e: IOException) {\n    print(e)\n  } finally {\n    pure(0)\n  }\n}\n"
+          msg expected actual = "• Couldn't match type ‘()’ with ‘Int’\n  Expected: " <> expected <> "\n    Actual: " <> actual
+      fired src (diag 2 63 (Just 83865) (msg "IO String" "IO ()")) @?= ["try-value"]
+      fired src (diag 7 5 (Just 83865) (msg "IO Int" "IO ()")) @?= ["try-value"]
+      fired src (diag 5 5 (Just 83865) (msg "IO ()" "IO Int")) @?= ["try-value"]
+      assertBool "the text" ("they end with actions of one type" `T.isInfixOf` hintText' src (diag 7 5 Nothing (msg "IO Int" "IO ()")))
+      -- a statement that is not the last one; the `finally` block, whose value is dropped; no action
+      fired src (diag 4 5 (Just 83865) (msg "IO Int" "IO ()")) @?= []
+      fired src (diag 9 5 (Just 83865) (msg "IO ()" "IO Int")) @?= []
+      fired src (diag 7 5 (Just 83865) (mismatchMsg "Int" "()")) @?= []
   , testCase "show-insertion" $ do
       let src = "fn f(g: Int -> Int, path: String): IO<()> {\n  putStrLn(\"g is #{g}, ${g}\")\n  putStrLn(\"#{[]}#{readFile(path)}\")\n  putStrLn(\"#{readFile(path)?}\")\n}\n"
           none = "• No instance for ‘Show (Int -> Int)’\n    arising from a use of ‘curly'show’"

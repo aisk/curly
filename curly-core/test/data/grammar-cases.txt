@@ -474,3 +474,46 @@ no E "${x : T}"
 ok E "${(x : T)} #{(n : Int)}"
 no P "a #{x}"                                                // a string with an insertion is not a pattern
 no E "a #{x"
+
+# ---- `try` with `catch` clauses and `finally` ----
+ok D fn f ( ) { try { g ( ) } catch ( e : T ) { h ( e ) } }
+ok D fn f ( ) { try { g ( ) } finally { h ( ) } }
+ok D fn f ( ) { try { g ( ) } catch ( e : T ) { h ( e ) } catch ( Con ( x ) ) { h ( x ) } catch ( _ : M.U<Int> ) { k ( ) } finally { k ( ) } }
+ok D fn f ( ) { let x <- try { g ( ) } catch ( e : T ) { h ( e ) } ; k ( x ) }
+ok D fn f ( ) = try { g ( ) } catch ( e : T ) { h ( e ) }
+ok E try { g ( ) } finally { h ( ) }
+ok E k ( try { g ( ) } catch ( e : T ) { h ( e ) } , 1 )
+ok E ( try { g ( ) } catch ( e : T ) { h ( e ) } ) . field
+ok D fn f ( xs ) { for ( let x <- xs ) { try { if ( x ) { break } ; g ( x ) } catch ( e : T ) { if ( e ) { return 1 } ; continue } finally { h ( ) } } ; pure ( 0 ) }
+ok D fn f ( ) { var n = 0 ; try { g ( n ) } catch ( e : T ) { n = n + 1 } ; pure ( n ) }
+ok D fn f ( ) { try { g ( ) } catch ( _ : T ) { } ; h ( ) }     // an exception that is dropped
+ok D fn f ( ) { try { try { g ( ) } finally { h ( ) } } catch ( e : T ) { try { g ( ) } catch ( _ : U ) { h ( ) } } }
+ok E try ( g ( ) )                                              // the functions of these names
+ok E try<IOException> ( g ( ) )
+ok E try { g ( ) }
+ok E catch ( g ( ) ) { e => h ( e ) }
+ok E catch ( g ( ) , h )
+ok E finally ( g ( ) ) { h ( ) }
+ok E g ( ) . catch { e => h ( e ) }
+ok D let try = catch + finally
+ok D import M { try , catch , finally }
+no D fn f ( ) { try { g ( ) } catch ( e ) { h ( ) } }           // a clause names a type or a constructor
+no D fn f ( ) { try { g ( ) } catch ( _ ) { h ( ) } }
+no D fn f ( ) { try { g ( ) } catch ( ) { h ( ) } }
+no D fn f ( ) { try { g ( ) } catch ( e : T , x ) { h ( ) } }
+no D fn f ( ) { try { g ( ) } catch ( e : T ) h ( ) }
+no D fn f ( ) { try { } catch ( e : T ) { h ( ) } }
+no D fn f ( ) { try { x => g ( x ) } catch ( e : T ) { h ( ) } }
+no D fn f ( ) { try { g ( ) } finally { h ( ) } catch ( e : T ) { h ( ) } }
+no D fn f ( ) { try { g ( ) } finally { h ( ) } finally { h ( ) } }
+no D fn f ( ) { try { g ( ) } finally { return 1 } }
+no D fn f ( ) { let x = try { g ( ) } catch ( e : T ) { h ( ) } ; x }
+no D fn f ( ) { var x = try { g ( ) } catch ( e : T ) { h ( ) } ; pure ( x ) }
+no D fn f ( ) { var n = 0 ; try { n = 1 } catch ( e : T ) { h ( ) } ; pure ( n ) }
+no D fn f ( ) { var n = 0 ; try { g ( ) } finally { n = 1 } ; pure ( n ) }
+no D fn f ( xs ) = for ( let x <- xs ) { try { yield x } catch ( e : T ) { h ( ) } }
+no D fn f ( ) = try { g ( ) } catch ( e : T ) { h ( ) } + 1      // no operator after a `try`
+no D fn f ( ) = try { g ( ) } finally { h ( ) } . field
+no D fn f ( ) = k ( try { g ( ) } catch ( e : T ) { h ( ) } ? )
+no D fn f ( ) = E.try { g ( ) } catch ( e : T ) { h ( ) }
+no D fn f ( ) = try ( x ) { g ( ) } catch ( e : T ) { h ( ) }

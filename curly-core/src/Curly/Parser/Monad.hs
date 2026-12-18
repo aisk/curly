@@ -43,6 +43,7 @@ module Curly.Parser.Monad
   , lastChild
   , relabelLast
   , lastNode
+  , lastNodeBefore
     -- * Diagnostics
   , syntaxError
   , syntaxErrorAt
@@ -231,6 +232,10 @@ lastChild = (\s -> case psFrame s of (c : _) -> Just c; [] -> Nothing) <$> get
 -- | The child appended last, if it is a node.
 lastNode :: P (Maybe Node)
 lastNode = (\c -> case c of Just (CNode n) -> Just n; _ -> Nothing) <$> lastChild
+
+-- | The node appended last, with tokens behind it or not.
+lastNodeBefore :: P (Maybe Node)
+lastNodeBefore = (\s -> case [n | CNode n <- psFrame s] of (n : _) -> Just n; [] -> Nothing) <$> get
 
 -- | Change the kind of the node appended last.
 relabelLast :: NodeKind -> P ()

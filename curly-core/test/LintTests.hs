@@ -395,6 +395,42 @@ ruleCases =
       , block ["let x = f(", "  1, 2)", "x"]
       , "let x = [\n  (1, 2),\n  (3, 4)\n]\n"
       ]
+  , RuleCase "clause-on-new-line"
+      [ ("fn f() {\n  try { g() }\n  finally { h() }\n}\n", [(3, 3)])
+      , ("fn f() {\n  try { g() }\n  catch (e) { h() }\n}\n", [(3, 3)])
+      , ("fn f() {\n  try { g() }\n  catch (Con(x)) { h() }\n}\n", [(3, 3)])
+      , ("fn f() {\n  let r <- try { g() }\n  finally { h() }\n}\n", [(3, 3)])
+      ]
+      [ "fn f() {\n  try { g() } finally { h() }\n}\n"
+      , "fn f() {\n  try { g() }\n  k()\n  finally { h() }\n}\n"
+      , "fn f() {\n  try { g() }\n  finally(a, b)\n}\n"
+      , "fn f() {\n  try { g() }\n  catch(a, b)\n}\n"
+      , "fn f() {\n  try(g())\n  finally { h() }\n}\n"
+      ]
+  , RuleCase "unreachable-catch"
+      [ ("fn f() {\n  try { g() } catch (e: SomeException) { throwIO(e) } catch (e: T) { k() }\n}\n", [(2, 55)])
+      , ("fn f() {\n  try { g() } catch (e: T) { h() } catch (_: T) { k() } catch (e: U) { k() }\n}\n", [(2, 36)])
+      , ("fn f() {\n  try { g() } catch (e: E.SomeException) { throwIO(e) } catch (e: T) { k() } catch (U(x)) { k() }\n}\n", [(2, 57), (2, 78)])
+      ]
+      [ "fn f() {\n  try { g() } catch (e: T) { h() } catch (e: SomeException) { throwIO(e) }\n}\n"
+        -- a pattern with a constructor can fail
+      , "fn f() {\n  try { g() } catch (T(1)) { h() } catch (T(n)) { k() } catch (e: T) { k() }\n}\n"
+      , "fn f() {\n  try { g() } catch (e: M.T) { h() } catch (e: N.T) { k() }\n}\n"
+      , "fn f() {\n  try { g() } catch (e: T) { h() } finally { k() }\n}\n"
+      ]
+  , RuleCase "catch-all"
+      [ ("fn f() {\n  try { g() } catch (e: SomeException) { print(e) }\n}\n", [(2, 25)])
+      , ("fn f() {\n  try { g() } catch (_: SomeException) { }\n  h()\n}\n", [(2, 25)])
+      , ("fn f() {\n  let x <- try { g() } catch (e: E.SomeException) { pure(0) }\n  h(x)\n}\n", [(2, 34)])
+      ]
+      [ "fn f() {\n  try { g() } catch (e: SomeException) { print(e); throwIO(e) }\n}\n"
+      , "fn f() {\n  try { g() } catch (e: SomeException) { if (c) { throw(e) }; print(e) }\n}\n"
+      , "fn f() {\n  try { g() } catch (e: SomeException) { return 1 }\n  h()\n}\n"
+      , "fn f(xs) {\n  for (let x <- xs) {\n    try { g() } catch (e: SomeException) { print(e); break }\n  }\n}\n"
+      , "fn f() {\n  try { g() } catch (e: IOException) { print(e) }\n}\n"
+      , "fn f() {\n  try { g() } catch (SomeException(e)) { print(e) }\n}\n"
+      , "fn f() {\n  try { g() } catch (e: SomeException) { exitWith(e) }\n}\n"
+      ]
   , RuleCase "newline-prefix-operator"
       [ (block ["foo(a)", "-b"], [(3, 3)])
       , (block ["let x = a", "  -b", "x"], [(3, 5)])
@@ -439,7 +475,8 @@ lintTests examples programs = testGroup "lint"
         , ("L24", "lowercase-type", SevWarning), ("L25", "literal-guard", SevWarning)
         , ("L26", "loop-without-yield", SevWarning), ("L27", "loop-as-comprehension", SevInfo)
         , ("L28", "bind-mark-let", SevInfo), ("L29", "bind-mark-pattern", SevWarning)
-        , ("L30", "show-insert-string", SevWarning) ]
+        , ("L30", "show-insert-string", SevWarning), ("L31", "clause-on-new-line", SevWarning)
+        , ("L32", "unreachable-catch", SevWarning), ("L33", "catch-all", SevInfo) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

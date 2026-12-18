@@ -1,0 +1,7 @@
+src/TriesValue.curly:6:63-6:78 error GHC-83865 | • Couldn't match type ‘()’ with ‘[Char]’
+    hint/try-value: the block of a `try` and its `catch` clauses give the value of the `try`, so they end with actions of one type; a clause that has no value to give leaves, with `return`, `continue` or `throwIO(e)`.
+src/TriesValue.curly:12:5-12:18 error GHC-83865 | • Couldn't match type ‘[Char]’ with ‘Int’
+    hint/try-value: the block of a `try` and its `catch` clauses give the value of the `try`, so they end with actions of one type; a clause that has no value to give leaves, with `return`, `continue` or `throwIO(e)`.
+src/TriesValue.curly:23:5-23:12 error GHC-83865 | • Couldn't match type ‘()’ with ‘Int’
+    hint/try-value: the block of a `try` and its `catch` clauses give the value of the `try`, so they end with actions of one type; a clause that has no value to give leaves, with `return`, `continue` or `throwIO(e)`.
+src/TriesValue.curly:30:56-30:57 error GHC-83865 | • Couldn't match expected type ‘t0 a0’

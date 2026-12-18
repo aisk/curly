@@ -52,6 +52,7 @@ const map = [
   [['KELambda'], ['lambda_expression']], [['KBlockParams'], ['block_parameters']],
   [['KEIf'], ['if_expression']], [['KEFor'], ['for_expression']], [['KEWhile'], ['while_expression']], [['KEReturn'], ['return_expression']],
   [['KSYield'], ['yield_statement']],
+  [['KETry'], ['try_expression']], [['KCatch'], ['catch_clause']], [['KFinally'], ['finally_clause']],
   [['KECall'], ['call_expression']], [['KETrailing'], ['trailing_block_call']], [['KEField'], ['field_expression']], [['KETypeApp'], ['type_application']], [['KEBind'], ['bind_expression']],
   [['KERecordCon'], ['record_expression']], [['KERecordUpdate'], ['record_update']], [['KFieldBind'], ['field_assignment']],
   [['KEBlock'], ['block', 'trailing_block']],

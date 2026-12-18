@@ -1,0 +1,31 @@
+export module TriesValue
+
+import Control.Exception { IOException }
+
+fn size(path: FilePath): IO<Int> {
+  let text <- try { readFile(path) } catch (_: IOException) { putStrLn("none") }
+  pure(length(text))
+}
+
+fn count(path: FilePath): IO<Int> {
+  try {
+    readFile(path)
+  } catch (_: IOException) {
+    pure(0)
+  }
+}
+
+fn first(path: FilePath): IO<Int> {
+  try {
+    let text <- readFile(path)
+    pure(length(text))
+  } catch (e: IOException) {
+    print(e)
+  } finally {
+    putStrLn("done")
+  }
+}
+
+fn wrong(): IO<Int> {
+  try { pure(1) } catch (e: IOException) { pure(length(e)) }
+}

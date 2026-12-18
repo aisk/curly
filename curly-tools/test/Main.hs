@@ -213,6 +213,49 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , "{-# INLINE curly'show #-}"
             , "class Curly'Shown a where"
             , "  curly'shown :: a -> a" ]
+  , testCase "a `try`: the block, the clauses and `finally` in the order of the source, the functions with a note" $ do
+      let src = T.unlines
+            [ "import Control.Exception { IOException }"
+            , ""
+            , "fn load(path: FilePath): IO<Int> {"
+            , "  try {"
+            , "    let text <- readFile(path)"
+            , "    pure(length(text))"
+            , "  } catch (e: IOException) {"
+            , "    print(e)"
+            , "    pure(0)"
+            , "  } finally {"
+            , "    putStrLn(\"done\")"
+            , "  }"
+            , "}" ]
+      case toHsPretty (defaultEmitOptions "Load.curly") src of
+        Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
+        Right p -> do
+          (prForm p, prVerified p) @?= (PrettyLayout, True)
+          take 23 (dropWhile (not . T.isPrefixOf "load ::") (T.lines (prText p))) @?=
+            [ "load :: FilePath -> IO Int"
+            , "load path ="
+            , "  (curly'try (Curly.fmap Curly.Right (do"
+            , "    text <- readFile path"
+            , "    Curly.evaluate Curly.=<<"
+            , "      pure (length text))"
+            , "      `curly'catch` (\\(e :: IOException) -> Curly.Just (do"
+            , "        print e"
+            , "        pure 0)))"
+            , "    `Curly.finally` (do"
+            , "      putStrLn \"done\")"
+            , "  )"
+            , ""
+            , "-- What `try` with `catch` clauses is translated to.  The block gives"
+            , "-- `Right` with its value; a clause looks at an exception of its type and"
+            , "-- gives `Left` with what to do about it, which runs when the clauses are"
+            , "-- left, so that an exception in a clause is not caught by another one."
+            , "-- Where a `return`, `break` or `continue` can leave the `try`, the value"
+            , "-- is itself an action, the rest of the function, and runs behind the"
+            , "-- `try` (join)."
+            , "curly'try :: Curly.IO (Curly.Either (Curly.IO k) k) -> Curly.IO k"
+            , "curly'try curly'a = curly'a Curly.>>= Curly.either Curly.id Curly.pure"
+            , "{-# INLINE curly'try #-}" ]
   , testCase "the command line: --pretty and the plain translation" $ do
       let file = samplesDir </> "Statements.curly"
       p <- pretty "Statements"

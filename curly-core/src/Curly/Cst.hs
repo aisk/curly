@@ -157,6 +157,9 @@ data NodeKind
   | KESplice           -- ^ @$(e)@
   | KEQuote            -- ^ @[| e |]@ or @[t| type |]@
   | KEBind             -- ^ @e?@: the result of the action @e@, taken before the statement it stands in
+  | KETry              -- ^ @try block {catch} [finally]@, with at least one of the two
+  | KCatch             -- ^ @catch ( pat [: type] ) block@
+  | KFinally           -- ^ @finally block@
   | KENameQuote        -- ^ @'name@ or @''Type@
   -- patterns
   | KPVar | KPCon | KPLit | KPWild
@@ -189,7 +192,7 @@ data NodeKind
 
 isExprKind, isPatKind, isTypeKind, isDeclKind :: NodeKind -> Bool
 isExprKind k = (k >= KEVar && k <= KENameQuote && k `notElem` exprParts) || k == KError
-  where exprParts = [KECond, KArgList, KFieldBind, KBlockParams, KAlt, KArrowRhs, KGuardAlt, KPatList]
+  where exprParts = [KECond, KArgList, KFieldBind, KBlockParams, KAlt, KArrowRhs, KGuardAlt, KPatList, KCatch, KFinally]
 isPatKind k = (k >= KPVar && k <= KPQuasiQuote && k /= KFieldPat) || k == KError
 isTypeKind k = (k >= KTCon && k <= KTSplice && k `notElem` [KTypeArgs, KTypeArg]) || k == KError
 isDeclKind k = (k >= KDLet && k <= KDInstance) || k == KImport || k == KError
@@ -305,6 +308,7 @@ freeUses n = case nodeKind n of
       KELambda -> pats x ++ params x
       KDFn -> params x
       KAlt -> pats x
+      KCatch -> pats x
       KGuardAlt -> quals x
       KEBlock -> concatMap pats (below [KDLet, KSBind, KSVar, KSLetElse, KBlockParams] x)
         ++ concatMap params (below [KBlockParams] x) ++ [t | f <- below [KDFn] x, Just t <- [declName f]]

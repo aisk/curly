@@ -199,7 +199,7 @@ shown uri out = case published uri out of
 sourceMaps :: [TestTree]
 sourceMaps =
   [ testCase "every name of the source is found in the generated text, and back" $
-      forM_ [aText, bText, shifted, loops, marks, shows] $ \source -> do
+      forM_ [aText, bText, shifted, loops, marks, shows, tries] $ \source -> do
         let parsed = parseModule source
             sm = mapOf "/work/gen/M.hs" source
             index = lineIndex (plainText sm)
@@ -257,7 +257,7 @@ sourceMaps =
   ]
   where
     isPosition t = any (`T.isPrefixOf` t) ["{-# LINE ", "{-# COLUMN "]
-    isKeyword = (`elem` ["export", "var", "stock", "break", "continue", "while", "for", "yield"])
+    isKeyword = (`elem` ["export", "var", "stock", "break", "continue", "while", "for", "yield", "try", "catch", "finally"])
     loops = T.unlines
       [ "module M"
       , "fn search(limit: Int, items: [Int]): Maybe<Int> {"
@@ -278,6 +278,25 @@ sourceMaps =
       , "  while (not(atEnd(h)?)) { n = n + length(nextLine(h)?) }"
       , "  let sizes <- for (let p <- paths, exists(p)?) { yield length(readText(p)?.body) }"
       , "  print(sum(sizes) + n + parse(input()?)?)"
+      , "  pure(n)"
+      , "}"
+      ]
+    -- a `try`: its parts stand in the order of the source, in the function
+    -- that the rest of the loop body is
+    tries = T.unlines
+      [ "module M"
+      , "fn load(out: Handle, paths: [String]): IO<Int> {"
+      , "  var n = 0"
+      , "  for (let p <- paths) {"
+      , "    let text <- try { readText(p) } catch (e: IOException) {"
+      , "      report(e)"
+      , "      continue"
+      , "    } finally {"
+      , "      flush(out)"
+      , "    }"
+      , "    n = n + length(text)"
+      , "  }"
+      , "  try { finish(n) } catch (Failed(why)) { report(why) } catch (_: Other) { pure(()) }"
       , "  pure(n)"
       , "}"
       ]

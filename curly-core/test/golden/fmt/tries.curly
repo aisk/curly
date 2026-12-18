@@ -1,0 +1,63 @@
+import Control.Exception { IOException, SomeException, throwIO }
+
+// the blanks of a clause
+fn a(path: FilePath): IO<()> {
+  try {
+    putStr(readFile(path)?)
+  } catch (e: IOException) {
+    print(e)
+  } catch (ErrorCall(msg)) {
+    putStrLn(msg)
+  } finally {
+    putStrLn("done")
+  }
+}
+
+// one line stays one line
+fn b(path: FilePath): IO<String> = try { readFile(path) } catch (_: IOException) { pure("") }
+
+fn c(path: FilePath): IO<Int> {
+  let text <- try { readFile(path) } catch (_: IOException) { pure("") } finally {
+    putStrLn("closed")
+  }
+  pure(length(text))
+}
+
+// a line that is too wide is broken inside the blocks, never in front of a clause
+fn d(path: FilePath, other: FilePath): IO<Int> {
+  let text <- try { readFile(path) } catch (e: IOException) {
+    putStrLn("cannot read ${path}: #{e}")
+    readFile(other)
+  } finally { putStrLn("closed") }
+  let size <- try {
+    let first <- readFile(path)
+    let second <- readFile(other)
+    pure(length(first) + length(second))
+  } catch (_: IOException) { pure(0) }
+  pure(length(text) + size)
+}
+
+// comments stay where they are
+fn e(path: FilePath): IO<()> {
+  try { // the block
+    putStr(readFile(path)?)
+  } /* between */ catch (e: IOException) { // the clause
+    print(e)
+  } finally {
+    // nothing else
+    putStrLn("done")
+  }
+}
+
+// as an argument, in parentheses, with a mark
+fn f(path: FilePath): IO<()> {
+  print(length((try { readFile(path) } catch (_: IOException) { pure("") })?))
+  mapM_(putStrLn, [(try { readFile(path) } finally { putStrLn("read") })?])
+}
+
+// the functions of these names
+fn g(path: FilePath): IO<()> {
+  let r <- try { readFile(path) }
+  catch(print(r)) { (e: SomeException) => throwIO(e) }
+  finally(print(1)) { print(2) }
+}

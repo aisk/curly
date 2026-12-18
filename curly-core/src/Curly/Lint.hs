@@ -36,6 +36,9 @@
 -- [@L28 bind-mark-let@]         (info) @let x = e?@, which is @let x <- e@
 -- [@L29 bind-mark-pattern@]     @let Just(x) = e?@: the pattern is not checked where the @let@ stands
 -- [@L30 show-insert-string@]   @#{name}@ with a string, a character or a call of @show@
+-- [@L31 clause-on-new-line@]  a call of @catch@ or @finally@ with a block, on the line after a call @try { … }@
+-- [@L32 unreachable-catch@]    a @catch@ clause behind one that catches all it could
+-- [@L33 catch-all@]            (info) @catch (e: SomeException)@ whose clause does not throw again
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 --
@@ -74,7 +77,7 @@ import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (Effects (..), blockStatements, effects, isPlain, markOperand, markedLet, rightSide)
+import Curly.Control (Effects (..), blockStatements, effects, ends, isPlain, markOperand, markedLet, rightSide, tryClauses)
 import Curly.Cst hiding (freeUses)
 import Curly.Diagnostic
 import Curly.Parser
@@ -123,6 +126,9 @@ lintRules =
   , LintRule "L28" "bind-mark-let" SevInfo "let x = e? is let x <- e"
   , LintRule "L29" "bind-mark-pattern" SevWarning "let Just(x) = e? does not stop the block when the pattern fails"
   , LintRule "L30" "show-insert-string" SevWarning "#{name} shows a string with its quotes; a string is inserted with ${name}"
+  , LintRule "L31" "clause-on-new-line" SevWarning "catch or finally at the start of a line is a call, not a clause of the try above"
+  , LintRule "L32" "unreachable-catch" SevWarning "a catch clause behind one that catches every exception is never reached"
+  , LintRule "L33" "catch-all" SevInfo "catch (e: SomeException) also catches what stops a thread from outside"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   ]
@@ -251,8 +257,9 @@ lintModule cfg parsed
       rule <- findLintRule name
       let line = posLine (spanStart sp)
       -- a rule that guesses says nothing about a line the parser could
-      -- not read
-      if S.member (line, lrName rule) ignored || lrSeverity rule == SevInfo && S.member line errorLines
+      -- not read, and the parser has said the same about a clause of a
+      -- `try` with a type
+      if S.member (line, lrName rule) ignored || (lrSeverity rule == SevInfo || name == "clause-on-new-line") && S.member line errorLines
         then Nothing
         else case lintLevel cfg rule of
           LevelOff -> Nothing
@@ -341,13 +348,78 @@ localRules ctx n = case nodeKind n of
   KEReturn -> returnNothing n
   KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n ++ shownNames n
   KEInterp -> shownStrings n
-  KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n ++ markedLets n
+  KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n ++ markedLets n ++ clauseOnNewLine n
+  KETry -> unreachableCatch n ++ catchAll n
   KModule -> newlineStatements n
   KTVar -> lowercaseType n
   KGuardAlt -> literalGuard n
   KDeclBody -> newlineStatements n
   KECollect -> loopWithoutYield n ++ loopAsComprehension n
   _ -> []
+
+-- L31: @try { … }@ and, on the next line, @catch(h) { … }@ or
+-- @finally { … }@: two calls of the functions of these names.  A clause of
+-- a `try` begins on the line of its @}@.
+clauseOnNewLine :: Node -> [Finding]
+clauseOnNewLine block =
+  [ Finding "clause-on-new-line" (tokSpan t)
+      ("this is a call of the function `" <> tokText t <> "`, not a part of the `try` above it: a clause begins on the line of the `}`, `} "
+        <> tokText t <> (if tokText t == "catch" then " (e: T) {`" else " {`"))
+  | (before, s) <- zip statements (drop 1 statements)
+  , callOfTry before
+  , Just t <- [clauseWord s] ]
+  where
+    statements = blockStatements block
+    -- the statement ends with the call `try { … }`
+    callOfTry n = case reverse (nodeChildren n) of
+      [CNode b, CNode f] | nodeKind n == KETrailing, nodeKind b == KEBlock -> fmap tokText (plainVar f) == Just "try"
+      CNode c : _ -> callOfTry c
+      _ -> False
+    clauseWord n = case childNodes n of
+      [f, b] | nodeKind n == KETrailing, nodeKind b == KEBlock ->
+        listToMaybe ([t | Just t <- [plainVar f], tokText t == "finally"]
+                     ++ [t | Just (g, _, _) <- [callParts f], Just t <- [plainVar g], tokText t == "catch"])
+      _ -> Nothing
+
+-- The pattern of a `catch` clause if it takes every exception of its type,
+-- with the text of the type.
+clauseType :: Node -> Maybe Text
+clauseType c = case ([p | p <- childNodes c, isPatKind (nodeKind p)], firstOfKind KTypeAnn c) of
+  ([p], Just ann) | nodeKind p `elem` [KPVar, KPWild] -> Just (T.concat (map nodeText [ty | ty <- childNodes ann, isTypeKind (nodeKind ty)]))
+  _ -> Nothing
+
+catchesAll :: Text -> Bool
+catchesAll ty = T.takeWhileEnd (/= '.') ty == "SomeException"
+
+-- L32: a clause behind `catch (e: SomeException)`, or behind a clause that
+-- takes every exception of the same type.
+unreachableCatch :: Node -> [Finding]
+unreachableCatch t =
+  [ Finding "unreachable-catch" (maybe (spanOf c) tokSpan (firstToken c))
+      ("this clause is never reached: the one above it catches every " <> (if catchesAll ty then "exception" else "`" <> ty <> "`"))
+  | (earlier, c) <- zip (drop 1 (scanl (flip (:)) [] clauses)) (drop 1 clauses)
+  , ty <- take 1 [ty | e <- reverse earlier, Just ty <- [clauseType e], catchesAll ty || Just ty == typeOf c] ]
+  where
+    clauses = map fst (tryClauses t)
+    -- the type a clause is about, whatever its pattern
+    typeOf c = fmap (\ann -> T.concat (map nodeText [ty | ty <- childNodes ann, isTypeKind (nodeKind ty)])) (firstOfKind KTypeAnn c)
+
+-- L33: `catch (e: SomeException)` whose clause goes on as if nothing had
+-- happened: it neither throws nor leaves.
+catchAll :: Node -> [Finding]
+catchAll t =
+  [ Finding "catch-all" (spanOf ann)
+      "this catches every exception, also the ones that stop a thread from outside: name the type that is expected, or throw the others again with `throwIO(e)`"
+  | (c, b) <- tryClauses t
+  , Just ty <- [clauseType c], catchesAll ty
+  , Just ann <- [firstOfKind KTypeAnn c >>= \a -> listToMaybe [ty | ty <- childNodes a, isTypeKind (nodeKind ty)]]
+  , ends (blockStatements b) > 0
+  , not (any throws (universe b)) ]
+  where
+    throws n = case (nodeKind n, childTokens n) of
+      (KEVar, [v]) -> let name = T.takeWhileEnd (/= '.') (tokText v)
+                      in "throw" `T.isPrefixOf` name || name `elem` ["ioError", "error", "exitWith", "exitFailure", "exitSuccess"]
+      _ -> False
 
 -- The statements of the body of a collecting loop.
 collectedBody :: Node -> [Node]
@@ -765,7 +837,7 @@ newlineStatements container = go Nothing False (nodeChildren container)
                 <> tokText t <> " b`), or put it at the end of the previous line") ]
       | otherwise = []
     suspicious p t
-      | isExprKind (nodeKind p) && nodeKind p `notElem` [KError, KEFor, KEWhile] = True
+      | isExprKind (nodeKind p) && nodeKind p `notElem` [KError, KEFor, KEWhile, KETry] = True
       | nodeKind p `elem` [KSBind, KSLetElse, KSYield] = True
       | isDeclStmtKind (nodeKind p) || nodeKind p `elem` [KSVar, KSAssign] = posCol (spanStart (tokSpan t)) > startCol p
       | otherwise = False
@@ -826,6 +898,7 @@ shadowingLet ctx = go
       KDLet -> checkLet sc n ++ descend (sc `S.union` letBinders n) n
       KELambda -> descend (sc `S.union` boundBy (take 1 (childNodes n))) n
       KAlt -> descend (sc `S.union` boundBy (take 1 (childNodes n)) `S.union` qualBinders n) n
+      KCatch -> descend (sc `S.union` boundBy (take 1 (childNodes n))) n
       k | k `elem` [KEIf, KEFor, KEWhile] -> descend (sc `S.union` qualBinders n) n
       KEListComp -> descend (sc `S.union` qualBinders n) n
       KEBlock -> block (sc `S.union` boundBy (concatMap childNodes (blockParams n))) (childNodes n)
@@ -890,6 +963,7 @@ freeUses wanted n
         [t | k <- childNodes n, nodeKind k == KName, t <- childTokens k, tokKind t == TkVarId, S.member (tokText t) wanted]
       KELambda -> inside (boundBy (take 1 (childNodes n)))
       KAlt -> inside (boundBy (take 1 (childNodes n)) `S.union` qualBinders n)
+      KCatch -> inside (boundBy (take 1 (childNodes n)))
       KEListComp -> inside (qualBinders n)
       k | k `elem` [KEIf, KEFor, KEWhile] -> inside (qualBinders n)
       KDFn -> inside (boundBy [c | c <- childNodes n, nodeKind c == KParamList] `S.union` declared n)

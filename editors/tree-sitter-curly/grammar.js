@@ -57,6 +57,8 @@ module.exports = grammar({
     $._yield_keyword,
     $._bind_mark,
     $._show_interpolation_start,
+    $._catch_keyword,
+    $._finally_keyword,
     $._error_sentinel,
   ],
 
@@ -76,6 +78,9 @@ module.exports = grammar({
     // `for (let x <- xs) { … }` is a loop, `for(xs) { … }` a call of a
     // function with that name.
     [$.for_expression, $._named],
+    // `try { … } catch (e: T) { … }` is a statement, `try { … }` alone a
+    // call of a function with that name.
+    [$.try_expression, $._named],
   ],
 
   rules: {
@@ -539,6 +544,7 @@ module.exports = grammar({
       $.return_expression,
       $.while_expression,
       $.for_expression,
+      $.try_expression,
     ),
 
     lambda_expression: $ => prec.right(choice(
@@ -578,6 +584,33 @@ module.exports = grammar({
       field('condition', alias($._for_condition, $.condition)),
       field('body', $.block),
     )),
+
+    // `try { … } catch (e: T) { … } finally { … }`, with at least one clause.
+    // A clause begins on the line of the `}` in front of it: the scanner
+    // reads `catch` in front of a `(` and `finally` in front of a `{` there
+    // as the keywords, and everywhere else the three words are names.
+    try_expression: $ => prec.dynamic(1, prec.right(seq(
+      'try',
+      field('body', $.block),
+      choice(
+        seq(repeat1($.catch_clause), optional($.finally_clause)),
+        $.finally_clause,
+      ),
+    ))),
+
+    catch_clause: $ => seq(
+      alias($._catch_keyword, 'catch'),
+      '(',
+      field('pattern', $._pattern),
+      optional(seq(':', field('type', $._type))),
+      ')',
+      field('body', $.block),
+    ),
+
+    finally_clause: $ => seq(
+      alias($._finally_keyword, 'finally'),
+      field('body', $.block),
+    ),
 
     _for_condition: $ => seq(
       '(',
@@ -679,6 +712,7 @@ module.exports = grammar({
       $.identifier,
       alias('for', $.identifier),
       alias('var', $.identifier),
+      alias('try', $.identifier),
       $.qualified_identifier,
       $.constructor,
       $.qualified_constructor,

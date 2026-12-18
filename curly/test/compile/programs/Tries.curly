@@ -1,0 +1,457 @@
+// `try`, `catch` and `finally`.  Every function has a number in the output
+// of `main`, and says what runs in the order it runs.
+import Control.Concurrent { forkIO, killThread, threadDelay }
+import Control.Concurrent.MVar { MVar, newEmptyMVar, putMVar, takeMVar }
+import Control.Exception {
+  ArithException(..),
+  ErrorCall(..),
+  Exception,
+  SomeException,
+  catch,
+  evaluate,
+  finally,
+  getMaskingState,
+  throwIO,
+  try,
+}
+import Data.IORef { IORef, modifyIORef, newIORef, readIORef, writeIORef }
+
+data Boom deriving Show { Boom(Int) }
+
+instance Exception<Boom>
+
+data Other deriving Show { Other }
+
+instance Exception<Other>
+
+fn say(s: String): IO<()> = putStrLn("  " ++ s)
+
+// 1: every way out of a `try` goes through its `finally` block, once: the
+// end of the block, `return`, an exception that a clause takes, one that no
+// clause takes, and one that a clause throws
+fn way(n: Int): IO<String> {
+  try {
+    say("block")
+    if (n == 1) { return pure("returned from the block") }
+    if (n == 2 || n == 4) { throwIO(Boom(n)) }
+    if (n == 3) { throwIO(Other) }
+    say("end of the block")
+  } catch (Boom(k)) {
+    say("caught Boom #{k}")
+    if (k == 4) { throwIO(Other) }
+  } finally {
+    say("finally")
+  }
+  say("after")
+  pure("reached the end")
+}
+
+fn first(): IO<()> {
+  for (let n <- [0 .. 4]) {
+    putStrLn("way #{n}")
+    let r <- try(way(n))
+    match (r) {
+      Right(s) -> say(s)
+      Left((e : SomeException)) -> say("thrown: #{e}")
+    }
+  }
+}
+
+// 2: `break` and `continue` from the block and from a clause, in loops with
+// variables.  `finally` runs in every turn, and a clause can assign.
+fn second(): IO<()> {
+  var done = 0
+  var turns = 0
+  let closed <- newIORef(0)
+  for (let n <- [1 .. 6]) {
+    turns = turns + 1
+    try {
+      if (n == 2) { continue }
+      if (n == 3) { throwIO(Boom(n)) }
+      if (n == 5) { break }
+      say("turn #{n}")
+    } catch (Boom(k)) {
+      say("caught #{k}")
+      continue
+    } finally {
+      modifyIORef(closed, c => c + 1)
+    }
+    done = done + 1
+  }
+  print((done, turns, readIORef(closed)?))
+  var n = 0
+  var caught = 0
+  while (True) {
+    n = n + 1
+    try {
+      if (n == 2) { throwIO(Boom(n)) }
+      if (n == 4) { throwIO(Other) }
+      say("while #{n}")
+    } catch (Boom(k)) {
+      caught = caught + k
+    } catch (e: Other) {
+      say("leaving at #{n}: #{e}")
+      break
+    } finally {
+      modifyIORef(closed, c => c + 1)
+    }
+  }
+  print((n, caught, readIORef(closed)?))
+}
+
+// 3: a `try` has a value.  The value of the block is evaluated inside it,
+// to its outermost constructor: what lies deeper stays lazy.
+fn third(): IO<()> {
+  let a <- try { pure(div(10, 2)) } catch (e: ArithException) {
+    say("caught #{e}")
+    pure(0)
+  }
+  let b <- try { pure(div(1, 0)) } catch (e: ArithException) {
+    say("caught #{e}")
+    pure(-1)
+  }
+  print((a, b))
+  let xs <- try { pure([1, div(1, 0), 3]) } catch (_: ArithException) { pure([]) }
+  print(length(xs))
+  let r <- try(evaluate(sum(xs)))
+  match (r) {
+    Left(DivideByZero) -> say("the element throws where it is used")
+    Left(e) -> say("other: #{e}")
+    Right(n) -> say("sum #{n}")
+  }
+}
+
+// 4: the first clause that matches runs; an exception from a clause is not
+// caught by the clauses after it; a pattern that does not fit lets the
+// exception pass; `throwIO(e)` throws it again
+fn pick(n: Int): IO<String> {
+  try {
+    match (n) {
+      0 -> throwIO(Boom(0))
+      1 -> throwIO(Boom(1))
+      2 -> throwIO(Other)
+      3 -> throwIO(ErrorCall("three"))
+      _ -> pure("no exception")
+    }
+  } catch (Boom(0)) {
+    pure("the pattern Boom(0)")
+  } catch (_: Boom) {
+    say("second clause, throws Other")
+    throwIO(Other)
+  } catch (_: Other) {
+    pure("the clause for Other")
+  } catch (e: SomeException) {
+    say("every exception: #{e}")
+    throwIO(e)
+  }
+}
+
+fn only(n: Int): IO<()> {
+  try { throwIO(Boom(n)) } catch (Boom(7)) { say("seven") }
+}
+
+fn fourth(): IO<()> {
+  for (let n <- [0 .. 4]) {
+    let r <- try(pick(n))
+    match (r) {
+      Right(s) -> say(s)
+      Left((e : SomeException)) -> say("passed on: #{e}")
+    }
+  }
+  let r <- try(only(8))
+  match (r) {
+    Left(Boom(k)) -> say("Boom #{k} passed")
+    Right(_) -> say("caught")
+  }
+  only(7)
+}
+
+// 5: a `try` inside a `try`: `return`, `break` and `continue` go through
+// both `finally` blocks, the inner one first
+fn nested(n: Int): IO<String> {
+  try {
+    try {
+      if (n == 1) { return pure("from the inner block") }
+      if (n == 2) { throwIO(Boom(2)) }
+      if (n == 3) { throwIO(Other) }
+      say("inner block")
+    } catch (Boom(k)) {
+      say("inner clause #{k}")
+      return pure("from the inner clause")
+    } finally {
+      say("inner finally")
+    }
+    say("between")
+  } catch (_: Other) {
+    say("outer clause")
+  } finally {
+    say("outer finally")
+  }
+  pure("from the end")
+}
+
+fn fifth(): IO<()> {
+  for (let n <- [0 .. 3]) {
+    say(nested(n)?)
+  }
+  var count = 0
+  for (let n <- [1 .. 4]) {
+    try {
+      try {
+        if (n == 2) { continue }
+        if (n == 4) { break }
+        say("turn #{n}")
+      } finally {
+        say("inner finally #{n}")
+      }
+    } finally {
+      say("outer finally #{n}")
+    }
+    count = count + 1
+  }
+  print(count)
+}
+
+// 6: in a collecting loop the `try` gives the value that is yielded after
+// it; a clause can `yield` and assign
+fn parseAll(inputs: [String]): IO<([Int], Int)> {
+  var bad = 0
+  let ns <- for (let w <- inputs) {
+    let n <- try { evaluate(read<Int>(w)) } catch (_: ErrorCall) {
+      bad = bad + 1
+      if (w == "skip") { continue }
+      yield -1
+      continue
+    }
+    yield n
+  }
+  pure((ns, bad))
+}
+
+fn drain(queue: IORef<[Int]>): IO<[Int]> {
+  let out <- while (True) {
+    let xs <- readIORef(queue)
+    let x <- try {
+      match (xs) {
+        [] -> break
+        [y, ...more] -> {
+          writeIORef(queue, more)
+          if (y < 0) { throwIO(Boom(y)) }
+          pure(y)
+        }
+      }
+    } catch (Boom(k)) {
+      yield k * 100
+      continue
+    } finally {
+      say("looked at #{length(xs)}")
+    }
+    yield x
+  }
+  pure(out)
+}
+
+// 7: the `finally` block runs with asynchronous exceptions masked, as with
+// the function `finally`; a clause does not.  A thread that is stopped
+// from outside runs both, and an exception from the `finally` block takes
+// the place of the one under way.
+fn masks(): IO<()> {
+  try {
+    say("block: #{getMaskingState()?}")
+    throwIO(Other)
+  } catch (_: Other) {
+    say("clause: #{getMaskingState()?}")
+  } finally {
+    say("finally: #{getMaskingState()?}")
+  }
+}
+
+fn worker(started: MVar<()>, notes: MVar<String>): IO<()> {
+  try {
+    putMVar(started, ())
+    threadDelay(10000000)
+  } catch (e: SomeException) {
+    putMVar(notes, "clause: #{e}")
+    throwIO(e)
+  } finally {
+    putMVar(notes, "finally")
+  }
+}
+
+fn replaced(): IO<()> {
+  try { throwIO(Other) } finally { throwIO(Boom(9)) }
+}
+
+fn seventh(): IO<()> {
+  masks()
+  let started <- newEmptyMVar()
+  let notes <- newEmptyMVar()
+  let thread <- forkIO(worker(started, notes))
+  takeMVar(started)
+  killThread(thread)
+  say(takeMVar(notes)?)
+  say(takeMVar(notes)?)
+  let r <- try(replaced())
+  match (r) {
+    Left(Boom(k)) -> say("Boom #{k} has replaced Other")
+    Right(_) -> say("nothing thrown")
+  }
+}
+
+// 8: a `try` that is the body of a function is a statement; one inside an
+// expression is an action.  A lambda inside a `try` begins anew.
+fn attempt(n: Int): IO<Int> = try {
+  if (n < 0) { return pure(0) }
+  evaluate(div(100, n))
+} catch (DivideByZero) {
+  pure(-1)
+}
+
+fn eighth(): IO<()> {
+  print((attempt(-5)?, attempt(0)?, attempt(7)?))
+  let both <- mapM(n => try { evaluate(div(10, n)) } catch (_: ArithException) { pure(0) }, [0, 5])
+  print(both)
+  print((try { evaluate(length(show(div(1, 0)))) } catch (_: ArithException) { pure(-1) })? + 1)
+  let tens <- try {
+    pure(map(k => { if (k > 1) { return k * 10 }; k }, [1, 2]))
+  } catch (_: ArithException) {
+    pure([])
+  }
+  print(tens)
+}
+
+// 9: `return e` runs `e` inside the `try`: an exception of it is caught,
+// its value is evaluated there, and `finally` comes after it
+fn compute(n: Int): IO<Int> {
+  say("compute #{n}")
+  if (n == 0) { throwIO(Boom(0)) }
+  pure(div(100, n))
+}
+
+fn guarded(n: Int, m: Maybe<Int>): IO<Int> {
+  try {
+    let Just(k) = m else { return compute(n) }
+    say("has #{k}")
+    return pure(div(k, n))
+  } catch (Boom(_)) {
+    say("caught Boom")
+  } catch (e: ArithException) {
+    say("caught #{e}")
+  } finally {
+    say("finally")
+  }
+  pure(-2)
+}
+
+fn ninth(): IO<()> {
+  print(guarded(5, Nothing)?)
+  print(guarded(0, Nothing)?)
+  print(guarded(5, Just(50))?)
+  print(guarded(0, Just(50))?)
+}
+
+// 10: the functions `try`, `catch` and `finally` are what they were, and
+// the words are names
+fn tenth(): IO<()> {
+  let r <- try { evaluate(div(1, 0)) }
+  match (r) {
+    Left(DivideByZero) -> say("try with a block alone is the function")
+    Left(e) -> say("other: #{e}")
+    Right(n) -> say("no exception: #{n}")
+  }
+  catch(throwIO(Other)) { (e: Other) => say("the function catch: #{e}") }
+  finally(say("the function finally: first"), say("the function finally: second"))
+  let try = 1
+  let catch = 2
+  let finally = 3
+  print(try + catch + finally)
+}
+
+// 11: the block has variables of its own, and its result goes out as its
+// value
+fn total(inputs: [String]): IO<Int> {
+  var sum = 0
+  let part <- try {
+    var t = 0
+    for (let s <- inputs) {
+      t = t + evaluate(read<Int>(s))?
+    }
+    pure(t)
+  } catch (_: ErrorCall) {
+    say("not a number")
+    pure(0)
+  }
+  sum = sum + part
+  pure(sum)
+}
+
+// 12: a `try` in a branch of an `if` that gives the value of a `let`
+fn choose(n: Int): IO<String> {
+  let s <- if (n > 0) {
+    try {
+      if (n == 3) { return pure("three leaves") }
+      evaluate(show(div(12, n - 1)))
+    } catch (e: ArithException) {
+      pure("#{e}")
+    } finally {
+      say("finally #{n}")
+    }
+  } else {
+    pure("not positive")
+  }
+  pure("value: " ++ s)
+}
+
+// 13: a `try` that is the value of the block of another
+fn inner(n: Int): IO<Int> {
+  try {
+    try {
+      if (n == 1) { return pure(100) }
+      evaluate(div(10, n))
+    } catch (Boom(k)) {
+      pure(k)
+    } finally {
+      say("inner finally")
+    }
+  } catch (DivideByZero) {
+    say("the outer clause has it")
+    pure(-1)
+  } finally {
+    say("outer finally")
+  }
+}
+
+fn main(): IO<()> {
+  putStrLn("1")
+  first()
+  putStrLn("2")
+  second()
+  putStrLn("3")
+  third()
+  putStrLn("4")
+  fourth()
+  putStrLn("5")
+  fifth()
+  putStrLn("6")
+  print(parseAll(["1", "x", "skip", "22"])?)
+  print(drain(newIORef([3, -2, 5])?)?)
+  putStrLn("7")
+  seventh()
+  putStrLn("8")
+  eighth()
+  putStrLn("9")
+  ninth()
+  putStrLn("10")
+  tenth()
+  putStrLn("11")
+  print(total(["1", "2", "3"])?)
+  print(total(["1", "x", "3"])?)
+  putStrLn("12")
+  for (let n <- [0 .. 3]) {
+    say(choose(n)?)
+  }
+  putStrLn("13")
+  print(inner(0)?)
+  print(inner(1)?)
+  print(inner(2)?)
+}

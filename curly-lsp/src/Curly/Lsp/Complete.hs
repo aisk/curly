@@ -110,7 +110,7 @@ siteAt text offset
               | mode0 == Pattern, Just (c, _) <- T.uncons word, isLower c || c == '_' = Nowhere
               | mode0 == ImportModule, maybe False (\p -> tokKind p == TkVarId && tokText p == "as") previous = Nowhere
               | otherwise = mode0
-        in Site word qualifier mode (if T.null qualifier then own mode (if recovered then [whole, parsed] else [parsed]) cur trail else [])
+        in Site word qualifier mode (if T.null qualifier then own mode (if recovered then [whole, parsed] else [parsed]) cur trail clauseWords else [])
   where
     nowhere = Site word "" Nowhere []
     (front, back) = T.splitAt offset text
@@ -182,6 +182,19 @@ siteAt text offset
           _ -> False
       | t <- tokens, let s = from t; e = to t; closed = T.length (tokText t) > 1 && "\"" `T.isSuffixOf` tokText t ]
 
+    -- `catch` and `finally` behind the `}` of the block of a `try` or of a
+    -- `catch` clause, on its line: there a clause of the `try` can begin
+    clauseWords = case previous of
+      Just p | tokKind p == TkCloseBrace, tokMatch p > 0, not (T.any (== '\n') (T.drop (to p) (T.take wordStart full))) ->
+        case reverse (takeWhile ((< tokMatch p) . tokIndex) tokens) of
+          (t : _) | word' "try" t -> ["catch", "finally"]
+          (close : more) | tokKind close == TkCloseParen
+                         , (c : b : _) <- dropWhile ((>= tokMatch close) . tokIndex) (close : more)
+                         , word' "catch" c, tokKind b == TkCloseBrace -> ["catch", "finally"]
+          _ -> []
+      _ -> []
+    word' w t = tokKind t == TkVarId && tokText t == w
+
     byToken = case previous of
       Just p
         | tokIsKw "import" p -> Just ImportModule
@@ -243,9 +256,9 @@ below ks n = [c | c <- childNodes n, nodeKind c `elem` ks]
 -- Names
 
 -- The names to offer for a mode at a token, best first, each once.
-own :: Mode -> [ParseResult] -> Token -> [Node] -> [Own]
-own mode parses cur trail = nubBy ((==) `on` ownLabel) $ case mode of
-  Expression -> locals cur trail ++ pick [Values, Constructors, Fields, Modules] ++ keywords
+own :: Mode -> [ParseResult] -> Token -> [Node] -> [Text] -> [Own]
+own mode parses cur trail clauseWords = nubBy ((==) `on` ownLabel) $ case mode of
+  Expression -> locals cur trail ++ pick [Values, Constructors, Fields, Modules] ++ keywords ++ [Own k kKeyword Keyword | k <- clauseWords]
   Pattern -> pick [Constructors, Modules]
   Type -> pick [Types, Modules]
   Field -> pick [Fields]
@@ -260,7 +273,7 @@ own mode parses cur trail = nubBy ((==) `on` ownLabel) $ case mode of
 
 declarationKeywords, statementKeywords :: [Text]
 declarationKeywords = ["fn", "let", "data", "newtype", "type", "class", "instance", "import", "export"]
-statementKeywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return"]
+statementKeywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
 
 -- The variables in scope at a token that the nodes around it bind.
 locals :: Token -> [Node] -> [Own]
@@ -292,6 +305,9 @@ locals cur trail = concat (zipWith bound trail (map Just (drop 1 trail) ++ [Noth
       KEBlock -> concatMap statement (reverse (filter before (childNodes n)))
       KAlt
         | any within (below [KArrowRhs, KGuardAlt] n) -> variables (pats n)
+      -- the exception of a `catch` clause, in its block
+      KCatch
+        | any within (below [KEBlock] n) -> variables (pats n)
       KGuardAlt -> variables (qualifiers n)
       KECond -> variables (qualifiers n)
       KQuals -> variables (qualifiers n)

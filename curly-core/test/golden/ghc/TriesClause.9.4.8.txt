@@ -1,0 +1,4 @@
+src/TriesClause.curly:6:19-6:32 error | • No instance for (Curly.Exception Oops)
+    hint/catch-exception: `Oops` is not a type of exceptions: `instance Exception<Oops>` makes it one (it needs `Show`).
+src/TriesClause.curly:14:5-14:18 error | • No instance for (Curly.Exception (Int, String))
+    hint/catch-exception: `(Int, String)` is not a type of exceptions: `instance Exception<(Int, String)>` makes it one (it needs `Show`).

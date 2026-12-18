@@ -16,7 +16,8 @@
 -- * a line that is wider than 'fmtWidth': it is broken where that cannot
 --   change the meaning (after the @=@ of a definition, around the items of a
 --   bracketed list, in front of the operators of a chain, in front of the
---   arrows of a type);
+--   arrows of a type).  Never in front of the @catch@ or the @finally@ of a
+--   @try@: at the start of a line the word is the name of a function;
 -- * an explicit @;@ at the end of a line, which becomes an automatic one,
 --   and the comma in front of the closing bracket of a list, which is
 --   dropped when the bracket stands on the line of the comma.
@@ -642,7 +643,8 @@ layout opts normalise pr
           , let o = tokIndex t, let c = tokMatch t
           , c > o + 2, not (tokCond t)
           , let par = cxPar (ctx ! o)
-          , par `notElem` [KGenerics, KParenOp, KEOpRef, KTOpRef, KAttribute]
+          -- the head of a `catch` clause stays on its line
+          , par `notElem` [KGenerics, KParenOp, KEOpRef, KTOpRef, KAttribute, KCatch]
           -- brackets around nothing but another pair of brackets stay with it: `f((`, `))`
           , not (isOpener (tokKind (toks ! (o + 1))) && tokMatch (toks ! (o + 1)) == c - 1)
           , let rank = if par `elem` plainParens || tokKind t == TkTightLt then 3 else 1 :: Int
@@ -713,7 +715,7 @@ layout opts normalise pr
         -- these end in a bracket and are broken there
         bracketed =
           [ KECall, KETrailing, KEList, KETuple, KERecordCon, KERecordUpdate, KEListComp, KEBlock, KEMatch
-          , KEMatchLambda, KEParen, KERange, KEQuote, KEUnit ]
+          , KEMatchLambda, KEParen, KERange, KEQuote, KEUnit, KETry ]
 
     -- May a line break stand in front of a token without becoming a semicolon?
     breakSafe k

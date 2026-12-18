@@ -83,12 +83,13 @@ Supported: modules, imports and `export`; `let` and `fn` bindings with inline
 annotations and `where` constraints, local definitions; calls, lambdas,
 blocks, `match`, `if`, `let ... else`, pipes, string interpolation and
 multi-line strings; `for`, `while`, `return`, `break`, `continue` and `var`,
-in pure functions too; list comprehensions, operators and fixity
-declarations, type arguments; patterns including records; `data` (plain,
-records, constructors with their own types, strict fields), `newtype`, type
-synonyms and type families; classes and instances, deriving; `foreign`
-imports; types with `forall`, contexts and promoted constructors;
-documentation comments; splices and quasi-quotes.
+in pure functions too; `try` with `catch` and `finally`, in `IO`; list
+comprehensions, operators and fixity declarations, type arguments; patterns
+including records; `data` (plain, records, constructors with their own
+types, strict fields), `newtype`, type synonyms and type families; classes
+and instances, deriving; `foreign` imports; types with `forall`, contexts
+and promoted constructors; documentation comments; splices and
+quasi-quotes.
 
 The set of language extensions is fixed. The one choice a project has is
 whether string literals can be `Text`, in `curly.toml`. There is no

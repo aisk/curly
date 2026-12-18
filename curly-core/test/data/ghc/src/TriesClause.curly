@@ -1,0 +1,17 @@
+export module TriesClause
+
+data Oops deriving Show { Oops }
+
+fn oops(): IO<Int> {
+  try { pure(1) } catch (_: Oops) { pure(0) }
+}
+
+fn pair(): IO<Int> {
+  try {
+    pure(1)
+  } catch (Oops) {
+    pure(0)
+  } catch (_: (Int, String)) {
+    pure(2)
+  }
+}

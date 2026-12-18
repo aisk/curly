@@ -1077,7 +1077,7 @@ turn 2
 
 `if` の条件の中では、アクションは選択の前に一度だけ実行されます。`for` の条件の中では、そこまで進んだ要素ごとに実行されます。条件がいくつもある `if` や `while` では、`?` を書けるのは最初の条件だけです。残りの条件は、それより前の条件が成り立つときにしか調べられないからです。
 
-変数はメモリセルではないので、他の言語の変数にはない規則があります。
+変数はメモリセルではないので、他の言語の変数にはない規則があります。規則はもう一つあります。代入をさらに制限するただ一つの文、`try` に関するもので、10 章で扱います。
 
 **変数はその関数に属します。** ラムダや末尾ブロックは、変数を読むことはできますが、代入することはできません。
 
@@ -1627,15 +1627,14 @@ parse.curly:5:16: error: [GHC-83865]
 
 ### 例外
 
-アクションは、どの型にも表れない形で失敗することがあります。ファイルが存在しない、ネットワークが落ちている、といった場合です。このような失敗が例外です。例外は、モジュール `Control.Exception` の関数を使って、`IO` の中で送出し、捕捉します。
+アクションは、どの型にも表れない形で失敗することがあります。ファイルが存在しない、ネットワークが落ちている、といった場合です。このような失敗が例外です。例外は `IO` の中で送出し、捕捉します。そのための文が `try` です。`try` はブロックを実行し、ブロックが例外を送出すると、その例外の型を挙げている `catch` 節が後を引き継ぎます。
 
 ```curly
 import Control.Exception {
   ArithException,
+  ErrorCall(..),
   Exception,
   IOException,
-  SomeException,
-  catch,
   evaluate,
   throwIO,
   try
@@ -1646,48 +1645,140 @@ data BankError deriving Show { InsufficientFunds(Int) }
 instance Exception<BankError>
 
 fn withdraw(balance: Int, amount: Int): IO<Int> {
-  if (amount > balance) { return throwIO(InsufficientFunds(amount - balance)) }
-  pure(balance - amount)
+  try {
+    putStrLn("withdrawing #{amount}")
+    if (amount > balance) { throwIO(InsufficientFunds(amount - balance)) }
+    pure(balance - amount)
+  } finally {
+    putStrLn("closing the books")
+  }
 }
 
 fn main(): IO<()> {
-  let r <- try(readFile("no-such-file.txt"))
-  match (r) {
-    Left((e : IOException)) -> putStrLn("cannot read: #{e}")
-    Right(text) -> putStr(text)
+  try {
+    let text <- readFile("no-such-file.txt")
+    putStr(text)
+  } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
   }
-  let left <- catch(withdraw(100, 300), (e: BankError) => {
-    putStrLn("refused: #{e}")
+  let left <- try { withdraw(100, 300) } catch (InsufficientFunds(missing)) {
+    putStrLn("refused: #{missing} missing")
     pure(0)
-  })
-  print(left)
-  let q <- try(evaluate(div(1, 0)))
-  match (q) {
-    Left((e : ArithException)) -> putStrLn("arithmetic: #{e}")
-    Right(n) -> print((n : Int))
   }
-  let counted <- try(evaluate(length([1, 2, error("boom")])))
-  match (counted) {
-    Left((e : SomeException)) -> putStrLn("failed: #{e}")
-    Right(n) -> putStrLn("a list of #{n} elements")
+  print(left)
+  let q <- try { pure(div(1, 0)) } catch (e: ArithException) {
+    putStrLn("arithmetic: #{e}")
+    pure(0)
+  }
+  print((q : Int))
+  let xs <- try { pure([1, 2, error("boom")]) } catch (ErrorCall(message)) {
+    putStrLn("never printed: ${message}")
+    pure([])
+  }
+  putStrLn("a list of #{length(xs)} elements")
+  let total <- try(evaluate(sum(xs)))
+  match (total) {
+    Left(ErrorCall(message)) -> putStrLn("no sum: ${message}")
+    Right(n) -> print((n : Int))
   }
 }
 ```
 
 ```output
 cannot read: no-such-file.txt: openFile: does not exist (No such file or directory)
-refused: InsufficientFunds 200
+withdrawing 300
+closing the books
+refused: 200 missing
 0
 arithmetic: divide by zero
+0
 a list of 3 elements
+no sum: boom
 ```
 
-- `try(action)` はアクションを実行し、`Either` を返します。例外を持つ `Left` か、結果を持つ `Right` です。例外の型はどこかに書かなければなりません。どの例外を捕捉するかをその型が決めるからです。ここではパターン `Left((e : IOException))` の中に書いています。
-- `catch(action, handler)` は、アクションが例外を送出した場合にハンドラを実行します。ハンドラの引数の型が、捕捉する例外を選びます。
+- `catch (e: IOException)` は、捕捉する例外の型を挙げます。型は省略できません。どの例外を捕捉するかを決めるのが型だからです。別の型の例外は `try` を素通りして、その関数を呼び出した側へ届きます。節はいくつ書いてもかまいません。当てはまる最初の節が実行されます。
+- `catch (InsufficientFunds(missing))` は、パターンで例外を分解します。どの型のことかはコンストラクタからわかるので、型は書きません。
 - `instance Exception<BankError>` は、`Show` インスタンスを持つ型を例外型にし、`throwIO` はその型の値を送出します。
-- `SomeException` はすべてを捕捉します。プログラムの最も外側でだけ使い、それ以外の場所では使わないでください。
+- `try` には値があります。ブロックの値か、実行された節の値です。`left` は新しい残高か、節の `0` のどちらかになります。そのため、ブロックと節は同じ型のアクションで終わります。返す値のない節は、`return` で抜けるか、もう一度送出して、その場を離れます。
+- `withdraw` の `finally` ブロックは、`try` を抜けるときに必ず実行されます。ブロックの終わりに達したときも、`return` のときも、例外のときも、その例外が捕捉されてもされなくても同じです。`main` が拒否を知るより前に、帳簿は閉じられています。
+- `catch (e: SomeException)` はすべてを捕捉します。プログラムの最も外側でだけ使い、それ以外の場所では使わないでください。
 
-最後の二つの `try` は、遅延評価が働いている様子を示しています。`div(1, 0)` と `error("boom")` は、評価されたときに失敗する純粋な式であり、`evaluate` は、その引数を `try` の内側でただちに評価するアクションです。これがなければ、`try(pure(div(1, 0)))` は成功し、後で誰かが表示しようとしたときに失敗する値を返してしまいます。また、`error` を含むリストにも、まったく問題なく長さがあります。`length` は要素を決して見ないからです。
+三つ目と四つ目の `try` は、遅延評価が働いている様子を示しています。`div(1, 0)` と `error("boom")` は、評価されたときに失敗する純粋な式です。`try` のブロックの値は、ブロックを抜ける前に評価されます。割り算が内側で失敗し、その節が実行されるのはそのためです。ただし、評価されるのは最も外側のコンストラクタまでです。リストは、リストであるとわかった時点でもう値として成り立っています。`error` を含むリストは手つかずのまま `try` から出てきて、まったく問題なく長さがあります。`length` は要素を決して見ないからです。その要素が失敗するのはもっと後、`sum` がそれを必要としたときです。
+
+その最後の部分では、`Control.Exception` の関数 `try` を使っています。文ができても、この関数はなくなっていません。`try(action)` はアクションを実行し、`Either` を返します。例外を持つ `Left` か、結果を持つ `Right` です。ここではパターン `Left(ErrorCall(message))` が、どの例外のことかを示しています。変数で受けるなら `Left((e : IOException))` と書きます。結果を値として取っておきたいとき、リストに入れたいとき、他の誰かに渡したいときには関数を使い、失敗したらどうするかをその場で書くときには文を使ってください。`try(...)` と、後に何も続かない `try { ... }` は、常に関数です。文になるのは、`}` の後に `catch` か `finally` が続くときです。
+
+節は、その前の `}` と同じ行で始まります。行頭の `catch` は、他のどこでもそうであるように、関数の名前です。
+
+```curly-error
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  try {
+    putStr(readFile("no-such-file.txt")?)
+  }
+  catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+  }
+}
+```
+
+```diagnostic
+newline.curly:7:3: error: [syntax/clause-on-new-line]
+    a `catch` belongs to the `try` only on the line of its `}`: write `} catch (e: T) {`
+  |
+7 |   catch (e: IOException) {
+  |   ^^^^^
+```
+
+`try` のブロックにできないことが一つあります。外側の変数への代入です。
+
+```curly-error
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  var count = 0
+  try {
+    let text <- readFile("no-such-file.txt")
+    count = length(lines(text))
+  } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+  }
+  print(count)
+}
+```
+
+```diagnostic
+count.curly:7:5: error: [syntax/outer-variable]
+    `count` cannot be assigned to here: it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v <- try { … } catch …` and then `count = v`, or declare the variable inside the block; a `catch` clause can assign to it
+  |
+7 |     count = length(lines(text))
+  |     ^^^^^
+```
+
+理由は 7 章で述べたとおりです。代入はメモリの書き換えではなく、コードの残りの部分に対する新しい値です。例外がブロックを途中で打ち切ると、その値を運ぶ「残り」がありません。節は、何の知らせもなく古い値を見ることになります。そこで curly は、間違いようのない書き方を求めます。`try` に値を返させるのです。
+
+```curly
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  var count = 0
+  let found <- try { pure(length(lines(readFile("no-such-file.txt")?))) } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+    pure(0)
+  }
+  count = count + found
+  print(count)
+}
+```
+
+```output
+cannot read: no-such-file.txt: openFile: does not exist (No such file or directory)
+0
+```
+
+同じ理由で、ブロックの中の `yield` は、`try` の外側のループに値を加えられません。節の中では代入も `yield` もできます。取り消すものが何もないからです。`try` の後のコードでも同じです。ブロックの途中で例外が起きても残っていなければならない状態、たとえばそこまでに読んだ行数は、`IORef`（12 章）に入れます。こちらはメモリです。`finally` ブロックは、外側の変数に代入することも、`return`、`break`、`continue` で抜けることもできません。抜けていく途中で実行されるものであって、行き先を決めるものではないからです。
+
+`try` は `IO` の中で働きます。他の種類のブロックでは、GHC が、型の合わない `IO` アクションとして報告します。そこで使う道具は関数です。`Control.Exception` の `catch`、`handle`、`finally`、`bracket` は、どれも関数のまま残っています。何かを開いて確実に閉じるには、今も `bracket` を使います。
 
 `error("message")` は、純粋なコードからプログラムを止めます。これは、プログラムが正しければ起こりえない状況のためのものです。起こりうる失敗については、`Maybe` か `Either` を返してください。
 
@@ -1886,7 +1977,7 @@ fn main(): IO<()> {
 ["to","be","or","not"]
 ```
 
-`IORef<Int>` は、`Int` を一つ保持する箱です。`newIORef`、`readIORef`、`writeIORef` はアクションであり、`modifyIORef'` は中身に関数を適用します。箱そのものは通常の値です。受け渡すことも、レコードに格納することも、ラムダでキャプチャすることもできます。`var` では与えられない状態をコールバックに持たせるには、この方法を使います。状態が関数呼び出しよりも長く生き続けなければならないとき、あるいはプログラムの複数の部分で共有されるときには、`IORef` を使ってください。一つの関数の中で累計を取るだけなら、`var` のほうが簡単で、関数を純粋なままにできます。
+`IORef<Int>` は、`Int` を一つ保持する箱です。`newIORef`、`readIORef`、`writeIORef` はアクションであり、`modifyIORef'` は中身に関数を適用します。箱そのものは通常の値です。受け渡すことも、レコードに格納することも、ラムダでキャプチャすることもできます。`var` では与えられない状態をコールバックに持たせるには、この方法を使います。状態が関数呼び出しよりも長く生き続けなければならないとき、あるいはプログラムの複数の部分で共有されるときには、`IORef` を使ってください。一つの関数の中で累計を取るだけなら、`var` のほうが簡単で、関数を純粋なままにできます。また、`try` のブロックが例外で打ち切られたとき、それまでにブロックがしていたことを後のコードから見えるようにするのも `IORef` です。
 
 ### スレッドとトランザクション
 
@@ -1933,7 +2024,7 @@ False
 
 `MVar` は、空であるか中身が入っているかのどちらかである箱で、空の箱から取り出そうとすると、別のスレッドが中身を入れるまで待ちます。各スレッドは終了したときに自分の番号を `done` に入れ、`main` は四回取り出します。これはスレッドを待つ最も簡単な方法です。
 
-`IO` ではない関数の中に `return pure(False)` があることに注目してください。7 章の規則は一般的なものです。`return` は与えられた結果とともに関数を抜けます。そして `transfer` の結果はトランザクションです。
+`IO` ではない関数の中に `return pure(False)` があることに注目してください。7 章の規則は一般的なものです。`return` は与えられた結果とともに関数を抜けます。そして `transfer` の結果はトランザクションです。`try` 文は、このように一般的ではありません。`IO` のためのものです。トランザクションには `orElse` があり、最初のトランザクションが先へ進めないときに別のトランザクションを続けられます。
 
 ## 13. ツール
 
@@ -2145,7 +2236,7 @@ shape.curly:3:21: error: [GHC-39999]
 このプログラムは、1 行に 1 リクエストが記録された Web サーバのログを読み、パスごとの集計値の表を表示します。このチュートリアルで扱ったことの大半を使っています。データ型とレコード、`Either` と `let ... else` による解析、インスタンス、マップ、純粋関数の中で変数を使うループ、そして読むべきファイルがないときに組み込みのデータに切り替える `main` です。
 
 ```curly
-import Control.Exception { IOException, try }
+import Control.Exception { IOException }
 import Data.List { isPrefixOf, sortOn }
 import Data.Map.Strict as Map { Map }
 import Text.Read { readMaybe }
@@ -2252,13 +2343,9 @@ let sample = """
   """
 
 fn main(): IO<()> {
-  let file <- try(readFile("access.log"))
-  let text <- match (file) {
-    Right(content) -> pure(content)
-    Left((_ : IOException)) -> {
-      putStrLn("no access.log here, using the built-in sample")
-      pure(sample)
-    }
+  let text <- try { readFile("access.log") } catch (_: IOException) {
+    putStrLn("no access.log here, using the built-in sample")
+    pure(sample)
   }
   let (requests, problems) = parseLog(text)
   mapM_(putStrLn, report(requests))
@@ -2318,6 +2405,9 @@ path           hits   failed     mean  slowest
 | `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | `a -b`, `a<b` | `a - b`, `a < b` | `syntax/prefix-minus-after-operand`, `syntax/angle-in-expression` |
 | 単独の行に置いた `{` | 前の行の末尾に置いた `{` | `syntax/brace-on-new-line` |
+| `catch (e) { ... }` | `catch (e: IOException) { ... }` | `syntax/catch-type` |
+| `}` の次の行に置いた `catch (...) {` | `} catch (...) {` | `syntax/clause-on-new-line` |
+| `try { }` の中の `total = ...` | `let v <- try { ... } catch ...` の後に `total = v` | `syntax/outer-variable` |
 | `x: int` | `x: Int` | `lint/lowercase-type` |
 | 組に対する `(a, b) => ...` | `((a, b)) => ...` | GHC が報告 |
 | `-- comment` | `// comment` | `lex/dash-comment` |
@@ -2331,7 +2421,8 @@ path           hits   failed     mean  slowest
 - `var` には、ラムダや末尾ブロックから代入することができません。また、`var` は最初の値の型を保ち続けます（7 章）。
 - リストを与えるのは、値が使われるループだけです。文であるループの中では、`yield(x)` はその名前の関数の呼び出しです（7 章）。
 - 二つのレコード型が共有するフィールドに対する更新 `{ ...r, name = x }` は曖昧です（5 章）。
-- 値は必要になったときに計算されます。純粋な値の中の例外は、その値が使われた場所で現れ、`try` でそれを捕捉するには `evaluate` が必要です（10 章）。
+- 値は必要になったときに計算されます。純粋な値の中の例外は、その値が使われた場所で現れます。`try` の値がその内側で評価されるのは最も外側のコンストラクタまでなので、リストの要素が失敗するのはもっと後です。関数の `try` では、そこまで評価するのにも `evaluate` が必要です（10 章）。
+- `catch (e: SomeException)` はすべてを捕捉します。スレッドを外から止めるための例外も捕捉してしまいます。想定している型を挙げてください（10 章）。
 - `x |> f(a)` は `x` を最後に置きます。`n |> div(2)` は `div(2, n)` です（3 章）。
 - `#{x}` は `show(x)` そのものであり、それ以外のことはしません。数値 0.01 は `1.0e-2` と表示され、リストや `Just` の中の文字列には引用符が付いたままです（2 章）。
 - `i++` はありません。`++` は二つのリストを連結するもので、行末にあると次の行を右辺として取ります。

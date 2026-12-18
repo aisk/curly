@@ -71,6 +71,11 @@ data EmitEnv = EmitEnv
     -- ^ in the body of a loop: what @break@ and @continue@ do
   , envAcc      :: Maybe Text
     -- ^ in the body of a collecting loop: the name of the list so far
+  , envRegion   :: !Int
+    -- ^ how many @try@ the statements that are being written stand in, up to
+    -- the function: what leaves them goes through that many
+  , envProtected :: !Bool
+    -- ^ in the block of a @try@: what @return@ gives is evaluated there
   , envMarks    :: IM.IntMap Text
     -- ^ the marks whose actions have been run: the index of the @?@ token,
     -- and the name of the result

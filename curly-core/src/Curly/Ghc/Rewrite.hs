@@ -127,6 +127,7 @@ data Place = Place
   , placeAdded    :: Bool
     -- ^ the source has no token there: the diagnostic is about something
     -- the translation added behind the tokens of the line
+  , placeTry      :: Bool   -- ^ in a @try@ with clauses or @finally@
   }
 
 placeAt :: ParseResult -> (Int, Int) -> Place
@@ -141,6 +142,7 @@ placeAt parsed at = Place
         in any (null . elseOf) ifs && not (any (any ((== "pure(())") . T.concat . map tokText . nodeTokens) . elseOf) ifs)
       [] -> False
   , placeAdded = isNothing (siteAt parsed at)
+  , placeTry = any ((== KETry) . nodeKind) path
   }
   where
     path = maybe [] (pathTo (parseTree parsed)) (siteAt parsed at <|> siteBefore parsed at)
@@ -159,8 +161,9 @@ unqualifiedName = T.takeWhileEnd (/= '.')
 -- * An item of the context (@In the expression: ...@) is left out if it
 --   quotes a name of the translation, a @case@ that no @match@ stands
 --   behind (the value of a @match@ is in parentheses, that of the others is
---   not), an alternative or a guard of such a @case@, or the @else pure ()@
---   of an @if@ without @else@.  The last three need the source.
+--   not), an alternative or a guard of such a @case@, the @else pure ()@
+--   of an @if@ without @else@, or what stands around the blocks of a
+--   @try@.  The last four need the source.
 -- * A binding with such a name is left out of a list of bindings, and a
 --   suggestion to use a name that only the translation can see out of a
 --   list of suggestions.
@@ -203,6 +206,7 @@ withoutTranslation place ls
           code = [t | t <- hsLex defaultHsLexOptions whole, not (hsIsTrivia t)]
           label what = ("In " <> what) `T.isPrefixOf` content
       in "curly'" `T.isInfixOf` whole
+           || any (`T.isInfixOf` whole) ["Curly.evaluate", "Curly.finally", "Curly.join"]
            || generatedCase code
            || case place of
                 Nothing -> False
@@ -210,6 +214,10 @@ withoutTranslation place ls
                   label "a case alternative:" && not (notMatchedLabel `T.isInfixOf` whole)
                       && alternativeNames (drop 5 code) `notElem` placeArms p
                     || label "a stmt of a pattern guard for" && not (placeGuard p)
+                    -- what stands around the block of a `try` and the block of a clause
+                    || placeTry p && any label
+                         [ "the second argument of ‘(=<<)’", "the second argument of ‘fmap’", "the first argument of ‘Just’"
+                         , "the expression: Just ", "the expression: fmap Right " ]
                     || placeBareIf p && (unitElse code || placeAdded p && unitOnly code)
 
     -- `case` without a value in parentheses: not that of a `match`
@@ -271,7 +279,8 @@ withoutTranslation place ls
       [ ("curly'for", "a `for` loop"), ("curly'while", "a `while` loop")
       , ("curly'set", "an assignment"), ("curly'join", "the rest of the block"), ("curly'var", "a variable")
       , ("curly'yield", "a `yield`"), ("curly'collect", "the list of a loop")
-      , ("curly'show", "a `#{…}` insertion"), ("curly'shown", "a `#{…}` insertion") ])))
+      , ("curly'show", "a `#{…}` insertion"), ("curly'shown", "a `#{…}` insertion")
+      , ("curly'try", "a `try`"), ("curly'catch", "a `catch` clause") ])))
     unqualified t = case T.breakOn "Curly." t of
       (before, after)
         | T.null after -> t

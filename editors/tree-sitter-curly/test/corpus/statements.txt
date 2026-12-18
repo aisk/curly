@@ -895,3 +895,279 @@ let u = for(pairs) { x => use(x) }
           (identifier)
           (arguments
             (identifier)))))))
+
+================================================================================
+try, catch and finally
+================================================================================
+
+fn load(path: FilePath): IO<Int> {
+  try {
+    let text <- readFile(path)
+    pure(length(text))
+  } catch (e: IOException) {
+    print(e)
+    pure(0)
+  } catch (ErrorCall(msg)) {
+    pure(length(msg))
+  } finally {
+    putStrLn("done")
+  }
+}
+fn each(paths: [FilePath]): IO<()> {
+  for (let p <- paths) {
+    let text <- try { readFile(p) } catch (_: IOException) { continue }
+    try { putStr(text) } finally { hFlush(stdout) }
+  }
+  print(size(try { readFile("a") } catch (_: E.IOException) { pure("") }, (try { pure(1) } finally { pure(()) })?))
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)))
+    (block
+      (try_expression
+        (block
+          (bind_statement
+            (identifier)
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier))))
+          (call_expression
+            (identifier)
+            (arguments
+              (call_expression
+                (identifier)
+                (arguments
+                  (identifier))))))
+        (catch_clause
+          (identifier)
+          (type_identifier)
+          (block
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))
+            (call_expression
+              (identifier)
+              (arguments
+                (integer)))))
+        (catch_clause
+          (constructor_pattern
+            (constructor)
+            (pattern_arguments
+              (identifier)))
+          (block
+            (call_expression
+              (identifier)
+              (arguments
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier)))))))
+        (finally_clause
+          (block
+            (call_expression
+              (identifier)
+              (arguments
+                (string
+                  (string_content)))))))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (list_type
+          (type_identifier))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (block
+      (for_expression
+        (condition
+          (binding
+            (identifier)
+            (identifier)))
+        (block
+          (bind_statement
+            (identifier)
+            (try_expression
+              (block
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier))))
+              (catch_clause
+                (wildcard)
+                (type_identifier)
+                (block
+                  (identifier)))))
+          (try_expression
+            (block
+              (call_expression
+                (identifier)
+                (arguments
+                  (identifier))))
+            (finally_clause
+              (block
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier))))))))
+      (call_expression
+        (identifier)
+        (arguments
+          (call_expression
+            (identifier)
+            (arguments
+              (try_expression
+                (block
+                  (call_expression
+                    (identifier)
+                    (arguments
+                      (string
+                        (string_content)))))
+                (catch_clause
+                  (wildcard)
+                  (qualified_type
+                    (module)
+                    (type_identifier))
+                  (block
+                    (call_expression
+                      (identifier)
+                      (arguments
+                        (string))))))
+              (bind_expression
+                (parenthesized_expression
+                  (try_expression
+                    (block
+                      (call_expression
+                        (identifier)
+                        (arguments
+                          (integer))))
+                    (finally_clause
+                      (block
+                        (call_expression
+                          (identifier)
+                          (arguments
+                            (unit)))))))))))))))
+
+================================================================================
+`try`, `catch` and `finally` as ordinary names
+================================================================================
+
+fn f(act: IO<Int>): IO<()> {
+  let r <- try(act)
+  let s <- try<IOException> { act }
+  try { act }
+  catch(act) { (e: IOException) => pure(0) }
+  try { act }
+  finally { act }
+  finally(act, act)
+  act.catch { e => throwIO(e) }
+  let try = catch
+  let finally = try + 1
+  E.try(act)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (block
+      (bind_statement
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier))))
+      (bind_statement
+        (identifier)
+        (trailing_block_call
+          (type_application
+            (identifier)
+            (type_arguments
+              (type_identifier)))
+          (trailing_block
+            (identifier))))
+      (trailing_block_call
+        (identifier)
+        (trailing_block
+          (identifier)))
+      (trailing_block_call
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (trailing_block
+          (block_parameters
+            (parameters
+              (parameter
+                (identifier)
+                (type_identifier))))
+          (call_expression
+            (identifier)
+            (arguments
+              (integer)))))
+      (trailing_block_call
+        (identifier)
+        (trailing_block
+          (identifier)))
+      (trailing_block_call
+        (identifier)
+        (trailing_block
+          (identifier)))
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)
+          (identifier)))
+      (trailing_block_call
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (trailing_block
+          (block_parameters
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (let_declaration
+        (identifier)
+        (identifier))
+      (let_declaration
+        (identifier)
+        (infix_expression
+          (identifier)
+          (operator)
+          (integer)))
+      (call_expression
+        (qualified_identifier
+          (module)
+          (identifier))
+        (arguments
+          (identifier))))))

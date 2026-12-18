@@ -18,7 +18,8 @@
 -- * a conditional that is not short has @then@ and @else@ on lines of their
 --   own;
 -- * the functions the translation adds at the end of the module get a
---   comment and an empty line each;
+--   comment (one for those of loops and variables, one for @#{e}@, one for
+--   @try@) and an empty line each;
 -- * the blanks between two tokens are one or none, by the kind of the
 --   tokens; around an operator they are as the emitter wrote them, because
 --   they can decide what the operator means.
@@ -278,6 +279,17 @@ showNote = T.intercalate "\n"
   , "-- type, which does nothing; the instances for strings and characters"
   , "-- cannot be used, and the compiler reports a `#{e}` with one of them." ]
 
+-- | The comment in front of the functions that a @try@ is translated to.
+tryNote :: Text
+tryNote = T.intercalate "\n"
+  [ "-- What `try` with `catch` clauses is translated to.  The block gives"
+  , "-- `Right` with its value; a clause looks at an exception of its type and"
+  , "-- gives `Left` with what to do about it, which runs when the clauses are"
+  , "-- left, so that an exception in a clause is not caught by another one."
+  , "-- Where a `return`, `break` or `continue` can leave the `try`, the value"
+  , "-- is itself an action, the rest of the function, and runs behind the"
+  , "-- `try` (join)." ]
+
 data Frame = Frame
   { fIndent :: !Int    -- ^ the column of the items of the block
   , fDepth  :: !Int    -- ^ brackets that are open in the current item
@@ -443,6 +455,8 @@ step s st i
             NewItem
               | helperSignature, hsText t == "curly'show" ->
                   newline False base (write showNote (newline True base st))
+              | helperSignature, hsText t == "curly'try" ->
+                  newline False base (write tryNote (newline True base st))
               | helperSignature, not (afterHelper i) ->
                   newline False base (write (helperNote collects) (newline True base st))
               | helperSignature -> newline True base st

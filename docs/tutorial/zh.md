@@ -1077,7 +1077,7 @@ turn 2
 
 在 `if` 的条件里，动作在做出选择之前运行一次；在 `for` 的条件里，它对每一个走到这一步的元素运行一次。带有多个条件的 `if` 或 `while` 只有第一个条件可以写 `?`：其余的条件只有在前面的条件成立时才会被检验。
 
-因为变量不是内存单元，所以它有一些其他语言的变量所没有的规则。
+因为变量不是内存单元，所以它有一些其他语言的变量所没有的规则。还有一条规则属于唯一一个进一步限制赋值的语句 `try`，留到第 10 章再讲。
 
 **变量属于它所在的函数**。lambda 或尾随块可以读取它，但不能给它赋值：
 
@@ -1627,15 +1627,14 @@ parse.curly:5:16: error: [GHC-83865]
 
 ### 异常
 
-动作可能以任何类型都没有预告的方式失败：文件不存在，网络断了。这样的失败就是异常。它们在 `IO` 中抛出和捕获，用的是模块 `Control.Exception` 中的函数。
+动作可能以任何类型都没有预告的方式失败：文件不存在，网络断了。这样的失败就是异常。它们在 `IO` 中抛出和捕获。用来做这件事的语句是 `try`：它运行一个块，当块抛出异常时，由写明了这种异常类型的 `catch` 子句接手。
 
 ```curly
 import Control.Exception {
   ArithException,
+  ErrorCall(..),
   Exception,
   IOException,
-  SomeException,
-  catch,
   evaluate,
   throwIO,
   try
@@ -1646,48 +1645,140 @@ data BankError deriving Show { InsufficientFunds(Int) }
 instance Exception<BankError>
 
 fn withdraw(balance: Int, amount: Int): IO<Int> {
-  if (amount > balance) { return throwIO(InsufficientFunds(amount - balance)) }
-  pure(balance - amount)
+  try {
+    putStrLn("withdrawing #{amount}")
+    if (amount > balance) { throwIO(InsufficientFunds(amount - balance)) }
+    pure(balance - amount)
+  } finally {
+    putStrLn("closing the books")
+  }
 }
 
 fn main(): IO<()> {
-  let r <- try(readFile("no-such-file.txt"))
-  match (r) {
-    Left((e : IOException)) -> putStrLn("cannot read: #{e}")
-    Right(text) -> putStr(text)
+  try {
+    let text <- readFile("no-such-file.txt")
+    putStr(text)
+  } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
   }
-  let left <- catch(withdraw(100, 300), (e: BankError) => {
-    putStrLn("refused: #{e}")
+  let left <- try { withdraw(100, 300) } catch (InsufficientFunds(missing)) {
+    putStrLn("refused: #{missing} missing")
     pure(0)
-  })
-  print(left)
-  let q <- try(evaluate(div(1, 0)))
-  match (q) {
-    Left((e : ArithException)) -> putStrLn("arithmetic: #{e}")
-    Right(n) -> print((n : Int))
   }
-  let counted <- try(evaluate(length([1, 2, error("boom")])))
-  match (counted) {
-    Left((e : SomeException)) -> putStrLn("failed: #{e}")
-    Right(n) -> putStrLn("a list of #{n} elements")
+  print(left)
+  let q <- try { pure(div(1, 0)) } catch (e: ArithException) {
+    putStrLn("arithmetic: #{e}")
+    pure(0)
+  }
+  print((q : Int))
+  let xs <- try { pure([1, 2, error("boom")]) } catch (ErrorCall(message)) {
+    putStrLn("never printed: ${message}")
+    pure([])
+  }
+  putStrLn("a list of #{length(xs)} elements")
+  let total <- try(evaluate(sum(xs)))
+  match (total) {
+    Left(ErrorCall(message)) -> putStrLn("no sum: ${message}")
+    Right(n) -> print((n : Int))
   }
 }
 ```
 
 ```output
 cannot read: no-such-file.txt: openFile: does not exist (No such file or directory)
-refused: InsufficientFunds 200
+withdrawing 300
+closing the books
+refused: 200 missing
 0
 arithmetic: divide by zero
+0
 a list of 3 elements
+no sum: boom
 ```
 
-- `try(action)` 运行一个动作并返回一个 `Either`：装着异常的 `Left`，或者装着结果的 `Right`。异常的类型必须在某处写出来，因为它决定捕获哪些异常；这里它写在模式里：`Left((e : IOException))`。
-- `catch(action, handler)` 在动作抛出异常时运行处理函数；处理函数的参数类型选定要捕获的异常。
+- `catch (e: IOException)` 写明它所捕获的异常的类型，而且类型不能省略：选定异常的正是它。别的类型的异常会穿过 `try`，交给调用这个函数的一方。子句可以有好几个；第一个合适的子句运行。
+- `catch (InsufficientFunds(missing))` 用模式把异常拆开。构造器已经说明了指的是哪个类型，所以不用写类型。
 - `instance Exception<BankError>` 让一个带有 `Show` 实例的类型成为异常类型，`throwIO` 抛出这个类型的一个值。
-- `SomeException` 捕获一切异常。只在程序的最外层使用它，别处不要用。
+- `try` 有值：块的值，或者运行了的那个子句的值。`left` 要么是新的余额，要么是子句里的 `0`，所以块和各个子句都以同一类型的动作结尾。没有值可给的子句就改为离开：用 `return`，或者再次抛出。
+- `withdraw` 的 `finally` 块在离开 `try` 时运行，不论以哪种方式离开：走到块的末尾，遇到 `return`，或者发生异常，不管异常有没有被捕获。在 `main` 得知取款被拒绝之前，账已经结好了。
+- `catch (e: SomeException)` 捕获一切异常。只在程序的最外层使用它，别处不要用。
 
-最后两个 `try` 展示了惰性的实际影响。`div(1, 0)` 和 `error("boom")` 是纯表达式，在被求值时才失败；`evaluate` 则是一个动作，它立刻对参数求值，也就是在 `try` 的内部求值。没有它，`try(pure(div(1, 0)))` 会成功，交回一个以后才失败的值，也就是等到有人打印它的时候。而那个含有 `error` 的列表，长度完全正常，因为 `length` 从不查看元素。
+第三个和第四个 `try` 展示了惰性的实际影响。`div(1, 0)` 和 `error("boom")` 是纯表达式，在被求值时才失败。`try` 的块的值会在离开块之前求值，所以除法在内部失败，它的子句随之运行。但求值只进行到最外层的构造器为止。一个列表只要已知是列表，就算有了：那个含有 `error` 的列表原封不动地从 `try` 里出来，长度完全正常，因为 `length` 从不查看元素。那个元素要到后面 `sum` 需要它的时候才失败。
+
+最后这一步用的是 `Control.Exception` 里的函数 `try`，有了语句，它并没有被取代。`try(action)` 运行一个动作并返回一个 `Either`：装着异常的 `Left`，或者装着结果的 `Right`。这里由模式 `Left(ErrorCall(message))` 说明指的是哪些异常；如果用变量来接，就写成 `Left((e : IOException))`。当结果是一个要留着的值，要放进列表或者交给别人时，用函数；当代码要当场说明失败了怎么办时，用语句。`try(...)` 和后面什么都不跟的 `try { ... }` 永远是函数；只有 `}` 后面跟着 `catch` 或 `finally`，才是语句。
+
+子句从它前面那个 `}` 所在的行开始。写在行首的 `catch` 是一个函数的名字，和在别的任何地方一样：
+
+```curly-error
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  try {
+    putStr(readFile("no-such-file.txt")?)
+  }
+  catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+  }
+}
+```
+
+```diagnostic
+newline.curly:7:3: error: [syntax/clause-on-new-line]
+    a `catch` belongs to the `try` only on the line of its `}`: write `} catch (e: T) {`
+  |
+7 |   catch (e: IOException) {
+  |   ^^^^^
+```
+
+有一件事是 `try` 的块做不了的：给外面的变量赋值。
+
+```curly-error
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  var count = 0
+  try {
+    let text <- readFile("no-such-file.txt")
+    count = length(lines(text))
+  } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+  }
+  print(count)
+}
+```
+
+```diagnostic
+count.curly:7:5: error: [syntax/outer-variable]
+    `count` cannot be assigned to here: it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v <- try { … } catch …` and then `count = v`, or declare the variable inside the block; a `catch` clause can assign to it
+  |
+7 |     count = length(lines(text))
+  |     ^^^^^
+```
+
+原因就是第 7 章讲过的那个：赋值不是改动内存，而是给后面的代码一个新值；异常把块打断之后，就没有能带着这个值走的“后面”了。子句看到的会是旧值，而且毫无提示。所以 curly 要求采用不会出错的写法，也就是让 `try` 把值交出来：
+
+```curly
+import Control.Exception { IOException }
+
+fn main(): IO<()> {
+  var count = 0
+  let found <- try { pure(length(lines(readFile("no-such-file.txt")?))) } catch (e: IOException) {
+    putStrLn("cannot read: #{e}")
+    pure(0)
+  }
+  count = count + found
+  print(count)
+}
+```
+
+```output
+cannot read: no-such-file.txt: openFile: does not exist (No such file or directory)
+0
+```
+
+出于同样的原因，块里的 `yield` 不能往 `try` 外面的循环里添加值。子句里可以赋值，也可以 `yield`，因为没有什么会把它撤销；`try` 后面的代码也一样。如果某个状态在块执行到一半发生异常后仍然要保留，比如到目前为止读了多少行，就把它放进 `IORef`（第 12 章），那才是内存。`finally` 块既不能给外面的变量赋值，也不能用 `return`、`break` 或 `continue` 离开：它是在离开的途中运行的，并不决定往哪里去。
+
+`try` 在 `IO` 中使用。在别种块里，GHC 会把它报告为一个类型对不上的 `IO` 动作，那里要用的工具是函数：`Control.Exception` 的 `catch`、`handle`、`finally` 和 `bracket` 都仍然是函数，要打开某个东西并确保把它关上，仍然用 `bracket`。
 
 `error("message")` 可以在纯代码中让程序停止。它用于程序正确时不可能出现的情形。对于可能发生的失败，请返回 `Maybe` 或 `Either`。
 
@@ -1886,7 +1977,7 @@ fn main(): IO<()> {
 ["to","be","or","not"]
 ```
 
-`IORef<Int>` 是一个装着一个 `Int` 的盒子。`newIORef`、`readIORef` 和 `writeIORef` 都是动作，`modifyIORef'` 则把一个函数应用到盒子的内容上。盒子本身是一个普通的值：它可以到处传递，可以存进记录，也可以被 lambda 捕获，回调就是这样拿到 `var` 给不了它的状态的。当状态需要比一次函数调用活得更久，或者要在程序的几个部分之间共享时，就使用 `IORef`。如果只是在一个函数内部累计一个总数，`var` 更简单，而且函数仍然是纯的。
+`IORef<Int>` 是一个装着一个 `Int` 的盒子。`newIORef`、`readIORef` 和 `writeIORef` 都是动作，`modifyIORef'` 则把一个函数应用到盒子的内容上。盒子本身是一个普通的值：它可以到处传递，可以存进记录，也可以被 lambda 捕获，回调就是这样拿到 `var` 给不了它的状态的。当状态需要比一次函数调用活得更久，或者要在程序的几个部分之间共享时，就使用 `IORef`。如果只是在一个函数内部累计一个总数，`var` 更简单，而且函数仍然是纯的。另外，`try` 的块被异常打断之后，后面的代码要想看到块此前做了什么，靠的也是 `IORef`。
 
 ### 线程与事务
 
@@ -1933,7 +2024,7 @@ False
 
 `MVar` 是一个要么空、要么满的盒子，从空盒子里取东西会一直等到另一个线程把它装满。每个线程完成后把自己的编号放进 `done`，而 `main` 取四次：这是等待线程结束的最简单的办法。
 
-请注意出现在一个并非 `IO` 的函数里的 `return pure(False)`。第 7 章的规则是通用的：`return` 带着给定的结果离开函数，而 `transfer` 的结果是一个事务。
+请注意出现在一个并非 `IO` 的函数里的 `return pure(False)`。第 7 章的规则是通用的：`return` 带着给定的结果离开函数，而 `transfer` 的结果是一个事务。`try` 语句则不是这样通用的：它只用于 `IO`。事务有 `orElse`，第一个事务无法继续时，可以接着做另一个。
 
 ## 13. 工具
 
@@ -2145,7 +2236,7 @@ shape.curly:3:21: error: [GHC-39999]
 这个程序读取一个 Web 服务器的日志，每行一个请求，然后打印一张表格，列出各个路径及其统计数字。它用到了本教程讲过的大部分内容：数据类型和记录，用 `Either` 和 `let ... else` 做解析，一个实例，一个映射，纯函数中带变量的循环，以及一个在没有文件可读时退而使用内置数据的 `main`。
 
 ```curly
-import Control.Exception { IOException, try }
+import Control.Exception { IOException }
 import Data.List { isPrefixOf, sortOn }
 import Data.Map.Strict as Map { Map }
 import Text.Read { readMaybe }
@@ -2252,13 +2343,9 @@ let sample = """
   """
 
 fn main(): IO<()> {
-  let file <- try(readFile("access.log"))
-  let text <- match (file) {
-    Right(content) -> pure(content)
-    Left((_ : IOException)) -> {
-      putStrLn("no access.log here, using the built-in sample")
-      pure(sample)
-    }
+  let text <- try { readFile("access.log") } catch (_: IOException) {
+    putStrLn("no access.log here, using the built-in sample")
+    pure(sample)
   }
   let (requests, problems) = parseLog(text)
   mapM_(putStrLn, report(requests))
@@ -2318,6 +2405,9 @@ path           hits   failed     mean  slowest
 | `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | `a -b`、`a<b` | `a - b`、`a < b` | `syntax/prefix-minus-after-operand`、`syntax/angle-in-expression` |
 | `{` 单独占一行 | `{` 写在上一行的末尾 | `syntax/brace-on-new-line` |
+| `catch (e) { ... }` | `catch (e: IOException) { ... }` | `syntax/catch-type` |
+| `}` 之后另起一行写 `catch (...) {` | `} catch (...) {` | `syntax/clause-on-new-line` |
+| 在 `try { }` 里写 `total = ...` | `let v <- try { ... } catch ...`，然后 `total = v` | `syntax/outer-variable` |
 | `x: int` | `x: Int` | `lint/lowercase-type` |
 | 对二元组写 `(a, b) => ...` | `((a, b)) => ...` | 由 GHC 报告 |
 | `-- comment` | `// comment` | `lex/dash-comment` |
@@ -2331,7 +2421,8 @@ path           hits   failed     mean  slowest
 - 不能在 lambda 或尾随块中给 `var` 赋值，而且它的类型始终是第一个值的类型（第 7 章）。
 - 只有值被用到的循环才给出列表。在作为语句的循环里，`yield(x)` 是对同名函数的调用（第 7 章）。
 - 对两个记录类型共有的字段做更新 `{ ...r, name = x }` 是有歧义的（第 5 章）。
-- 值在被需要时才计算。纯值中的异常出现在这个值被使用的地方，`try` 需要借助 `evaluate` 才能捕获它（第 10 章）。
+- 值在被需要时才计算。纯值中的异常出现在这个值被使用的地方。`try` 的值在它内部只求值到最外层的构造器，所以列表中会失败的元素要到以后才失败；函数 `try` 连这一步也需要借助 `evaluate`（第 10 章）。
+- `catch (e: SomeException)` 捕获一切异常，包括从外部停止线程用的那种异常。请写明你预期的类型（第 10 章）。
 - `x |> f(a)` 把 `x` 放在最后：`n |> div(2)` 就是 `div(2, n)`（第 3 章）。
 - `#{x}` 就是 `show(x)`，仅此而已：数值 0.01 显示为 `1.0e-2`，列表或 `Just` 里的字符串仍然带着引号（第 2 章）。
 - 没有 `i++`。`++` 连接两个列表，写在行尾时它会把下一行当作自己的右操作数。

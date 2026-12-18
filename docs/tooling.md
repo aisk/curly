@@ -300,6 +300,9 @@ The style:
   comprehension in front of the `|` and behind every comma after it. A line
   is only broken where the break cannot end a statement: an operator or an
   arrow goes to the start of the new line and an opening bracket never does.
+  A line is never broken in front of the `catch` or the `finally` of a
+  `try`, where the word would become the name of a function; a `try` that
+  is too wide is broken inside its blocks.
 - The guards of an alternative that follow the first one on lines of their
   own stand under it.
 - Trailing commas are not added. One that is followed by a line break is
@@ -682,7 +685,8 @@ looks like this (the two long pragmas are shortened):
   functions that stand at the end of the file, each with its signature and an
   `INLINE` pragma: `curly'for`, `curly'while`, `curly'join`, `curly'set`,
   `curly'var` and, for a loop whose list is used, `curly'yield` and
-  `curly'collect`. Only those a file uses are there. Where the translation needs something from a
+  `curly'collect`; for a `try` with `catch` clauses, `curly'try` and
+  `curly'catch`. Only those a file uses are there. Where the translation needs something from a
   library it imports it under the alias `Curly`. Names that begin with
   `curly'` and that alias are curly's own.
 
@@ -794,6 +798,9 @@ syntax error.
 | L28 | `bind-mark-let` | info | `let x = e?`, with a variable on the left: it is `let x <- e`, and `<-` is the notation for naming the whole result of an action |
 | L29 | `bind-mark-pattern` | warning | `let Just(x) = e?`, with a pattern that can fail and no `else`: the pattern is checked where its names are used, as in every `let p = …`; `let Just(x) <- e` stops the block, and `else { … }` says what to do |
 | L30 | `show-insert-string` | warning | `#{e}` where `e` is a string literal, a character literal, a string with insertions, a call of `show`, or a name that the function declares as a `String`, a `Text` or a `Char`: it would be shown with its quotes, a string is inserted with `${e}`. GHC reports the same from the types; this rule also sees a `Text` in a project without `overloaded-strings` |
+| L31 | `clause-on-new-line` | warning | a statement that is a call of `catch` or `finally` with a trailing block, directly behind a statement `try { … }`: two calls of the functions of these names, not a `try` with a clause, which begins on the line of the `}`, `} catch (e: T) {` |
+| L32 | `unreachable-catch` | warning | a `catch` clause that is never reached: one behind `catch (e: SomeException)`, or a second clause for the type of a clause above it whose pattern takes every exception of that type |
+| L33 | `catch-all` | info | `catch (e: SomeException)` whose clause neither throws again nor leaves: it also catches the exceptions that stop a thread from outside |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression, a definition or an assignment: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-` or `!` on a new line: not a binary operator |
 
@@ -867,7 +874,7 @@ comments and editor integrations should rely on. They fall into families:
 | Family | Reported by | Examples |
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/string-gap` (a `\` at the end of a line of a `"""` string without the `\` that ends the gap), `lex/cpp-directive`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/interpolation-format` (`${x:5.2f}`, `#{n: Int}`: an insertion takes no format), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), the rules for a `?` that takes the result of an action where it cannot: `syntax/bind-mark-short-circuit` (behind `&&` or `\|\|`), `syntax/bind-mark-branch` (in a branch of an `if` or a `match` inside an expression), `syntax/bind-mark-condition` (in a later condition, or in a guard), `syntax/bind-mark-comprehension`, `syntax/bind-mark-whole` (`e?` as a whole statement, result or body), `syntax/bind-mark-outside-block` (in a `let` that is not in a block, in a quotation or a splice), `syntax/bind-mark-operand` (behind a trailing block, a record construction or a loop without parentheses), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop) |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/interpolation-format` (`${x:5.2f}`, `#{n: Int}`: an insertion takes no format), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), the rules for a `?` that takes the result of an action where it cannot: `syntax/bind-mark-short-circuit` (behind `&&` or `\|\|`), `syntax/bind-mark-branch` (in a branch of an `if` or a `match` inside an expression), `syntax/bind-mark-condition` (in a later condition, or in a guard), `syntax/bind-mark-comprehension`, `syntax/bind-mark-whole` (`e?` as a whole statement, result or body), `syntax/bind-mark-outside-block` (in a `let` that is not in a block, in a quotation or a splice), `syntax/bind-mark-operand` (behind a trailing block, a record construction or a loop without parentheses), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop), the rules of a `try`: `syntax/catch-type` (`catch (e)` without a type), `syntax/clause-on-new-line` (a `catch` or `finally` at the start of a line behind a `try`), `syntax/try-clause-order` (a `catch` behind `finally`, a second `finally`), `syntax/try-block-parameters`, `syntax/try-operand` (an operator, a call or a field behind the last block), `syntax/finally-leaves` (`return`, `break`, `continue` or `yield` in a `finally` block), `syntax/finally-variable` (a `finally` block that reads a variable a clause assigns to), `syntax/yield-in-try` (a `yield` in the block of a `try` for a loop around it); an assignment in the block of a `try` to a variable from outside is `syntax/outer-variable` |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
@@ -958,6 +965,9 @@ The hints, by their identifiers:
 | `hint/yield-name` | `yield` is not in scope: it is the statement only in the body of a loop whose list is used, and the hint says which of the three it is: a loop that is a statement, a function inside the loop, or no loop |
 | `hint/loop-list` | a list where an action is expected, at a loop whose body runs no action: the loop is the list itself, and the action is `pure(for (…) { … })` |
 | `hint/loop-action` | a mismatch at a loop whose list is used and whose body runs actions, where no action is expected: the loop is an action that gives its list |
+| `hint/try-monad` | a mismatch between `IO` and another type at a `try`, or at a statement of its blocks that is an action of another monad: the statement works in `IO`; run the `IO` part as one action with `lift(try { … } catch (e: T) { … })`, or use the functions of the library that knows the monad |
+| `hint/catch-exception` | no `Exception` instance at a `catch` clause: `instance Exception<T>` makes the type one of exceptions |
+| `hint/try-value` | a mismatch between two `IO` types at the last statement of the block of a `try` or of a clause: they give the value of the `try` and end with actions of one type; a clause without a value leaves or throws |
 | `hint/tuple-argument` | a call with several arguments of a function that takes one tuple, `f(1, 2)` for `f((1, 2))`, or the other way round; a constructor of one field with several arguments, `Just(1, 2)` |
 | `hint/trailing-return` | a mismatch at an `if` without `else` that has a `return` in it and stands in a trailing block or a lambda, or at the statements behind such an `if`: the `return` ends that block and not the function, which `for` and `if` as statements of the function do |
 | `hint/if-without-else` | a value as the block of an `if` without `else`, which is a statement and has no value |
@@ -1144,6 +1154,28 @@ where a number is expected) is reported at the `for` or `while` of the loop.
 In the text of a message, `curly'yield` is shown as a `yield` and
 `curly'collect` as the list of a loop.
 
+A `try` is written in the order of the source: the block, then every clause
+where its `catch` stands, then the `finally` block. A message about the
+`try` as a whole (an `IO` action where another monad is expected) is
+reported at the word `try`, a type that is no exception at the `catch` of
+its clause, and a value that does not fit the value of the `try` at the last
+statement of the block or the clause that gives it:
+
+```text
+src/Size.curly:6:63: error: [GHC-83865]
+    • Couldn't match type ‘()’ with ‘[Char]’
+      Expected: IO<String>
+        Actual: IO<()>
+    curly: the block of a `try` and its `catch` clauses give the value of the `try`, so they end with actions of one type; a clause that has no value to give leaves, with `return`, `continue` or `throwIO(e)`.
+  |
+6 |   let text <- try { readFile(path) } catch (_: IOException) { putStrLn("none") }
+  |                                                               ^^^^^^^^^^^^^^^
+```
+
+The items of the context that quote what stands around the blocks in the
+translation are left out, and `curly'try` and `curly'catch` are shown as a
+`try` and a `catch` clause.
+
 The result of an action that is taken with `?` has a name in the translation,
 `curly'b1`, `curly'b2` and so on, and a statement of its own in front of the
 statement of the source. A message about the action or about its result is
@@ -1225,7 +1257,9 @@ syntax tree; the first three work on files with syntax errors:
   `fn`s), the declarations of the module with its constructors, fields and
   methods, the names its imports list and their `as` aliases, and the
   keywords that can start a declaration or a statement there (`yield` only
-  in the body of a loop whose list is used). A name bound
+  in the body of a loop whose list is used; `catch` and `finally` behind the
+  `}` of the block of a `try` or of a `catch` clause, on its line). The
+  exception a `catch` clause names is a local name in its block. A name bound
   further down is not offered, a name bound twice is offered once. The
   place decides the kind: types behind a `:`, in a type argument and in a
   `where` constraint, constructors in a pattern, fields behind the dot of a
@@ -1631,7 +1665,13 @@ curly'join curly'k curly'f = curly'f curly'k
   `curly'join`, `curly'set`, `curly'var`, `curly'yield`, `curly'collect`;
   only those the module needs) stand at the end, each with its signature,
   its equation and its pragma on lines of their own, under a comment that
-  says what they are.
+  says what they are. Those of a `try`, `curly'try` and `curly'catch`, have
+  a comment of their own.
+- A `try` keeps the order of the source: `curly'try (Curly.fmap Curly.Right
+  (block) `curly'catch` (\(e :: T) -> Curly.Just (clause)))`, and behind it
+  `` `Curly.finally` (block) ``. Where a `return`, `break` or `continue` can
+  leave it, or statements follow it, its value is the action that goes on,
+  and `Curly.join` in front of it runs that action.
 - A loop whose list is used starts with `case [] of !curly'acc1 -> ...`:
   the list is a variable of the rounds, with a number of its own for every
   such loop of the file. `yield e` is `case curly'yield curly'acc1 (e) of

@@ -9,6 +9,7 @@
   (match_arm)
   (list_comprehension)
   (for_expression)
+  (catch_clause)
   (class_declaration)
   (instance_declaration)
 ] @local.scope
@@ -35,6 +36,9 @@
   name: (identifier) @local.definition.var)
 
 (binding
+  pattern: (identifier) @local.definition.var)
+
+(catch_clause
   pattern: (identifier) @local.definition.var)
 
 (type_parameter

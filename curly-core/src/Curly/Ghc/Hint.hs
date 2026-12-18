@@ -142,6 +142,9 @@ rules =
   , ("hint/yield-name", yieldName)
   , ("hint/loop-list", loopList)
   , ("hint/loop-action", loopAction)
+  , ("hint/try-monad", tryMonad)
+  , ("hint/catch-exception", catchException)
+  , ("hint/try-value", tryValue)
   , ("hint/tuple-argument", tupleArgument)
   , ("hint/trailing-return", trailingReturn)
   , ("hint/if-without-else", ifWithoutElse)
@@ -904,6 +907,69 @@ importConstructors s = do
     [ "in an import list `", name, "` is the type alone. Its constructors and fields come with `", name, "(..)`: `import M { "
     , name, "(..) }`; single ones are named in the parentheses." ])
 
+-- The statement of a block of a `try` that begins at the site: one of its
+-- block, of a clause or of the `finally` block.  Also whether it is the
+-- last statement of that block, and the kind of what the block belongs to.
+tryStatementAt :: Site -> Maybe (Node, Bool, NodeKind)
+tryStatementAt s = listToMaybe
+  [ (st, fmap tokIndex (lastToken st) == fmap tokIndex (listToMaybe (reverse [t | c <- childNodes block, Just t <- [lastToken c]])), nodeKind parent)
+  | (st, block, parent) <- zip3 (sitePath s) (drop 1 (sitePath s)) (drop 2 (sitePath s))
+  , nodeKind block == KEBlock, nodeKind parent `elem` [KETry, KCatch, KFinally], startsAtSite s st ]
+
+-- A `try` in a block that is not an `IO` one: the mismatch is at the `try`,
+-- which is an `IO` action, or at a statement of its blocks that is an
+-- action of the other monad.
+tryMonad :: Site -> Maybe Text
+tryMonad s = do
+  Just (expected, actual) <- mismatch s
+  let io t = listToMaybe (topWords t) == Just "IO"
+      -- `StateT Int IO` of `StateT Int IO ()`
+      monad t = case topWords t of
+        ws@(_ : _ : _) -> Just (T.unwords (init ws))
+        _ -> Nothing
+      advice = " Run the `IO` part as one action, `lift(try { … } catch (e: T) { … })`, or use the functions of the library that knows this monad, `catch(action) { (e: T) => … }`."
+      atTry = do
+        tok <- siteToken s
+        node <- listToMaybe (sitePath s)
+        if nodeKind node == KETry && tokText tok == "try" && io actual && not (io expected) then Just () else Nothing
+        pure (T.concat
+          [ "a `try` is an `IO` action, and "
+          , case monad expected of
+              Just m -> "an action of `" <> curly m <> "` is expected here."
+              Nothing -> "a value of type `" <> curly expected <> "` is expected here."
+          , advice ])
+      inside = do
+        _ <- tryStatementAt s
+        if io expected && not (io actual) && isJust (monad actual) then Just () else Nothing
+        pure (T.concat
+          [ "`try … catch` works in `IO`: the statements of its blocks are `IO` actions, and this one is an action of another kind (`"
+          , curly actual, "`).", advice ])
+  atTry <|> inside
+
+-- A `catch` clause for a type that is no exception.
+catchException :: Site -> Maybe Text
+catchException s = do
+  tok <- siteToken s
+  node <- listToMaybe (sitePath s)
+  if nodeKind node == KCatch && tokText tok == "catch" && says "No instance for" s then Just () else Nothing
+  -- ‘Exception Oops’, and `(Exception Oops)` before GHC 9.6
+  ty <- listToMaybe
+    [ T.strip (if bracketed then fromMaybe line (T.stripSuffix ")" line) else T.takeWhile (`notElem` ("’'" :: String)) line)
+    | (before, found) <- [T.breakOn "Exception " (message s)], not (T.null found)
+    , let line = T.strip (T.takeWhile (/= '\n') (T.drop 10 found))
+    , let bracketed = not (T.any (`elem` ("‘`" :: String)) (T.takeWhileEnd (/= '\n') before)) ]
+  pure ("`" <> curly ty <> "` is not a type of exceptions: `instance Exception<" <> curly ty <> ">` makes it one (it needs `Show`).")
+
+-- The value of the block of a `try` and that of a clause are of different
+-- types.
+tryValue :: Site -> Maybe Text
+tryValue s = do
+  Just (expected, actual) <- mismatch s
+  (_, final, part) <- tryStatementAt s
+  let io t = listToMaybe (topWords t) == Just "IO"
+  if final && io expected && io actual && part /= KFinally then Just () else Nothing
+  pure "the block of a `try` and its `catch` clauses give the value of the `try`, so they end with actions of one type; a clause that has no value to give leaves, with `return`, `continue` or `throwIO(e)`."
+
 -- An action whose result is not used, as a statement.
 unusedResult :: Site -> Maybe Text
 unusedResult s = do
@@ -1076,6 +1142,7 @@ ambiguousField s = do
 blockValue :: Site -> Maybe Text
 blockValue s = do
   Just (expected, actual) <- mismatch s
+  if isJust (tryMonad s) then Nothing else Just ()
   if wraps actual expected && not (any unknown (T.words expected)) then Just () else Nothing
   statement <- listToMaybe
     [ st
@@ -1085,7 +1152,7 @@ blockValue s = do
     , not (nodeKind parent == KEIf && not (any (tokIsKw "else") (childTokens parent)))
     , length (childNodes block) > 1
     , fmap tokIndex (lastToken st) == fmap tokIndex (listToMaybe (reverse [t | c <- childNodes block, Just t <- [lastToken c]])) ]
-  if nodeKind statement `elem` [KEReturn, KEIf, KEMatch, KEFor, KEWhile] then Nothing else Just ()
+  if nodeKind statement `elem` [KEReturn, KEIf, KEMatch, KEFor, KEWhile, KETry] then Nothing else Just ()
   pure (T.concat
     [ "this block has statements, so it is an action, and its last statement has to be one too: `pure("
     , text statement, ")` is the action that gives the value `", text statement, "`." ])
@@ -1128,7 +1195,7 @@ pureStatement s = do
     | (st, block) <- zip (sitePath s) (drop 1 (sitePath s))
     , nodeKind block == KEBlock, startsAtSite s st
     , fmap tokIndex (lastToken st) /= fmap tokIndex (listToMaybe (reverse [t | c <- childNodes block, Just t <- [lastToken c]])) ]
-  if nodeKind statement `elem` [KDLet, KDFn, KSBind, KSVar, KSAssign, KSLetElse, KSYield, KEReturn, KEFor, KEWhile] then Nothing else Just ()
+  if nodeKind statement `elem` [KDLet, KDFn, KSBind, KSVar, KSAssign, KSLetElse, KSYield, KEReturn, KEFor, KEWhile, KETry] then Nothing else Just ()
   pure (T.concat
     [ "a statement that is only an expression is an action that the block runs, which makes the block an action; the type `"
     , expected, "` expected here is not one. In a function that is not an action a block consists of definitions (`let`), "
