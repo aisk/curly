@@ -31,6 +31,8 @@
 -- [@L23 return-last@]            @return e@ as the last statement of a function
 -- [@L24 lowercase-type@]         @x: int@: a type variable with the name of a well-known type
 -- [@L25 literal-guard@]          @0 | 1 -> e@: a guard that is a literal
+-- [@L26 loop-without-yield@]     a loop whose list is used and whose body has no @yield@
+-- [@L27 loop-as-comprehension@]  (info) a @for@ whose body is one @yield@
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 --
@@ -69,7 +71,7 @@ import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (isPlain)
+import Curly.Control (Effects (..), blockStatements, effects, isPlain)
 import Curly.Cst hiding (freeUses)
 import Curly.Diagnostic
 import Curly.Parser
@@ -113,6 +115,8 @@ lintRules =
   , LintRule "L23" "return-last" SevWarning "return at the end of a function does nothing: write the value"
   , LintRule "L24" "lowercase-type" SevWarning "x: int has a type variable, the type is Int"
   , LintRule "L25" "literal-guard" SevWarning "0 | 1 -> e has the guard 1; several patterns are 0, 1 -> e"
+  , LintRule "L26" "loop-without-yield" SevWarning "a loop whose list is used yields nothing: the list is empty"
+  , LintRule "L27" "loop-as-comprehension" SevInfo "a for whose body is one yield is a list comprehension"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   ]
@@ -335,7 +339,39 @@ localRules ctx n = case nodeKind n of
   KTVar -> lowercaseType n
   KGuardAlt -> literalGuard n
   KDeclBody -> newlineStatements n
+  KECollect -> loopWithoutYield n ++ loopAsComprehension n
   _ -> []
+
+-- The statements of the body of a collecting loop.
+collectedBody :: Node -> [Node]
+collectedBody c = [s | l <- childNodes c, b <- drop 1 (childNodes l), nodeKind b == KEBlock, s <- blockStatements b]
+
+-- L26: a loop that stands where its list is used, and nothing in its body
+-- yields.
+loopWithoutYield :: Node -> [Finding]
+loopWithoutYield c =
+  [ Finding "loop-without-yield" (tokSpan t)
+      ("the value of this loop is the list of what its body yields, and no `yield` in the body belongs to it: the list is always empty. "
+        <> "A value is added with `yield e`; a loop that is only run for what it does is a statement of its own, and not the right side of a `let` or an argument")
+  | not (any ((== KError) . nodeKind) (universe c))
+  , body@(_ : _) <- [collectedBody c]
+  , not (efYields (effects body))
+  , Just t <- [firstToken c] ]
+
+-- L27: @for (quals) { yield e }@ is @[e | quals]@.
+loopAsComprehension :: Node -> [Finding]
+loopAsComprehension c =
+  [ Finding "loop-as-comprehension" (tokSpan t)
+      ("a `for` whose body is one `yield` is a list comprehension, "
+        <> (if T.length comprehension <= 72 then "`" <> comprehension <> "`" else "`[e | let x <- xs, …]`")
+        <> ": a loop is for a body with statements, and builds its whole list before it gives it")
+  | [l] <- [childNodes c], nodeKind l == KEFor
+  , not (any ((== KError) . nodeKind) (universe c))
+  , [y] <- [collectedBody c], nodeKind y == KSYield
+  , [e] <- [childNodes y]
+  , Just cond <- [firstOfKind KECond l]
+  , let comprehension = "[" <> nodeText e <> " | " <> T.intercalate ", " (map nodeText (childNodes cond)) <> "]"
+  , Just t <- [firstToken c] ]
 
 -- L2: a statement @let x = ident()@.
 letCallUnit :: Node -> [Finding]
@@ -474,7 +510,7 @@ pureBlockStatement fn =
   ]
   ++
   [ Finding "pure-block-statement" (spanOf stmt)
-      ("the result type `" <> nodeText ty <> "` does not look like the type of an action, and in a function that is not an action the body of a loop consists of definitions, assignments, `if` and jumps: this expression has nothing it could do")
+      ("the result type `" <> nodeText ty <> "` does not look like the type of an action, and in a function that is not an action the body of a loop consists of definitions, assignments, `if`, jumps and `yield`: this expression has nothing it could do")
   | Just ann <- [firstOfKind KTypeAnn fn]
   , (ty : _) <- [[c | c <- childNodes ann, isTypeKind (nodeKind c)]]
   , not (applied ty)
@@ -644,7 +680,7 @@ newlineStatements container = go Nothing False (nodeChildren container)
       | otherwise = []
     suspicious p t
       | isExprKind (nodeKind p) && nodeKind p `notElem` [KError, KEFor, KEWhile] = True
-      | nodeKind p `elem` [KSBind, KSLetElse] = True
+      | nodeKind p `elem` [KSBind, KSLetElse, KSYield] = True
       | isDeclStmtKind (nodeKind p) || nodeKind p `elem` [KSVar, KSAssign] = posCol (spanStart (tokSpan t)) > startCol p
       | otherwise = False
 

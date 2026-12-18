@@ -249,7 +249,9 @@ own mode parses cur trail = nubBy ((==) `on` ownLabel) $ case mode of
   where
     pick classes = [o | parsed <- parses, (c, o) <- globals cur parsed, c `elem` classes]
     topLevel = all (\n -> nodeKind n `elem` [KModule, KError, KName, KDFn, KDLet]) trail && length trail <= 3
-    keywords = [Own k kKeyword Keyword | k <- if topLevel then declarationKeywords else statementKeywords]
+    keywords = [Own k kKeyword Keyword | k <- if topLevel then declarationKeywords else statementKeywords ++ ["yield" | collecting]]
+    -- `yield` is a statement of the body of a loop whose list is used
+    collecting = any ((== KECollect) . nodeKind) trail
 
 declarationKeywords, statementKeywords :: [Text]
 declarationKeywords = ["fn", "let", "data", "newtype", "type", "class", "instance", "import", "export"]

@@ -32,6 +32,7 @@ import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
+import Curly.Control (loopRunsActions)
 import Curly.Cst
 import Curly.Ghc.Output
 import Curly.Ghc.Rewrite (curlyType)
@@ -102,11 +103,14 @@ mismatch :: Site -> Maybe (Maybe (Text, Text))
 mismatch s
   | not (says "Couldn't match" s) = Nothing
   | Just e <- labelled "Expected:", Just a <- labelled "Actual:" = Just (Just (e, a))
+  -- long types: `Couldn't match expected type: a` and `with actual type: b` on two lines
+  | Just e <- after "expected type:", Just a <- after "with actual type:" = Just (Just (e, a))
   | (_, rest) <- T.breakOn "expected type" m, not (T.null rest), (e : a : _) <- quoted rest = Just (Just (e, a))
   | otherwise = Just Nothing
   where
     m = message s
     labelled l = listToMaybe [T.strip r | line <- T.lines m, Just r <- [T.stripPrefix l (T.strip line)]]
+    after l = listToMaybe [T.strip (T.drop (T.length l) r) | line <- T.lines m, let r = snd (T.breakOn l line), not (T.null r)]
 
 -- ---------------------------------------------------------------------------
 -- The rules
@@ -131,6 +135,9 @@ rules =
   , ("hint/return-value", returnValue)
   , ("hint/single-quotes", singleQuotes)
   , ("hint/for-collection", forCollection)
+  , ("hint/yield-name", yieldName)
+  , ("hint/loop-list", loopList)
+  , ("hint/loop-action", loopAction)
   , ("hint/tuple-argument", tupleArgument)
   , ("hint/trailing-return", trailingReturn)
   , ("hint/if-without-else", ifWithoutElse)
@@ -649,6 +656,53 @@ forCollection s = do
     , if actual `elem` ["Int", "Integer", "Word"] then " The numbers up to it are `[1 .. " <> text source <> "]`." else ""
     , if actual `elem` ["Text", "T.Text", "Data.Text.Text"] then " The characters of a `Text` are `unpack(" <> text source <> ")` from Data.Text." else "" ])
 
+-- `yield` where it is a name and not the statement: in a loop that is a
+-- statement, in a function inside a loop, or without a loop.
+yieldName :: Site -> Maybe Text
+yieldName s = do
+  tok <- siteToken s
+  if (hasCode 88464 s || says "not in scope" s) && tokKind tok == TkVarId && tokText tok == "yield" then Just () else Nothing
+  let around = zip (sitePath s) (map (Just . nodeKind) (drop 1 (sitePath s)) ++ [Nothing])
+      isLoop = (`elem` [KEFor, KEWhile]) . nodeKind
+      isFunction = (`elem` [KELambda, KETrailing, KDFn, KEMatchLambda]) . nodeKind
+      collects = any ((== KECollect) . nodeKind) (sitePath s)
+      name = "; `yield` is an ordinary name here, and nothing defines it."
+  pure $ case [(n, parent) | (n, parent) <- around, isLoop n || isFunction n] of
+    ((n, parent) : _)
+      | isLoop n, parent /= Just KECollect ->
+          "this loop is a statement, and a loop gives the list of what it yields only where its value is used: give the loop a name, `let ys = "
+            <> T.takeWhile (/= ' ') (text n) <> " (…) { … }`" <> name
+      | isFunction n, collects ->
+          "`yield` belongs to the loop, and this is another function: use `for` and `if` in the place of `forM_` and `when`" <> name
+    _ | collects -> "the statement is `yield e`, with the value behind it on the same line; anywhere else `yield` is an ordinary name, and nothing defines it here."
+      | otherwise -> "`yield` is a statement of the body of a loop whose value is used, `let ys = for (let x <- xs) { yield f(x) }`" <> name
+
+-- The collecting loop that starts at the site.
+loopAtSite :: Site -> Maybe Node
+loopAtSite s = find (\n -> nodeKind n == KECollect && startsAtSite s n) (sitePath s)
+
+-- A loop that runs no action where an action is expected.
+loopList :: Site -> Maybe Text
+loopList s = do
+  Just (expected, actual) <- mismatch s
+  loop <- loopAtSite s
+  if not (loopRunsActions loop) && wraps actual expected then Just () else Nothing
+  pure (T.concat
+    [ "the body of this loop runs no action, so the value of the loop is the list itself, `", actual
+    , "`. The action that gives the list is `pure(", T.takeWhile (/= ' ') (text loop), " (…) { … })`." ])
+
+-- A loop that runs actions where its list is expected.
+loopAction :: Site -> Maybe Text
+loopAction s = do
+  Just (expected, actual) <- mismatch s
+  loop <- loopAtSite s
+  if loopRunsActions loop && (actual == "[" <> expected <> "]" || unknownHead actual && not (unknownHead expected))
+    then Just () else Nothing
+  pure (T.concat
+    [ "a statement of the body of this loop is an expression or a `let … <-`: an action, which the loop runs. "
+    , "So the loop is an action that gives its list, and no action is expected here. "
+    , "In a loop whose value is the list itself the body consists of definitions (`let`), assignments, jumps and `yield`." ])
+
 -- | A type GHC does not know the head of: @t0 Int@, @m0 ()@.
 unknownHead :: Text -> Bool
 unknownHead t = case topWords t of
@@ -943,7 +997,7 @@ pureBlock s = do
     | (st, block) <- zip (sitePath s) (drop 1 (sitePath s))
     , nodeKind block == KEBlock, startsAtSite s st
     , fmap tokIndex (lastToken st) /= fmap tokIndex (listToMaybe (reverse [t | c <- childNodes block, Just t <- [lastToken c]])) ]
-  if nodeKind statement `elem` [KDLet, KDFn, KSBind, KSVar, KSAssign, KSLetElse, KEReturn, KEFor, KEWhile] then Nothing else Just ()
+  if nodeKind statement `elem` [KDLet, KDFn, KSBind, KSVar, KSAssign, KSLetElse, KSYield, KEReturn, KEFor, KEWhile] then Nothing else Just ()
   pure (T.concat
     [ "a statement that is only an expression is an action that the block runs, which makes the block an action; the type `"
     , expected, "` expected here is not one. In a function that is not an action a block consists of definitions (`let`), "

@@ -288,6 +288,12 @@ What the tree does not get right, or only roughly:
   `for` are keywords where a statement or an expression can start: a
   function called `for` can be called, but a lambda `for => ...` or a
   statement `var => ...` is an error.
+- `yield e` is a `yield_statement` wherever a statement starts with the
+  word, a blank and the start of an expression on the same line. The
+  translator reads it so only in the body of a loop whose list is used: the
+  grammar has no such context, so `yield (a, b)` is a statement for it also
+  where it is a call of a function named `yield`, and `yield(x)` is a call
+  also where the translator reads the statement.
 - The grammar accepts more than the language: an empty block where a value
   is needed, a `where` clause or a missing body on any function, `export` in a block, a spread
   anywhere in a list. A string without its closing quote ends with its line

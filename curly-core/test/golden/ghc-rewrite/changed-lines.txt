@@ -338,6 +338,33 @@
   + • Couldn't match type: IO<String>
   - Actual: IO String
   + Actual: IO<String>
+==== LoopYieldName.9.12.4.txt
+  - Variable not in scope: yield :: Int -> IO a1
+  + Variable not in scope: yield : Int -> IO<a1>
+  - Variable not in scope: yield :: Int -> IO b0
+  + Variable not in scope: yield : Int -> IO<b0>
+  - Variable not in scope: yield :: Int -> IO ()
+  + Variable not in scope: yield : Int -> IO<()>
+  - Variable not in scope: yield :: IO a0
+  + Variable not in scope: yield : IO<a0>
+==== LoopYieldName.9.4.8.txt
+  - Variable not in scope: yield :: Int -> IO a1
+  + Variable not in scope: yield : Int -> IO<a1>
+  - Variable not in scope: yield :: Int -> IO b0
+  + Variable not in scope: yield : Int -> IO<b0>
+  - Variable not in scope: yield :: Int -> IO ()
+  + Variable not in scope: yield : Int -> IO<()>
+  - Variable not in scope: yield :: IO a0
+  + Variable not in scope: yield : IO<a0>
+==== LoopYieldName.9.6.6.txt
+  - Variable not in scope: yield :: Int -> IO a1
+  + Variable not in scope: yield : Int -> IO<a1>
+  - Variable not in scope: yield :: Int -> IO b0
+  + Variable not in scope: yield : Int -> IO<b0>
+  - Variable not in scope: yield :: Int -> IO ()
+  + Variable not in scope: yield : Int -> IO<()>
+  - Variable not in scope: yield :: IO a0
+  + Variable not in scope: yield : IO<a0>
 ==== Missing.9.12.4.txt
   - In a case alternative:
   + In a `match`:

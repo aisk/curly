@@ -55,3 +55,11 @@ export fn nested(n: Int): Int {
   for (let i <- [1..n], let j <- [1..i], i .&. j == 0) { s = s + j }
   s
 }
+
+export fn collected(n: Int): Int {
+  let ys = for (let i <- [1..n]) {
+    if (i .&. 3 == 0) { continue }
+    yield i + i
+  }
+  sum(ys)
+}

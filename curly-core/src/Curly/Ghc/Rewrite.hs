@@ -260,7 +260,8 @@ withoutTranslation place ls
 
     named l = selectors (unqualified (foldl (\t (name, what) -> T.replace ("‘" <> name <> "’") what (T.replace ("a use of ‘" <> name <> "’") what t)) l
       [ ("curly'for", "a `for` loop"), ("curly'while", "a `while` loop")
-      , ("curly'set", "an assignment"), ("curly'join", "the rest of the block"), ("curly'var", "a variable") ]))
+      , ("curly'set", "an assignment"), ("curly'join", "the rest of the block"), ("curly'var", "a variable")
+      , ("curly'yield", "a `yield`"), ("curly'collect", "the list of a loop") ]))
     unqualified t = case T.breakOn "Curly." t of
       (before, after)
         | T.null after -> t

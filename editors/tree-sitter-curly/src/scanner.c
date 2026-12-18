@@ -17,6 +17,8 @@
 //    on a continuation line.
 //  * Strings end at `"` or `"""`, and `${` opens an expression inside of them.
 //  * `[name|` opens a quasi-quote, whose text runs to `|]`.
+//  * `yield` where a statement starts is the keyword if a blank and the
+//    start of an expression follow it on its line; otherwise it is a name.
 //  * `/* */` comments nest.
 
 #include "tree_sitter/parser.h"
@@ -40,6 +42,7 @@ enum TokenType {
   STRING_END,
   QUASI_QUOTE_START,
   QUASI_QUOTE_BODY,
+  YIELD_KEYWORD,
   ERROR_SENTINEL,
 };
 
@@ -530,6 +533,32 @@ static bool scan_quasi_quote_body(TSLexer *lexer) {
 // ---------------------------------------------------------------------------
 // The scanner
 
+// `yield e`: the word, a blank, and what can start an expression on the same
+// line.  The token is the word; the position is on its first character.
+static bool scan_yield(TSLexer *lexer) {
+  const char *word = "yield";
+  for (unsigned i = 0; word[i] != 0; i++) {
+    if (lexer->lookahead != word[i]) return false;
+    advance(lexer);
+  }
+  if (is_ident_char(lexer->lookahead)) return false;
+  lexer->mark_end(lexer);
+  bool space = false;
+  while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+    space = true;
+    advance(lexer);
+  }
+  if (!space) return false;
+  int32_t c = lexer->lookahead;
+  if (c == '-') {
+    advance(lexer);
+    c = lexer->lookahead;
+  }
+  if (!opens_operand(c)) return false;
+  lexer->result_symbol = YIELD_KEYWORD;
+  return true;
+}
+
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   bool recovering = valid[ERROR_SENTINEL];
 
@@ -621,6 +650,8 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     lexer->result_symbol = LEADING_DOT;
     return true;
   }
+
+  if (c == 'y' && valid[YIELD_KEYWORD] && !(semicolon && newline)) return scan_yield(lexer);
 
   if (semicolon && newline) {
     if (c == '(' || c == '[' || c == '"' || !continues_statement(lexer)) {

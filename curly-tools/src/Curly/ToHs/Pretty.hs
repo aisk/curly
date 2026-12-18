@@ -256,12 +256,18 @@ blank was a b
 
 -- | The comment in front of the functions that the translation of loops,
 -- @return@ and assignments adds to a module.
-helperNote :: Text
-helperNote = T.intercalate "\n"
+-- A module with a loop whose value is used has a paragraph about its list.
+helperNote :: Bool -> Text
+helperNote collects = T.intercalate "\n" $
   [ "-- What `for`, `while`, `var`, assignments and statements that leave are"
   , "-- translated to.  A variable is a new binding of the same name every time"
   , "-- it is assigned to; what follows a statement that can leave is a function"
   , "-- (curly'k...), and so is the next round of a loop (curly'next...)." ]
+  ++ [ l | collects, l <-
+       [ "--"
+       , "-- The list of a loop whose value is used (curly'acc...) is such a variable:"
+       , "-- `yield` puts a value in front of it, and the end of the loop turns the"
+       , "-- list round." ] ]
 
 data Frame = Frame
   { fIndent :: !Int    -- ^ the column of the items of the block
@@ -427,7 +433,7 @@ step s st i
           st1 = case stPending st of
             NewItem
               | helperSignature, not (afterHelper i) ->
-                  newline False base (write helperNote (newline True base st))
+                  newline False base (write (helperNote collects) (newline True base st))
               | helperSignature -> newline True base st
               | otherwise -> newline (blankBefore i) base st
             Inline | stBreak st -> newline False base st
@@ -458,6 +464,7 @@ step s st i
             && (maybe False (isSpecial ")") prev || any helperName (takeWhile (not . isArrow) [toks ! k | k <- [i + 2 .. snd (bounds toks)]]))
           helperName u = hsKind u == HsVarId && any (`T.isPrefixOf` hsText u) ["curly'k", "curly'next"]
           isArrow u = hsKind u == HsReservedOp && hsText u == "->"
+          collects = any (\k -> hsText (toks ! k) == "curly'collect") [lo .. hi] where (lo, hi) = bounds toks
           isKeyword w u = hsKind u == HsKeyword && hsText u == w
           -- the signature of a function the translation adds, at the end of the module
           helperSignature = base == 0 && hsKind t == HsVarId && "curly'" `T.isPrefixOf` hsText t

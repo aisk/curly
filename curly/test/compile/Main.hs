@@ -147,7 +147,7 @@ data Fidelity = Fidelity
 notCopied :: [Text]
 notCopied =
   [ "export", "opaque", "inline", "noinline", "role", "nominal"
-  , "var", "for", "break", "continue" ]
+  , "var", "for", "break", "continue", "yield" ]
 
 -- | Single tokens that are not copied: the parameter names of class methods
 -- and foreign functions, whose signature has only the types; the text of an

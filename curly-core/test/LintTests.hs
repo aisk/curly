@@ -290,6 +290,37 @@ ruleCases =
       , "let v = match (x) { 0, 1 -> 1; _ -> 3 }\n"
       , "let v = match (x) { n | True -> 1 }\n"
       ]
+  , RuleCase "loop-without-yield"
+      [ (block ["let ys <- for (let x <- xs) { print(x) }", "pure(ys)"], [(2, 13)])
+      , (block ["var ys = while (c) { if (c) { break } }", "pure(ys)"], [(2, 12)])
+      , ("fn f(xs) = g(for (let x <- xs) { h(x) })\n", [(1, 14)])
+        -- the `yield` of a loop inside belongs to that loop
+      , ("fn f(xs) = for (let x <- xs) {\n  let ys = for (let y <- x) { yield y }\n  g(ys)\n}\n", [(1, 12)])
+        -- a call of a function with that name
+      , ("fn f(xs) = for (let x <- xs) { `yield`(x) }\n", [(1, 12)])
+      ]
+      [ block ["let ys <- for (let x <- xs) { print(x); yield x }", "pure(ys)"]
+        -- through a branch and a loop that is a statement
+      , "fn f(xs) = for (let x <- xs) { while (c) { if (x) { yield x } } }\n"
+        -- a loop that is a statement
+      , block ["for (let x <- xs) { print(x) }"]
+      , "fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { g(x) }\n  _ -> g(xs)\n}\n"
+      ]
+  , RuleCase "loop-as-comprehension"
+      [ ("fn f(xs) = for (let x <- xs, x > 0) { yield x * x }\n", [(1, 12)])
+      , (block ["let ys = for (let x <- xs) { yield x }", "pure(ys)"], [(2, 12)])
+      , ("fn f(xs) = g(for (let (a, b) <- xs, let c = a + b) { yield c })\n", [(1, 14)])
+      ]
+      [ "fn f(xs) = [x * x | let x <- xs, x > 0]\n"
+        -- a body with statements
+      , "fn f(xs) = for (let x <- xs) { if (x > 0) { yield x * x } }\n"
+      , "fn f(xs) = for (let x <- xs) { yield x; yield x }\n"
+      , "fn f(xs) = for (let x <- xs) { let y = x * x; yield y }\n"
+        -- a `while` has no generator
+      , "fn f(xs) = while (c) { yield 1 }\n"
+        -- a loop that is a statement, with a function called `yield`
+      , block ["for (let x <- xs) { yield(x) }"]
+      ]
   , RuleCase "newline-open-paren"
       [ (block ["foo(1)", "(a, b)"], [(3, 3)])
       , (block ["let x <- get", "(put)(x)"], [(3, 3)])
@@ -348,7 +379,8 @@ lintTests examples programs = testGroup "lint"
         , ("L19", "curried-call", SevInfo), ("L20", "piped-division", SevWarning)
         , ("L21", "comparison-as-type-arguments", SevWarning)
         , ("L22", "return-nothing", SevWarning), ("L23", "return-last", SevWarning)
-        , ("L24", "lowercase-type", SevWarning), ("L25", "literal-guard", SevWarning) ]
+        , ("L24", "lowercase-type", SevWarning), ("L25", "literal-guard", SevWarning)
+        , ("L26", "loop-without-yield", SevWarning), ("L27", "loop-as-comprehension", SevInfo) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

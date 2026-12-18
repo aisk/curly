@@ -565,3 +565,198 @@ fn f(c, m) {
               (identifier)
               (arguments
                 (identifier)))))))))
+
+================================================================================
+yield
+================================================================================
+
+fn squares(xs: [Int]): [Int] = for (let x <- xs, x > 0) { yield x * x }
+fn spread(xs: [Int]): IO<[(Int, Int)]> {
+  let ys <- for (let x <- xs) {
+    if (x == 0) { continue }
+    print(x)
+    yield (x, 1)
+    yield -x |> pair(0)
+    if (even(x)) yield (x, 2) else yield (x, 3)
+    match (x) { 1 -> yield (1, 1); _ -> { } }
+  }
+  pure(ys)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (list_type
+          (type_identifier))))
+    (list_type
+      (type_identifier))
+    (for_expression
+      (condition
+        (binding
+          (identifier)
+          (identifier))
+        (infix_expression
+          (identifier)
+          (operator)
+          (integer)))
+      (block
+        (yield_statement
+          (infix_expression
+            (identifier)
+            (operator)
+            (identifier))))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (list_type
+          (type_identifier))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (list_type
+          (tuple_type
+            (type_identifier)
+            (type_identifier)))))
+    (block
+      (bind_statement
+        (identifier)
+        (for_expression
+          (condition
+            (binding
+              (identifier)
+              (identifier)))
+          (block
+            (if_expression
+              (condition
+                (infix_expression
+                  (identifier)
+                  (operator)
+                  (integer)))
+              (block
+                (identifier)))
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))
+            (yield_statement
+              (tuple_expression
+                (identifier)
+                (integer)))
+            (yield_statement
+              (infix_expression
+                (negation
+                  (identifier))
+                (operator)
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (integer)))))
+            (if_expression
+              (condition
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier))))
+              (yield_statement
+                (tuple_expression
+                  (identifier)
+                  (integer)))
+              (yield_statement
+                (tuple_expression
+                  (identifier)
+                  (integer))))
+            (match_expression
+              (match_subjects
+                (identifier))
+              (match_body
+                (match_arm
+                  (integer)
+                  (yield_statement
+                    (tuple_expression
+                      (integer)
+                      (integer))))
+                (match_arm
+                  (wildcard)
+                  (block)))))))
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier))))))
+
+================================================================================
+`yield` as an ordinary name
+================================================================================
+
+import Conduit { yield }
+fn yield(x: Int): IO<()> = print(x)
+fn emit(xs: [Int]): IO<()> {
+  for (let x <- xs) {
+    yield(x)
+    `yield`(x)
+    let y = yield
+    y(x)
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (import_declaration
+    (module_name)
+    (entity_list
+      (entity
+        (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (list_type
+          (type_identifier))))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (block
+      (for_expression
+        (condition
+          (binding
+            (identifier)
+            (identifier)))
+        (block
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))
+          (call_expression
+            (escaped_identifier)
+            (arguments
+              (identifier)))
+          (let_declaration
+            (identifier)
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier))))))))

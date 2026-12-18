@@ -192,14 +192,17 @@ is a name. `M.x` is a qualified name.
 The keywords are
 
 ```text
-case class data default deriving do else fn for foreign forall if import in infix infixl infixr
+case class data default deriving do else fn foreign forall if import in infix infixl infixr
 instance let match module newtype of pattern return then type where while
 ```
 
 Some of them (`case`, `do`, `of`, `then`, `in`) have no use in curly and are
 reserved because Haskell reserves them. `as`, `break`, `continue`, `export`,
-`family`, `hiding`, `opaque`, `stock`, `var`, `via` and the like are special
-only in their own places and are ordinary names elsewhere.
+`family`, `for`, `hiding`, `opaque`, `stock`, `var`, `via`, `yield` and the
+like are special only in their own places and are ordinary names elsewhere:
+`for` in front of `(let … <- …)`, `yield` in front of a value in the body of
+a loop whose list is used. A function called `for` or `yield` is called like
+any other, `for(xs, f)`, `yield(x)`.
 
 A Haskell name that is a keyword of curly but not of Haskell goes between
 backticks: `` `match`(re, s) ``, `` import Text.Regex { `match` } ``.
@@ -475,7 +478,7 @@ area w h =
 | `let p <- e` | run the action `e` and take its result apart |
 | `let p = e`, `fn f(x) = e` | local definitions |
 | `let p = e else { ... }`, `var x = e`, `x = e` | see [Control flow](#control-flow) |
-| `return e`, `break`, `continue`, `for`, `while`, `if` without `else` | see [Control flow](#control-flow) |
+| `return e`, `break`, `continue`, `for`, `while`, `if` without `else`, `yield e` | see [Control flow](#control-flow) |
 | `e` | run the action `e` |
 
 Definitions next to each other can refer to each other in any order.
@@ -495,8 +498,9 @@ its type.
 The Haskell in this section is simplified. The translator writes the same
 thing with small helper functions, which it puts at the end of the file:
 `curly'for` is a right fold, `curly'while` a local recursion, `curly'join`
-gives the rest of a block a name, `curly'set(x, y)` is `y`, and
-`curly'var(x, f)` is `f`, with a parameter of the type of `x`.
+gives the rest of a block a name, `curly'set(x, y)` is `y`,
+`curly'var(x, f)` is `f`, with a parameter of the type of `x`,
+`curly'yield(ys, y)` is `y : ys`, and `curly'collect` is `reverse`.
 
 ### `if` and `return`
 
@@ -680,7 +684,8 @@ printAll entries = do
   the next element of the inner one. Write two `for`, one inside the other,
   where `break` should leave the inner one only.
 - In a function that is not an action, the statements of the body are
-  definitions, assignments and jumps: there is nothing else a pure function
+  definitions, assignments, jumps and, in a loop whose list is used,
+  [`yield`](#loops-that-give-a-list): there is nothing else a pure function
   could do.
 - A loop over a list or a range is as fast as a recursive function written by
   hand. One over a `Map` costs about one and a half times as much; where that
@@ -778,6 +783,132 @@ From this follow the rules:
 - `while (True) { ... }` ends with `break` or `return`.
 
 `break`, `continue` and `return` are as in `for`.
+
+### Loops that give a list
+
+A `for` or a `while` whose value is used gives a list: the values of the
+`yield e` statements of its body, in the order in which they ran.
+
+```curly
+fn positives(xs: [Int]): [Int] = for (let x <- xs) {
+  if (x <= 0) { continue }
+  yield x * x
+}
+
+fn contents(paths: [String]): IO<[String]> {
+  let texts <- for (let path <- paths) {
+    let text <- readFile(path)
+    if (null(text)) { continue }
+    yield text
+  }
+  pure(texts)
+}
+
+fn runs(xs: [Int], limit: Int): Either<String, ([Int], Int)> {
+  var count = 0
+  let out = for (let x <- xs) {
+    if (x < 0) { return Left("negative") }
+    if (count >= limit) { break }
+    var n = x
+    while (n > 0) {
+      yield n
+      n = n - 1
+    }
+    count = count + 1
+  }
+  Right((out, count))
+}
+```
+
+```haskell
+positives :: [Int] -> [Int]
+positives xs =
+  foldr
+    (\x next !acc -> if x <= 0 then next acc else next (x * x : acc))
+    reverse
+    xs []
+
+contents :: [String] -> IO [String]
+contents paths = do
+  texts <-
+    foldr
+      (\path next !acc -> do
+        text <- readFile path
+        if null text then next acc else next (text : acc))
+      (\acc -> pure (reverse acc))
+      paths []
+  pure texts
+
+runs :: [Int] -> Int -> Either String ([Int], Int)
+runs xs limit =
+  let k out count = Right (out, count)
+  in foldr
+       (\x next !acc !count ->
+         if x < 0 then Left "negative" else
+         if count >= limit then k (reverse acc) count else
+         let go !acc !n
+               | n > 0 = go (n : acc) (n - 1)
+               | otherwise = next acc (count + 1)
+         in go acc x)
+       (\acc count -> k (reverse acc) count)
+       xs [] 0
+```
+
+- The place decides. A loop gives its list where a value is expected: as the
+  whole right side of `let p = …`, `let p <- …` or `var x = …`, as the whole
+  body of a function behind `=`, and inside an expression: as an argument,
+  `sum(for (…) { … })`, as the right operand of an operator, or in
+  parentheses. A loop that is a statement gives none, and that includes the
+  last statement of a block and a branch of an `if` or a `match` that is a
+  statement, also where that `match` is the whole body of a function. To use
+  the list of a loop in such a branch, put the loop in parentheses or give it
+  a name with `let`.
+- `yield e` belongs to the nearest loop around it that gives a list. Between
+  the two there can be loops that are statements, as the `while` of `runs`
+  shows, and the branches of `if`, `match` and `let … else`. A lambda, a
+  trailing block, a local function and a block that is a value of its own
+  are not part of the loop: a `yield` in them is an error
+  (`syntax/yield-in-function`). Use `for` and `if` in the place of `forM_`
+  and `when`.
+- A turn can yield no value, one, or several. A loop that never yields gives
+  the empty list; the lint rule `loop-without-yield` reports a body without
+  any `yield`.
+- `yield` is the statement only in the body of such a loop, at the start of
+  a statement, with its value behind it on the same line: `yield x`,
+  `yield (a, b)`, `yield -1`, `yield [x]`, and `yield(x)` too. Everywhere
+  else it is an ordinary name, so the `yield` of a library is called as
+  before in a loop that is a statement. In a loop that gives a list such a
+  function is called with backticks or its module, `` `yield`(x) ``,
+  `C.yield(x)`. `yield e` where no loop takes the value is an error that says
+  so (`syntax/yield-outside-loop`), and so is `yield()`, which yields nothing
+  (`syntax/yield-unit`): the unit value is `yield (())`.
+- Whether the loop is an action is read from its body. If a statement of the
+  body is an expression or a `let p <- e`, the loop runs these actions and is
+  an action that gives the list: `let ys <- for …`, or a function of type
+  `IO<[a]>`. If the body consists of definitions, assignments, jumps and
+  `yield`, the value of the loop is the list itself: `let ys = for …`. `=`
+  where `<-` is needed, and the other way round, are errors
+  (`syntax/action-in-let`, `syntax/pure-loop-bind`).
+- On the right side of a `let`, a `let <-` or a `var`, and as the body of a
+  function, the loop is part of the block around it: it can assign to the
+  variables of that block, and `return` leaves the function. What was yielded
+  up to then is dropped. `break` ends the loop, which gives what was yielded
+  so far.
+- Inside an expression the loop stands for itself. It has its own variables
+  and can use `break` and `continue`; `return` and an assignment to a
+  variable from outside are errors (`syntax/misplaced-return`,
+  `syntax/outer-variable`).
+- No operator can follow a loop (`syntax/misplaced-loop`): write
+  `(for (…) { … }) ++ rest`, or give the list a name.
+- The loop runs to its end and then gives the whole list, so it cannot give
+  the beginning of an endless one. The values themselves are not evaluated by
+  the loop.
+
+A [list comprehension](#conditions) says the same as a loop whose body is one
+`yield`, `[x * x | let x <- xs, x > 0]`, and is the better choice there (the
+lint rule `loop-as-comprehension` says so): it is shorter, and it gives its
+elements as they are asked for. The loop is for a body with statements: with
+several values in a turn, variables, `break`, or actions.
 
 ## Pattern matching
 

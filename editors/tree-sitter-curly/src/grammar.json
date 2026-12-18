@@ -3386,9 +3386,39 @@
         },
         {
           "type": "SYMBOL",
+          "name": "yield_statement"
+        },
+        {
+          "type": "SYMBOL",
           "name": "_expression"
         }
       ]
+    },
+    "yield_statement": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_yield_keyword"
+            },
+            "named": false,
+            "value": "yield"
+          },
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_expression"
+            }
+          }
+        ]
+      }
     },
     "bind_statement": {
       "type": "SEQ",
@@ -3789,6 +3819,10 @@
         {
           "type": "SYMBOL",
           "name": "assignment"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "yield_statement"
         }
       ]
     },
@@ -6376,6 +6410,10 @@
     {
       "type": "SYMBOL",
       "name": "quasi_quote_body"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_yield_keyword"
     },
     {
       "type": "SYMBOL",

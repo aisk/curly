@@ -80,6 +80,7 @@ emitModuleTree overloadedStrings filePragma root = do
   -- collide with those of "Data.Foldable" under the same alias.
   let support = [importText "Data.Text" <> " (Text)" | overloadedStrings]
         ++ [importText "Data.Foldable" | any (`S.member` helpers) ["for", "null"]]
+        ++ [importText "Data.List" <> " (reverse)" | S.member "collect" helpers]
         ++ [importText "Data.Monoid" | S.member "append" helpers]
         ++ [importText "Control.Applicative" | S.member "pure" helpers]
       defaults = ["default (Integer, Double, Curly.Text)" | overloadedStrings]
@@ -112,7 +113,12 @@ helperCode used = concat [code | (name, code) <- table, S.member name used]
       , ("set", [ "curly'set :: a -> a -> a"
                 , "curly'set _ curly'x = curly'x", "{-# INLINE curly'set #-}" ])
       , ("var", [ "curly'var :: a -> (a -> r) -> a -> r"
-                , "curly'var _ curly'f = curly'f", "{-# INLINE curly'var #-}" ]) ]
+                , "curly'var _ curly'f = curly'f", "{-# INLINE curly'var #-}" ])
+      -- the list of a collecting loop is built from its end
+      , ("yield", [ "curly'yield :: [a] -> a -> [a]"
+                  , "curly'yield curly's curly'x = curly'x : curly's", "{-# INLINE curly'yield #-}" ])
+      , ("collect", [ "curly'collect :: [a] -> [a]"
+                    , "curly'collect curly's = Curly.reverse curly's", "{-# INLINE curly'collect #-}" ]) ]
 
 -- Separate items by semicolons.
 semicolons :: [E ()] -> E ()
@@ -443,7 +449,7 @@ rhs c = case nodeKind c of
 -- > f x = case (x) of { A -> if c then 1 else 2; B -> 3 }
 fnBody :: Node -> E ()
 fnBody c = case bodyStatement c of
-  Just e | not (isPlain e) -> local (\env -> env { envBreak = Nothing, envContinue = Nothing }) $ do
+  Just e | not (isPlain e) -> local (\env -> env { envBreak = Nothing, envContinue = Nothing, envAcc = Nothing }) $ do
     mapM_ tok (childTokens c)
     chain Result [e]
   _ -> rhs c
@@ -631,7 +637,7 @@ isDeclStmt = isDeclStmtKind . nodeKind
 -- A block with statements that leave, or with variables, is translated by
 -- 'chain'.
 block :: Node -> E ()
-block n = local (\env -> env { envBreak = Nothing, envContinue = Nothing }) $ do
+block n = local (\env -> env { envBreak = Nothing, envContinue = Nothing, envAcc = Nothing }) $ do
   dropTokens n
   mapM_ blockParams (kindsOf [KBlockParams] n)
   let stmts = blockStatements n
@@ -711,6 +717,15 @@ bindLike n = do
 --
 -- > var s = 0                    case 0 of { !s ->
 -- > s = s + 1                      case curly'set s (s + 1) of { !s -> <rest> } }
+--
+-- The list of a collecting loop is such a variable, with a name of its own;
+-- `yield` puts a value in front of it and the end of the loop turns it round:
+--
+-- > let ys = for (let x <- xs) {      case [] of { !acc ->
+-- >   if (p) { yield x }                curly'for xs (\x next -> \ !acc ->
+-- > }                                     if p then case curly'yield acc x of { !acc -> next acc }
+-- >                                            else next acc)
+-- >                                       (\ !acc -> curly'collect acc) acc }
 
 -- | What follows a sequence of statements.
 data End
@@ -764,10 +779,12 @@ special end s rest = case nodeKind s of
     dropTokens s
     target <- asks (if jumpName s == Just "break" then envBreak else envContinue)
     mapM_ jumpCode target
+  KSVar | Just l <- collected s, effects [l] /= mempty -> valueOf end s rest
   KSVar -> do
     dropTokens s
     forM_ (take 1 (childNodes s)) $ \p ->
       bindVar (mapM_ expr (rightSide s)) (maybe (pattern_ PatArg p) (\a -> annotated (Just a) p) (firstKind [KTypeAnn] s))
+  KSYield -> yield end s rest
   KSAssign -> do
     dropTokens s
     needHelper "set"
@@ -802,6 +819,26 @@ special end s rest = case nodeKind s of
       chain end rest
       trail "}"
 
+-- > yield e                 case curly'yield acc (e) of { !acc -> <rest> }
+--
+-- The helper stands where the `yield` is, so that GHC reports a value of
+-- another type than the list has there.
+yield :: End -> Node -> [Node] -> E ()
+yield end s rest = do
+  acc <- accumulator
+  needHelper "yield"
+  trail "case"
+  mapM_ (tokAs "curly'yield") (childTokens s)
+  trail acc
+  mapM_ argument (childNodes s)
+  trail "of {" >> bang >> trail acc >> trail "->"
+  chain end rest
+  trail "}"
+
+-- The list of the collecting loop whose body is being written.
+accumulator :: E Text
+accumulator = maybe "curly'acc" id <$> asks envAcc
+
 bang :: E ()
 bang = emitPiece (leadPiece "!") { pcPrefix = True, pcGlueNext = True, pcAttach = Trail }
 
@@ -822,9 +859,10 @@ withRest end s rest single body
   | null rest, short = body end
   | otherwise = do
       live <- liveIn end rest
+      vars <- variablesOf s live
       if single && S.null (S.intersection (boundIn s) (namesIn rest))
         then body (Then False False (Jump (chain end rest) live))
-        else joined (variablesOf s live) (chain end rest) Nothing (\j _ -> body (Then True False j))
+        else joined vars (chain end rest) Nothing (\j _ -> body (Then True False j))
   where short = case end of { Then ok _ _ -> ok; _ -> True }
 
 -- > curly'join (\value vars -> rest) (\k -> body)
@@ -860,14 +898,27 @@ function vars e = case vars of
     trail "curly'var" >> trail v
     parens (trail "\\" >> bang >> trail v >> trail "->" >> function more e)
 
--- The variables that what comes after a statement may read.
+-- The variables that what comes after a statement may read.  The list of
+-- a collecting loop is read by every round of the loop and by its end; the
+-- source has no name for it that could be found in the statements.
 liveIn :: End -> [Node] -> E (S.Set Text)
 liveIn end rest = do
   loops <- asks (\env -> foldMap jumpLive (envBreak env) <> foldMap jumpLive (envContinue env))
-  pure (S.unions [namesIn rest, endLive end, loops])
+  acc <- asks envAcc
+  pure (S.unions [namesIn rest, endLive end, loops, maybe S.empty S.singleton acc])
 
-variablesOf :: Node -> S.Set Text -> [Text]
-variablesOf s live = S.toList (S.intersection (efAssigns (effects [s])) live)
+variablesOf :: Node -> S.Set Text -> E [Text]
+variablesOf s live = do
+  assigned <- assignedIn s
+  pure (S.toList (S.intersection assigned live))
+
+-- The variables a statement gives new values: those it assigns to, and the
+-- list of the collecting loop around it if it yields.
+assignedIn :: Node -> E (S.Set Text)
+assignedIn s = do
+  acc <- asks envAcc
+  let does = effects [s]
+  pure (efAssigns does <> S.fromList [a | efYields does, Just a <- [acc]])
 
 namesIn :: [Node] -> S.Set Text
 namesIn ss = S.fromList [tokText t | s <- ss, t <- nodeTokens s, tokKind t `elem` [TkVarId, TkBacktick]]
@@ -884,7 +935,11 @@ boundIn s = S.fromList (concatMap names (universe s))
 -- > let v = match (e) { A(x) -> x; B -> return r }
 -- > curly'join (\v -> rest) (\k -> case e of { A x -> k x; B -> r })
 --
--- In a `<-` the branches are actions: `do { v <- a; k v }`.
+-- In a `<-` the branches are actions: `do { v <- a; k v }`.  The same for
+-- a collecting loop that leaves or assigns, also in a `var`:
+--
+-- > let ys = for (let x <- xs) { if (p) { return r }; yield x }
+-- > curly'join (\ys -> rest) (\k -> … curly'for xs (\x next -> …) (\ !acc -> k (curly'collect acc)) acc)
 valueOf :: End -> Node -> [Node] -> E ()
 valueOf end s rest = do
   live <- liveIn end rest
@@ -901,16 +956,21 @@ valueOf end s rest = do
           then trail ("\\" <> value) >> more (annotated ann p >> trail ("<- Curly.pure " <> value))
           else do
             trail "\\"
+            when (nodeKind s == KSVar) (mapM_ (bangBefore . tokenPos) (take 1 (nodeTokens p)))
             unless (bind || isVarPat p) (emitPiece (leadPiece "~") { pcPrefix = True, pcGlueNext = True, pcAttach = Trail })
             if isVarPat p || irrefutable p && ann == Nothing && nodeKind p /= KPBang then maybe (pattern_ PatArg p) (const (annotated ann p)) ann
               else parens (annotated ann p)
             more (pure ())
       failing = bind && not (all irrefutable pat)
-      continueWith | failing = needHelper "pure" >> lambda_ (\p -> trail "->" >> function vars (trail "do {" >> void p >> trail ";" >> chain end rest >> trail "}"))
-                   | otherwise = lambda_ (const (trail "->" >> function vars (chain end rest)))
-      vars = variablesOf s live
-  joined vars (pure ()) (Just (const continueWith)) $ \j k -> forM_ (rightSide s) $ \e ->
-    special (Value j (if bind then \x -> trail ("do { " <> value <> " <-") >> x >> trail ";" >> k (trail value) >> trail "}" else k)) e []
+      continueWith vars
+        | failing = needHelper "pure" >> lambda_ (\p -> trail "->" >> function vars (trail "do {" >> void p >> trail ";" >> chain end rest >> trail "}"))
+        | otherwise = lambda_ (const (trail "->" >> function vars (chain end rest)))
+  vars <- variablesOf s live
+  joined vars (pure ()) (Just (const (continueWith vars))) $ \j k -> forM_ (rightSide s) $ \e ->
+    if nodeKind e == KECollect
+      -- the loop goes on with its list, whether its rounds are actions or not
+      then collect (Just (jumpLive j, k)) e
+      else special (Value j (if bind then \x -> trail ("do { " <> value <> " <-") >> x >> trail ";" >> k (trail value) >> trail "}" else k)) e []
 
 irrefutable :: Node -> Bool
 irrefutable p = case nodeKind p of
@@ -922,21 +982,59 @@ irrefutable p = case nodeKind p of
 -- `for` and `while`.  The variables that the body assigns to are arguments
 -- of the next round, and of what follows the loop.
 loop :: End -> Node -> [Node] -> E ()
-loop end0 s rest = withRest end0 s rest (not leaves) $ \end -> do
-  let exit = case end of
-        Then _ _ j -> j
-        _ -> Jump pureUnit S.empty
+loop end0 s rest = do
+  vars <- S.toList <$> assignedIn s
+  withRest end0 s rest (not (efBreaks (effects (loopStatements s)))) $ \end ->
+    loopTo vars (case end of { Then _ _ j -> j; _ -> Jump pureUnit S.empty }) s
+
+loopStatements :: Node -> [Node]
+loopStatements s = concat [blockStatements b | b <- drop 1 (childNodes s)]
+
+-- A collecting loop: a loop with one more variable, the list of what was
+-- yielded so far, the last value first.  Its name is the loop's own: the
+-- rest of a block can be written inside a statement of the body of another
+-- loop, where a name that went by depth would be taken for that loop's.
+--
+-- > for (let x <- xs) { yield f(x) }
+-- > case [] of { !acc -> curly'for xs (\x next -> \ !acc -> case curly'yield acc (f x) of { !acc -> next acc })
+-- >                                  (\ !acc -> curly'collect acc) acc }
+--
+-- At its end the loop gives the list, in an action if its rounds are
+-- actions; or goes on with the list (@to@), as the right side of a `let`
+-- that is a part of the statements around it.  The helper stands where the
+-- `for` is: there GHC reports a list that is used as something else.
+collect :: Maybe (S.Set Text, E () -> E ()) -> Node -> E ()
+collect to c = forM_ (take 1 (childNodes c)) $ \s -> do
+  number <- fresh
+  -- the variables of the statements around it that the loop assigns to
+  let outer = efAssigns (effects [c])
+      acc = "curly'acc" <> T.pack (show number)
+      -- every part of it stands where the `for` is
+      here text = mapM_ (\t -> anchoredAt (tokenPos t) text) (take 1 (childTokens s))
+      list = here "curly'collect" >> here acc
+      exit = case to of
+        Just (live, k) -> Jump (k list) (S.insert acc live)
+        Nothing | loopRunsActions c -> Jump (needHelper "pure" >> here "Curly.pure" >> here "(" >> list >> trail ")") (S.singleton acc)
+                | otherwise -> Jump list (S.singleton acc)
+  needHelper "collect"
+  trail "case [] of {" >> bang >> trail acc >> trail "->"
+  local (\env -> env { envAcc = Just acc }) $
+    loopTo (S.toList (S.insert acc outer)) exit s
+  trail "}"
+
+-- A loop that goes on at @exit@ when it ends, with the variables that go
+-- from one round to the next.
+loopTo :: [Text] -> Jump -> Node -> E ()
+loopTo vars exit0 s = do
   dropTok' (take 1 (childTokens s))
   forM_ (take 1 (childNodes s)) $ \c ->
     if nodeKind s == KEFor
-      then dropTokens c >> for (childNodes c) True (parens (exitFunction exit)) exit
-      else while c exit
+      then dropTokens c >> for (childNodes c) True (parens (exitFunction exit0)) exit0
+      else while c exit0
   where
-    body = concat [blockStatements b | b <- drop 1 (childNodes s)]
+    body = loopStatements s
     dropBody = mapM_ dropTokens (drop 1 (childNodes s))
     does = effects body
-    leaves = efBreaks does
-    vars = S.toList (efAssigns (effects [s]))
     arguments = mapM_ trail vars
     continues = ends body > 0 || efContinues does
     dropTok' = mapM_ dropTok
@@ -1103,6 +1201,7 @@ expr n = case nodeKind n of
     alternatives expr n
   KEFor -> loop Result n []
   KEWhile -> loop Result n []
+  KECollect -> collect Nothing n
   KEOpRef -> mapM_ nameTok (childTokens n)
   KEList | any (tokIs TkSpread) (childTokens n) -> consList (map operand (childNodes n)) n
   KEListComp -> do

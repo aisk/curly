@@ -942,7 +942,8 @@ the arguments the other way round.
 
 Chapter 7 introduces `if` and `for` as statements. They do the job of `when`
 and `forM_` and are usually the better choice, because `return`, `break` and
-assignments work in them. Trailing blocks remain the notation for everything
+assignments work in them. A `for` can also give the list of what its turns
+produce, which is the job of `forM` and `mapM`. Trailing blocks remain the notation for everything
 else that takes an action: handling exceptions, transactions, threads.
 
 ### Blocks without actions
@@ -1292,6 +1293,144 @@ first use decides; write the type to say what you mean, `var total: Double =
 **The name is taken.** While a variable is in scope, neither `let` nor `var`
 can define its name again.
 
+### Loops that give a list
+
+A loop whose value is used gives a list. `yield e` in its body adds a value
+to that list.
+
+```curly
+import Data.Char { isDigit }
+
+fn spread(xs: [Int]): [Int] = for (let x <- xs) {
+  if (x < 0) { continue }
+  yield x
+  if (even(x)) { yield x * 10 }
+}
+
+fn digitsOf(text: String): ([Int], Int) {
+  var others = 0
+  let digits = for (let c <- text) {
+    if (c == '#') { break }
+    if (not(isDigit(c))) {
+      others = others + 1
+      continue
+    }
+    yield fromEnum(c) - fromEnum('0')
+  }
+  (digits, others)
+}
+
+fn collatz(start: Int): [Int] {
+  var n = start
+  let steps = while (n != 1) {
+    yield n
+    n = if (even(n)) div(n, 2) else 3 * n + 1
+  }
+  steps ++ [1]
+}
+
+fn greetAll(names: [String]): IO<[Int]> {
+  let sizes <- for (let name <- names) {
+    putStrLn("hello, ${name}")
+    yield length(name)
+  }
+  pure(sizes)
+}
+
+fn main(): IO<()> {
+  print(spread([3, -1, 4, 6]))
+  print(digitsOf("a1b22#9"))
+  print(collatz(6))
+  let sizes <- greetAll(["ann", "bo"])
+  print(sizes)
+  print(sum(for (let n <- sizes) { if (odd(n)) { yield n * n } }))
+}
+```
+
+```output
+[3,4,40,6,60]
+([1,2,2],2)
+[6,3,10,5,16,8,4,2,1]
+hello, ann
+hello, bo
+[3,2]
+9
+```
+
+The place of the loop decides. A `for` or a `while` gives its list where a
+value is expected: as the whole body of a function behind `=`, like `spread`;
+on the right side of `let`, `let ... <-` or `var`; and inside an expression,
+like the argument of `sum` in the last line of `main`. A loop that is a
+statement, as in the sections before, gives none.
+
+A turn of the loop can yield nothing, one value or several, and the values
+come out in the order in which they were yielded. `continue` goes on without
+a value. `break` ends the loop, which then gives what was yielded so far:
+`digitsOf` stops at the `#`. A loop on the right side of a `let` is part of
+the block around it, so it can assign to a variable of that block, as
+`digitsOf` and `collatz` do. `return` leaves the function there, and the
+list is dropped with everything else.
+
+`spread`, `digitsOf` and `collatz` are pure functions, and their loops are
+written with `=`. The body of the loop in `greetAll` runs an action in every
+turn. Such a loop is an action that gives the list, and its result is taken
+with `<-`. curly reads this from the body: an expression statement or a `let
+... <-` makes the loop an action. The wrong one of `=` and `<-` is an error:
+
+```curly-error
+fn sizes(names: [String]): IO<[Int]> {
+  let out = for (let name <- names) {
+    putStrLn(name)
+    yield length(name)
+  }
+  pure(out)
+}
+```
+
+```diagnostic
+sizes.curly:2:13: error: [syntax/action-in-let]
+    this loop runs actions, so its list comes out of an action: use `<-`
+  |
+2 |   let out = for (let name <- names) {
+  |             ^^^
+```
+
+`yield` belongs to the loop. It can stand in a branch of an `if` or a
+`match` and in a loop that is a statement inside the first one, and it
+cannot stand in a lambda or a trailing block, for the reason that an
+assignment cannot. A loop that is a statement has no list to add to:
+
+```curly-error
+fn evens(xs: [Int]): [Int] {
+  for (let x <- xs) {
+    if (even(x)) { yield x }
+  }
+}
+```
+
+```diagnostic
+evens.curly:3:20: error: [syntax/yield-outside-loop]
+    `yield` adds a value to the list a loop gives, and this loop is a statement whose value is not used: give the loop a name, `let ys = for (…) { … }`; a function called `yield` is called with `` `yield`(x) ``
+  |
+3 |     if (even(x)) { yield x }
+  |                    ^^^^^
+```
+
+Here the loop is the last statement of a block, and that is a statement
+too. `fn evens(xs: [Int]): [Int] = for (let x <- xs) { ... }` is the
+function that was meant. Outside of such a loop `yield` is an ordinary name,
+which matters for libraries that have a function of that name.
+
+The loop builds the whole list before it gives it. Chapter 8 shows the list
+comprehension, `[x * x | let x <- xs, odd(x)]`, which is the shorter
+notation when the body would be a single `yield`, and functions like `map`
+and `filter`. The loop is for a body with statements: several values in a
+turn, variables, `break`, actions.
+
+> *In Haskell:* the list is one more parameter of the loop's function, with
+> each value put in front and a `reverse` at the end. For the loop in
+> `greetAll`, `forM` or `traverse` is the usual way to write it.
+
 ### Branches that do nothing
 
 When an `if` or a `match` is a statement, a branch can be empty. That is
@@ -1326,8 +1465,8 @@ branch that does nothing is `pure(())`.
 The statements of this chapter work in pure functions and in actions alike.
 The difference is what the body of a loop can contain. In an action it can
 run other actions. In a pure function there is nothing to run, so the body
-consists of definitions, assignments, `if`, `match` and the jumps: a pure
-loop is a computation of its variables. For many loops a library function
+consists of definitions, assignments, `if`, `match`, the jumps and `yield`: a
+pure loop is a computation of its variables and its list. For many loops a library function
 says the same in one line (`sum`, `maximum`, `filter`, `any`); use whichever
 reads better. The loop is not slower.
 
@@ -1376,7 +1515,8 @@ a, bb, ccc
   around `..`.
 - `[x * x | let x <- xs, odd(x)]` is a list comprehension: the values of the
   expression for every odd `x` of `xs`. The parts after `|` are those of a
-  `for`.
+  `for`. Where one expression is not enough, the loop with `yield` of
+  chapter 7 builds the list from a body with statements.
 - `foldl'` reduces a list to one value, from the left, with an accumulator:
   a loop with one variable. Prefer it to `foldl` without the tick, which
   lazily builds up the whole computation before it starts to calculate, and
@@ -2498,8 +2638,9 @@ Some things to notice when reading it:
 - The parsing functions are pure and return `Either`. `parseRequest` mixes
   the three ways to leave early: a `let ... else` for a pattern, a `let ...
   <-` for a function that can fail itself, and an `if` with `return`.
-- `parseLog` collects two lists in one loop. It adds at the front, which is
-  cheap for a list, and reverses at the end. `zip([(1 : Int) ..], ...)`
+- `parseLog` collects two lists in one loop, one more than a loop with
+  `yield` gives. It adds at the front, which is cheap for a list, and
+  reverses at the end. `zip([(1 : Int) ..], ...)`
   numbers the lines with an endless list.
 - `Stats` is a `Semigroup`, so that `Map.insertWith((<>), ...)` can combine
   the numbers of a request with those already in the table.
@@ -2520,6 +2661,7 @@ The names in the third column are the rules that report them.
 | `f x y` | `f(x, y)` | `syntax/juxtaposition` |
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`, for a `var` | `syntax/compound-assignment` |
+| `out.push(x)` in a loop | `yield x`, in `let out = for (…) { … }` | |
 | `!done`, `a !== b` | `not(done)`, `a != b` | |
 | `"a" + "b"`, `'text'` | `"a" ++ "b"`, `"text"` | reported by GHC |
 | `"n = ${n}"` for a number | `"n = ${show(n)}"` | reported by GHC |
@@ -2545,6 +2687,8 @@ Traps that no rule can catch, because the program means something:
 - `break` in a `for` with two generators ends the whole loop (chapter 7).
 - A `var` cannot be assigned to from a lambda or a trailing block, and it
   keeps the type of its first value (chapter 7).
+- Only a loop whose value is used gives a list. In a loop that is a
+  statement, `yield(x)` calls a function of that name (chapter 7).
 - An update `{ ...r, name = x }` of a field that two record types share is
   ambiguous (chapter 5).
 - Values are computed when they are needed. An exception in a pure value

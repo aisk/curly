@@ -1,0 +1,142 @@
+[1 of 1] Compiling LoopYield        ( gen/LoopYield.hs, nothing )
+src/LoopYield.curly:7:11: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘curly'yield’, namely ‘(show x)’
+      In the expression: curly'yield curly'acc1 (show x)
+      In the expression:
+        case curly'yield curly'acc1 (show x) of
+          !curly'acc1 -> curly'next1 curly'acc1
+  |
+7 |     yield show(x)
+  |           ^^^^^^
+
+src/LoopYield.curly:15:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+    • In the first argument of ‘(+)’, namely ‘n’
+      In the expression: n + 1
+      In the expression: let n = case [] of !curly'acc2 -> ... in n + 1
+   |
+15 |   n + 1
+   |   ^
+
+src/LoopYield.curly:18:36: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+    • In the expression: curly'collect curly'acc3
+      In the third argument of ‘curly'for’, namely
+        ‘(\ !curly'acc3 -> curly'collect curly'acc3)’
+      In the expression:
+        curly'for
+          xs
+          (\ x curly'next1
+             -> curly'var
+                  curly'acc3
+                  (\ !curly'acc3
+                     -> if (x > 0) then
+                            case curly'yield curly'acc3 x of
+                              !curly'acc3 -> curly'next1 curly'acc3
+                        else
+                            curly'next1 curly'acc3))
+          (\ !curly'acc3 -> curly'collect curly'acc3) curly'acc3
+   |
+18 | export fn direct(xs: [Int]): Int = for (let x <- xs) { if (x > 0) { yield x } }
+   |                                    ^^^^^^^^^^^^^
+
+src/LoopYield.curly:21:41: error: [GHC-83865]
+    • Couldn't match expected type: IO [Int]
+                  with actual type: [Int]
+    • In the expression: curly'collect curly'acc4
+      In the third argument of ‘curly'for’, namely
+        ‘(\ !curly'acc4 -> curly'collect curly'acc4)’
+      In the expression:
+        curly'for
+          xs
+          (\ x curly'next1
+             -> curly'var
+                  curly'acc4
+                  (\ !curly'acc4
+                     -> if (x > 0) then
+                            case curly'yield curly'acc4 x of
+                              !curly'acc4 -> curly'next1 curly'acc4
+                        else
+                            curly'next1 curly'acc4))
+          (\ !curly'acc4 -> curly'collect curly'acc4) curly'acc4
+   |
+21 | export fn wants(xs: [Int]): IO<[Int]> = for (let x <- xs) { if (x > 0) { yield x } }
+   |                                         ^^^^^^^^^^^^^
+
+src/LoopYield.curly:24:36: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+    • In the first argument of ‘pure’, namely
+        ‘(curly'collect curly'acc5)’
+      In the expression: pure (curly'collect curly'acc5)
+      In the third argument of ‘curly'for’, namely
+        ‘(\ !curly'acc5 -> pure (curly'collect curly'acc5))’
+   |
+24 | export fn runs(xs: [Int]): [Int] = for (let x <- xs) {
+   |                                    ^^^^^^^^^^^^^
+
+src/LoopYield.curly:25:3: error: [GHC-83865]
+    • Couldn't match type ‘IO’ with ‘[]’
+      Expected: [()]
+        Actual: IO ()
+    • In a stmt of a 'do' block: print x
+      In the expression:
+        do print x
+           case curly'yield curly'acc5 x of
+             !curly'acc5 -> curly'next1 curly'acc5
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !curly'acc5
+            -> do print x
+                  case curly'yield curly'acc5 x of
+                    !curly'acc5 -> curly'next1 curly'acc5)’
+   |
+25 |   print(x)
+   |   ^^^^^^^
+
+src/LoopYield.curly:30:43: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: [String]
+        Actual: [Int]
+    • In the first argument of ‘curly'collect’, namely ‘curly'acc6’
+      In the expression: curly'collect curly'acc6
+      In the third argument of ‘curly'for’, namely
+        ‘(\ !curly'acc6 -> curly'collect curly'acc6)’
+   |
+30 | export fn elements(xs: [Int]): [String] = for (let x <- xs) { if (x > 0) { yield x } }
+   |                                           ^^^^^^^^^^
+
+src/LoopYield.curly:34:13: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: [String]
+        Actual: [Int]
+    • In the first argument of ‘curly'collect’, namely ‘curly'acc7’
+      In the first argument of ‘curly'k1’, namely
+        ‘(curly'collect curly'acc7)’
+      In the expression: curly'k1 (curly'collect curly'acc7) n
+   |
+34 |   let ys <- for (let x <- xs) {
+   |             ^^^^^^^^^^
+
+src/LoopYield.curly:46:19: error: [GHC-83865]
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: i
+      In the expression:
+        if (i) then
+            case curly'yield curly'acc8 i of
+              !curly'acc8
+                -> case curly'set i (i - 1) of !i -> curly'next2 curly'acc8 i
+        else
+            curly'k1 (curly'collect curly'acc8)
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !i
+            -> if (i) then
+                   case curly'yield curly'acc8 i of
+                     !curly'acc8 -> case curly'set i (i - 1) of !i -> ...
+               else
+                   curly'k1 (curly'collect curly'acc8))’
+   |
+46 |   let ys = while (i) {
+   |                   ^
+

@@ -132,7 +132,7 @@
 
 [ "for" "while" ] @keyword.repeat
 
-"return" @keyword.return
+[ "return" "yield" ] @keyword.return
 
 ; Literals
 

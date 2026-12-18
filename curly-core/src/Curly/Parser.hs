@@ -689,7 +689,7 @@ pLet place m = do
   case () of
     _ | isSym "<-" t', place == InBlock -> do
           bump
-          pExpr
+          pExprAt PlaceRhs
           e <- cur
           when (isKw "else" e) $ syntaxError "syntax/bind-else"
             "`else` follows only `let P = e`: write it in two lines, `let x <- act` and `let P = x else { … }`"
@@ -699,7 +699,7 @@ pLet place m = do
           syntaxError "syntax/bind-outside-block" "`let p <- e` may only appear in a block `{ … }`; a definition here uses `=`"
           done
       | isSym "=" t' -> do
-          node KEqRhs (bump >> pExpr)
+          node KEqRhs (bump >> pExprAt (if place == InBlock then PlaceRhs else PlaceExpr))
           e <- cur
           if isKw "else" e && place == InBlock then letElse else done
       | isSym "|" t' -> syntaxError "syntax/definition-guard"
@@ -745,7 +745,7 @@ pFn place m = do
       w <- cur
       w1 <- peek 1
       when (isKw "where" w && not (isK TkOpenBrace w1)) pWhereConstraints
-      body
+      withYield intoFunction body
   wrapFrom m KDFn
   checkFnAnnotations place
   where
@@ -759,8 +759,8 @@ pFn place m = do
           | isSym "=" t, isK TkOpenBrace t1, not (isK TkSpread t2) -> do
               softError "syntax/equals-block" (tokSpan t)
                 "a function whose body is a block has no `=`: `fn f(x) { … }`"
-              node KEqRhs (bump >> pExpr)
-          | isSym "=" t -> node KEqRhs (bump >> pExpr)
+              node KEqRhs (bump >> pExprAt PlaceRhs)
+          | isSym "=" t -> node KEqRhs (bump >> pExprAt PlaceRhs)
           | isSym "|" t -> syntaxError "syntax/definition-guard"
               "a function has no guards: write `if (c) a else if (d) b else e`, or a `match` with guards"
           | opensHere TkOpenBrace t ->
@@ -1481,15 +1481,17 @@ pStmt ctx = do
     signature = syntaxError "syntax/signature"
       "there are no separate type signatures: write the types in the definition, `fn f(x: A): B = …` or `let x: A = …`"
     exprStmt m = do
-      before <- prevToken
-      pExpr
-      ahead <- lookahead
-      -- `p { age = 2 }`, `{ a = 1, ...p }`: meant as a record
-      let end = separator ahead
-          record = any (isK TkComma) end
-            || ctx == BlockTrailing && any (isK TkOpenBrace) before && maybe True (isK TkCloseBrace) end
-      assigned <- if record then pure False else pAssignment m
-      if assigned then pure StAssign else leftover (any (isK TkComma) end) >> pure StExpr
+      yields <- pYield
+      if yields then pure StAssign else do
+        before <- prevToken
+        pExprAt PlaceStmt
+        ahead <- lookahead
+        -- `p { age = 2 }`, `{ a = 1, ...p }`: meant as a record
+        let end = separator ahead
+            record = any (isK TkComma) end
+              || ctx == BlockTrailing && any (isK TkOpenBrace) before && maybe True (isK TkCloseBrace) end
+        assigned <- if record then pure False else pAssignment m
+        if assigned then pure StAssign else leftover (any (isK TkComma) end) >> pure StExpr
     separator ts = case ts of
       (t : rest) | isOpener (tokKind t), tokMatch t > tokIndex t -> separator (dropWhile ((<= tokMatch t) . tokIndex) rest)
                  | isK TkComma t || isK TkSemi t || isK TkCloseBrace t -> Just t
@@ -1515,20 +1517,34 @@ pStmt ctx = do
 
 -- @expr ::= {closed op} (closed | open)@, a flat sequence.
 pExpr :: P ()
-pExpr = do
+pExpr = pExprAt PlaceExpr
+
+-- | Where an expression stands.  The branches of an @if@ or a @match@ are
+-- statements if it is one itself, or the whole right side of a @let@ or the
+-- whole body of a function; a loop is a statement in the first two places
+-- and has a value, the list of what it yields, in the others.
+data ExprPlace
+  = PlaceStmt    -- ^ a statement of a block
+  | PlaceBranch  -- ^ a branch of a statement
+  | PlaceRhs     -- ^ the right side of a @let@ in a block, the body of a function after @=@
+  | PlaceExpr    -- ^ anywhere else: its value is used
+  deriving Eq
+
+pExprAt :: ExprPlace -> P ()
+pExprAt place = do
   m <- mark
-  n <- exprSeq
+  n <- exprSeq place
   when (n > 0) (wrapFrom m KEOpSeq >> checkPipe)
   setLast LExpr
 
 -- Returns the number of operators read.
-exprSeq :: P Int
+exprSeq :: ExprPlace -> P Int
 exprSeq = go 0
   where
-    go :: Int -> P Int
-    go n = do
-      open <- pOperand
-      if open then pure n else do
+    go :: Int -> ExprPlace -> P Int
+    go n place = do
+      open <- pOperand place
+      if open then afterOpen place >> pure n else do
         t <- cur
         if isOpTok t
           then do
@@ -1537,8 +1553,21 @@ exprSeq = go 0
             t' <- cur
             if isK TkCloseParen t'
               then sectionError t >> pure (n + 1)
-              else go (n + 1)
+              else go (n + 1) PlaceExpr
           else checkAfterExpr >> pure n
+    -- a loop ends the expression it is in
+    afterOpen place = do
+      t <- cur
+      c <- lastNode
+      case c of
+        Just l | isOpTok t, nodeKind l `elem` [KEFor, KEWhile] ->
+                   syntaxError "syntax/misplaced-loop"
+                     ((if place == PlaceRhs then "a loop is all of the right side it stands on" else "a loop that is a statement has no value")
+                       <> ", and no operator can follow it: to use the list of what a loop yields, give it a name, `let ys = for (…) { … }`")
+               | isOpTok t, nodeKind l == KECollect ->
+                   syntaxError "syntax/misplaced-loop"
+                     ("no operator can follow a loop: put the loop in parentheses, `(for (…) { … }) " <> tokText t <> " …`, or give its list a name with `let`")
+        _ -> pure ()
 
 -- | @x |> f(a)@ is @f(a, x)@ and binds weaker than every operator.
 isPipe :: Token -> Bool
@@ -1644,44 +1673,48 @@ checkAfterExpr = do
       | startsOperand t || isEscapedName t -> do
           -- `# two words`, on a line of its own or behind a statement
           line <- tokensBefore 2
+          ctx <- getYield
           case line of
+            -- `x => yield x`: the word is the keyword only where a statement starts
+            w : _ | tokKind w == TkVarId, tokText w == "yield", not (tokFirstOnLine t), ctx /= YieldLoop ->
+              yieldWithoutLoop ctx (tokSpan w)
             [w, h] | isSym "#" h, not (tokFirstOnLine t), not (tokFirstOnLine w) -> syntaxErrorAt "syntax/hash-comment" (tokSpan h) hashComment
             _ -> syntaxError "syntax/juxtaposition" "juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`"
       | otherwise -> pure ()
 
 -- | One operand of an infix sequence.  Returns True for an /open/ operand
 -- (lambda, @if@), which extends as far as possible and ends the sequence.
-pOperand :: P Bool
-pOperand = do
+pOperand :: ExprPlace -> P Bool
+pOperand place = do
   t <- cur
   t1 <- peek 1
   case () of
     _ | (isVName t || isK TkUnderscore t), isSym "=>" t1 -> do
-          node KELambda (pLambdaParam t >> bump >> pExpr)
+          node KELambda (pLambdaParam t >> bump >> withYield intoFunction pExpr)
           pure True
       | isK TkOpenParen t, tokLam t -> do
           node KELambda $ do
             pParamList
             void (expectSym "=>")
-            pExpr
+            withYield intoFunction pExpr
           pure True
-      | isKw "if" t -> pIf >> pure True
+      | isKw "if" t -> pIf place >> pure True
       | isKw "return" t -> do
           when (tokKind t1 `elem` [TkSemi, TkCloseBrace, TkEOF]) $ syntaxErrorAt "syntax/return-value" (tokSpan t)
             "`return` needs the result of the function: `return e`; in an action that gives nothing, `return pure(())`"
           node KEReturn (bump >> pExpr)
           pure True
-      | isKw "while" t -> pLoop KEWhile InCondition >> pure True
+      | isKw "while" t -> pLoop place KEWhile InCondition >> pure True
       | isCtxKw "for" t, isK TkOpenParen t1 -> do
           t2 <- peek 2
           t3 <- peek 3
           case () of
-            _ | isKw "let" t2 -> pLoop KEFor InComprehension >> pure True
+            _ | isKw "let" t2 -> pLoop place KEFor InComprehension >> pure True
               | isVName t2 || isK TkUnderscore t2, isSym "<-" t3 || isKw "in" t3 -> do
                   syntaxErrorAt "syntax/missing-let" (tokSpan t2)
                     ("a loop is written `for (let " <> tokText t2 <> " <- xs) { … }`")
                   pure True
-              | otherwise -> pPostfix >> pure False
+              | otherwise -> pPostfixAt place >> pure False
       | isCtxKw "for" t, isVName t1 || isK TkUnderscore t1 || isKw "let" t1 -> do
           t2 <- peek 2
           t3 <- peek 3
@@ -1691,7 +1724,7 @@ pOperand = do
               syntaxErrorAt "syntax/missing-let" (tokSpan t1)
                 ("a loop is written `for (let " <> tokText name <> " <- xs) { … }`, with parentheses")
               pure True
-            else pPostfix >> pure False
+            else pPostfixAt place >> pure False
       | isPrefixSym "-" t -> node KENeg (bump >> pPostfix) >> pure False
       | isSym "-" t -> do
           if tokOcc t == OccTight
@@ -1703,11 +1736,22 @@ pOperand = do
                 else syntaxError "syntax/loose-minus-operand" "negation must touch its operand: `-x` (a `-` followed by whitespace is binary minus, and its left operand is missing here)"
           node KENeg (bump >> pPostfix)
           pure False
-      | otherwise -> pPostfix >> pure False
+      | otherwise -> pPostfixAt place >> pure False
 
 -- @'for' '(' quals ')' block@ and @'while' '(' quals ')' block@
-pLoop :: NodeKind -> QualPlace -> P ()
-pLoop kind place = node kind $ do
+--
+-- A loop that is a statement, or a branch of one, is run for what it does.
+-- Anywhere else it is a collecting loop ('KECollect' around it): its value
+-- is the list of what the @yield@ statements of its body give.
+pLoop :: ExprPlace -> NodeKind -> QualPlace -> P ()
+pLoop at kind place = do
+  m <- mark
+  pLoopWith (if collects then const YieldLoop else intoStatementLoop (at == PlaceBranch)) kind place
+  when collects (wrapFrom m KECollect)
+  where collects = at `elem` [PlaceRhs, PlaceExpr]
+
+pLoopWith :: (YieldCtx -> YieldCtx) -> NodeKind -> QualPlace -> P ()
+pLoopWith yields kind place = node kind $ do
   kw <- cur
   bump
   t <- cur
@@ -1717,7 +1761,7 @@ pLoop kind place = node kind $ do
       node KECond (group leftoverInHead (pQuals place))
       when (place == InCondition) checkCondition
       b <- cur
-      if opensHere TkOpenBrace b then pBlock BlockPlain
+      if opensHere TkOpenBrace b then withYield yields (pBlock BlockPlain)
       else unexpected ("`{`: the body of a `" <> tokText kw <> "` is a block")
   where
     -- `for (let i = 0; i < n; i++)`
@@ -1730,11 +1774,70 @@ pLoop kind place = node kind $ do
 
 -- A branch of an @if@ or of a @match@: an expression, or an assignment
 -- where the whole construct is a statement.
-pBranch :: P ()
-pBranch = do
+pBranch :: ExprPlace -> P ()
+pBranch place = do
   m <- mark
-  pExpr
-  void (pAssignment m)
+  yields <- if place == PlaceBranch then pYield else pure False
+  unless yields $ do
+    pExprAt place
+    void (pAssignment m)
+
+-- The place of the branches of an @if@ or a @match@ that stands there.
+branchPlace :: ExprPlace -> ExprPlace
+branchPlace place = if place == PlaceExpr then PlaceExpr else PlaceBranch
+
+-- @yield ::= 'yield' expr@, where a statement starts.  The word is a name
+-- everywhere else, and here too unless the body of a collecting loop is
+-- being read and the value follows on the same line: `yield(x)` in a loop
+-- that is a statement calls a function of that name.  Returns False if the
+-- statement is something else.
+pYield :: P Bool
+pYield = do
+  t <- cur
+  t1 <- peek 1
+  t2 <- peek 2
+  ctx <- getYield
+  let operand = startsOperand t1 || isEscapedName t1 || isPrefixSym "-" t1
+      value = operand || isK TkOpenParen t1 || isK TkOpenBrace t1
+  case ctx of
+    _ | not (isCtxKw "yield" t) || tokFirstOnLine t1 -> pure False
+    YieldLoop
+      | isK TkOpenParen t1, isK TkCloseParen t2 -> do
+          softError "syntax/yield-unit" (spanUnion (tokSpan t) (tokSpan t2))
+            "`yield()` yields nothing: the unit value is `yield (())`, the function is `` `yield`() ``"
+          node KSYield (bump >> pExpr)
+          pure True
+      | value -> node KSYield (bump >> pExpr) >> pure True
+      | otherwise -> pure False
+    _ | operand -> yieldWithoutLoop ctx (tokSpan t) >> pure False
+      | otherwise -> pure False
+
+-- @yield e@ where the word is not the keyword.
+yieldWithoutLoop :: YieldCtx -> Span -> P ()
+yieldWithoutLoop ctx sp =
+  syntaxErrorAt (if ctx `elem` [YieldFunction, YieldBlock] then "syntax/yield-in-function" else "syntax/yield-outside-loop") sp $ case ctx of
+    YieldFunction -> "`yield` belongs to the loop, and this is another function: use `for` and `if` in the place of `forM_` and `when`"
+    YieldBlock -> "`yield` belongs to the loop, and this is a block of its own: write the `yield` as a statement of the loop, or of a branch of an `if` or a `match` there"
+    YieldStatementLoop -> "`yield` adds a value to the list a loop gives, and this loop is a statement whose value is not used: give the loop a name, `let ys = for (…) { … }`" <> function
+    YieldBranchLoop -> "`yield` adds a value to the list a loop gives, and this loop is a branch of a statement, which gives no list: put the loop in parentheses, `(for (…) { … })`, or give it a name with `let`" <> function
+    _ -> "`yield` adds a value to the list a loop gives, and there is no loop around it: `let ys = for (let x <- xs) { yield f(x) }`" <> function
+  where function = "; a function called `yield` is called with `` `yield`(x) ``"
+
+-- What a @yield@ belongs to inside a function, a block of its own and the
+-- body of a loop that is a statement.
+intoFunction, intoBlock :: YieldCtx -> YieldCtx
+intoFunction y = case y of
+  YieldNone -> YieldNone
+  YieldStatementLoop -> YieldNone
+  YieldBranchLoop -> YieldNone
+  _ -> YieldFunction
+intoBlock y = if y == YieldLoop then YieldBlock else y
+
+intoStatementLoop :: Bool -> YieldCtx -> YieldCtx
+intoStatementLoop branch y
+  | y == YieldLoop = YieldLoop
+  | branch = YieldBranchLoop
+  | otherwise = YieldStatementLoop
 
 -- @'=' expr@ after an expression that is just a name.
 pAssignment :: Mark -> P Bool
@@ -1750,17 +1853,17 @@ pAssignment m = do
     _ -> pure False
 
 -- @ifexpr ::= 'if' '(' quals ')' expr ['else' expr]@
-pIf :: P ()
-pIf = node KEIf $ do
+pIf :: ExprPlace -> P ()
+pIf place = node KEIf $ do
   bump
   t <- cur
   case tokKind t of
     TkOpenParen -> do
       node KECond (group (leftoverIn ")") (pQuals InCondition))
       checkCondition
-      pBranch
+      pBranch (branchPlace place)
       e <- cur
-      when (isKw "else" e) (bump >> pBranch)
+      when (isKw "else" e) (bump >> pBranch (branchPlace place))
     TkOpenBrace -> syntaxError "syntax/multiway-if"
       "`if { | c -> a }` is not available: write `if (c) a else if (d) b else e`"
     _ -> syntaxError "syntax/condition-needs-parens" "the condition of `if` needs parentheses: `if (c) a else b`"
@@ -1787,10 +1890,13 @@ qualParts q = case [k | k <- childNodes q, nodeKind k /= KTypeAnn] of
 
 -- @postfix@: a primary followed by suffixes and at most one trailing block.
 pPostfix :: P ()
-pPostfix = do
+pPostfix = pPostfixAt PlaceExpr
+
+pPostfixAt :: ExprPlace -> P ()
+pPostfixAt place = do
   m <- mark
   t <- cur
-  pPrimary
+  pPrimary place
   suffixes m (isCon t)
 
 -- @bare@: the chain so far is exactly one constructor name.
@@ -1815,7 +1921,7 @@ suffixes m bare = do
               syntaxError "syntax/trailing-spread"
                 "a `{` in trailing position is always a block; pass a record update as an argument inside the argument list: `f(k, { ...s, n = 1 })`"
               pRecordUpdate
-            else pBlock BlockTrailing
+            else withYield intoFunction (pBlock BlockTrailing)
           wrapFrom m KETrailing
           closed "syntax/trailing-block-not-last" "there can be only one trailing block, and it must be the last item of the call chain; to continue, parenthesise the whole thing first: `(f(a) { … }).x`"
     TkVarSym
@@ -1940,8 +2046,8 @@ pRecordUpdate = do
             "the source of a spread cannot be a constructor; to start from a constructor write a record construction: `Config { port = 80, … }`"
         _ -> pure ()
 
-pPrimary :: P ()
-pPrimary = do
+pPrimary :: ExprPlace -> P ()
+pPrimary place = do
   t <- cur
   t1 <- peek 1
   case tokKind t of
@@ -1960,9 +2066,11 @@ pPrimary = do
     TkOpenBracket -> pListExpr
     TkOpenBrace
       | isK TkSpread t1 -> pRecordUpdate
-      | otherwise -> pBlock BlockPlain
+      -- the block of a branch belongs to the statement; any other is a
+      -- block of its own
+      | otherwise -> withYield (if place == PlaceBranch then id else intoBlock) (pBlock BlockPlain)
     TkKeyword
-      | isKw "match" t -> pMatch
+      | isKw "match" t -> pMatch place
       | isKw "fn" t -> do
           syntaxError "syntax/fn-expression"
             "`fn` names a function; a function without a name is a lambda: `(x, y) => e`"
@@ -2032,8 +2140,8 @@ pQuote = node KEQuote $ do
       skipGroupAsError
 
 -- @'match' '(' expr {',' expr} ')' '{' seq(alt) '}'@ or @'match' '{' seq(alt) '}'@
-pMatch :: P ()
-pMatch = do
+pMatch :: ExprPlace -> P ()
+pMatch place = do
   m <- mark
   bump
   t <- cur
@@ -2043,21 +2151,34 @@ pMatch = do
       when (isK TkCloseParen t1) $ softError "syntax/empty-match" (tokSpan t) "`match` needs a value: `match (e) { … }`"
       group (leftoverIn ")") (commaList (isK TkCloseParen) pExpr)
       b <- cur
-      if isK TkOpenBrace b then alts else unexpected "`{`"
+      whole <- standsAlone b
+      if isK TkOpenBrace b then alts (if whole then branchPlace place else PlaceExpr) else unexpected "`{`"
       wrapFrom m KEMatch
-    TkOpenBrace -> alts >> wrapFrom m KEMatchLambda
+    TkOpenBrace -> withYield intoFunction (alts PlaceExpr) >> wrapFrom m KEMatchLambda
     _ -> do
       syntaxError "syntax/condition-needs-parens" "the value of `match` needs parentheses: `match (e) { … }`"
       wrapFrom m KEMatch
-  where alts = pBraced pAlt
+  where
+    alts = pBraced . pAlt
+    -- Is the `match` whose alternatives open here all of its expression?
+    -- With a call, a field or an operator behind its `}` it is an operand,
+    -- and in front of the `else` of a `let` it is the value that is matched.
+    standsAlone open = do
+      ahead <- lookahead
+      pure $ case dropWhile ((<= tokMatch open) . tokIndex) ahead of
+        _ | tokMatch open < tokIndex open -> True
+        (n : _) -> not (isOpTok n || isSym "." n || isK TkTightLt n
+                        || (isK TkOpenParen n || isK TkOpenBrace n) && not (tokFirstOnLine n)
+                        || place == PlaceRhs && isKw "else" n)
+        [] -> True
 
 -- @alt ::= pat {',' pat} altrhs@
-pAlt :: P ()
-pAlt = do
+pAlt :: ExprPlace -> P ()
+pAlt place = do
   node KAlt $ do
     pPat
     morePats
-    altRhs
+    altRhs place
   c <- lastNode
   case c of
     Just n | (p : qs@(_ : _)) <- [x | x <- childNodes n, isPatKind (nodeKind x)] ->
@@ -2074,17 +2195,17 @@ morePats = do
   t <- cur
   when (isK TkComma t) (bump >> pPat >> morePats)
 
-altRhs :: P ()
-altRhs = do
+altRhs :: ExprPlace -> P ()
+altRhs place = do
   t <- cur
   case () of
     _ | isSym "=>" t -> syntaxError "syntax/fat-arrow-in-alt" "a `match` alternative uses `->`: `pat -> e`; `=>` is only for lambdas"
-      | isSym "->" t -> node KArrowRhs (bump >> pBranch)
-      | isSym "|" t -> guardAlts
+      | isSym "->" t -> node KArrowRhs (bump >> pBranch place)
+      | isSym "|" t -> guardAlts place
       | otherwise -> unexpected "`->` or a guard `|`"
 
-guardAlts :: P ()
-guardAlts = do
+guardAlts :: ExprPlace -> P ()
+guardAlts place = do
   t <- cur
   when (isSym "|" t) $ do
     node KGuardAlt $ do
@@ -2093,7 +2214,7 @@ guardAlts = do
       a <- cur
       if isSym "=" a
         then syntaxError "syntax/equals-in-alt" "the guards of alternatives are followed by `->`, not `=`"
-        else expectSym "->" >>= \ok -> when ok pBranch
+        else expectSym "->" >>= \ok -> when ok (pBranch place)
     c <- lastNode
     t' <- cur
     case c of
@@ -2101,7 +2222,7 @@ guardAlts = do
         softWarning "syntax/condition-always-true" sp
           "this guard only gives a name to a value and always succeeds, so the guards after it are never tried"
       _ -> pure ()
-    guardAlts
+    guardAlts place
   where init' xs = take (length xs - 1) xs
 
 data QualPlace = InCondition | InGuard | InComprehension

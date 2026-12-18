@@ -108,6 +108,14 @@ negativeCases =
       "  apply, clamp,\n" "  apply, clmp,\n" 9
   , Negative "n41" "type that is not defined in an export list" "Branches"
       "  Op(..),\n" "  Opp(..),\n" 2
+  , Negative "n42" "value of another type in a `yield`" "Yield"
+      "      yield x * 100\n" "      yield show(x)\n" 12
+  , Negative "n43" "undefined name in a `yield`" "Yield"
+      "yield map(toUpper, w)" "yield map(toUpper, ww)" 19
+  , Negative "n44" "values that are not what the list of the loop holds: the position of the loop" "Yield"
+      "  Line(n) -> (for (let i <- [0 .. n - 1]) { yield (i, 0) })" "  Line(n) -> (for (let i <- [0 .. n - 1]) { yield i })" 14
+  , Negative "n45" "the list of a loop as an argument of another type" "Yield"
+      "let s = sum(for (let x <- xs) {" "let s = not(for (let x <- xs) {" 12
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

@@ -742,7 +742,7 @@ done
 
 `when(c) { ... }` 就是调用 `when(c, { ... })`，`when` 是模块 `Control.Monad` 中的一个普通函数，条件成立时它运行这个块。`forM_(items) { x => ... }` 对每个元素运行这个块；块以它的参数和 `=>` 开头，由于这里的参数是一个二元组，所以带有第 3 章讲过的双层圆括号。`mapM_(f, xs)` 就是参数顺序反过来的 `forM_`。
 
-第 7 章会介绍作为语句的 `if` 和 `for`。它们承担 `when` 和 `forM_` 的工作，而且通常是更好的选择，因为 `return`、`break` 和赋值在它们里面都能用。其他所有接受动作的场合仍然用尾随块来写：处理异常、事务、线程。
+第 7 章会介绍作为语句的 `if` 和 `for`。它们承担 `when` 和 `forM_` 的工作，而且通常是更好的选择，因为 `return`、`break` 和赋值在它们里面都能用。`for` 还可以给出各轮所得结果的列表，这是 `forM` 和 `mapM` 的工作。其他所有接受动作的场合仍然用尾随块来写：处理异常、事务、线程。
 
 ### 没有动作的块
 
@@ -1035,6 +1035,117 @@ total.curly:4:9: error: [syntax/compound-assignment]
 
 **名字已被占用**。变量在作用域内时，`let` 和 `var` 都不能再次定义它的名字。
 
+### 给出列表的循环
+
+值被用到的循环会给出一个列表。循环体中的 `yield e` 向这个列表加入一个值。
+
+```curly
+import Data.Char { isDigit }
+
+fn spread(xs: [Int]): [Int] = for (let x <- xs) {
+  if (x < 0) { continue }
+  yield x
+  if (even(x)) { yield x * 10 }
+}
+
+fn digitsOf(text: String): ([Int], Int) {
+  var others = 0
+  let digits = for (let c <- text) {
+    if (c == '#') { break }
+    if (not(isDigit(c))) {
+      others = others + 1
+      continue
+    }
+    yield fromEnum(c) - fromEnum('0')
+  }
+  (digits, others)
+}
+
+fn collatz(start: Int): [Int] {
+  var n = start
+  let steps = while (n != 1) {
+    yield n
+    n = if (even(n)) div(n, 2) else 3 * n + 1
+  }
+  steps ++ [1]
+}
+
+fn greetAll(names: [String]): IO<[Int]> {
+  let sizes <- for (let name <- names) {
+    putStrLn("hello, ${name}")
+    yield length(name)
+  }
+  pure(sizes)
+}
+
+fn main(): IO<()> {
+  print(spread([3, -1, 4, 6]))
+  print(digitsOf("a1b22#9"))
+  print(collatz(6))
+  let sizes <- greetAll(["ann", "bo"])
+  print(sizes)
+  print(sum(for (let n <- sizes) { if (odd(n)) { yield n * n } }))
+}
+```
+
+```output
+[3,4,40,6,60]
+([1,2,2],2)
+[6,3,10,5,16,8,4,2,1]
+hello, ann
+hello, bo
+[3,2]
+9
+```
+
+这取决于循环所在的位置。`for` 或 `while` 处在需要值的地方时，就给出它的列表：像 `spread` 那样，在 `=` 之后作为函数的整个函数体；在 `let`、`let ... <-` 或 `var` 的右边；以及在表达式里面，例如 `main` 最后一行中 `sum` 的参数。像前几节那样作为语句的循环，不给出列表。
+
+循环的一轮可以不加入任何值，也可以加入一个或几个值，这些值按加入的先后顺序排列。`continue` 不加入值就进入下一轮。`break` 结束循环，循环给出到那时为止加入的值：`digitsOf` 在 `#` 处停下。位于 `let` 右边的循环是它外面那个块的一部分，所以可以给那个块的变量赋值，`digitsOf` 和 `collatz` 就是这样做的。在那里 `return` 会离开函数，列表和其他东西一起被丢弃。
+
+`spread`、`digitsOf` 和 `collatz` 是纯函数，它们的循环用 `=` 书写。`greetAll` 中循环的循环体每一轮都运行一个动作。这样的循环是一个给出列表的动作，它的结果用 `<-` 取得。curly 从循环体读出这一点：只有一个表达式的语句，或者 `let ... <-`，都使循环成为动作。`=` 和 `<-` 用错了是错误：
+
+```curly-error
+fn sizes(names: [String]): IO<[Int]> {
+  let out = for (let name <- names) {
+    putStrLn(name)
+    yield length(name)
+  }
+  pure(out)
+}
+```
+
+```diagnostic
+sizes.curly:2:13: error: [syntax/action-in-let]
+    this loop runs actions, so its list comes out of an action: use `<-`
+  |
+2 |   let out = for (let name <- names) {
+  |             ^^^
+```
+
+`yield` 属于循环。它可以写在 `if` 或 `match` 的分支里，也可以写在这个循环内部作为语句的循环里；它不能写在 lambda 或尾随块里，原因和赋值不能写在那里一样。作为语句的循环没有可以加入值的列表：
+
+```curly-error
+fn evens(xs: [Int]): [Int] {
+  for (let x <- xs) {
+    if (even(x)) { yield x }
+  }
+}
+```
+
+```diagnostic
+evens.curly:3:20: error: [syntax/yield-outside-loop]
+    `yield` adds a value to the list a loop gives, and this loop is a statement whose value is not used: give the loop a name, `let ys = for (…) { … }`; a function called `yield` is called with `` `yield`(x) ``
+  |
+3 |     if (even(x)) { yield x }
+  |                    ^^^^^
+```
+
+这里的循环是块的最后一条语句，而那也是语句。本来想写的函数是 `fn evens(xs: [Int]): [Int] = for (let x <- xs) { ... }`。在这样的循环之外，`yield` 是一个普通的名字，这对含有同名函数的库很重要。
+
+循环先建好整个列表，然后才给出它。第 8 章介绍列表推导式 `[x * x | let x <- xs, odd(x)]`，以及 `map`、`filter` 这样的函数；当循环体只是一个 `yield` 时，列表推导式是更短的写法。循环适用于带有语句的循环体：一轮中有几个值、用到变量、`break`，或者运行动作。
+
+> *Haskell 写法*：列表是循环函数多出来的一个参数，每个值加在它的前面，最后做一次 `reverse`。`greetAll` 中的循环，通常用 `forM` 或 `traverse` 来写。
+
 ### 什么也不做的分支
 
 当 `if` 或 `match` 是一条语句时，分支可以为空。这在只关心其中几种情况的 `match` 里很常见。
@@ -1063,7 +1174,7 @@ fn main(): IO<()> = print(run([Add(2), Comment("again"), Add(2), Reset, Add(5), 
 
 `{ }` 只允许出现在分支的值不被使用的地方。在值会被使用的地方，例如动作的最后一条语句或者 `let` 的右侧，什么也不做的分支要写成 `pure(())`。
 
-本章的语句在纯函数和动作中同样适用。区别在于循环体里可以有什么。在动作中，循环体可以运行其他动作。在纯函数中没有什么可运行的，所以循环体由定义、赋值、`if`、`match` 和跳转组成：纯的循环就是对它的变量所做的一次计算。对许多循环来说，一个库函数用一行就能表达同样的意思（`sum`、`maximum`、`filter`、`any`）；哪种读起来更好就用哪种。循环并不会更慢。
+本章的语句在纯函数和动作中同样适用。区别在于循环体里可以有什么。在动作中，循环体可以运行其他动作。在纯函数中没有什么可运行的，所以循环体由定义、赋值、`if`、`match`、跳转和 `yield` 组成：纯的循环就是对它的变量和它的列表所做的一次计算。对许多循环来说，一个库函数用一行就能表达同样的意思（`sum`、`maximum`、`filter`、`any`）；哪种读起来更好就用哪种。循环并不会更慢。
 
 ## 8. 集合与标准库
 
@@ -1104,7 +1215,7 @@ a, bb, ccc
 
 - `[0, ...xs]` 是在 `xs` 前面加上 `0`，与模式中的记法相同。
 - `[1 .. 5]` 是一个区间，`[2, 4 .. 10]` 是带步长的区间。`..` 两侧的空格要保留。
-- `[x * x | let x <- xs, odd(x)]` 是列表推导式：对 `xs` 中的每个奇数 `x`，取这个表达式的值。`|` 之后的各部分与 `for` 的相同。
+- `[x * x | let x <- xs, odd(x)]` 是列表推导式：对 `xs` 中的每个奇数 `x`，取这个表达式的值。`|` 之后的各部分与 `for` 的相同。一个表达式不够用时，第 7 章中带 `yield` 的循环可以用带有语句的循环体来构造列表。
 - `foldl'` 用一个累加器从左边开始把列表归约成一个值：相当于只有一个变量的循环。请优先使用它，而不是不带撇号的 `foldl`；后者在开始计算之前会惰性地把整个计算堆积起来，遇到很长的列表可能耗尽内存。
 - `xs !! 2` 是按下标访问。如果经常需要它，那么列表就不是合适的集合。
 
@@ -2030,7 +2141,7 @@ path           hits   failed     mean  slowest
 阅读时值得注意的几点：
 
 - 解析函数都是纯函数，返回 `Either`。`parseRequest` 混用了提前离开的三种方式：针对模式的 `let ... else`，针对自身可能失败的函数的 `let ... <-`，以及带 `return` 的 `if`。
-- `parseLog` 在一个循环里收集两个列表。它在头部添加元素，这对列表来说很便宜，最后再反转。`zip([(1 : Int) ..], ...)` 用一个无穷列表给各行编号。
+- `parseLog` 在一个循环里收集两个列表，比带 `yield` 的循环给出的多一个。它在头部添加元素，这对列表来说很便宜，最后再反转。`zip([(1 : Int) ..], ...)` 用一个无穷列表给各行编号。
 - `Stats` 是一个 `Semigroup`，这样 `Map.insertWith((<>), ...)` 就能把一个请求的数字与表中已有的数字合并起来。
 - `cell . show` 把两个函数复合起来：先 `show`，再 `cell`。
 - 只有 `main` 是动作。读文件和打印各行都在那里进行；所有做决定的代码都是纯的，不需要文件就能测试。
@@ -2045,6 +2156,7 @@ path           hits   failed     mean  slowest
 | `f x y` | `f(x, y)` | `syntax/juxtaposition` |
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`，针对 `var` 变量 | `syntax/compound-assignment` |
+| 在循环里写 `out.push(x)` | 在 `let out = for (…) { … }` 里写 `yield x` | |
 | `!done`、`a !== b` | `not(done)`、`a != b` | |
 | `"a" + "b"`、`'text'` | `"a" ++ "b"`、`"text"` | 由 GHC 报告 |
 | 对数值写 `"n = ${n}"` | `"n = ${show(n)}"` | 由 GHC 报告 |
@@ -2067,6 +2179,7 @@ path           hits   failed     mean  slowest
 - 尾随块中的 `return` 结束的是这个块，而不是它外面的函数。想离开函数的地方请用 `if` 和 `for`（第 7 章）。
 - 在有两个生成器的 `for` 中，`break` 结束整个循环（第 7 章）。
 - 不能在 lambda 或尾随块中给 `var` 赋值，而且它的类型始终是第一个值的类型（第 7 章）。
+- 只有值被用到的循环才给出列表。在作为语句的循环里，`yield(x)` 是对同名函数的调用（第 7 章）。
 - 对两个记录类型共有的字段做更新 `{ ...r, name = x }` 是有歧义的（第 5 章）。
 - 值在被需要时才计算。纯值中的异常出现在这个值被使用的地方，`try` 需要借助 `evaluate` 才能捕获它（第 10 章）。
 - `x |> f(a)` 把 `x` 放在最后：`n |> div(2)` 就是 `div(2, n)`（第 3 章）。

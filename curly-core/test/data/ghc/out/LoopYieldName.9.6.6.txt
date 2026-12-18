@@ -1,0 +1,25 @@
+[1 of 1] Compiling LoopYieldName    ( gen/LoopYieldName.hs, nothing )
+
+src/LoopYieldName.curly:7:23: error: [GHC-88464]
+    Variable not in scope: yield :: Int -> IO a1
+  |
+7 |   for (let x <- xs) { yield(x) }
+  |                       ^^^^^
+
+src/LoopYieldName.curly:13:19: error: [GHC-88464]
+    Variable not in scope: yield :: Int -> IO b0
+   |
+13 |     forM_(x, y => yield(y))
+   |                   ^^^^^
+
+src/LoopYieldName.curly:20:35: error: [GHC-88464]
+    Variable not in scope: yield :: Int -> IO ()
+   |
+20 | export fn alone(x: Int): IO<()> = yield(x)
+   |                                   ^^^^^
+
+src/LoopYieldName.curly:25:5: error: [GHC-88464]
+    Variable not in scope: yield :: IO a0
+   |
+25 |     yield
+   |     ^^^^^

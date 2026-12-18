@@ -39,6 +39,10 @@ fn t() { var n = 0; if (a) { n = 1 } else { if (b) { return 2 } }; n }
 fn t() { for (let x <- xs) { if (x) { break } else if (y) { continue }; f(x) }; g }
 fn t() { let v = match (m) { A(x), B(x) -> x; C -> return 1 }; v }
 fn t() { let v <- match (m) { Just(x) -> f(x); Nothing -> return g }; h(v) }
+fn t() = for (let x <- xs, x > 0) { yield x * x }
+fn t() { let ys <- for (let p <- ps) { let s <- f(p); if (s) { continue }; yield s }; g(ys) }
+fn t() { var n = 0; let ys = for (let x <- xs) { if (x) { break }; n = n + 1; yield n }; (ys, n) }
+fn t() = g(while (c) { yield 1 }, [y | let y <- for (let x <- xs) { yield x; yield x }])
 @@ braces
 { let y = f(x); y + 1 }
 Person { name = "a", age = 1 }

@@ -12,8 +12,11 @@
 //   node test/compare-cst.js [FILE...]   needs `curly` on the PATH, or CURLY=path/to/curly
 //
 // The arguments of an attribute are read as types here; a `@minimal` formula
-// with parentheses in it is the one place where the counts are known to
-// differ.
+// with parentheses in it is one place where the counts are known to
+// differ.  The other is `yield`, which the translator reads as a statement
+// in the body of a loop whose value is used and as a name elsewhere: the
+// grammar goes by the form, so `yield(x)` is a call for it also in such a
+// loop, and `yield (a, b)` a statement also in a loop that is a statement.
 //
 // The names of the kinds are those of the dump, which is a debugging aid of
 // the translator: when they change, the table below changes with them.
@@ -48,6 +51,7 @@ const map = [
   [['KEOpSeq'], ['infix_expression']], [['KENeg'], ['negation']],
   [['KELambda'], ['lambda_expression']], [['KBlockParams'], ['block_parameters']],
   [['KEIf'], ['if_expression']], [['KEFor'], ['for_expression']], [['KEWhile'], ['while_expression']], [['KEReturn'], ['return_expression']],
+  [['KSYield'], ['yield_statement']],
   [['KECall'], ['call_expression']], [['KETrailing'], ['trailing_block_call']], [['KEField'], ['field_expression']], [['KETypeApp'], ['type_application']],
   [['KERecordCon'], ['record_expression']], [['KERecordUpdate'], ['record_update']], [['KFieldBind'], ['field_assignment']],
   [['KEBlock'], ['block', 'trailing_block']],

@@ -239,6 +239,12 @@ globalTests =
         [ ("Circle", 4), ("Rect", 4), ("width", 5), ("height", 5), ("area", 2), ("unit", 6), ("describe", 3)
         , ("sortOn", 3), ("comparing", 3), ("Down", 4), ("getDown", 3), ("M", 9) ]
       named Keyword s @?= ["let", "var", "fn", "if", "else", "match", "for", "while", "return"]
+  , testCase "`yield` in the body of a loop whose list is used, and nowhere else" $ do
+      let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return"]
+      named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] = for (let s <- ss) {", "  ¦", "}"])) @?= keywords ++ ["yield"]
+      named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] {", "  let out = for (let s <- ss) { if (True) { ¦ } }", "  out", "}"]))
+        @?= keywords ++ ["yield"]
+      named Keyword (at (shapes ["fn sizes(ss: [Shape]): IO<()> {", "  for (let s <- ss) {", "    ¦", "  }", "}"])) @?= keywords
   , testCase "types" $ do
       let s = at (shapes ["fn describe(s: ¦"])
       [(ownLabel o, ownKind o) | o <- siteOwn s] @?= [("Shape", 22), ("Area", 7), ("Name", 22), ("Down", 22), ("M", 9)]

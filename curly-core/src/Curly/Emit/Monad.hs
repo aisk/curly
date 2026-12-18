@@ -34,6 +34,7 @@ module Curly.Emit.Monad
   , withoutDocs
   , report
   , needHelper
+  , fresh
   , emitExprNode
   , tokenPos
   ) where
@@ -66,6 +67,8 @@ data EmitEnv = EmitEnv
   , envBreak    :: Maybe Jump
   , envContinue :: Maybe Jump
     -- ^ in the body of a loop: what @break@ and @continue@ do
+  , envAcc      :: Maybe Text
+    -- ^ in the body of a collecting loop: the name of the list so far
   , envDepth    :: !Int
     -- ^ numbers the synthesized names
   , envColumns  :: !Bool
@@ -91,6 +94,7 @@ data St = St
   , stNoDocs  :: !Bool
   , stDiags   :: [Diagnostic]
   , stHelpers :: !(S.Set Text)
+  , stFresh   :: !Int               -- the last number given out by 'fresh'
   }
 
 newtype E a = E { unE :: EmitEnv -> St -> (a, St) }
@@ -116,7 +120,7 @@ modify f = E (\_ st -> ((), f st))
 -- every token; and the helper functions it used.
 runE :: EmitEnv -> E () -> ([Piece], [Diagnostic], S.Set Text)
 runE env walk =
-  let ((), st) = unE walk env (St [] IS.empty IS.empty Nothing False False [] S.empty)
+  let ((), st) = unE walk env (St [] IS.empty IS.empty Nothing False False [] S.empty 0)
       (lo, hi) = bounds (envTokens env)
       missing = [i | i <- [lo .. hi], not (IS.member i (stSeen st))]
       internal what i =
@@ -142,6 +146,14 @@ report d = modify (\st -> st { stDiags = d : stDiags st })
 -- | Note that the output needs a helper function (or the import behind it).
 needHelper :: Text -> E ()
 needHelper h = modify (\st -> st { stHelpers = S.insert h (stHelpers st) })
+
+-- | A number for a synthesized name that no other such name of the file
+-- has.  Names numbered by 'envDepth' are told apart by their nesting; this
+-- is for names whose scope does not follow it.
+fresh :: E Int
+fresh = do
+  modify (\st -> st { stFresh = stFresh st + 1 })
+  stFresh <$> get
 
 tokenPos :: Token -> (Int, Int)
 tokenPos t = let p = spanStart (tokSpan t) in (posLine p, posCol p)

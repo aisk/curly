@@ -431,3 +431,35 @@ no D class C<a> { fn ( *= ) ( x : a , y : a ) : a }
 ok D instance C<T> { fn ( += ) ( a , b ) = a }
 ok D import L { ( += ) , ( ? ) }
 ok D export { ( += ) }
+
+# ---- loops whose list is used, and `yield` ----
+ok D fn f ( xs ) = for ( let x <- xs , x > 0 ) { yield x * x }
+ok D fn f ( xs ) { let ys = for ( let x <- xs ) { yield x } ; ys }
+ok D fn f ( xs ) { let ys <- for ( let x <- xs ) { g ( x ) ; yield x } ; h ( ys ) }
+ok D fn f ( xs ) { var ys = while ( c ) { yield 1 ; break } ; ys }
+ok D fn f ( xs ) = g ( for ( let x <- xs ) { yield x } , 1 )
+ok D fn f ( xs ) = xs ++ for ( let x <- xs ) { yield x }
+ok D fn f ( xs ) = ( for ( let x <- xs ) { yield x } ) . length
+ok E for ( let x <- xs ) { yield x }
+ok E while ( c ) { yield 1 }
+ok E g ( for ( let x <- xs ) { h ( x ) } )                      // a loop that yields nothing: the empty list
+no E g ( for ( let x <- xs ) { } )                              // the body of a loop
+ok D fn f ( xs ) = for ( let x <- xs ) { for ( let y <- x ) { if ( y ) { yield y } else { yield 0 } } }
+ok D fn f ( xs ) = for ( let x <- xs ) { match ( x ) { A -> yield 1 ; _ -> { } } }
+ok D fn f ( xs ) = for ( let x <- xs ) { yield ( x , 1 ) ; yield - x ; yield [ x ] ; yield ( ( ) ) }
+ok D fn f ( xs ) = for ( let x <- xs ) { if ( x ) { return [ ] } ; if ( x ) { break } ; yield x }
+ok D fn f ( xs ) { for ( let x <- xs ) { yield ( x ) } ; yield ( xs ) }   // a function called `yield`
+ok D fn f ( xs ) = for ( let x <- xs ) { `yield` ( x ) }
+ok D fn yield ( x ) = x
+no D fn f ( xs ) { for ( let x <- xs ) { yield x } ; g ( xs ) }   // the loop is a statement
+no D fn f ( xs ) { yield xs }
+no D fn f ( xs ) = for ( let x <- xs ) { yield ( ) }
+no D fn f ( xs ) = for ( let x <- xs ) { g ( y => { yield y } ) }
+no D fn f ( xs ) = for ( let x <- xs ) { g ( x ) { yield x } }
+no D fn f ( xs ) = for ( let x <- xs ) { fn h ( y ) { yield y } ; yield h }
+no D fn f ( xs ) = for ( let x <- xs ) { yield x } ++ xs       // no operator after a loop
+no D fn f ( xs ) { for ( let x <- xs ) { g ( x ) } + 1 }
+no D fn f ( xs ) { let ys = for ( let x <- xs ) { g ( x ) ; yield x } ; ys }   // an action: `<-`
+no D fn f ( xs ) { let ys <- for ( let x <- xs ) { yield x } ; g ( ys ) }       // no action: `=`
+no D fn f ( xs ) = g ( for ( let x <- xs ) { if ( x ) { return 1 } ; yield x } )
+no D fn f ( xs ) { var n = 0 ; g ( for ( let x <- xs ) { n = 1 ; yield x } , n ) }

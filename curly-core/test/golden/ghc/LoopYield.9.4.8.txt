@@ -1,0 +1,11 @@
+src/LoopYield.curly:7:11-7:17 error | • Couldn't match type ‘[Char]’ with ‘Int’
+src/LoopYield.curly:15:3-15:4 error | • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+src/LoopYield.curly:18:36-18:49 error | • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+src/LoopYield.curly:21:41-21:54 error | • Couldn't match expected type: IO [Int]
+    hint/loop-list: the body of this loop runs no action, so the value of the loop is the list itself, `[Int]`. The action that gives the list is `pure(for (…) { … })`.
+src/LoopYield.curly:24:36-24:49 error | • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+    hint/loop-action: a statement of the body of this loop is an expression or a `let … <-`: an action, which the loop runs. So the loop is an action that gives its list, and no action is expected here. In a loop whose value is the list itself the body consists of definitions (`let`), assignments, jumps and `yield`.
+src/LoopYield.curly:25:3-25:10 error | • Couldn't match type ‘IO’ with ‘[]’
+src/LoopYield.curly:30:43-30:53 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/LoopYield.curly:34:13-34:23 error | • Couldn't match type ‘Int’ with ‘[Char]’
+src/LoopYield.curly:46:19-46:20 error | • Couldn't match expected type ‘Bool’ with actual type ‘Int’

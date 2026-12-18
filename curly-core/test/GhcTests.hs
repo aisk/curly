@@ -354,6 +354,8 @@ capturedHints sources diagnostics versions =
       , ("IfStmt", [(9, "pure-block"), (9, "if-without-else"), (19, "if-without-else"), (33, "block-value"), (42, "pure-block")])
       , ("LoopFor", [(6, "for-collection"), (34, "for-collection"), (42, "return-value"), (83, "block-value")])
       , ("LoopWhile", [])
+      , ("LoopYield", [(21, "loop-list"), (24, "loop-action")])
+      , ("LoopYieldName", [(7, "yield-name"), (13, "yield-name"), (20, "yield-name"), (25, "yield-name")])
       , ("SameField", [(6, "ambiguous-field")])
       , ("SameField2", [(6, "ambiguous-field")])
       , ("Strings", [(3, "interpolation"), (5, "interpolation"), (9, "interpolation")])
@@ -400,7 +402,35 @@ hintCases =
         , "binder-list", "trailing-block", "hole", "extension", "not-stock-derivable", "failed-pattern", "tuple-parameter"
         , "interpolation", "return-value", "single-quotes", "generated-signature", "for-collection", "tuple-argument"
         , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return"
-        , "tuple-pattern", "where-constraint", "import-constructors", "unused-result" ])
+        , "tuple-pattern", "where-constraint", "import-constructors", "unused-result"
+        , "yield-name", "loop-list", "loop-action" ])
+  , testCase "yield-name" $ do
+      let src = "fn f(xs: [Int]): IO<[Int]> {\n  for (let x <- xs) { yield(x) }\n  let ys <- for (let x <- xs) {\n    forM_(xs, y => yield(y))\n    yield\n    yield x\n  }\n  yield(ys)\n}\n"
+          scope = "Variable not in scope: yield :: Int -> IO a0"
+          says part at = assertBool (T.unpack part) (part `T.isInfixOf` hintText' src at)
+      fired src (diag 2 23 (Just 88464) scope) @?= ["yield-name"]
+      says "this loop is a statement" (diag 2 23 (Just 88464) scope)
+      says "`let ys = for (…) { … }`" (diag 2 23 (Just 88464) scope)
+      -- no error codes before 9.6
+      fired src (diag 2 23 Nothing scope) @?= ["yield-name"]
+      says "this is another function" (diag 4 20 (Just 88464) scope)
+      says "with the value behind it on the same line" (diag 5 5 (Just 88464) scope)
+      says "`yield` is a statement of the body of a loop whose value is used" (diag 8 3 (Just 88464) scope)
+      -- another name; the statement itself
+      fired src (diag 4 5 (Just 88464) "Variable not in scope: forM_ :: [Int] -> (Int -> t0) -> IO a1") @?= []
+      fired src (diag 6 5 (Just 83865) (mismatchMsg "Int" "Bool")) @?= []
+  , testCase "loop-list and loop-action" $ do
+      let src = "fn f(xs: [Int]): IO<[Int]> = for (let x <- xs) { if (x > 0) { yield x } }\nfn g(xs: [Int]): [Int] = for (let x <- xs) {\n  print(x)\n  yield x\n}\n"
+          long = "• Couldn't match expected type: IO [Int]\n              with actual type: [Int]"
+      fired src (diag 1 30 (Just 83865) long) @?= ["loop-list"]
+      fired src (diag 1 30 (Just 83865) (mismatchMsg "IO [Int]" "[Int]")) @?= ["loop-list"]
+      assertBool "the text" ("`pure(for (…) { … })`" `T.isInfixOf` hintText' src (diag 1 30 Nothing long))
+      fired src (diag 2 26 (Just 83865) (mismatchMsg "Int" "[Int]")) @?= ["loop-action"]
+      fired src (diag 2 26 (Just 83865) (mismatchMsg "[Int]" "m0 [Int]")) @?= ["loop-action"]
+      -- a list of other elements; not at the loop; the loop that runs actions where an action is expected
+      fired src (diag 1 30 (Just 83865) (mismatchMsg "[String]" "[Int]")) @?= []
+      fired src (diag 1 68 (Just 83865) (mismatchMsg "IO [Int]" "[Int]")) @?= []
+      fired src (diag 2 26 (Just 83865) (mismatchMsg "IO [Int]" "[Int]")) @?= []
   , testCase "for-collection" $ do
       let src = "fn f(n: Int, t: Text): Int {\n  for (let x <- n) {\n    if (x > 3) { return x }\n  }\n  for (let c <- t, let y <- n) {\n    if (y > c) { return y }\n  }\n  0\n}\n"
       fired src (diag 2 17 (Just 83865) (mismatchMsg "t2 Int" "Int")) @?= ["for-collection"]

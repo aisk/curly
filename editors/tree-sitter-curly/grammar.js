@@ -54,6 +54,7 @@ module.exports = grammar({
     $._string_end,
     $.quasi_quote_start,
     $.quasi_quote_body,
+    $._yield_keyword,
     $._error_sentinel,
   ],
 
@@ -483,8 +484,20 @@ module.exports = grammar({
       $.fixity_declaration,
       $.variable_declaration,
       $.assignment,
+      $.yield_statement,
       $._expression,
     ),
+
+    // `yield e` adds a value to the list of the loop around it.  The word is
+    // a keyword only in the body of a loop whose value is used, which a
+    // grammar without context cannot know; the scanner goes by the form:
+    // `yield` at the start of a statement, a blank, and the start of an
+    // expression on the same line.  `yield(x)` is read as a call, which it
+    // is in a loop that is a statement.
+    yield_statement: $ => prec.right(seq(
+      alias($._yield_keyword, 'yield'),
+      field('value', $._expression),
+    )),
 
     bind_statement: $ => seq(
       'let',
@@ -549,7 +562,7 @@ module.exports = grammar({
 
     condition: $ => seq('(', commaSep1($._qualifier_item), ')'),
 
-    _branch: $ => choice($._expression, $.assignment),
+    _branch: $ => choice($._expression, $.assignment, $.yield_statement),
 
     return_expression: $ => prec.right(seq('return', $._expression)),
 

@@ -1,0 +1,51 @@
+module LoopYield
+
+// values of two types
+export fn mixed(xs: [Int]): [Int] {
+  let ys = for (let x <- xs) {
+    yield x
+    yield show(x)
+  }
+  ys
+}
+
+// the list where a number is expected
+export fn count(xs: [Int]): Int {
+  let n = for (let x <- xs) { if (x > 0) { yield x } }
+  n + 1
+}
+
+export fn direct(xs: [Int]): Int = for (let x <- xs) { if (x > 0) { yield x } }
+
+// a loop that runs no action where an action is expected
+export fn wants(xs: [Int]): IO<[Int]> = for (let x <- xs) { if (x > 0) { yield x } }
+
+// a loop that runs actions where its list is expected
+export fn runs(xs: [Int]): [Int] = for (let x <- xs) {
+  print(x)
+  yield x
+}
+
+// the values are not what the list is declared to hold
+export fn elements(xs: [Int]): [String] = for (let x <- xs) { if (x > 0) { yield x } }
+
+export fn bound(xs: [Int]): IO<[String]> {
+  var n = 0
+  let ys <- for (let x <- xs) {
+    n = n + 1
+    print(x)
+    yield x
+  }
+  print(n)
+  pure(ys)
+}
+
+// the condition of a `while`
+export fn counts(n: Int): [Int] {
+  var i = n
+  let ys = while (i) {
+    yield i
+    i = i - 1
+  }
+  ys
+}

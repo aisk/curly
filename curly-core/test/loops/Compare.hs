@@ -35,3 +35,4 @@ main = do
   compareBoth "nested" (pure . L.nested) (pure . H.nested) 10000
   compareBoth "forList" (\k -> pure (L.forList xs k)) (\k -> pure (H.forList xs k)) 3
   compareBoth "firstOver" (pure . L.firstOver xs) (pure . H.firstOver xs) 2999999
+  compareBoth "collected" (pure . L.collected) (pure . H.collected) 2000000

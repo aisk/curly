@@ -25,3 +25,8 @@ whileIO n = go 0 0 where
 nested n = outer 1 0 where
   outer !i !s | i > n = s | otherwise = inner i 1 s
   inner !i !j !s | j > i = outer (i+1) s | i .&. j == 0 = inner i (j+1) (s+j) | otherwise = inner i (j+1) s
+collected :: Int -> Int
+collected n = sum (reverse (go 1 [])) where
+  go !i !acc | i > n = acc
+             | i .&. 3 == 0 = go (i+1) acc
+             | otherwise = go (i+1) ((i + i) : acc)

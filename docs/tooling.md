@@ -673,8 +673,9 @@ looks like this (the two long pragmas are shortened):
   line numbers; the mapped ones still do.
 - Loops, assignments and some uses of `return` become calls of small
   functions that stand at the end of the file, each with its signature and an
-  `INLINE` pragma: `curly'for`, `curly'while`, `curly'join`, `curly'set` and
-  `curly'var`. Only those a file uses are there. Where the translation needs something from a
+  `INLINE` pragma: `curly'for`, `curly'while`, `curly'join`, `curly'set`,
+  `curly'var` and, for a loop whose list is used, `curly'yield` and
+  `curly'collect`. Only those a file uses are there. Where the translation needs something from a
   library it imports it under the alias `Curly`. Names that begin with
   `curly'` and that alias are curly's own.
 
@@ -781,6 +782,8 @@ syntax error.
 | L23 | `return-last` | warning | `return e` as the last statement of a function: the value alone says the same |
 | L24 | `lowercase-type` | warning | a type variable with the name of a well-known type in another language, such as `int`, `string` or `bool`: the type is `Int`, `String`, `Bool` |
 | L25 | `literal-guard` | warning | a guard that is a literal, `0 \| 1 -> e`: several patterns for one branch are separated by commas, `0, 1 -> e` |
+| L26 | `loop-without-yield` | warning | a loop whose list is used, `let ys = for (…) { … }`, and no `yield` in its body belongs to it: the list is always empty |
+| L27 | `loop-as-comprehension` | info | a `for` whose list is used and whose body is one `yield`, `for (let x <- xs, x > 0) { yield x * x }`: the list comprehension `[x * x \| let x <- xs, x > 0]` says the same |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression, a definition or an assignment: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-` or `!` on a new line: not a binary operator |
 
@@ -854,7 +857,7 @@ comments and editor integrations should rely on. They fall into families:
 | Family | Reported by | Examples |
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/string-gap` (a `\` at the end of a line of a `"""` string without the `\` that ends the gap), `lex/cpp-directive`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`) |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop) |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
@@ -938,6 +941,9 @@ The hints, by their identifiers:
 | `hint/return-value` | a number or another plain value after `return` in an action: the result is `return pure(e)` |
 | `hint/single-quotes` | a name that is not in scope at `'word'`: a string has double quotes, single quotes are for one character |
 | `hint/for-collection` | a value that is no collection behind the `<-` of a `for`: a number wants a range `[1 .. n]`, a `Text` wants `unpack(t)` |
+| `hint/yield-name` | `yield` is not in scope: it is the statement only in the body of a loop whose list is used, and the hint says which of the three it is: a loop that is a statement, a function inside the loop, or no loop |
+| `hint/loop-list` | a list where an action is expected, at a loop whose body runs no action: the loop is the list itself, and the action is `pure(for (…) { … })` |
+| `hint/loop-action` | a mismatch at a loop whose list is used and whose body runs actions, where no action is expected: the loop is an action that gives its list |
 | `hint/tuple-argument` | a call with several arguments of a function that takes one tuple, `f(1, 2)` for `f((1, 2))`, or the other way round; a constructor of one field with several arguments, `Just(1, 2)` |
 | `hint/trailing-return` | a mismatch at an `if` without `else` that has a `return` in it and stands in a trailing block or a lambda, or at the statements behind such an `if`: the `return` ends that block and not the function, which `for` and `if` as statements of the function do |
 | `hint/if-without-else` | a value as the block of an `if` without `else`, which is a statement and has no value |
@@ -1099,7 +1105,27 @@ line where its block ends. The position is left as it is, and
 
 A `var` has the type of its first value in all of the code that follows, a
 loop included, so a use or an assignment with another type is reported at
-its own tokens. An entry of an `export { ... }` list that GHC does not accept
+its own tokens.
+
+The list of a loop is such a variable too, with one difference: nothing in
+the source is its name. A `yield` of a value that does not fit the values
+yielded before it is reported at that value:
+
+```text
+src/Mixed.curly:7:11: error: [GHC-83865]
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+  |
+7 |     yield show(x)
+  |           ^^^^^^
+```
+
+A mismatch between the whole list and the place where the loop stands (a
+function that is declared to give a `[String]` and yields numbers, a loop
+where a number is expected) is reported at the `for` or `while` of the loop.
+In the text of a message, `curly'yield` is shown as a `yield` and
+`curly'collect` as the list of a loop. An entry of an `export { ... }` list that GHC does not accept
 is reported at the entry.
 
 ### Patterns that are not matched
@@ -1174,7 +1200,8 @@ syntax tree; the first three work on files with syntax errors:
   generator variables, the parameters of lambdas and trailing blocks, local
   `fn`s), the declarations of the module with its constructors, fields and
   methods, the names its imports list and their `as` aliases, and the
-  keywords that can start a declaration or a statement there. A name bound
+  keywords that can start a declaration or a statement there (`yield` only
+  in the body of a loop whose list is used). A name bound
   further down is not offered, a name bound twice is offered once. The
   place decides the kind: types behind a `:`, in a type argument and in a
   `where` constraint, constructors in a pattern, fields behind the dot of a
@@ -1577,9 +1604,15 @@ curly'join curly'k curly'f = curly'f curly'k
   behind it; `then` and `else` start a line when the conditional has a block
   in it, is long, or is part of an `else if` chain.
 - The functions the translation uses (`curly'for`, `curly'while`,
-  `curly'join`, `curly'set`, `curly'var`; only those the module needs) stand
-  at the end, each with its signature, its equation and its pragma on lines
-  of their own, under a comment that says what they are.
+  `curly'join`, `curly'set`, `curly'var`, `curly'yield`, `curly'collect`;
+  only those the module needs) stand at the end, each with its signature,
+  its equation and its pragma on lines of their own, under a comment that
+  says what they are.
+- A loop whose list is used starts with `case [] of !curly'acc1 -> ...`:
+  the list is a variable of the rounds, with a number of its own for every
+  such loop of the file. `yield e` is `case curly'yield curly'acc1 (e) of
+  !curly'acc1 -> ...`, which puts the value in front, and the end of the
+  loop is `curly'collect curly'acc1`, which turns the list round.
 - Nothing is rewritten into another expression: a `for` that could be a
   `foldl'` is still the `curly'for` of the plain translation. The text is
   the same program token for token, which is what the check below relies on.

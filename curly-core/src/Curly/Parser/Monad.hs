@@ -3,7 +3,8 @@
 -- Description : The parser's state monad, tree building and error recovery
 --
 -- Infrastructure of the hand-written recursive descent parser.
--- It knows nothing about curly's grammar:
+-- It knows nothing about curly's grammar, except for the context of
+-- @yield@ that it carries:
 --
 -- * a cursor over the token array with bounded lookahead (no backtracking);
 -- * tree building in the "checkpoint" style: parse functions append children
@@ -55,6 +56,10 @@ module Curly.Parser.Monad
   , diagnosticCount
   , setLast
   , getLast
+    -- * Context
+  , YieldCtx (..)
+  , getYield
+  , withYield
     -- * Groups, sequences, recovery
   , group
   , groupOpen
@@ -89,6 +94,7 @@ data PS = PS
   , psLimit    :: !Int         -- index of the closer of the innermost bracket group (or of EOF)
   , psInBrackets :: !Bool      -- the innermost group is ( ) or [ ] rather than { }
   , psLast     :: !Last
+  , psYield    :: !YieldCtx
   }
 
 newtype P a = P { unP :: Array Int Token -> PS -> (a, PS) }
@@ -109,7 +115,8 @@ instance Monad P where
 runP :: Array Int Token -> P a -> (a, [Child], [Diagnostic])
 runP toks p =
   let s0 = PS { psPos = 0, psFrame = [], psFrameLen = 0, psFrames = [], psDiags = [], psDiagN = 0
-              , psPanic = False, psLimit = snd (bounds toks), psInBrackets = False, psLast = LNone }
+              , psPanic = False, psLimit = snd (bounds toks), psInBrackets = False, psLast = LNone
+              , psYield = YieldNone }
   in case unP (absorbErrors >> p) toks s0 of
        (a, s) -> (a, reverse (psFrame s), reverse (psDiags s))
 
@@ -281,6 +288,30 @@ setLast l = modify $ \s -> s { psLast = l }
 
 getLast :: P Last
 getLast = psLast <$> get
+
+-- | What a @yield@ at the cursor would belong to.  The one piece of context
+-- the parser carries: @yield@ is a keyword only in the body of a loop whose
+-- value is used.
+data YieldCtx
+  = YieldNone           -- ^ no loop around it
+  | YieldStatementLoop  -- ^ a loop that is a statement, and has no value
+  | YieldBranchLoop     -- ^ a loop that is a branch of a statement
+  | YieldLoop           -- ^ the body of a collecting loop
+  | YieldFunction       -- ^ a function inside the body of a collecting loop
+  | YieldBlock          -- ^ a block of its own inside the body of a collecting loop
+  deriving (Eq, Show)
+
+getYield :: P YieldCtx
+getYield = psYield <$> get
+
+-- | Run a parser with another context for @yield@.
+withYield :: (YieldCtx -> YieldCtx) -> P a -> P a
+withYield f body = do
+  old <- getYield
+  modify $ \s -> s { psYield = f old }
+  a <- body
+  modify $ \s -> s { psYield = old }
+  pure a
 
 -- ---------------------------------------------------------------------------
 -- Groups, sequences, recovery

@@ -157,6 +157,17 @@ prettyTests work ghc = testGroup "to-hs --pretty"
         Right p -> do
           (prForm p, prVerified p) @?= (PrettyLayout, True)
           dropWhile (not . T.isPrefixOf "total ::") (T.lines (prText p)) @?= expectedLoop
+  , testCase "a loop whose list is used: the list is a variable of the rounds, and the note says so" $ do
+      let src = T.unlines
+            [ "fn evens(xs: [Int]): [Int] = for (let x <- xs) {"
+            , "  if (odd(x)) { continue }"
+            , "  yield x * 2"
+            , "}" ]
+      case toHsPretty (defaultEmitOptions "Evens.curly") src of
+        Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
+        Right p -> do
+          (prForm p, prVerified p) @?= (PrettyLayout, True)
+          dropWhile (not . T.isPrefixOf "evens ::") (T.lines (prText p)) @?= expectedCollected
   , testCase "the command line: --pretty and the plain translation" $ do
       let file = samplesDir </> "Statements.curly"
       p <- pretty "Statements"
@@ -224,6 +235,40 @@ expectedLook =
   , "  let xs = sort (map area shapes)"
   , "  mapM_ (\\x -> print x) xs"
   , "  putStrLn (if (length xs > 1) then \"several\" else \"one\")"
+  ]
+
+expectedCollected :: [Text]
+expectedCollected =
+  [ "evens :: [Int] -> [Int]"
+  , "evens xs = case [] of"
+  , "  !curly'acc1 -> curly'for xs"
+  , "    (\\x curly'next1 -> curly'var curly'acc1 (\\ !curly'acc1 -> if (odd x) then curly'next1 curly'acc1 else case curly'yield curly'acc1 (x * 2) of"
+  , "      !curly'acc1 -> curly'next1 curly'acc1))"
+  , "    (\\ !curly'acc1 -> curly'collect curly'acc1) curly'acc1"
+  , ""
+  , "-- What `for`, `while`, `var`, assignments and statements that leave are"
+  , "-- translated to.  A variable is a new binding of the same name every time"
+  , "-- it is assigned to; what follows a statement that can leave is a function"
+  , "-- (curly'k...), and so is the next round of a loop (curly'next...)."
+  , "--"
+  , "-- The list of a loop whose value is used (curly'acc...) is such a variable:"
+  , "-- `yield` puts a value in front of it, and the end of the loop turns the"
+  , "-- list round."
+  , "curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r"
+  , "curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's"
+  , "{-# INLINE curly'for #-}"
+  , ""
+  , "curly'var :: a -> (a -> r) -> a -> r"
+  , "curly'var _ curly'f = curly'f"
+  , "{-# INLINE curly'var #-}"
+  , ""
+  , "curly'yield :: [a] -> a -> [a]"
+  , "curly'yield curly's curly'x = curly'x : curly's"
+  , "{-# INLINE curly'yield #-}"
+  , ""
+  , "curly'collect :: [a] -> [a]"
+  , "curly'collect curly's = Curly.reverse curly's"
+  , "{-# INLINE curly'collect #-}"
   ]
 
 expectedLoop :: [Text]

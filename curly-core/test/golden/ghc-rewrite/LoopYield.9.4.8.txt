@@ -1,0 +1,40 @@
+src/LoopYield.curly:7:11: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+
+src/LoopYield.curly:15:3: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+    • In the first argument of ‘(+)’, namely ‘n’
+      In the expression: n + 1
+
+src/LoopYield.curly:18:36: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+
+src/LoopYield.curly:21:41: error:
+    • Couldn't match expected type: IO<[Int]>
+                  with actual type: [Int]
+
+src/LoopYield.curly:24:36: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘[Int]’
+
+src/LoopYield.curly:25:3: error:
+    • Couldn't match type ‘IO’ with ‘[]’
+      Expected: [()]
+        Actual: IO<()>
+    • In a stmt of a 'do' block: print x
+
+src/LoopYield.curly:30:43: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: [String]
+        Actual: [Int]
+
+src/LoopYield.curly:34:13: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: [String]
+        Actual: [Int]
+
+src/LoopYield.curly:46:19: error:
+    • Couldn't match expected type ‘Bool’ with actual type ‘Int’
+    • In the expression: i
+

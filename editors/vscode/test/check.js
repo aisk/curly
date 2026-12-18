@@ -269,6 +269,8 @@ is('return total', 'return', 'keyword.control');
 is('{ break }', 'break', 'keyword.control');
 is('{ continue }', 'continue', 'keyword.control');
 isNot('let var', 'break + 1', 'keyword.control');
+is('yield x * 2', 'yield', 'keyword.control');
+isNot('yield(y)', 'yield', 'keyword.control');
 is('let shown', '"sum ', 'string.quoted.double');
 is('let shown', 'f', 'meta.embedded.expression');
 is('let shown', '" end"', 'string.quoted.double');

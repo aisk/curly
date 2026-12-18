@@ -20,3 +20,9 @@ t4 = measure
 
 t5 :: (Foldable t, Monad m, Num b) => (a -> m Bool) -> t a -> m b
 t5 = inAnyMonad
+
+t6 :: (Foldable t, Num n) => (a -> Bool) -> t a -> [(n, a)]
+t6 = keep
+
+t7 :: (Foldable t, Monad m) => (a -> m (Maybe b)) -> t a -> m [b]
+t7 = gather

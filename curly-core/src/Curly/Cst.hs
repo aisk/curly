@@ -115,6 +115,7 @@ data NodeKind
   | KSVar              -- ^ @var pat [: type] = expr@
   | KSAssign           -- ^ @name = expr@
   | KSLetElse          -- ^ @let pat [: type] = expr else block@
+  | KSYield            -- ^ @yield expr@, in the body of a collecting loop
   | KQBind             -- ^ generator @let pat [: type] <- expr@
   | KQLet              -- ^ qualifier @let pat [: type] = expr@
   | KQuals             -- ^ the @| quals@ of a list comprehension
@@ -128,6 +129,7 @@ data NodeKind
   | KECond             -- ^ @( quals )@ of an @if@, a @for@ or a @while@
   | KEFor              -- ^ @for (quals) block@
   | KEWhile            -- ^ @while (quals) block@
+  | KECollect          -- ^ a @for@ or a @while@ whose value is used: the list of what its body yields
   | KEReturn           -- ^ @return expr@
   | KECall             -- ^ @f(args)@
   | KArgList

@@ -55,3 +55,22 @@ export fn inAnyMonad(act, xs) {
   }
   pure(n)
 }
+
+// a loop whose list is used: the list, or an action in any monad
+export fn keep(p, xs) {
+  var n = 0
+  let ys = for (let x <- xs) {
+    if (not(p(x))) { continue }
+    n = n + 1
+    yield (n, x)
+  }
+  ys
+}
+
+export fn gather(act, xs) = for (let x <- xs) {
+  let found <- act(x)
+  match (found) {
+    Just(y) -> yield y
+    Nothing -> { }
+  }
+}

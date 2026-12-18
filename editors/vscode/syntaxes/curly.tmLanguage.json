@@ -287,6 +287,10 @@
           "match": "(?<![A-Za-z0-9_'.])(?:break|continue)(?=\\s*(?:[;}]|$|//|/\\*))"
         },
         {
+          "name": "keyword.control.curly",
+          "match": "(?<![A-Za-z0-9_'.])yield(?=[ \\t]+-?[A-Za-z0-9_(\\[{\"'`])"
+        },
+        {
           "match": "(?<![A-Za-z0-9_'.])(var)(?=\\s+[a-z_(])",
           "captures": {
             "1": {

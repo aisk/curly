@@ -1,0 +1,229 @@
+// Collecting loops: a loop whose value is used gives the list of what its
+// body yields.  Every function has a number in the output of `main`.
+import Control.Monad.State { State, evalState, get, put }
+import Data.Char { isDigit, toUpper }
+import Data.IORef { modifyIORef, newIORef, readIORef }
+
+// 1: a pure loop as the body of a function, with a condition.  A body that
+// is one `yield` is a list comprehension, and the lint says so.
+// curly-ignore: loop-as-comprehension
+fn squares(xs: [Int]): [Int] = for (let x <- xs, x > 0) { yield x * x }
+
+// 2: several generators, a definition between them
+fn pairs(n: Int): [(Int, Int)] =
+  // curly-ignore: loop-as-comprehension
+  for (let i <- [1 .. n], let k = i * 10, let j <- [1 .. i], odd(i + j)) {
+    yield (k, j)
+  }
+
+// 3: none, one or several values in a turn
+fn spread(xs: [Int]): [Int] {
+  let ys = for (let x <- xs) {
+    if (x == 0) { continue }
+    yield x
+    if (even(x)) {
+      yield x * 10
+      yield x * 100
+    }
+  }
+  ys
+}
+
+// 4: `while`, with a variable of the body of the function
+fn collatz(start: Int): [Int] {
+  var n = start
+  let steps = while (n != 1) {
+    yield n
+    n = if (even(n)) div(n, 2) else 3 * n + 1
+  }
+  steps ++ [n]
+}
+
+// 5: `break` keeps what was yielded, `continue` goes on
+fn firstWords(limit: Int, ws: [String]): [String] {
+  var count = 0
+  let out = for (let w <- ws) {
+    if (null(w)) { continue }
+    if (count == limit) { break }
+    count = count + 1
+    yield map(toUpper, w)
+  }
+  out ++ [show(count)]
+}
+
+// 6: `return` leaves the function, and the list so far is dropped
+fn digits(s: String): Either<String, [Int]> {
+  let ds = for (let c <- s) {
+    if (c == ' ') { continue }
+    if (not(isDigit(c))) { return Left("not a digit: " ++ [c]) }
+    yield fromEnum(c) - fromEnum('0')
+  }
+  Right(ds)
+}
+
+// 7: a yield through a loop that is a statement, and an outer variable
+fn runs(xs: [Int], limit: Int): Either<String, ([Int], Int)> {
+  var count = 0
+  let out = for (let x <- xs) {
+    if (x < 0) { return Left("negative") }
+    if (count >= limit) { break }
+    var n = x
+    while (n > 0) { yield n; n = n - 1 }
+    count = count + 1
+  }
+  Right((out, count))
+}
+
+// 8: a loop inside a loop: each has its own list, and the one inside
+// assigns to a variable of the body around it
+fn triangle(n: Int): [[Int]] = for (let i <- [1 .. n]) {
+  var j = 1
+  let row = while (j <= i) {
+    yield i * j
+    j = j + 1
+  }
+  yield row
+}
+
+// 9: a loop as an argument, as an operand and in parentheses
+fn total(xs: [Int]): (Int, [Int], Int) {
+  let s = sum(for (let x <- xs) { let d = x * 2; yield d })
+  let l = [0] ++ for (let x <- xs) { if (x > 1) { yield x } }
+  (s, l, length((for (let x <- xs) { if (x > 2) { yield (()) } })))
+}
+
+// 10: in the alternatives of a `match` that is the body
+data Shape { Dot, Line(Int), Box(Int, Int) }
+
+fn cells(s: Shape): [(Int, Int)] = match (s) {
+  Dot -> [(0, 0)]
+  Line(n) -> (for (let i <- [0 .. n - 1]) { yield (i, 0) }) // curly-ignore: loop-as-comprehension
+  Box(w, h) -> {
+    let all = for (let j <- [0 .. h - 1]) {
+      for (let i <- [0 .. w - 1]) { yield (i, j) }
+    }
+    all
+  }
+}
+
+// 11: `match` and `let … else` in the body; a yield in an alternative
+fn evens(ms: [Maybe<Int>]): [String] {
+  let out = for (let m <- ms) {
+    let Just(n) = m else { continue }
+    match (mod(n, 3)) {
+      0 -> yield "fizz"
+      1 -> { yield show(n); yield "!" }
+      _ -> { }
+    }
+  }
+  out
+}
+
+// 12: a loop of actions: its list comes out of the action
+fn echo(names: [String]): IO<[Int]> {
+  let lengths <- for (let name <- names) {
+    putStrLn("hello " ++ name)
+    yield length(name)
+  }
+  pure(lengths)
+}
+
+// 13: a loop of actions that leaves early, with a counter of the function
+fn readUntil(stop: Int, xs: [Int]): IO<([Int], Int)> {
+  let ref <- newIORef(0)
+  var seen = 0
+  let taken <- for (let x <- xs) {
+    seen = seen + 1
+    if (x == stop) { break }
+    if (x < 0) { return pure(([], -1)) }
+    modifyIORef(ref, r => r + x)
+    yield x
+  }
+  let r <- readIORef(ref)
+  pure((taken ++ [r], seen))
+}
+
+// 14: in a state monad
+fn labels(names: [String]): State<Int, [String]> {
+  let out <- for (let name <- names) {
+    let n <- get
+    put(n + 1)
+    if (null(name)) { continue }
+    yield show(n) ++ ":" ++ name
+  }
+  pure(out)
+}
+
+// 15: in `Maybe`
+fn halves(xs: [Int]): Maybe<[Int]> {
+  let hs <- for (let x <- xs) {
+    let h <- if (even(x)) Just(div(x, 2)) else Nothing
+    yield h
+  }
+  Just(hs)
+}
+
+// 16: a function that is called `yield`
+fn yield(x: Int): IO<()> = putStrLn("yield " ++ show(x))
+
+fn library(xs: [Int]): IO<[Int]> {
+  for (let x <- xs) { yield(x) }
+  let out <- for (let x <- xs) {
+    `yield`(x + 1)
+    yield x + 2
+  }
+  pure(out)
+}
+
+// 17: no yield at all gives the empty list; a `var` takes a list
+fn nothing(xs: [Int]): (Int, [Int]) {
+  var acc = for (let x <- xs) { if (x > 100) { yield x } }
+  acc = [length(xs), ...acc]
+  var more = for (let x <- xs) {
+    if (x > 2) { return (0, acc) }
+    yield x
+  }
+  more = [0, ...more]
+  (length(more), more)
+}
+
+// 18: the forms of the value
+fn forms(xs: [Int]): [[Int]] = for (let x <- xs) {
+  yield [x]
+  yield (if (x > 1) [x, x] else [])
+  yield -x |> replicate(1)
+  yield if (x > 1) [1] else [0]
+  yield match (x) { 1 -> [11]; _ -> [] }
+  yield map(y => y + x, [x])
+  yield for (let y <- [1 .. x]) { yield y } // curly-ignore: loop-as-comprehension
+}
+
+fn main(): IO<()> {
+  print(squares([3, -1, 0, 2]))
+  print(pairs(3))
+  print(spread([1, 0, 2, 3]))
+  print(collatz(6))
+  print(firstWords(2, ["a", "", "bc", "d", "e"]))
+  print(digits("4 2"))
+  print(digits("4x2"))
+  print(runs([2, 0, 3, 1], 3))
+  print(runs([2, -1], 3))
+  print(triangle(3))
+  print(total([1, 2, 3]))
+  print(map(cells, [Dot, Line(2), Box(2, 2)]))
+  print(evens([Just(3), Nothing, Just(4), Just(5)]))
+  let ls <- echo(["ann", "bo"])
+  print(ls)
+  let r1 <- readUntil(3, [1, 2, 3, 4])
+  print(r1)
+  let r2 <- readUntil(3, [1, -2, 3])
+  print(r2)
+  print(evalState(labels(["a", "", "b"]), 1))
+  print(halves([2, 4]))
+  print(halves([2, 3]))
+  let o <- library([1, 2])
+  print(o)
+  print(nothing([1, 2]))
+  print(nothing([1, 2, 3]))
+  print(forms([1, 2]))
+}

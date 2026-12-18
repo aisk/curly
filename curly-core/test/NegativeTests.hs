@@ -13,6 +13,7 @@ import qualified Data.Text.Encoding as TE
 import Test.Tasty
 import Test.Tasty.HUnit
 
+import Curly.Cst
 import Curly.Diagnostic
 import Curly.Parser
 import TestUtil
@@ -195,8 +196,50 @@ cases =
   , only "syntax/unreachable" 3 3 "fn f(x) {\n  return x\n  g(x)\n}\n"
   , only "syntax/unreachable" 3 3 "fn f(x) {\n  if (x) { return 1 } else { return 2 }\n  g(x)\n}\n"
   , only "syntax/unreachable" 3 3 "fn f(x) {\n  while (True) { g(x) }\n  g(x)\n}\n"
-  , only "syntax/misplaced-loop" 2 5 "fn f(x) {\n  g(for (let y <- x) { h(y) })\n}\n"
-  , only "syntax/misplaced-loop" 1 9 "let x = while (c) { d }\n"
+  , only "syntax/misplaced-loop" 2 30 "fn f(xs) {\n  for (let x <- xs) { g(x) } + 1\n}\n"
+  , only "syntax/misplaced-loop" 2 42 "fn f(xs) {\n  let ys = for (let x <- xs) { yield x } ++ xs\n  ys\n}\n"
+  , only "syntax/misplaced-loop" 1 44 "fn f(xs) = g(for (let x <- xs) { yield x } + 1)\n"
+  , only "syntax/misplaced-loop" 2 25 "fn f(xs) {\n  let Just(v) = if (xs) for (let x <- xs) { g(x) } else xs else { return 1 }\n  v\n}\n"
+  -- `yield` where no loop gives a list
+  , only "syntax/yield-outside-loop" 2 23 "fn f(xs) {\n  for (let x <- xs) { yield x }\n}\n"
+  , only "syntax/yield-outside-loop" 2 23 "fn f(xs) {\n  for (let x <- xs) { yield -x }\n}\n"
+  , only "syntax/yield-outside-loop" 2 23 "fn f(xs) {\n  for (let x <- xs) { yield [x] }\n}\n"
+  , only "syntax/yield-outside-loop" 2 23 "fn f(xs) {\n  for (let x <- xs) { yield \"a\" }\n}\n"
+  , only "syntax/yield-outside-loop" 2 3 "fn f(xs) {\n  yield xs\n}\n"
+  , only "syntax/yield-outside-loop" 3 3 "fn f(xs) {\n  let ys = for (let x <- xs) { yield x }\n  yield ys\n}\n"
+  , only "syntax/yield-outside-loop" 2 29 "fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { yield x }\n  _ -> pure(())\n}\n"
+  , only "syntax/yield-outside-loop" 1 24 "fn f(xs) = xs.map(x => yield x)\n"
+  , only "syntax/yield-outside-loop" 1 52 "fn f(xs) = g(for (let x <- xs) { yield x }) { y => yield y }\n"
+  -- `yield` in a function or a block inside the loop
+  , only "syntax/yield-in-function" 2 49 "fn f(xs) {\n  let ys = for (let x <- xs) { forM_(xs) { y => yield y } }\n  ys\n}\n"
+  , only "syntax/yield-in-function" 2 42 "fn f(xs) {\n  let ys = for (let x <- xs) { when(x) { yield x } }\n  ys\n}\n"
+  , only "syntax/yield-in-function" 2 48 "fn f(xs) {\n  let ys <- for (let x <- xs) { forM_(xs, y => yield y) }\n  ys\n}\n"
+  , only "syntax/yield-in-function" 2 50 "fn f(xs) {\n  let ys = for (let x <- xs) { xs.forEach(y => { yield y }) }\n  ys\n}\n"
+  , only "syntax/yield-in-function" 3 15 "fn f(xs) {\n  let ys = for (let x <- xs) {\n    fn g(y) { yield y }\n    yield g\n  }\n  ys\n}\n"
+  , only "syntax/yield-in-function" 3 15 "fn f(xs) {\n  let ys = for (let x <- xs) {\n    let z = { yield x; 1 }\n    yield z\n  }\n  ys\n}\n"
+  , only "syntax/yield-unit" 2 32 "fn f(xs) {\n  let ys = for (let x <- xs) { yield() }\n  ys\n}\n"
+  , only "syntax/yield-unit" 2 32 "fn f(xs) {\n  let ys = for (let x <- xs) { yield () }\n  ys\n}\n"
+  -- `yield` on a line of its own, `yield - 1` and `yield.field` are the name: expression statements
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield\n    x\n  }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { yield - 1 }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { yield.field }\n  ys\n}\n"
+  , only "syntax/missing-let" 2 32 "fn f(xs) {\n  let ys = for (let x <- xs) { yield = 3 }\n  ys\n}\n"
+  -- `=` and `<-` of a loop whose list is used
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { print(x); yield x }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { let y <- g(x); yield y }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { if (x) yield 1 else 2 }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { while (x) { g(x) }; yield x }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  var ys = for (let x <- xs) { print(x); yield x }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 18 "fn f(xs) {\n  let Just(ys) = for (let x <- xs) { print(x); yield x } else { return 1 }\n  ys\n}\n"
+  , only "syntax/pure-loop-bind" 2 13 "fn f(xs) {\n  let ys <- for (let x <- xs) { yield x }\n  pure(ys)\n}\n"
+  , only "syntax/pure-loop-bind" 2 13 "fn f(xs) {\n  let ys <- while (c) { if (c) { yield 1 } else { break } }\n  pure(ys)\n}\n"
+  -- a loop inside an expression is closed
+  , only "syntax/misplaced-return" 1 43 "fn f(xs) = g(for (let x <- xs) { if (x) { return 1 }; yield x })\n"
+  , only "syntax/misplaced-return" 2 39 "fn f(xs) {\n  return for (let x <- xs) { if (x) { return [] }; yield x }\n}\n"
+  , only "syntax/outer-variable" 3 25 "fn f(xs) {\n  var n = 0\n  g(for (let x <- xs) { n = n + 1; yield x }, n)\n}\n"
+  , only "syntax/outer-variable" 3 27 "fn f(xs) {\n  var n = 0\n  n = for (let x <- xs) { n = 1; yield x }\n  n\n}\n"
+  , only "syntax/used-before-definition" 2 26 "fn f(xs) {\n  let ys = for (let x <- ys) { yield x }\n  ys\n}\n"
+  , only "syntax/block-must-end-with-expression" 3 1 "fn f(xs) {\n  let ys = for (let x <- xs) { yield x }\n}\n"
   , only "syntax/misplaced-assignment" 3 12 "fn f(x) {\n  var a = 1\n  g(if (x) a = 2 else a)\n}\n"
   , only "syntax/outer-variable" 3 12 "fn f(x) {\n  var a = 1\n  g(y => { a = 2; a })\n  a\n}\n"
   , only "syntax/outer-variable" 3 19 "fn f(x) {\n  var a = 1\n  forM_(x) { y => a = 2; y }\n  a\n}\n"
@@ -378,6 +421,20 @@ wording =
   , ("data E<a> { P<b>(b): E<a> }\n", "syntax/constructor-result", "need no declaration")
   , ("fn f(x) {\n  if (x) { } else { g(x) }\n}\n", "syntax/block-must-end-with-expression", "cannot be empty")
   , ("fn f(xs) {\n  for (let x <- xs) { }\n  xs\n}\n", "syntax/block-must-end-with-expression", "body of a loop")
+  , ("fn f(xs) {\n  for (let x <- xs) { yield x }\n}\n", "syntax/yield-outside-loop", "this loop is a statement whose value is not used: give the loop a name, `let ys = for (…) { … }`; a function called `yield` is called with `` `yield`(x) ``")
+  , ("fn f(xs) {\n  yield xs\n}\n", "syntax/yield-outside-loop", "there is no loop around it")
+  , ("fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { yield x }\n  _ -> pure(())\n}\n", "syntax/yield-outside-loop", "put the loop in parentheses")
+  , ("fn f(xs) {\n  let ys = for (let x <- xs) { forM_(xs) { y => yield y } }\n  ys\n}\n", "syntax/yield-in-function", "`yield` belongs to the loop, and this is another function: use `for` and `if` in the place of `forM_` and `when`")
+  , ("fn f(xs) {\n  let ys = for (let x <- xs) {\n    let z = { yield x; 1 }\n    yield z\n  }\n  ys\n}\n", "syntax/yield-in-function", "a block of its own")
+  , ("fn f(xs) {\n  let ys = for (let x <- xs) { yield() }\n  ys\n}\n", "syntax/yield-unit", "`yield()` yields nothing: the unit value is `yield (())`, the function is `` `yield`() ``")
+  , ("fn f(xs) {\n  let ys = for (let x <- xs) { print(x); yield x }\n  ys\n}\n", "syntax/action-in-let", "this loop runs actions, so its list comes out of an action: use `<-`")
+  , ("fn f(xs) {\n  var ys = for (let x <- xs) { print(x); yield x }\n  ys\n}\n", "syntax/action-in-let", "take the list first, `let ys <- for (…) { … }`")
+  , ("fn f(xs) {\n  let ys <- for (let x <- xs) { yield x }\n  pure(ys)\n}\n", "syntax/pure-loop-bind", "this loop runs no action and its value is the list itself: use `=`")
+  , ("fn f(xs) = g(for (let x <- xs) { if (x) { return 1 }; yield x })\n", "syntax/misplaced-return", "`return` is a statement of a block")
+  , ("fn f(xs) {\n  return for (let x <- xs) { if (x) { return [] }; yield x }\n}\n", "syntax/misplaced-return", "this loop is part of an expression, and `return` leaves a function")
+  , ("fn f(xs) {\n  var n = 0\n  g(for (let x <- xs) { n = n + 1; yield x }, n)\n}\n", "syntax/outer-variable", "only the list gets out of a loop that is part of an expression")
+  , ("fn f(xs) {\n  for (let x <- xs) { g(x) } + 1\n}\n", "syntax/misplaced-loop", "a loop that is a statement has no value, and no operator can follow it")
+  , ("fn f(xs) {\n  let ys = for (let x <- xs) { yield x } ++ xs\n  ys\n}\n", "syntax/misplaced-loop", "put the loop in parentheses, `(for (…) { … }) ++ …`")
   ]
 
 -- Inputs that look like the cases above and are accepted.
@@ -403,8 +460,80 @@ accepted =
      "fn f(x) = match (x) {\n  A -> { return 1 }\n  B -> return 2\n  C -> match (x) { A -> return 3; _ -> 4 }\n  _ -> 5\n}\nfn g(c) = if (c) { return 1 } else { for (let x <- c) { if (x) { return 2 } }; 3 }\n")
   , ("`++` at the end of a line, behind more than a name that starts a statement",
      "fn f(xs, ys) {\n  let zs = xs ++\n    ys\n  let g = as =>\n    as++\n    ys\n  print(zs)++\n    g(xs)\n  xs.ys++\n    zs\n  xs ++\n    zs\n}\nlet h = (xs++\n  ys)\n")
+  , ("loops whose list is used: the right side of `let`, `let <-` and `var`, the body of a function, an argument, an operand, in parentheses",
+     "fn a(xs) {\n  let ys = for (let x <- xs) { yield x }\n  let zs <- for (let x <- xs) { print(x); yield x }\n  var ws = while (c) { yield 1; break }\n  g(for (let x <- ys) { yield x }, 1 + for (let z <- zs) { yield z })\n  (for (let w <- ws) { yield w }).length\n}\nfn b(xs) = for (let x <- xs, x > 0) { yield x * x }\nfn c(n) = while (True) { yield n }\nlet top = for (let x <- xs) { yield x }\n")
+  , ("`yield` through loops that are statements and through branches",
+     "fn f(xs) {\n  let ys = for (let x <- xs) {\n    for (let y <- x) { yield y }\n    while (c) { if (x) { yield 1 } else { yield 2 } }\n    match (x) { 1 -> yield 3; _ -> { yield 4 } }\n    if (x) yield 5 else yield 6\n    let Just(z) = x else { yield 7; continue }\n    yield z\n  }\n  ys\n}\n")
+  , ("the forms of `yield` that are the keyword in such a loop",
+     "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    yield(x)\n    yield (x, 1)\n    yield -1\n    yield [1]\n    yield \"a\"\n    yield if (x) 1 else 2\n    yield match (x) { _ -> 1 }\n    yield y => y\n    yield (())\n    yield x\n      + 1\n  }\n  ys\n}\n")
+  , ("`yield` as a name in such a loop: a binding, the escaped and the qualified name",
+     "fn f(xs) {\n  let ys <- for (let x <- xs) {\n    let yield = g\n    yield(x)\n    `yield`(x)\n    C.yield(x)\n    yield - 1\n    yield.field\n    yield\n    let yield <- h(x)\n    yield\n  }\n  ys\n}\nfn g(xs) {\n  var yield = 0\n  let ys = for (let x <- xs) { yield = 3; yield yield }\n  ys\n}\n")
+  , ("`yield` is an ordinary name where no loop gives a list",
+     "import Conduit { yield }\nfn yield(x) = x\nfn f(xs) {\n  for (let x <- xs) { yield(x); yield (x, 1); yield { x }; yield() }\n  yield(xs)\n  let yield = 1\n  yield - 1\n}\nfn g(xs) = for (let x <- xs) { forM_(xs) { y => yield(y) }; `yield`() }\n")
+  , ("`return`, `break`, `continue` and a variable of the block in a loop that is the right side of a `let`",
+     "fn f(xs) {\n  var n = 0\n  let ys = for (let x <- xs) { n = n + 1; if (x) { continue }; if (n) { break }; if (n > 3) { return [] }; yield x }\n  ys\n}\nfn g(xs) = for (let x <- xs) { if (x) { return [] }; yield x }\n")
+  , ("jumps and variables of its own in a loop that is an argument",
+     "fn f(xs) = g(for (let x <- xs) { var n = 0; n = n + x; if (x) { continue }; if (n) { break }; yield n })\nfn h(xs) {\n  for (let y <- xs) {\n    g(for (let x <- xs) { if (x) { break }; yield x })\n  }\n}\n")
+  , ("loops whose list is used inside each other, and as the branches of a `match` in parentheses or in a block",
+     "fn f(n) = for (let i <- [1 .. n]) {\n  let row = for (let j <- [1 .. i]) { yield i * j }\n  yield row\n}\nfn g(xs) = match (xs) {\n  [] -> { let ys = for (let x <- xs) { yield x }; ys }\n  _ -> (for (let x <- xs) { yield x })\n}\n")
+  , ("a loop that is a statement, also as a branch and as the last statement",
+     "fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { g(x) }\n  _ -> { while (c) { h() } }\n}\nfn g(xs) {\n  if (xs) for (let x <- xs) { g(x) } else while (c) { h() }\n  for (let x <- xs) { g(x) }\n}\n")
   , ("the operators `?` and `+=` of a library, by name",
      "import L { (+=), (?) }\nimport M as M\nlet a = (+=)(x, 1)\nlet b = (?)(m, 0)\nlet c = foldr((+=), z, xs)\nlet d = x M.+= 1\nlet e = m M.? 0\nlet f = m ?? 0\nexport { (+=) }\ninstance C<T> { fn (+=)(a, b) = a }\n")
+  ]
+
+-- The statements of a loop body, each with whether its `yield` is the
+-- keyword: in a loop whose list is used, and in a loop that is a statement.
+yieldForms :: [(Text, Bool, Bool)]
+yieldForms =
+  [ ("yield x", True, False)
+  , ("yield(x)", True, False)
+  , ("yield (a, b)", True, False)
+  , ("yield -1", True, False)
+  , ("yield [1]", True, False)
+  , ("yield { x }", True, False)
+  , ("yield if (x) 1 else 2", True, False)
+  , ("yield - 1", False, False)
+  , ("yield.field", False, False)
+  , ("yield = 3", False, False)
+  , ("let yield <- g(x)", False, False)
+  , ("yield", False, False)
+  , ("yield\n    x", False, False)
+  , ("let yield = g\n    yield(x)", True, False)
+  , ("`yield`(x)", False, False)
+  , ("C.yield(x)", False, False)
+  , ("yield()", True, False)
+  , ("if (x) { yield x }", True, False)
+  , ("while (x) { yield x }", True, False)
+  , ("g(y => { yield(y) })", False, False)
+  , ("g(x) { yield(x) }", False, False)
+  , ("let z = { yield(x) }", False, False)
+  ]
+
+-- The kinds of the nodes of a tree, from the root down.
+kindsOf :: Node -> [NodeKind]
+kindsOf n = nodeKind n : concatMap kindsOf (childNodes n)
+
+-- Loops, each with the number of them whose list is used.
+loopPlaces :: [(Text, Int)]
+loopPlaces =
+  [ ("fn f(xs) {\n  let ys = for (let x <- xs) { g(x) }\n  ys\n}\n", 1)
+  , ("fn f(xs) {\n  let ys <- while (c) { g(x) }\n  ys\n}\n", 1)
+  , ("fn f(xs) {\n  var ys = for (let x <- xs) { g(x) }\n  ys\n}\n", 1)
+  , ("fn f(xs) = for (let x <- xs) { g(x) }\n", 1)
+  , ("fn f(xs) = g(for (let x <- xs) { g(x) })\n", 1)
+  , ("fn f(xs) = xs ++ for (let x <- xs) { g(x) }\n", 1)
+  , ("fn f(xs) = (while (c) { g(x) })\n", 1)
+  , ("fn f(xs) = [for (let x <- xs) { g(x) }]\n", 1)
+  , ("fn f(xs) = x => for (let x <- xs) { g(x) }\n", 1)
+  , ("fn f(xs) = for (let x <- xs) { for (let y <- x) { g(y) } }\n", 1)
+  , ("fn f(xs) = for (let x <- xs) { let y = for (let y <- x) { g(y) }; g(y) }\n", 2)
+  -- statements
+  , ("fn f(xs) {\n  for (let x <- xs) { g(x) }\n  while (c) { g(x) }\n}\n", 0)
+  , ("fn f(xs) {\n  if (xs) for (let x <- xs) { g(x) } else { while (c) { g(x) } }\n  match (xs) { [] -> for (let x <- xs) { g(x) }; _ -> { while (c) { g(x) } } }\n}\n", 0)
+  , ("fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { g(x) }\n  _ -> while (c) { g(x) }\n}\n", 0)
+  , ("fn f(xs) = if (xs) for (let x <- xs) { g(x) } else while (c) { g(x) }\n", 0)
+  , ("fn f(xs) {\n  let v <- match (xs) { [] -> for (let x <- xs) { g(x) }; _ -> g(xs) }\n  g(xs) { for (let x <- xs) { g(x) } }\n}\n", 0)
   ]
 
 -- Rules of the lexer and the parser, read from the source: a message without
@@ -439,6 +568,18 @@ negativeTests = testGroup "targeted diagnostics"
       | (src, rule, part) <- wording ]
   , testGroup "accepted"
       [ testCase name (diagAt src @?= []) | (name, src) <- accepted ]
+  , testGroup "`yield`: the keyword or a name"
+      [ testCase (show form ++ (if collecting then " in a loop whose list is used" else " in a loop that is a statement")) $ do
+          let src = (if collecting then "fn f(xs) {\n  let ys <- for (let x <- xs) {\n    " <> form <> "\n  }\n  ys\n}\n"
+                     else "fn f(xs) {\n  for (let x <- xs) {\n    " <> form <> "\n  }\n}\n")
+          (KSYield `elem` kindsOf (parseTree (parseModule src))) @?= want
+          assertLossless src
+      | (form, inLoop, inStatement) <- yieldForms, (collecting, want) <- [(True, inLoop), (False, inStatement)] ]
+  , testGroup "the loops whose list is used"
+      [ testCase (show src) $ do
+          length (filter (== KECollect) (kindsOf (parseTree (parseModule src)))) @?= n
+          assertLossless src
+      | (src, n) <- loopPlaces ]
   , testGroup "recovery: several errors in one run"
       [ testCase "one error per broken declaration, the rest is parsed" $
           diagAt "let a = f x\nlet b = 1\nlet c: Map k = 1\nfn g(y) = if (y) 1\nlet d = 2\n"

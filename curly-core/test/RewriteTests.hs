@@ -423,6 +423,31 @@ messageCases =
   , ( "a use of a loop"
     , ["    • No instance for ‘Foldable Maybe1’ arising from a use of ‘curly'for’"]
     , ["    • No instance for ‘Foldable<Maybe1>’ arising from a `for` loop"] )
+  , ( "a `yield` and the list of a loop"
+    , [ "    • Couldn't match type ‘[Char]’ with ‘Int’"
+      , "      Expected: Int"
+      , "        Actual: String"
+      , "    • In the second argument of ‘curly'yield’, namely ‘(show x)’"
+      , "      In the expression: curly'yield curly'acc1 (show x)"
+      , "      In the expression:"
+      , "        case curly'yield curly'acc1 (show x) of"
+      , "          !curly'acc1 -> curly'next1 curly'acc1" ]
+    , [ "    • Couldn't match type ‘[Char]’ with ‘Int’"
+      , "      Expected: Int"
+      , "        Actual: String" ] )
+  , ( "the list of a loop where something else is expected"
+    , [ "    • Couldn't match expected type ‘Int’ with actual type ‘[Int]’"
+      , "    • In the expression: curly'collect curly'acc3"
+      , "      In the third argument of ‘curly'for’, namely"
+      , "        ‘(\\ !curly'acc3 -> curly'collect curly'acc3)’"
+      , "    • Relevant bindings include"
+      , "        curly'acc3 :: [Int] (bound at t.curly:18:36)" ]
+    , [ "    • Couldn't match expected type ‘Int’ with actual type ‘[Int]’" ] )
+  , ( "a use of a `yield` and of the list"
+    , [ "    • No instance for ‘Show (Int -> Int)’ arising from a use of ‘curly'yield’"
+      , "    • Ambiguous type variable ‘a0’ arising from a use of ‘curly'collect’" ]
+    , [ "    • No instance for ‘Show<Int -> Int>’ arising from a `yield`"
+      , "    • Ambiguous type variable ‘a0’ arising from the list of a loop" ] )
   , ( "a qualified name of the translation"
     , ["    • No instance for ‘Semigroup Int’ arising from a use of ‘Curly.<>’"]
     , ["    • No instance for ‘Semigroup<Int>’ arising from a use of ‘<>’"] )
