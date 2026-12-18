@@ -782,8 +782,8 @@ of value: the action. An action is a description of something to do, such as
 interest. Computing `putStrLn("hi")` prints nothing. It is a value of type
 `IO<()>`, and it prints when it is run.
 
-An action runs in one way only: as a step of a block that is itself run,
-which is a statement or the right side of a `let ... <-`. The program runs `main`, `main` runs its statements, and so on.
+An action runs in one way only: as a step of a block that is itself run.
+A step is a statement or the right side of a `let ... <-`. The program runs `main`, `main` runs its statements, and so on.
 
 ```curly
 fn main(): IO<()> {
@@ -1998,7 +1998,7 @@ kind, with a `curly.toml` for `Text`.
 
 ### The other layout
 
-Chapter 1 showed a second way: a file named `.hs` that begins with
+Chapter 1 showed a second way: a `.hs` file that begins with
 `{-# OPTIONS_GHC -F -pgmF curly #-}` and contains curly. A project can
 consist of such files. Then there is no `gen` and nothing that can be out of
 date; `hs-source-dirs` is `src`, and `curly` has to be on the `PATH` whenever
