@@ -171,6 +171,15 @@ is a section heading of the export list.
   documentation. A symbol sequence such as `//=` is an error
   (`lex/slash-operator`): leave a space after `//`.
 - `//` in the middle of an operator does not count: `<//>` is an operator.
+- An operator of a library that is named `//`, such as the one of
+  `Data.Array`, is written between backticks, `` arr `//` updates ``, also in
+  parentheses and in an import list, `` import Data.Array { (`//`) } ``; or
+  with the name of its module, `arr A.// updates`. A bare `arr // updates`
+  is `arr` and a comment, and `(//)` is an error that says so
+  (`lex/slash-operator`).
+- There are no other comment forms: `{- … -}` (`syntax/haskell-syntax`) and
+  `# text` at the start of a line or behind a statement
+  (`syntax/hash-comment`) are errors that name `//`.
 - `--` is not a comment but an error (`lex/dash-comment`), because GHC would
   read it as one. Write `a - -b`.
 
@@ -240,7 +249,10 @@ usage prog = ("usage: " Curly.<>
 - A string between `"""` goes over several lines. The line break after the
   opening quotes and the one before the closing quotes do not belong to it,
   and neither does the indentation that all lines have in common. These are
-  the rules of GHC's `MultilineStrings`.
+  the rules of GHC's `MultilineStrings`. A `\` at the end of a line starts
+  a gap, as in Haskell: the line break and the spaces up to the next `\`
+  are left out, and without that second `\` it is an error
+  (`lex/string-gap`). A backslash itself is `\\`.
 - A string with `${}` is not a pattern.
 
 ## Functions
@@ -339,7 +351,14 @@ function of the rest.
 - The `(` of a call has to be on the line of the function. The `<` of type
   arguments follows the name directly; a comparison has a space in front of
   it: `a < b`.
-- A trailing comma is allowed in every list between brackets.
+- A trailing comma is allowed in the lists of values and declarations: the
+  arguments of a call, the parameters of a `fn` or a lambda, a list `[a, b,]`,
+  the fields of a record or an update, the constructors of a `data`, an
+  import or export list. It is not allowed in a tuple, where `(a, b,)` would
+  read as a tuple with a missing part (`syntax/tuple-section`), nor in the
+  lists of types: type parameters and arguments in `<…>`, tuple types, the
+  classes after `deriving`, the constraints after `where`; nor after the
+  last condition of an `if`, a `for` or a list comprehension.
 
 ### Lambdas
 
@@ -1059,6 +1078,12 @@ ages = map (\p -> p.age) [ann]
 - `p.name` reads a field. Different types can have fields of the same name,
   as `City` and `Person` above. There are no methods: `xs.map(f)` is the
   field `map` of `xs`.
+- A field is also a function of its name, as in Haskell: `age(p)` is
+  `p.age`. A module therefore cannot define a function or a value with the
+  name of a field of one of its records (GHC: `Multiple declarations`), and
+  a definition with the name of a field of an imported record clashes with
+  it where the name is used (`Ambiguous occurrence`), unless the import
+  leaves the field out.
 - An update of a field whose name two record types share, such as
   `{ ...p, name = "bob" }` here, is a problem if both fields are in scope
   under that name, and for two types of one module they always are. Without

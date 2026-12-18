@@ -42,7 +42,9 @@ curly check [OPTIONS] FILE...
 Parses and lints the files and prints the diagnostics on standard error. A
 clean file prints nothing. The exit code is 0 when there is no error, 1 when
 there is one (warnings do not count), 2 for a usage error. Files must be
-UTF-8.
+UTF-8. The arguments are files: a directory is an error (`io/read`), unlike
+with `curly fmt`; a shell pattern such as `src/*.curly` names the files of
+one.
 
 | Option | |
 |---|---|
@@ -851,12 +853,12 @@ comments and editor integrations should rely on. They fall into families:
 
 | Family | Reported by | Examples |
 |---|---|---|
-| `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/cpp-directive`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`) |
+| `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/string-gap` (a `\` at the end of a line of a `"""` string without the `\` that ends the gap), `lex/cpp-directive`, `lex/tab` (warning) |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`) |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
-| `pgmf/...`, `io/...` | the command line tool | `pgmf/cpp`, `io/invalid-utf8` |
+| `pgmf/...`, `io/...` | the command line tool | `pgmf/cpp`, `io/invalid-utf8`, `io/read` (a file that cannot be read, or a directory given to `curly check`) |
 | `config` | every command, for a mistake in [`curly.toml`](#curlytoml) | |
 | `internal/...` | a bug in curly | `internal/invariant`, `internal/token-coverage` |
 
@@ -932,16 +934,20 @@ The hints, by their identifiers:
 | `hint/not-stock-derivable` | a class that `deriving` cannot write an instance of by itself |
 | `hint/failed-pattern` | a `let` whose pattern does not match every value |
 | `hint/tuple-parameter` | a function of two parameters where a function of one tuple is expected, or the other way round: a mismatch with a tuple at the lambda; GHC's remark that the lambda has more arguments than its type, where the type has a tuple; and, at the place where the result of the call is used, a missing instance for a function type or a function where a value is expected, when a lambda of several parameters is passed to `map`, `filter`, `forM_`, `sortOn` or another function that calls its argument with one value |
-| `hint/interpolation` | a type that is not a string at `${e}` in a string: the expression needs `show(e)` |
+| `hint/interpolation` | a type that is not a string at `${e}` in a string, or at an operand of the arithmetic in it (`${1 + n}`, `${sum(xs)}`): the expression needs `show(e)` |
 | `hint/return-value` | a number or another plain value after `return` in an action: the result is `return pure(e)` |
 | `hint/single-quotes` | a name that is not in scope at `'word'`: a string has double quotes, single quotes are for one character |
 | `hint/for-collection` | a value that is no collection behind the `<-` of a `for`: a number wants a range `[1 .. n]`, a `Text` wants `unpack(t)` |
-| `hint/tuple-argument` | a call with several arguments of a function that takes one tuple, `f(1, 2)` for `f((1, 2))`, or the other way round |
+| `hint/tuple-argument` | a call with several arguments of a function that takes one tuple, `f(1, 2)` for `f((1, 2))`, or the other way round; a constructor of one field with several arguments, `Just(1, 2)` |
 | `hint/trailing-return` | a mismatch at an `if` without `else` that has a `return` in it and stands in a trailing block or a lambda, or at the statements behind such an `if`: the `return` ends that block and not the function, which `for` and `if` as statements of the function do |
 | `hint/if-without-else` | a value as the block of an `if` without `else`, which is a statement and has no value |
 | `hint/ambiguous-field` | an update of a field whose name two record types in scope share: GHC warns (`-Wambiguous-fields`), or rejects it where no signature gives the type |
 | `hint/block-value` | a plain value as the last statement of a block that is an action: `pure(e)` |
 | `hint/pure-block` | an expression statement that is not the last one in a block that is not an action |
+| `hint/tuple-pattern` | a pattern with several parts for a constructor that has one field, `Just(a, b)` for `Just((a, b))` |
+| `hint/where-constraint` | GHC's advice to add a constraint to the context of a signature: of a `fn` or a `let` it goes in a `where` clause after the result type |
+| `hint/import-constructors` | a constructor that is not in scope while the import list names its type: the constructors and fields come with `T(..)` |
+| `hint/unused-result` | `-Wunused-do-bind` at a statement: the result is dropped with `let _ <- action` |
 | `hint/generated-signature` | a message that quotes a signature assembled from the inline annotations of a `fn` or `let`, when no other hint applies |
 
 The hints are decided from GHC's error code, the wording of the message and

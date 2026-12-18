@@ -727,6 +727,12 @@ There are no methods. `xs.map(f)` does not call `map` on `xs`: it reads a
 field named `map`, and GHC answers that there is none. Functions are called
 as functions, `map(f, xs)`, or with a pipe, `xs |> map(f)`.
 
+A field is also a function of its name: `name(p)` is `p.name`, and
+`map(name, people)` gives the names. So a module cannot have a function or a
+value called `name` next to a record with that field, and a function called
+like a field of a record that is imported clashes with it where the name is
+used: GHC reports `Multiple declarations` or an `Ambiguous occurrence`.
+
 ### Two records with the same field
 
 Two record types can share a field name. Reading the field, building the

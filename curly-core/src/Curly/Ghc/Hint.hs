@@ -137,6 +137,10 @@ rules =
   , ("hint/ambiguous-field", ambiguousField)
   , ("hint/block-value", blockValue)
   , ("hint/pure-block", pureBlock)
+  , ("hint/tuple-pattern", tuplePattern)
+  , ("hint/where-constraint", whereConstraint)
+  , ("hint/import-constructors", importConstructors)
+  , ("hint/unused-result", unusedResult)
   ]
 
 -- A mismatch between @m a@ and @a@ at a use of a variable that
@@ -253,10 +257,34 @@ interpolation s = do
     Just Nothing -> Just ()
     _ -> Nothing
   whole <- enclosing KEInterp s
-  part <- find (startsAtSite s) (childNodes whole)
+  part <- find (startsAtSite s) (childNodes whole) <|> computed whole
   pure (T.concat
     [ "`${", text part, "}` is put into the string as it is and has to have the type of the string; there is no conversion. "
     , "For a number or another value that can be shown write `${show(", text part, ")}`." ])
+
+  where
+    -- GHC is at an operand below the inserted expression: in `${1 + n}` at
+    -- `n`, in `${sum(xs)}` at `xs`.  The type of the string reaches the
+    -- operand only through arithmetic, so the operand is a number that was
+    -- to be shown.
+    computed whole = do
+      if any (`says` s) ["with ‘[Char]’", "with ‘Text’", "with `[Char]'", "with `Text'"] then Just () else Nothing
+      part <- find (`elem` sitePath s) (childNodes whole)
+      let between = takeWhile (/= part) (sitePath s) ++ [part]
+      if all arithmetic (zip between (drop 1 between ++ [whole])) then Just part else Nothing
+    arithmetic (n, parent) = case nodeKind n of
+      KEOpSeq -> all (\t -> tokText t `elem` ["+", "-", "*"]) [t | t <- childTokens n, tokKind t == TkVarSym]
+      KEParen -> True
+      KENeg -> True
+      KELit -> True
+      KArgList -> True
+      -- the function of a call is not an operand of it
+      KEVar -> nodeKind parent /= KECall
+      KECall -> case childNodes n of
+        (callee : _) -> nodeKind callee == KEVar && text callee `elem` numberFunctions
+        [] -> False
+      _ -> False
+    numberFunctions = ["sum", "product", "maximum", "minimum", "abs", "negate"]
 
 -- `return e` in a function whose result is an action, with a plain value.
 returnValue :: Site -> Maybe Text
@@ -647,6 +675,12 @@ tupleArgument s = do
     (_ : _ : _)
       | says "is applied to" s, says "but its type" s
       , Just ty <- listToMaybe (quoted (snd (T.breakOn "but its type" (message s))))
+      , [parameter] <- init (arrowParts ty), isVariable parameter, nodeKind callee == KECon ->
+          Just (T.concat
+            [ "`", text call, "` passes ", T.pack (show (length given)), " arguments, and `", text callee
+            , "` takes one. One value that is a tuple has parentheses of its own: `", text callee, "(", tuple, ")`." ])
+      | says "is applied to" s, says "but its type" s
+      , Just ty <- listToMaybe (quoted (snd (T.breakOn "but its type" (message s))))
       , parameters@(_ : _) <- init (arrowParts ty), any isTuple parameters ->
           Just (T.concat
             [ "`", text call, "` passes ", T.pack (show (length given)), " arguments. An argument that is a tuple has parentheses of its own"
@@ -656,6 +690,66 @@ tupleArgument s = do
     _ -> Nothing
   where
     isTuple w = "(" `T.isPrefixOf` w && ")" `T.isSuffixOf` w && T.any (== ',') w
+    -- a type variable: a, a0
+    isVariable w = case T.unpack w of
+      (c : cs) -> c `elem` ['a' .. 'z'] && all isAlphaNum cs
+      [] -> False
+
+-- `Just(a, b)` as a pattern for a constructor with one field.
+tuplePattern :: Site -> Maybe Text
+tuplePattern s = do
+  if says "should have 1 argument, but has been given" s then Just () else Nothing
+  pat <- find (startsAtSite s) [n | n <- sitePath s, nodeKind n == KPConApp]
+  [con, list] <- Just (childNodes pat)
+  let parts = childNodes list
+  if nodeKind list == KPatList && length parts >= 2 then Just () else Nothing
+  pure (T.concat
+    [ "`", text pat, "` is a pattern for ", T.pack (show (length parts)), " fields, and `", text con
+    , "` has one. If that field is a tuple, its pattern has parentheses of its own: `", text con, "((", T.intercalate ", " (map text parts), "))`." ])
+
+-- A class constraint that GHC wants in a signature: of a `fn` or a `let`
+-- it is written in a `where` clause.
+whereConstraint :: Site -> Maybe Text
+whereConstraint s = do
+  if says "to the context of" s && says "the type signature for" s then Just () else Nothing
+  (_, rest) <- Just (T.breakOn "add " (message s))
+  let wanted = T.strip (fst (T.breakOn " to the context of" (T.drop 4 rest)))
+      inner = maybe wanted T.strip (T.stripPrefix "(" wanted >>= T.stripSuffix ")")
+  if T.null inner || T.any (== '\n') inner then Nothing else Just ()
+  constraints <- traverse curlyType (map T.strip (T.splitOn "," inner))
+  decl <- find (\n -> nodeKind n `elem` [KDFn, KDLet]) (sitePath s)
+  name <- listToMaybe [text c | c <- childNodes decl, nodeKind c `elem` [KName, KPVar]]
+  -- the signature GHC names is the one of this declaration
+  if (name <> " ::") `T.isInfixOf` message s || (name <> " :") `T.isInfixOf` message s then Just () else Nothing
+  pure (T.concat
+    [ "a class constraint is written in a `where` clause after the type of the result: `"
+    , if nodeKind decl == KDFn then "fn " <> name <> "(…): T" else "let " <> name <> ": T"
+    , " where ", T.intercalate ", " constraints, " = …`. With constraints there already, add it to their list." ])
+
+-- A constructor of a type that the import list names without its
+-- constructors.
+importConstructors :: Site -> Maybe Text
+importConstructors s = do
+  if (says "ot in scope: data constructor" s || says "Illegal term-level use of the type constructor" s)
+       && (says "to the import list" s) then Just () else Nothing
+  name <- listToMaybe (quoted (message s))
+  if ("add ‘" <> name <> "’ to the import list") `T.isInfixOf` message s || ("Add ‘" <> name <> "’ to the import list") `T.isInfixOf` message s
+       || ("add `" <> name <> "' to the import list") `T.isInfixOf` message s || ("Add `" <> name <> "' to the import list") `T.isInfixOf` message s
+    then Just () else Nothing
+  pure (T.concat
+    [ "in an import list `", name, "` is the type alone. Its constructors and fields come with `", name, "(..)`: `import M { "
+    , name, "(..) }`; single ones are named in the parentheses." ])
+
+-- An action whose result is not used, as a statement.
+unusedResult :: Site -> Maybe Text
+unusedResult s = do
+  if "unused-do-bind" `elem` ghcFlags (siteDiag s) || says "A do-notation statement discarded a result" s then Just () else Nothing
+  statement <- listToMaybe
+    [ st | (st, block) <- zip (sitePath s) (drop 1 (sitePath s)), nodeKind block == KEBlock, startsAtSite s st ]
+  let source = text statement
+      shown = if T.length source <= 40 && not (T.any (== '\n') source) then source else "…"
+  pure (T.concat
+    [ "this statement is an action whose result is not used. To say that it is dropped on purpose write `let _ <- ", shown, "`." ])
 
 -- The block of an `if` without `else` that is not an action without a
 -- result.

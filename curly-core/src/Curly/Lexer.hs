@@ -264,6 +264,11 @@ symbol st
   -- After an opening bracket or a comma, "..." is the spread token.
   | Just p <- lsPrev st, tokKind p `elem` [TkOpenBrace, TkOpenBracket, TkComma], "..." `T.isPrefixOf` s = emitTok TkSpread 3 st
   -- comments
+  -- `(//)`: the operator was meant.  It is read as one, so that this is
+  -- the only error: as a comment it would hide the `)`.
+  | len == 2, s == "//", not (lsWs st), Just p <- lsPrev st, tokKind p == TkOpenParen, ")" `T.isPrefixOf` T.drop 2 (lsInput st) =
+      emitTok TkVarSym len $ addDiag (mkError "lex/slash-operator" (spanOfLen st len)
+        "`//` starts a comment: the operator `//` is written between backticks, `` (`//`) `` and `` a `//` b ``") st
   | len >= 2, T.all (== '/') s = lineComment (if len == 3 then TrDocLine else TrLineComment) st
   | s == "//^" = lineComment TrLineComment $ addDiag (mkWarning "lex/doc-comment-form" (spanOfLen st len)
         "a documentation comment is written `///` in front of what it documents; `//^` is an ordinary comment") st
@@ -504,8 +509,9 @@ interpolation st = case dropWhile ((`notElem` [TkOpenBrace, TkStrOpen]) . oKind)
 -- quotes or the @}@, which are @start@ characters.  The kinds are the ones
 -- for either end.
 stringPart :: Text -> (TokenKind, TokenKind) -> Int -> LS -> LS
-stringPart quotes (whole, part) start st = go start (T.drop start (lsInput st))
+stringPart quotes (whole, part) start st0 = go st0 start (T.drop start (lsInput st0))
   where
+    st = st0
     long = isMultiline quotes
     outOfString s
       | whole == TkString, Just "\"" <- interpolation s
@@ -513,24 +519,31 @@ stringPart quotes (whole, part) start st = go start (T.drop start (lsInput st))
           foldr reportUnclosed (s { lsStack = rest }) (o : filter ((/= TkTightLt) . oKind) above)
       | otherwise = s
     -- inside of a `${`, the quotes most likely were the end of the string around it
-    unterminated n = emitTok whole n $ outOfString $
-      addDiag (mkError "lex/unterminated-string" (spanOfLen st start) ("string literal has no closing `" <> quotes <> "`")) st
-    go !n t = case T.uncons t of
-      Nothing -> unterminated n
-      Just ('"', _) | quotes `T.isPrefixOf` t -> emitTok whole (n + T.length quotes) st
-      Just ('$', r) | "{" `T.isPrefixOf` r -> emitTok part (n + 2) st
-      Just ('\n', _) | not long -> unterminated n
+    unterminated s n = emitTok whole n $ outOfString $
+      addDiag (mkError "lex/unterminated-string" (spanOfLen st start) ("string literal has no closing `" <> quotes <> "`")) s
+    -- a `\` at the end of a line of a string over several lines: the
+    -- string goes on, so that its end is still found
+    openGap s n =
+      let at = advanceText (T.take n (lsInput st)) (lsPos st)
+      in addDiag (mkError "lex/string-gap" (Span at (advanceChar '\\' at))
+           "a `\\` at the end of a line starts a gap, which the next `\\` ends: the line break and the spaces between the two are left out of the string. This one has no second `\\`; a backslash itself is written `\\\\`") s
+    go s !n t = case T.uncons t of
+      Nothing -> unterminated s n
+      Just ('"', _) | quotes `T.isPrefixOf` t -> emitTok whole (n + T.length quotes) s
+      Just ('$', r) | "{" `T.isPrefixOf` r -> emitTok part (n + 2) s
+      Just ('\n', _) | not long -> unterminated s n
       Just ('\\', r) -> case T.uncons r of
         Just (c, r')
           | isSpace c ->                                 -- string gap: \ whitespace \
               let gap = T.takeWhile isSpace r
                   after = T.drop (T.length gap) r
               in if "\\" `T.isPrefixOf` after
-                   then go (n + 2 + T.length gap) (T.drop 1 after)
-                   else unterminated (n + 1)
-          | otherwise -> go (n + 2) r'
-        Nothing -> unterminated (n + 1)
-      Just (_, r) -> go (n + 1) r
+                   then go s (n + 2 + T.length gap) (T.drop 1 after)
+                   else if long && T.any (== '\n') gap then go (openGap s n) (n + 1) r
+                   else unterminated s (n + 1)
+          | otherwise -> go s (n + 2) r'
+        Nothing -> unterminated s (n + 1)
+      Just (_, r) -> go s (n + 1) r
 
 -- Try a character literal first, otherwise it is a tick.
 tickOrChar :: LS -> LS

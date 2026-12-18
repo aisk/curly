@@ -830,6 +830,12 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "fmt-options" [("W.curly", "let w = f(aaaaaaaaaa, bbbbbbbbbb, cccccccccc)\n")]
           narrow <- succeeds dir ["fmt", "--width", "30", "W.curly"]
           narrow @?= "let w = f(\n  aaaaaaaaaa,\n  bbbbbbbbbb,\n  cccccccccc\n)\n"
+      , testCase "check: a directory or a missing file" $ do
+          dir <- package "check-paths" [("src/C.curly", tidy)]
+          isDir <- fails 1 dir ["check", "src"]
+          assertBool isDir ("src: error: [io/read]" `isPrefixOf` isDir && "takes files" `isInfixOf` isDir)
+          missing <- fails 1 dir ["check", "Missing.curly"]
+          assertBool missing ("Missing.curly: error: [io/read]" `isPrefixOf` missing)
       , testCase "usage errors and --help" $ do
           dir <- package "fmt-usage" [("A.curly", tidy), ("B.curly", tidy), ("src/C.curly", tidy)]
           none <- fails 2 dir ["fmt"]

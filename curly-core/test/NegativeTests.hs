@@ -313,6 +313,22 @@ cases =
   , among "syntax/where-block" 2 3 "fn f(x) = g(x)\n  where g(y) = y\n"
   , only "syntax/juxtaposition" 1 11 "let v = xs[0]\n"
   , only "syntax/unexpected-token" 1 27 "let v = match (x) { A -> 1, B -> 2 }\n"
+  , only "lex/slash-operator" 1 29 "import Data.Array { Array, (//) }\n\nlet g = 1\n"
+  , only "lex/slash-operator" 1 16 "let g = foldl((//), a, xs)\n"
+  , only "lex/string-gap" 2 7 "let s = \"\"\"\n  one \\\n  two\n  \"\"\"\nlet t = 2\n"
+  , among "lex/unterminated-string" 1 9 "let s = \"one \\\n  two\"\n"
+  , only "syntax/variable-bind" 2 9 "fn f(): IO<Int> {\n  var x <- pure(1)\n  x = x + 1\n  pure(x)\n}\n"
+  , only "syntax/for-generator" 3 17 "fn f(n: Int): Int {\n  var t = 0\n  for (let i = 0; i < n; i++) {\n    t = t + i\n  }\n  t\n}\n"
+  , only "syntax/missing-let" 3 7 "fn f(xs: [Int]): Int {\n  var t = 0\n  for x in xs {\n    t = t + x\n  }\n  t\n}\n"
+  , only "syntax/missing-let" 2 7 "fn f(x: Int): Int {\n  for let i <- [1 .. x] {\n    return i\n  }\n  0\n}\n"
+  , only "syntax/hash-comment" 1 1 "# a header\nfn f(x: Int): Int = x\n"
+  , only "syntax/hash-comment" 3 3 "fn f(x: Int): Int {\n  let y = x\n  # add one\n  y + 1\n}\n"
+  , only "syntax/hash-comment" 2 14 "fn f(x: Int): Int {\n  let y = x  # add one\n  y + 1\n}\n"
+  , only "syntax/haskell-syntax" 1 1 "{- a header -}\nfn f(x: Int): Int = x\n"
+  , only "syntax/haskell-syntax" 1 23 "fn f(x: Int): Int = x {- end -}\n"
+  , among "syntax/haskell-syntax" 3 3 "fn f(x: Int): Int {\n  let y = x\n  {- add\n     one -}\n  y + 1\n}\n"
+  , only "syntax/expected-declaration" 1 1 "struct P { x: Int }\n"
+  , only "syntax/expected-declaration" 1 1 "impl T for Int { }\n"
   ]
 
 -- What a message has to say about a slip that is common among people who
@@ -342,6 +358,16 @@ wording =
   , ("let v = xs[0]\n", "syntax/juxtaposition", "`xs !! i`")
   , ("let v = match (x) { A -> 1, B -> 2 }\n", "syntax/unexpected-token", "line breaks or `;`")
   , ("let v = !a\n", "syntax/expected-expression", "`not(x)`")
+  , ("fn f(): IO<Int> {\n  var x <- pure(1)\n  pure(x)\n}\n", "syntax/variable-bind", "`let first <- …`, and write `var x = first`")
+  , ("fn f(n: Int): Int {\n  for (let i = 0; i < n; i++) { return i }\n  0\n}\n", "syntax/for-generator", "`for (let i <- [0 .. n - 1]) { … }`")
+  , ("fn f(xs: [Int]): Int {\n  for x in xs { return x }\n  0\n}\n", "syntax/missing-let", "`for (let x <- xs) { … }`, with parentheses")
+  , ("# a header\nlet x = 1\n", "syntax/hash-comment", "a comment starts with `//`")
+  , ("let x = 1 {- one -}\n", "syntax/haskell-syntax", "a comment is written `/* … */`")
+  , ("struct P { x: Int }\n", "syntax/expected-declaration", "there is no `struct`: a type with named fields is declared with `data`")
+  , ("enum Color { Red, Green }\n", "syntax/expected-declaration", "`data Color { Red, Green }`")
+  , ("interface Shape { }\n", "syntax/expected-declaration", "declared in a class")
+  , ("function f(x) { x }\n", "syntax/expected-declaration", "declared with `fn`")
+  , ("fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    let _ <- pure(x)\n  }\n}\n", "syntax/block-must-end-with-expression", "after `let _ <- …` that is `pure(())`")
   , ("fn f(n) {\n  var i = 0\n  while (i < n) { i++ }\n  i\n}\n", "syntax/expected-expression", "`i = i + 1`")
   , ("fn f(n) {\n  var i = n\n  i++\n  i\n}\n", "syntax/expected-expression", "found line break (the statement ends here): `++` joins two lists; to add one to a variable write `i = i + 1`")
   , ("fn f(x) {\n  break\n}\n", "syntax/break-outside-loop", "there is no loop around it")

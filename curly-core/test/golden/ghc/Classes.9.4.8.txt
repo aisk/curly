@@ -3,7 +3,12 @@ src/Classes.curly:12:12-12:21 error | • Ambiguous type variable ‘t0’ arisi
 src/Classes.curly:13:17-13:23 error | • Ambiguous type variables ‘t0’,
 src/Classes.curly:19:39-19:41 error | • Couldn't match expected type ‘a’ with actual type ‘String’
 src/Classes.curly:24:14-24:18 error | • No instance for (Show a) arising from a use of ‘show’
+    hint/where-constraint: a class constraint is written in a `where` clause after the type of the result: `fn showLoop(…): T where Show<a> = …`. With constraints there already, add it to their list.
 src/Classes.curly:30:15-30:16 error | • No instance for (Num a) arising from the literal ‘0’
+    hint/where-constraint: a class constraint is written in a `where` clause after the type of the result: `fn sumAny(…): T where Num<a> = …`. With constraints there already, add it to their list.
 src/Classes.curly:39:12-39:13 error | • No instance for (Ord a) arising from a use of ‘>’
+    hint/where-constraint: a class constraint is written in a `where` clause after the type of the result: `fn whileAny(…): T where Ord<a> = …`. With constraints there already, add it to their list.
 src/Classes.curly:46:19-46:23 error | • No instance for (Applicative m) arising from a use of ‘pure’
+    hint/where-constraint: a class constraint is written in a `where` clause after the type of the result: `fn pureAny(…): T where Applicative<m> = …`. With constraints there already, add it to their list.
 src/Classes.curly:47:3-47:41 error | • No instance for (Monad m) arising from a do statement
+    hint/where-constraint: a class constraint is written in a `where` clause after the type of the result: `fn pureAny(…): T where Monad<m> = …`. With constraints there already, add it to their list.

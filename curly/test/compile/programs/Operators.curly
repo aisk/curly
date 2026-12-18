@@ -1,0 +1,26 @@
+// An operator of a library that is named `//`, written between backticks
+// and with the name of its module; a gap in a string over several lines;
+// a field used as a function.
+import Data.Array as A
+import Data.Array { Array, elems, listArray, (`//`) }
+
+data Point deriving Show { x: Int, y: Int }
+
+fn bump(arr: Array<Int, Int>, i: Int): Array<Int, Int> = arr `//` [(i, (arr A.! i) + 1)]
+
+let banner: String = """
+  one \
+  \two
+  a\\b
+  """
+
+fn main(): IO<()> {
+  let start = listArray((0, 2), [10, 20, 30])
+  let once = bump(start, 1)
+  let twice = once A.// [(0, 0)]
+  print(elems(once))
+  print(elems(foldl((`//`), twice, [[(2, 5)], [(1, 7)]])))
+  print(map(x, [Point { x = 1, y = 2 }, Point { x = 3, y = 4 }]))
+  print(map(y, [Point { x = 1, y = 2 }]))
+  putStrLn(banner)
+}

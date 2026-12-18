@@ -439,8 +439,10 @@ pTopItem st = do
         ("`" <> tokText t <> "` cannot be preceded by a line break: put it on the same line as `import M`")
       pure st
     TkOpenBrace | tokFirstOnLine t -> do
-      syntaxError "syntax/brace-on-new-line"
-        "`{` cannot start a new line: the `{` of a list or a body must be on the same line as what precedes it"
+      if isSym "-" t1 && not (tokWsBefore t1)
+        then syntaxErrorAt "syntax/haskell-syntax" (spanUnion (tokSpan t) (tokSpan t1)) haskellComment
+        else syntaxError "syntax/brace-on-new-line"
+               "`{` cannot start a new line: the `{` of a list or a body must be on the same line as what precedes it"
       pure st
     _ -> do
       handled <- pCommonDecl AtTop m mods
@@ -448,6 +450,28 @@ pTopItem st = do
         if tokIndex t == tokIndex start then topLevelGarbage else unexpected "a declaration"
         pure st
   where noMods mods = checkMods "a splice" [] False False mods
+
+-- | What declares a type, a class, an instance or a function in other
+-- languages, with what curly has for it.
+foreignDeclarations :: [(Text, Text)]
+foreignDeclarations =
+  [ ("struct", record), ("record", record)
+  , ("enum", "a type with several forms is declared with `data`: `data Color { Red, Green }`")
+  , ("union", "a type with several forms is declared with `data`: `data Shape { Circle(Double), Square(Double) }`")
+  , ("interface", cls), ("trait", cls), ("protocol", cls)
+  , ("impl", "the functions of a class for a type are given in an instance: `instance Shape<Circle> { … }`")
+  , ("def", function), ("function", function), ("func", function), ("fun", function)
+  ]
+  where
+    record = "a type with named fields is declared with `data`: `data Point { x: Int, y: Int }`"
+    cls = "functions that several types provide are declared in a class: `class Shape<a> { fn area(shape: a): Double }`"
+    function = "a function is declared with `fn`: `fn f(x: Int): Int = …`"
+
+haskellComment :: Text
+haskellComment = "a comment is written `/* … */`, or with `//` up to the end of the line; `{- … -}` is not used"
+
+hashComment :: Text
+hashComment = "a comment starts with `//`: `// text`; `#` is an operator"
 
 -- Something at declaration level that is not a declaration.
 topLevelGarbage :: P ()
@@ -468,9 +492,13 @@ topLevelGarbage = do
       | isQVName t, isK TkOpenParen t1 -> syntaxError "syntax/bare-splice"
           "an expression is not a declaration; a declaration splice is written `$(makeLenses(''T))`"
       | isKw "let" t || isKw "fn" t -> pure ()
+      | isSym "#" t, tokFirstOnLine t -> syntaxError "syntax/hash-comment" hashComment
+      | isVName t, Just instead <- lookup (tokText t) foreignDeclarations, isName t1 || isK TkOpenBrace t1 ->
+          syntaxError "syntax/expected-declaration" ("there is no `" <> tokText t <> "`: " <> instead)
       | otherwise -> syntaxError "syntax/expected-declaration"
           ("expected a declaration (`let`, `fn`, `data`, `class`, `instance`, …), found " <> describe t)
   where
+    isName x = tokKind x `elem` [TkVarId, TkConId]
     signature = syntaxError "syntax/signature"
       "there are no separate type signatures: write the types in the definition, `fn f(x: A): B = …` or `let x: A = …`"
 
@@ -1345,7 +1373,7 @@ pStandaloneDeriving m = do
 data BlockCtx = BlockPlain | BlockTrailing | BlockBody
   deriving Eq
 
-data StmtTag = StExpr | StAssign | StField | StOther
+data StmtTag = StExpr | StAssign | StField | StDrop | StOther
   deriving Eq
 
 -- @block ::= '{' [params '=>'] {';'} {stmt semis} expr [semis] '}'@; the cursor is on the @{@.
@@ -1361,9 +1389,12 @@ pBlock ctx = node KEBlock $ do
   let sp = maybe (tokSpan open) tokSpan closer
   -- a block without statements is for the checks of "Curly.Control": it
   -- can be a branch that does nothing
+  let dropsResult = lastTag == StDrop
   when (n1 == n0 && count > 0 && lastTag `notElem` [StExpr, StAssign] && tokMatch open >= 0) $
     softError "syntax/block-must-end-with-expression" sp
-      "the last statement of a block must be an expression, which is the block's value"
+      (if dropsResult
+         then "the last statement of a block must be an expression, which is the block's value: after `let _ <- …` that is `pure(())`, the action that does nothing"
+         else "the last statement of a block must be an expression, which is the block's value")
   where
     -- the parameters of a trailing block: everything up to the `}` is the
     -- body of the function
@@ -1400,7 +1431,11 @@ stmtItem ctx (i, prevTag) = do
       softError "syntax/block-lambda" sp
         "this lambda is only the first statement of the block: `{ x => a; b }` is a function with several statements only directly after a call, `f(xs) { x => a; b }`; elsewhere write `x => { a; b }`"
     _ -> pure ()
-  pure (i + 1, tag)
+  -- `let _ <- e`: an action that is run for what it does
+  let dropped = case c of
+        Just b | nodeKind b == KSBind, (p : _) <- childNodes b -> nodeKind p == KPWild
+        _ -> False
+  pure (i + 1, if tag == StOther && dropped then StDrop else tag)
 
 pStmt :: BlockCtx -> P StmtTag
 pStmt ctx = do
@@ -1416,6 +1451,9 @@ pStmt ctx = do
           bump
           pPat
           pOptTypeAnn
+          a <- cur
+          when (isSym "<-" a) $ syntaxError "syntax/variable-bind"
+            ("a variable is declared with a value, `var " <> tokText t1 <> " = …`: take the result of the action with a `let` first, `let first <- …`, and write `var " <> tokText t1 <> " = first`")
           ok <- expectSym "="
           when ok pExpr
           wrapFrom m KSVar
@@ -1603,8 +1641,12 @@ checkAfterExpr = do
       | isVName t, isSym "=" t1, Just p <- before, tokKind p == TkVarId, tokText p `elem` ["const", "val"], tokFirstOnLine p ->
           syntaxErrorAt "syntax/missing-let" (tokSpan p)
             ("there is no `" <> tokText p <> "`: a definition is written `let " <> tokText t <> " = …`, and a variable that is assigned to later `var " <> tokText t <> " = …`")
-      | startsOperand t || isEscapedName t ->
-          syntaxError "syntax/juxtaposition" "juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`"
+      | startsOperand t || isEscapedName t -> do
+          -- `# two words`, on a line of its own or behind a statement
+          line <- tokensBefore 2
+          case line of
+            [w, h] | isSym "#" h, not (tokFirstOnLine t), not (tokFirstOnLine w) -> syntaxErrorAt "syntax/hash-comment" (tokSpan h) hashComment
+            _ -> syntaxError "syntax/juxtaposition" "juxtaposition is not function application: a call is written `f(x)`, with several arguments `f(a, b)`"
       | otherwise -> pure ()
 
 -- | One operand of an infix sequence.  Returns True for an /open/ operand
@@ -1640,11 +1682,25 @@ pOperand = do
                     ("a loop is written `for (let " <> tokText t2 <> " <- xs) { … }`")
                   pure True
               | otherwise -> pPostfix >> pure False
+      | isCtxKw "for" t, isVName t1 || isK TkUnderscore t1 || isKw "let" t1 -> do
+          t2 <- peek 2
+          t3 <- peek 3
+          let (name, arrow) = if isKw "let" t1 then (t2, t3) else (t1, t2)
+          if (isVName name || isK TkUnderscore name) && (isSym "<-" arrow || isKw "in" arrow || isKw "of" arrow)
+            then do
+              syntaxErrorAt "syntax/missing-let" (tokSpan t1)
+                ("a loop is written `for (let " <> tokText name <> " <- xs) { … }`, with parentheses")
+              pure True
+            else pPostfix >> pure False
       | isPrefixSym "-" t -> node KENeg (bump >> pPostfix) >> pure False
       | isSym "-" t -> do
           if tokOcc t == OccTight
             then syntaxError "syntax/tight-minus-operand" "leave a space before the negation: `if (c) -1 else 1` (a `-` that touches the previous token is binary minus)"
-            else syntaxError "syntax/loose-minus-operand" "negation must touch its operand: `-x` (a `-` followed by whitespace is binary minus, and its left operand is missing here)"
+            else do
+              before <- prevToken
+              if maybe False (isK TkOpenBrace) before && not (tokWsBefore t)
+                then syntaxErrorAt "syntax/haskell-syntax" (maybe (tokSpan t) (\b -> spanUnion (tokSpan b) (tokSpan t)) before) haskellComment
+                else syntaxError "syntax/loose-minus-operand" "negation must touch its operand: `-x` (a `-` followed by whitespace is binary minus, and its left operand is missing here)"
           node KENeg (bump >> pPostfix)
           pure False
       | otherwise -> pPostfix >> pure False
@@ -1658,11 +1714,19 @@ pLoop kind place = node kind $ do
   if not (isK TkOpenParen t)
     then syntaxError "syntax/condition-needs-parens" ("the condition of `" <> tokText kw <> "` needs parentheses: `" <> tokText kw <> " (c) { … }`")
     else do
-      node KECond (group (leftoverIn ")") (pQuals place))
+      node KECond (group leftoverInHead (pQuals place))
       when (place == InCondition) checkCondition
       b <- cur
       if opensHere TkOpenBrace b then pBlock BlockPlain
       else unexpected ("`{`: the body of a `" <> tokText kw <> "` is a block")
+  where
+    -- `for (let i = 0; i < n; i++)`
+    leftoverInHead = do
+      t <- cur
+      if kind == KEFor && isK TkSemi t
+        then syntaxError "syntax/for-generator"
+               "there is no loop in three parts: a `for` goes through a collection, and a counting loop through a range, `for (let i <- [0 .. n - 1]) { … }`"
+        else leftoverIn ")"
 
 -- A branch of an @if@ or of a @match@: an expression, or an assignment
 -- where the whole construct is a statement.
@@ -1913,6 +1977,7 @@ pPrimary = do
       | isSym "$" t || isSym "$$" t -> syntaxError "syntax/splice-form" "a splice is written `$(expr)`"
       | isSym "@" t -> syntaxError "syntax/type-application" "a type argument is written in angle brackets: `read<Int>(s)`"
       | isPrefixSym "." t -> syntaxError "syntax/section" "a field selector is written as a lambda: `p => p.name`"
+      | isSym "#" t, tokFirstOnLine t -> syntaxError "syntax/hash-comment" hashComment
       | isOpTok t -> syntaxError "syntax/section"
           ("expected an expression, found the operator `" <> tokText t <> "`; operator sections are not available: write `x => x " <> tokText t <> " 1`")
       | isPrefixSym "!" t -> syntaxError "syntax/expected-expression"

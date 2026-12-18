@@ -28,7 +28,7 @@ import Data.List (isPrefixOf)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
-import System.Directory (makeAbsolute)
+import System.Directory (doesDirectoryExist, makeAbsolute)
 import System.Exit (ExitCode (..), exitWith)
 import System.FilePath (normalise, (</>))
 import System.IO (hPutStrLn, stderr)
@@ -114,7 +114,19 @@ tryRead f = try (BS.readFile f)
 -- | Check one file; returns True if it has errors.
 check :: Options -> Maybe (Maybe [(FilePath, FilePath, Text)]) -> FilePath -> IO Bool
 check opts manifest file = do
-  (bytes, src, valid) <- readSource file
+  isDir <- doesDirectoryExist file
+  r <- if isDir then pure (Left Nothing) else either (Left . Just) Right <$> (try (readSource file) :: IO (Either IOException (BS.ByteString, Text, Bool)))
+  case r of
+    Left Nothing -> do
+      hPutStrLn stderr (file ++ ": error: [io/read]\n    this is a directory: `curly check` takes files, as in `curly check " ++ (file </> "*.curly") ++ "`")
+      pure True
+    Left (Just err) -> do
+      hPutStrLn stderr (file ++ ": error: [io/read]\n    " ++ show err)
+      pure True
+    Right source -> checkSource opts manifest file source
+
+checkSource :: Options -> Maybe (Maybe [(FilePath, FilePath, Text)]) -> FilePath -> (BS.ByteString, Text, Bool) -> IO Bool
+checkSource opts manifest file (bytes, src, valid) = do
   -- still show what the lexer makes of it, with U+FFFD in place of the bad bytes
   unless valid $ hPutStrLn stderr (file ++ ":1:1: error: [io/invalid-utf8]\n    the source file is not valid UTF-8")
   config <- projectConfig file

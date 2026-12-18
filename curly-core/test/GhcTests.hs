@@ -399,7 +399,8 @@ hintCases =
         [ "let-bind", "empty-call", "field-access", "operator-name", "string-plus", "constraint-arrow", "kind-annotation"
         , "binder-list", "trailing-block", "hole", "extension", "not-stock-derivable", "failed-pattern", "tuple-parameter"
         , "interpolation", "return-value", "single-quotes", "generated-signature", "for-collection", "tuple-argument"
-        , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return" ])
+        , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return"
+        , "tuple-pattern", "where-constraint", "import-constructors", "unused-result" ])
   , testCase "for-collection" $ do
       let src = "fn f(n: Int, t: Text): Int {\n  for (let x <- n) {\n    if (x > 3) { return x }\n  }\n  for (let c <- t, let y <- n) {\n    if (y > c) { return y }\n  }\n  0\n}\n"
       fired src (diag 2 17 (Just 83865) (mismatchMsg "t2 Int" "Int")) @?= ["for-collection"]
@@ -762,6 +763,66 @@ hintCases =
   , testCase "a position outside the file, and a file with syntax errors" $ do
       fired "let x = 1\n" (diag 40 1 Nothing (mismatchMsg "String" "IO String")) @?= []
       fired "fn main( {\n  let a = b()\n  c(a)\n" (diag 3 5 Nothing (mismatchMsg "String" "IO String")) @?= ["let-bind"]
+  , testCase "interpolation: at an operand of arithmetic in the inserted expression" $ do
+      let src = "fn f(xs: [Int], n: Int, s: String): String = \"${sum(xs)} ${1 + n} ${take(n, s)} ${g(n)}\"\n"
+          list = "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: [String]\n    Actual: [Int]\n• In the first argument of ‘sum’, namely ‘xs’\n  In the first argument of ‘(<>)’, namely ‘sum xs’"
+          operand = "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: String\n    Actual: Int\n• In the second argument of ‘(+)’, namely ‘n’\n  In the second argument of ‘(<>)’, namely ‘(1 + n)’"
+      fired src (diag 1 53 (Just 83865) list) @?= ["interpolation"]
+      assertBool "the text" ("`${show(sum(xs))}`" `T.isInfixOf` hintText' src (diag 1 53 Nothing list))
+      fired src (diag 1 64 (Just 83865) operand) @?= ["interpolation"]
+      assertBool "the text" ("`${show(1 + n)}`" `T.isInfixOf` hintText' src (diag 1 64 Nothing operand))
+      -- an argument of a function that is not arithmetic: its type is its own
+      fired src (diag 1 74 (Just 83865) operand) @?= []
+      fired src (diag 1 85 (Just 83865) operand) @?= []
+      -- a mismatch that is not with the type of the string
+      fired src (diag 1 53 (Just 83865) "• Couldn't match type ‘Int’ with ‘Bool’\n  Expected: [Bool]\n    Actual: [Int]\n• In the first argument of ‘(<>)’, namely ‘sum xs’") @?= []
+  , testCase "tuple-argument: a constructor of one field" $ do
+      let src = "let a: Maybe<(Int, Int)> = Just(1, 2)\nlet b = one(1, 2)\n"
+          msg f n ty = "• Couldn't match expected type: t0 -> Maybe (Int, Int)\n              with actual type: Maybe a0\n• The function ‘" <> f <> "’ is applied to two " <> n <> " arguments,\n    but its type ‘" <> ty <> "’ has only one"
+      fired src (diag 1 28 (Just 83865) (msg "Just" "value" "a0 -> Maybe a0")) @?= ["tuple-argument"]
+      fired src (diag 1 28 (Just 83865) (msg "Just" "visible" "a -> Maybe a")) @?= ["tuple-argument"]
+      assertBool "the text" ("`Just((1, 2))`" `T.isInfixOf` hintText' src (diag 1 28 Nothing (msg "Just" "value" "a0 -> Maybe a0")))
+      -- a constructor whose field is not of any type; a function
+      fired src (diag 1 28 (Just 83865) (msg "Just" "value" "Int -> Maybe Int")) @?= []
+      fired src (diag 2 9 (Just 83865) (msg "one" "value" "a0 -> a0")) @?= []
+  , testCase "tuple-pattern" $ do
+      let src = "fn f(m: Maybe<(Int, Int)>): Int = match (m) {\n  Just(a, b) -> a + b\n  Nothing -> 0\n}\nfn g(Just(x)) = x\n"
+          msg what = "• The " <> what <> " ‘Just’ should have 1 argument, but has been given 2\n• In the pattern: Just a b"
+      fired src (diag 2 3 Nothing (msg "constructor")) @?= ["tuple-pattern"]
+      fired src (diag 2 3 (Just 27346) (msg "data constructor")) @?= ["tuple-pattern"]
+      assertBool "the text" ("`Just((a, b))`" `T.isInfixOf` hintText' src (diag 2 3 Nothing (msg "constructor")))
+      -- a constructor of two fields with three; a pattern with one part
+      fired src (diag 2 3 Nothing "• The constructor ‘P’ should have 2 arguments, but has been given 3") @?= []
+      fired src (diag 5 6 Nothing (msg "constructor")) @?= []
+  , testCase "where-constraint" $ do
+      let src = "fn same<a>(p: (a, a)): Bool = fst(p) == snd(p)\nlet both: (a, a) -> Bool = p => fst(p) == snd(p)\n"
+          msg inst name = "• No instance for " <> inst <> " arising from a use of ‘==’\n  Possible fix:\n    add (Eq a) to the context of\n      the type signature for:\n        " <> name <> " :: forall a. (a, a) -> Bool\n• In the expression: fst p == snd p"
+      fired src (diag 1 38 (Just 39999) (msg "‘Eq a’" "same")) @?= ["where-constraint"]
+      fired src (diag 1 38 Nothing (msg "(Eq a)" "same")) @?= ["where-constraint"]
+      assertBool "the text" ("`fn same(…): T where Eq<a> = …`" `T.isInfixOf` hintText' src (diag 1 38 Nothing (msg "‘Eq a’" "same")))
+      assertBool "a let" ("`let both: T where Eq<a> = …`" `T.isInfixOf` hintText' src (diag 2 40 Nothing (msg "‘Eq a’" "both")))
+      -- the signature of another declaration; a message without the advice
+      fired src (diag 1 38 (Just 39999) (msg "‘Eq a’" "other")) @?= []
+      fired src (diag 1 38 (Just 39999) "• No instance for ‘Eq a’ arising from a use of ‘==’") @?= []
+  , testCase "import-constructors" $ do
+      let src = "import Acct { Account }\nlet a = Account { owner = \"a\" }\n"
+          old = "Not in scope: data constructor ‘Account’\nSuggested fix:\n  Perhaps you want to add ‘Account’ to the import list\n  in the import of ‘Acct’ (a.curly:1:1-22)."
+          new = "• Illegal term-level use of the type constructor ‘Account’\n• imported from ‘Acct’ at a.curly:1:15-21\n• Add ‘Account’ to the import list in the import of ‘Acct’\n  (at a.curly:1:1-22)."
+      fired src (diag 2 9 (Just 76037) old) @?= ["import-constructors"]
+      fired src (diag 2 9 Nothing old) @?= ["import-constructors"]
+      fired src (diag 2 19 (Just 1928) new) @?= ["import-constructors"]
+      assertBool "the text" ("`Account(..)`" `T.isInfixOf` hintText' src (diag 2 9 Nothing old))
+      -- a constructor no import has; a variable
+      fired src (diag 2 9 (Just 76037) "Not in scope: data constructor ‘Account’") @?= []
+      fired src (diag 2 9 (Just 88464) "Variable not in scope: account\nSuggested fix:\n  Perhaps you want to add ‘account’ to the import list\n  in the import of ‘Acct’ (a.curly:1:1-22).") @?= []
+  , testCase "unused-result" $ do
+      let src = "fn f(a: Int): IO<()> {\n  withdraw(a, 1)\n  print(a)\n}\n"
+          at l c = (diag l c (Just 81995) "A do-notation statement discarded a result of type ‘Int’\nSuggested fix:\n  Suppress this warning by saying ‘_ <- withdraw a 1’") { ghcSeverity = GhcWarning, ghcFlags = ["unused-do-bind"] }
+      fired src (at 2 3) @?= ["unused-result"]
+      assertBool "the text" ("`let _ <- withdraw(a, 1)`" `T.isInfixOf` hintText' src (at 2 3))
+      -- not at a statement; another warning there
+      fired src (at 2 12) @?= []
+      fired src ((at 2 3) { ghcFlags = ["type-defaults"], ghcMessage = "Defaulting the type variable ‘a0’ to type ‘Integer’" }) @?= []
   , testCase "renderHint" $
       renderHint (Hint "hint/x" "text") @?= "curly: text"
   ]

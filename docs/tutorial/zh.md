@@ -581,6 +581,8 @@ Person {name = "Ann", age = 18, address = Address {street = "1 Main St", town = 
 
 没有方法。`xs.map(f)` 并不是在 `xs` 上调用 `map`：它读取的是名为 `map` 的字段，而 GHC 会回答说没有这个字段。函数要按函数的方式调用，写成 `map(f, xs)`，或者用管道，写成 `xs |> map(f)`。
 
+字段同时也是一个同名的函数：`name(p)` 就是 `p.name`，`map(name, people)` 得到所有的名字。因此，一个模块里如果有带 `name` 字段的记录，就不能再定义名为 `name` 的函数或值；如果定义的函数与导入的记录的某个字段同名，在使用这个名字的地方就会冲突。GHC 会报告 `Multiple declarations` 或 `Ambiguous occurrence`。
+
 ### 字段相同的两个记录
 
 两个记录类型可以共用一个字段名。读取这个字段、构造记录以及对它们做匹配，都和预期的一样。更新是例外。
