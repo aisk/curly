@@ -92,7 +92,7 @@ function countTypes(sexp) {
     const parent = stack[stack.length - 1];
     const node = { type: m[2], depth, interpolated: false };
     counts[node.type] = (counts[node.type] || 0) + 1;
-    if (node.type === 'interpolation' && parent && parent.type === 'string' && !parent.interpolated) {
+    if ((node.type === 'interpolation' || node.type === 'show_interpolation') && parent && parent.type === 'string' && !parent.interpolated) {
       parent.interpolated = true;
       counts['string with interpolation'] = (counts['string with interpolation'] || 0) + 1;
     }

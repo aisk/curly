@@ -463,3 +463,14 @@ no D fn f ( xs ) { let ys = for ( let x <- xs ) { g ( x ) ; yield x } ; ys }   /
 no D fn f ( xs ) { let ys <- for ( let x <- xs ) { yield x } ; g ( ys ) }       // no action: `=`
 no D fn f ( xs ) = g ( for ( let x <- xs ) { if ( x ) { return 1 } ; yield x } )
 no D fn f ( xs ) { var n = 0 ; g ( for ( let x <- xs ) { n = 1 ; yield x } , n ) }
+
+# ---- strings with insertions ----
+ok E "a ${x} b #{n + 1}"
+ok E "#{f(x)}#{"a ${y} #{z}"}"
+ok E "\#{x} # #1 ##{x} $#{x}"
+no E "#{}"                                                   // an insertion needs an expression
+no E "#{x:5}"                                                // no formats
+no E "${x : T}"
+ok E "${(x : T)} #{(n : Int)}"
+no P "a #{x}"                                                // a string with an insertion is not a pattern
+no E "a #{x"

@@ -281,7 +281,16 @@ is('let shown', 'f', 'meta.embedded.expression');
 is('let shown', '" end"', 'string.quoted.double');
 is('let shown', '// not', 'string.quoted.double');
 isNot('let shown', '// not', 'comment');
+is('let count', '"n = ', 'string.quoted.double');
+is('let count', '#{', 'punctuation.definition.template-expression.begin');
+is('let count', 'length', 'meta.embedded.expression');
+is('let count', '"a ', 'meta.embedded.expression');
+is('let count', '\\#', 'constant.character.escape');
+isNot('let count', '{no}', 'meta.embedded.expression');
+isNot('let count', '#1', 'meta.embedded.expression');
+is('let count', ' #1', 'string.quoted.double');
 is('usage "quoted"', 'usage "quoted"', 'string.quoted.triple');
+is('usage "quoted"', 'size', 'meta.embedded.expression');
 is('let after', 'let', 'keyword.other');
 is('let after', '1', 'constant.numeric.integer');
 

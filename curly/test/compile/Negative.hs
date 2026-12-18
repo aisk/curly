@@ -116,6 +116,16 @@ negativeCases =
       "  Line(n) -> (for (let i <- [0 .. n - 1]) { yield (i, 0) })" "  Line(n) -> (for (let i <- [0 .. n - 1]) { yield i })" 14
   , Negative "n45" "the list of a loop as an argument of another type" "Yield"
       "let s = sum(for (let x <- xs) {" "let s = not(for (let x <- xs) {" 12
+  , Negative "n46" "a string in a show insertion: the position of the `#`" "Shows"
+      "\"${name} is #{age}; next" "\"#{name} is #{age}; next" 1
+  , Negative "n47" "a character in a show insertion" "Shows"
+      "${[c]} ${show(c)}" "#{c} ${show(c)}" 0
+  , Negative "n48" "a value that cannot be shown in a show insertion" "Shows"
+      "#{length(xs)} numbers" "#{length} numbers" 0
+  , Negative "n49" "a Text in a show insertion" "ShowsText"
+      "\"${e.key}=#{e.value}\"" "\"#{e.key}=#{e.value}\"" 1
+  , Negative "n50" "a number in a string insertion next to a show insertion" "Shows"
+      "sum #{sum(xs)}, largest" "sum ${sum(xs)}, largest" 10
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

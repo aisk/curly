@@ -37,6 +37,7 @@ file header and the [helper functions](#control-flow).
 | `[x, ...xs]` | `x : xs` |
 | `xs \|> map(f) \|> sum` | `sum (map f xs)` |
 | `"hi ${name}"` | `"hi " <> name` |
+| `"n = #{n}"` | `"n = " <> show n` |
 | `a != b` | `a /= b` |
 | `return`, `for`, `while`, `break`, `var` | expressions, see [Control flow](#control-flow) |
 
@@ -58,7 +59,9 @@ overloaded-strings = true
 
 A string literal is a `String` without it. With it a literal has the type
 `IsString a => a`, so it can be a `Text`, and `Text` is among the types GHC
-picks where nothing else decides.
+picks where nothing else decides. A string whose insertions are all `#{…}`
+takes its type from its place in the same way; one with a `${…}` has the
+type of what is inserted as well.
 
 A file can start with `{-# OPTIONS_GHC ... #-}` pragmas. They are the only
 pragmas of the language; what Haskell writes as a pragma on a declaration is
@@ -207,8 +210,8 @@ any other, `for(xs, f)`, `yield(x)`.
 
 A Haskell name that is a keyword of curly but not of Haskell goes between
 backticks: `` `match`(re, s) ``, `` import Text.Regex { `match` } ``.
-Names that start with `curly'`, and the module alias `Curly`, belong to the
-translator (`lex/reserved-identifier`).
+Names that start with `curly'` or `Curly'`, and the module alias `Curly`,
+belong to the translator (`lex/reserved-identifier`).
 
 Numbers and characters are Haskell's: `42`, `0xff`, `0b101`, `1_000_000`,
 `1.5e3`, `'a'`, `'\n'`.
@@ -216,15 +219,17 @@ Numbers and characters are Haskell's: `42`, `0xff`, `0b101`, `1_000_000`,
 ### Strings
 
 A string is written between double quotes, with Haskell's escapes. `${e}`
-inserts an expression:
+inserts a string, and `#{e}` shows a value:
 
 ```curly
 import Data.Text as T
 
 fn greet(name: String, n: Int): String =
-  "hello ${name}, you are number ${show(n + 1)}"
+  "hello ${name}, you are number #{n + 1}"
 
 let price = "it costs \${price}, or $5"
+
+let tag = "\#{id} is number #1"
 
 fn usage(prog: String): String = """
   usage: ${prog} [--verbose] FILE
@@ -237,19 +242,50 @@ import qualified Data.Text as T
 
 greet :: String -> Int -> String
 greet name n =
-  ("hello " Curly.<> name Curly.<> ", you are number " Curly.<> show (n + 1))
+  ("hello " Curly.<> name Curly.<> ", you are number " Curly.<> curly'show (n + 1))
 
 price = "it costs ${price}, or $5"
+
+tag = "#{id} is number #1"
 
 usage :: String -> String
 usage prog = ("usage: " Curly.<>
     prog Curly.<> " [--verbose] FILE\n  the file is \"read\" once")
 ```
 
-- An inserted expression is joined with `<>` and has to have the type of the
-  string. There is no conversion: write `${show(n)}` for a number.
-- `$` alone is an ordinary character, `\$` is one too and is needed only in
-  front of a `{`.
+- `${e}` puts the expression into the string as it is. It is joined with
+  `<>` and has to have the type of the string; there is no conversion.
+- `#{e}` puts the text `show(e)` into the string. `curly'show(e)` is
+  `fromString(show(e))`: the string can be a `String` and, with
+  `overloaded-strings`, a `Text`, a `ByteString`, a `Builder` or another
+  type of strings. A `ByteString` keeps the low 8 bits of every character;
+  what a derived `Show` writes is ASCII.
+  An expression with a field access in it is named first,
+  `(let { curly'sh1 = p.name } in curly'show curly'sh1)`, so that GHC knows
+  the type of the field when it looks at the `show`.
+- `#{e}` is `show(e)` and nothing else. The `Double` 0.01 is shown as
+  `1.0e-2` and `0.1 + 0.2` as `0.30000000000000004`, a record as
+  `Order {item = "tea"}`, and a string inside a structure with its quotes:
+  `#{Just(name)}` is `Just "Ada"`.
+- A string or a `Char` in `#{…}`, and with `overloaded-strings` a `Text`, is
+  an error, and its message names `${…}`: `show` would put quotes around
+  it. If the quotes are wanted write `${show(name)}`. GHC reports this,
+  from the type the value has where the string stands, and one such place
+  of a file at a time. A value whose type is a type variable there, as `x`
+  in `fn label<a>(x: a): String where Show<a> = "<#{x}>"`, is shown
+  whatever it is, with the quotes if it is a string; so is a lazy `Text`,
+  a `ByteString` and a `newtype` around a string. `curly check` warns about
+  the places it can see without the types (`lint/show-insert-string`).
+- A value whose type nothing gives, as in `#{[]}` or `#{Nothing}`, is
+  ambiguous for GHC: write the type, `#{(xs : [Int])}`.
+- There are no formats: `${x:5.2f}` and `#{x:5.2f}` are errors
+  (`syntax/interpolation-format`). Format the value with a function,
+  `${showFFloat(Just(2), x, "")}` from `Numeric` or
+  `${printf("%5.2f", x)}` from `Text.Printf`; `printf` checks its format
+  when the program runs, not when it is compiled. An expression with its
+  type needs its parentheses here too, `${(e : T)}`.
+- `$` and `#` alone are ordinary characters. `\$` and `\#` are the two
+  characters as well and are needed only in front of a `{`.
 - A string between `"""` goes over several lines. The line break after the
   opening quotes and the one before the closing quotes do not belong to it,
   and neither does the indentation that all lines have in common. These are
@@ -257,7 +293,7 @@ usage prog = ("usage: " Curly.<>
   a gap, as in Haskell: the line break and the spaces up to the next `\`
   are left out, and without that second `\` it is an error
   (`lex/string-gap`). A backslash itself is `\\`.
-- A string with `${}` is not a pattern.
+- A string with `${}` or `#{}` is not a pattern.
 
 ## Functions
 
@@ -507,7 +543,7 @@ fn load(path: String): IO<Config> = pure(Config { log = path ++ ".log" })
 fn report(path: String): IO<()> {
   print(length(lines(readFile(path)?)))
   let n = length(getLine()?) + 1
-  if (doesFileExist(load(path)?.log)?) { putStrLn("a log, and ${show(n)}") }
+  if (doesFileExist(load(path)?.log)?) { putStrLn("a log, and #{n}") }
 }
 
 fn count(h: Handle): IO<Int> {
@@ -588,7 +624,7 @@ and `?` uses a result inside a larger expression.
 
 | Where the `?` stands | Its action runs |
 |---|---|
-| an argument, an operand, a side of a pipe, an element of a list, a tuple or a range, a field of a record, `"${…}"`, `(e : T)` | before the statement |
+| an argument, an operand, a side of a pipe, an element of a list, a tuple or a range, a field of a record, `"${…}"`, `"#{…}"`, `(e : T)` | before the statement |
 | the condition of an `if` or the value of a `match`, also inside an expression | before the statement |
 | a branch of a statement `if` or `match`; `else if (c()?)` | in that branch |
 | the first condition of a `while` | before every turn |
@@ -647,7 +683,9 @@ thing with small helper functions, which it puts at the end of the file:
 `curly'for` is a right fold, `curly'while` a local recursion, `curly'join`
 gives the rest of a block a name, `curly'set(x, y)` is `y`,
 `curly'var(x, f)` is `f`, with a parameter of the type of `x`,
-`curly'yield(ys, y)` is `y : ys`, and `curly'collect` is `reverse`.
+`curly'yield(ys, y)` is `y : ys`, and `curly'collect` is `reverse`. The
+`curly'show` of a [string](#strings) with `#{…}` stands there too, with the
+class that refuses strings.
 
 ### `if` and `return`
 
@@ -794,7 +832,7 @@ fn printAll(entries: [(String, Maybe<Int>)]): IO<()> {
   for (let (name, value) <- entries, let Just(n) = value, n > 0) {
     if (name == "stop") { break }
     if (name == "skip") { continue }
-    putStrLn("${name} ${show(n)}")
+    putStrLn("${name} #{n}")
   }
   putStrLn("end")
 }
@@ -861,7 +899,7 @@ fn summary(xs: [Int]): String {
     total = total + x
     if (x > largest) { largest = x }
   }
-  "${show(total)} ${show(largest)}"
+  "#{total} #{largest}"
 }
 
 data Op { Add(Int), Skip, Reset }

@@ -136,7 +136,7 @@
     },
     "interpolation": {
       "name": "meta.embedded.expression.curly",
-      "begin": "\\$\\{",
+      "begin": "[$#]\\{",
       "end": "\\}",
       "beginCaptures": {
         "0": {

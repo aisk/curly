@@ -2119,13 +2119,24 @@ pPrimary place = do
       open <- cur
       next <- peek 1
       if tokKind next `elem` [TkStrMid, TkStrClose]
-        then bump >> syntaxErrorAt "syntax/empty-interpolation" (tokSpan next) "`${}` needs an expression: `${name}`; for the characters `${` in a string write `\\${`"
-        else groupOpen (unexpected "`}`") pExpr
+        then bump >> syntaxErrorAt "syntax/empty-interpolation" (tokSpan next)
+               (if "#{" `T.isSuffixOf` tokText open
+                  then "`#{}` needs an expression: `#{count}`; for the characters `#{` in a string write `\\#{`"
+                  else "`${}` needs an expression: `${name}`; for the characters `${` in a string write `\\${`")
+        else groupOpen leftover pExpr
       end <- cur
       case tokKind end of
         TkStrMid | tokMatch open >= 0 -> interpolated
         TkStrClose -> bump
         _ -> pure ()
+    -- `${x:5.2f}`, `#{n: Int}`
+    leftover = do
+      t <- cur
+      l <- getLast
+      if l == LExpr && isSym ":" t
+        then syntaxError "syntax/interpolation-format"
+               "an insertion takes no format: `#{e}` is `show(e)` and nothing else. Format the value with a function, `${showFFloat(Just(2), x, \"\")}` from Numeric or `${printf(\"%5.2f\", x)}` from Text.Printf; an expression with its type is written `${(e : T)}`"
+        else unexpected "`}`"
     -- Haskell notation where an expression is expected
     haskellForm x x1
       | isSym "\\" x, isKw "case" x1 = Just "Haskell's `\\case` is written `match { pat -> e }`"
@@ -2532,6 +2543,8 @@ pAPat = do
       | isSym "@" t -> syntaxError "syntax/type-pattern" "type arguments cannot be bound in a pattern"
       | isK TkTick t || isK TkSplice t -> syntaxError "syntax/expected-pattern" "a quotation or a splice cannot stand in a pattern"
       | isCon t -> pCPat
+      | isK TkStrOpen t -> syntaxError "syntax/expected-pattern"
+          ("expected a pattern, found " <> describe t <> ": a string with `${…}` or `#{…}` is not a pattern: match a name and compare, `s | s == \"a ${x}\" -> …`")
       | otherwise -> syntaxError "syntax/expected-pattern" ("expected a pattern, found " <> describe t)
   where
     tupleRest = do

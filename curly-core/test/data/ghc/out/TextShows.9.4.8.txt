@@ -1,0 +1,11 @@
+[1 of 1] Compiling TextShows        ( gen/TextShows.hs, nothing )
+
+src/TextShows.curly:5:37: error:
+    • `#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`
+    • In the second argument of ‘(<>)’, namely ‘curly'show name’
+      In the expression: "hello " <> curly'show name
+      In an equation for ‘greet’:
+          greet name = ("hello " <> curly'show name)
+  |
+5 | fn greet(name: Text): Text = "hello #{name}"
+  |                                     ^^^^^^^^^^

@@ -22,7 +22,7 @@ export fn area(s: Shape): Double = match (s) {
   Rect { width, height } -> width * height
 }
 
-export fn describe<a>(label: String, x: a): String where Show<a> = "${label}: ${show(x)}"
+export fn describe<a>(label: String, x: a): String where Show<a> = "${label}: #{x}"
 
 export fn firstLarge(limit: Double, shapes: [Shape]): Maybe<Shape> {
   for (let s <- sortOn(area, shapes)) {

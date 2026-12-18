@@ -212,7 +212,7 @@ fn main(): IO<()> {
   let name = "Ada"
   let age: Int = 36
   putStrLn("name: " ++ name)
-  putStrLn("${name} is ${show(age)}; next year ${show(age + 1)}")
+  putStrLn("${name} is #{age}; next year #{age + 1}")
   putStrLn(show(length(name)) ++ " letters, reversed: " ++ reverse(name))
   let letter = """
     Dear ${name},
@@ -234,10 +234,13 @@ Dear Ada,
 `Char`, and every list function, such as `length` and `reverse`, works on it.
 
 `${...}` in a string inserts the value of an expression, which has to be a
-string itself. Nothing is converted for you: a number goes through `show`,
-the function that turns a value into its text. Forgetting `show` is the most
-common mistake with strings; chapter 14 shows the message. A `$` that is not
-followed by `{` is an ordinary character.
+string itself. `#{...}` shows a value: it inserts what `show` makes of it,
+and `show` is the function that turns a value into its text. So a string
+goes into `${}` and a number, or any other value with a text form, into
+`#{}`. Swapping the two is reported: a number in `${}` is no string, and a
+string in `#{}` would appear with its quotes. Chapter 14 shows both
+messages. A `$` or a `#` that is not followed by `{` is an ordinary
+character.
 
 A string between `"""` goes over several lines. The line break after the
 opening quotes, the one before the closing quotes and the indentation that
@@ -254,7 +257,7 @@ fn hypotenuse(a: Double, b: Double): Double {
 }
 
 fn describe(name: String, n: Int): String =
-  if (n < 0) "${name} is negative" else "${name} squared is ${show(square(n))}"
+  if (n < 0) "${name} is negative" else "${name} squared is #{square(n)}"
 
 fn main(): IO<()> {
   putStrLn(describe("seven", 7))
@@ -334,7 +337,7 @@ fn main(): IO<()> {
   print(map(add(100), [1, 2, 3]))
   print(map(max(3), [1, 5, 2, 8]))
   let prices = [("tea", 3), ("cake", 5)]
-  print(map(((name, price)) => "${name}: ${show(price)}", prices))
+  print(map(((name, price)) => "${name}: #{price}", prices))
 }
 ```
 
@@ -408,7 +411,7 @@ fn swap<a, b>(pair: (a, b)): (b, a) = (snd(pair), fst(pair))
 
 fn largest<a>(x: a, y: a, z: a): a where Ord<a> = max(x, max(y, z))
 
-fn label<a>(name: String, x: a): String where Show<a> = "${name} = ${show(x)}"
+fn label<a>(name: String, x: a): String where Show<a> = "${name} = #{x}"
 
 fn main(): IO<()> {
   print(swap((1, "one")))
@@ -537,8 +540,8 @@ fn total(xs: [Int]): Int = match (xs) {
 
 fn classify(point: (Int, Int)): String = match (point) {
   (0, 0) -> "origin"
-  (x, 0) -> "on the x axis at ${show(x)}"
-  whole@(x, y) | x == y -> "on the diagonal: ${show(whole)}"
+  (x, 0) -> "on the x axis at #{x}"
+  whole@(x, y) | x == y -> "on the diagonal: #{whole}"
   _ -> "somewhere"
 }
 
@@ -591,7 +594,7 @@ fn safeDiv(a: Int, b: Int): Maybe<Int> = if (b == 0) Nothing else Just(div(a, b)
 fn sign(m: Maybe<Int>): String = if (let Just(n) = m, n > 0) "positive" else "other"
 
 fn half(n: Int): Either<String, Int> =
-  if (even(n)) Right(div(n, 2)) else Left("${show(n)} is odd")
+  if (even(n)) Right(div(n, 2)) else Left("#{n} is odd")
 
 fn main(): IO<()> {
   let ages = [("ann", 31), ("bob", 27)]
@@ -800,7 +803,7 @@ fn main(): IO<()> {
   hello
   hello
   let actions = [putStrLn("one"), putStrLn("two"), hello]
-  putStrLn("the list has ${show(length(actions))} actions")
+  putStrLn("the list has #{length(actions)} actions")
   sequence_(reverse(actions))
 }
 ```
@@ -839,7 +842,7 @@ fn main(): IO<()> {
   writeFile("notes.txt", "milk\neggs\n")
   appendFile("notes.txt", "tea\n")
   let n <- countLines("notes.txt")
-  putStrLn("${show(n)} lines")
+  putStrLn("#{n} lines")
 }
 ```
 
@@ -876,9 +879,9 @@ fn measure(what: String, value: Int): IO<Int> {
 fn main(): IO<()> {
   writeFile("notes.txt", "milk\neggs\ntea\n")
   let n = length(lines(readFile("notes.txt")?))
-  putStrLn("${show(n)} lines")
+  putStrLn("#{n} lines")
   let area = measure("width", 3)? * measure("height", 4)?
-  putStrLn("area: ${show(area)}")
+  putStrLn("area: #{area}")
   print(measure("volume", area * measure("depth", 2)?)?)
 }
 ```
@@ -997,10 +1000,10 @@ import Control.Monad { forM_, unless, when }
 
 fn report(verbose: Bool, items: [(String, Int)]): IO<()> {
   when(verbose) {
-    putStrLn("${show(length(items))} items")
+    putStrLn("#{length(items)} items")
   }
   forM_(items) { ((name, count)) =>
-    putStrLn("${name}: ${show(count)}")
+    putStrLn("${name}: #{count}")
     when(count == 0) { putStrLn("  (out of stock)") }
   }
   unless(verbose) { putStrLn("done") }
@@ -1226,7 +1229,7 @@ fn printTable(entries: [(String, Maybe<Int>)]): IO<()> {
   for (let (name, value) <- entries, let Just(n) = value, n > 0) {
     if (name == "skip") { continue }
     if (name == "stop") { break }
-    putStrLn("${name} ${show(n)}")
+    putStrLn("${name} #{n}")
   }
   putStrLn("end")
 }
@@ -1236,7 +1239,7 @@ fn main(): IO<()> {
   printTable([("a", Just(1)), ("b", Nothing), ("c", Just(0)), ("skip", Just(5)), ("d", Just(2)),
     ("stop", Just(1)), ("e", Just(9))])
   for (let i <- [1 .. 2], let c <- "xy") {
-    putStrLn("${show(i)}${[c]}")
+    putStrLn("#{i}${[c]}")
   }
 }
 ```
@@ -1335,7 +1338,7 @@ fn main(): IO<()> {
   writeFile("log.txt", "")
   var turns = 0
   while (size("log.txt")? < 3) {
-    appendFile("log.txt", "turn ${show(turns)}\n")
+    appendFile("log.txt", "turn #{turns}\n")
     turns = turns + 1
   }
   putStr(readFile("log.txt")?)
@@ -1671,7 +1674,7 @@ fn main(): IO<()> {
   let counts = wordCounts("the cat and the hat and the bat")
   print(counts)
   for (let (word, n) <- Map.toList(counts), n > 1) {
-    putStrLn("${word}: ${show(n)}")
+    putStrLn("${word}: #{n}")
   }
   print((sum(counts), fmap(n => n * 2, stock)))
   let seen = Set.fromList([3, 1, 3, 2, 1])
@@ -1726,7 +1729,7 @@ import Data.Text.IO as TIO
 
 fn initials(name: Text): Text = T.words(name) |> map(T.take(1)) |> T.concat |> T.toUpper
 
-fn describe(name: Text, age: Int): Text = "${name} (${T.pack(show(age))})"
+fn describe(name: Text, age: Int): Text = "${name} (#{age})"
 
 fn main(): IO<()> {
   let name: Text = "grace brewster hopper"
@@ -1749,7 +1752,9 @@ given to `T.splitOn` is a `Text` because that function wants one, and the
 same literal would be a `String` as the argument of `putStrLn`. The functions
 of `Data.Text` have the names of the list functions and are therefore
 imported with a prefix. `T.pack` and `T.unpack` convert from and to `String`,
-and `Data.Text.IO` has input and output for `Text`.
+and `Data.Text.IO` has input and output for `Text`. The `#{age}` in
+`describe` is a `Text` here, as it is a `String` in a `String`; with `${}`
+alone it would be `${T.pack(show(age))}`, and that is why the form exists.
 
 The setting has a price. Where nothing asks for a particular type, the
 literal alone does not decide it: `length("abc")` is rejected as ambiguous,
@@ -1818,7 +1823,7 @@ fn main(): IO<()> {
 class Shape<a> {
   fn area(shape: a): Double
   fn name(shape: a): String
-  fn describe(shape: a): String = "${name(shape)} of area ${show(area(shape))}"
+  fn describe(shape: a): String = "${name(shape)} of area #{area(shape)}"
 }
 
 data Circle { radius: Double }
@@ -1833,7 +1838,7 @@ instance Shape<Circle> {
 instance Shape<Square> {
   fn area(s) = s.side * s.side
   fn name(_) = "square"
-  fn describe(s) = "square with side ${show(s.side)}"
+  fn describe(s) = "square with side #{s.side}"
 }
 
 fn larger<a, b>(x: a, y: b): String where Shape<a>, Shape<b> =
@@ -1869,7 +1874,7 @@ types share.
 data Money { cents: Int }
 
 instance Show<Money> {
-  fn show(m) = "${show(div(m.cents, 100))}.${pad(mod(m.cents, 100))}"
+  fn show(m) = "#{div(m.cents, 100)}.${pad(mod(m.cents, 100))}"
 }
 
 instance Semigroup<Money> {
@@ -1880,7 +1885,7 @@ instance Monoid<Money> {
   let mempty = Money { cents = 0 }
 }
 
-fn pad(n: Int): String = if (n < 10) "0${show(n)}" else show(n)
+fn pad(n: Int): String = if (n < 10) "0#{n}" else show(n)
 
 newtype Metres(Double) deriving Show, Eq, Ord deriving newtype Num
 
@@ -2062,23 +2067,23 @@ fn withdraw(balance: Int, amount: Int): IO<Int> {
 fn main(): IO<()> {
   let r <- try(readFile("no-such-file.txt"))
   match (r) {
-    Left((e : IOException)) -> putStrLn("cannot read: ${show(e)}")
+    Left((e : IOException)) -> putStrLn("cannot read: #{e}")
     Right(text) -> putStr(text)
   }
   let left <- catch(withdraw(100, 300), (e: BankError) => {
-    putStrLn("refused: ${show(e)}")
+    putStrLn("refused: #{e}")
     pure(0)
   })
   print(left)
   let q <- try(evaluate(div(1, 0)))
   match (q) {
-    Left((e : ArithException)) -> putStrLn("arithmetic: ${show(e)}")
+    Left((e : ArithException)) -> putStrLn("arithmetic: #{e}")
     Right(n) -> print((n : Int))
   }
   let counted <- try(evaluate(length([1, 2, error("boom")])))
   match (counted) {
-    Left((e : SomeException)) -> putStrLn("failed: ${show(e)}")
-    Right(n) -> putStrLn("a list of ${show(n)} elements")
+    Left((e : SomeException)) -> putStrLn("failed: #{e}")
+    Right(n) -> putStrLn("a list of #{n} elements")
   }
 }
 ```
@@ -2200,7 +2205,7 @@ fn transfer(
 fn explain(who: String, result: Either<Problem, Account>): Either<String, Account> =
   match (result) {
     Right(account) -> Right(account)
-    Left(Overdrawn { missing }) -> Left("${who} is ${show(missing)} cents short")
+    Left(Overdrawn { missing }) -> Left("${who} is #{missing} cents short")
     Left(NotPositive) -> Left("the amount must be positive")
   }
 
@@ -2532,7 +2537,7 @@ parentheses and commas; the source line below is the one to look at. The fix
 is `total / fromIntegral(count)`.
 
 The remaining messages of this chapter are shown as `curly diag` prints
-them. Forgetting `show` in a string:
+them. A number in the `${}` of a string:
 
 ```curly-error
 fn main(): IO<()> {
@@ -2549,7 +2554,7 @@ show.curly:3:20: error: [GHC-83865]
     • In the second argument of ‘(<>)’, namely ‘n’
       In the first argument of ‘putStrLn’, namely ‘("n is " <> n)’
       In the expression: putStrLn ("n is " <> n)
-    curly: `${n}` is put into the string as it is and has to have the type of the string; there is no conversion. For a number or another value that can be shown write `${show(n)}`.
+    curly: `${n}` is put into the string as it is and has to have the type of the string; there is no conversion. For a number or another value that can be shown write `#{n}`.
   |
 3 |   putStrLn("n is ${n}")
   |                    ^
@@ -2558,6 +2563,28 @@ show.curly:3:20: error: [GHC-83865]
 GHC explains the mistake in its own terms, and they take some getting used
 to: `[Char]` is `String`, and `<>` is what joins the parts of a string with
 `${}`. The line that starts with `curly:` says it in the terms of the source.
+
+The other way round, a string in `#{}`:
+
+```curly-error
+fn main(): IO<()> {
+  let name = "Ada"
+  putStrLn("hello #{name}")
+}
+```
+
+```curly-diag
+quotes.curly:3:19: error: [GHC-64725]
+    • `#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`
+  |
+3 |   putStrLn("hello #{name}")
+  |                   ^^^^^^^^^^
+```
+
+Here the whole message is in the terms of the source: `show("Ada")` is the
+text `"Ada"` with its quotes, which a greeting does not want. The same is
+reported for a single character and, in a project with `overloaded-strings`,
+for a `Text`.
 
 A plain value where an action is needed, after `return`:
 
@@ -2710,7 +2737,7 @@ fn parseLog(text: String): ([Request], [String]) {
     if (null(words(line)) || isPrefixOf("#", line)) { continue }
     match (parseRequest(line)) {
       Right(request) -> { requests = [request, ...requests] }
-      Left(problem) -> { problems = ["line ${show(number)}: ${problem}", ...problems] }
+      Left(problem) -> { problems = ["line #{number}: ${problem}", ...problems] }
     }
   }
   (reverse(requests), reverse(problems))
@@ -2744,7 +2771,7 @@ fn report(requests: [Request]): [String] {
   let posts = length(filter(r => r.method == Post, requests))
   let header = "path      " ++ concatMap(cell, ["hits", "failed", "mean", "slowest"])
   [header, ...map(((path, s)) => row(path, s), busiest)]
-    ++ ["${show(length(requests))} requests, ${show(posts)} of them POST"]
+    ++ ["#{length(requests)} requests, #{posts} of them POST"]
 }
 
 let sample = """
@@ -2773,7 +2800,7 @@ fn main(): IO<()> {
   let (requests, problems) = parseLog(text)
   mapM_(putStrLn, report(requests))
   if (null(problems)) { return putStrLn("every line was understood") }
-  putStrLn("${show(length(problems))} lines skipped:")
+  putStrLn("#{length(problems)} lines skipped:")
   for (let p <- problems) { putStrLn("  ${p}") }
 }
 ```
@@ -2822,7 +2849,9 @@ The names in the third column are the rules that report them.
 | `out.push(x)` in a loop | `yield x`, in `let out = for (…) { … }` | |
 | `!done`, `a !== b` | `not(done)`, `a != b` | |
 | `"a" + "b"`, `'text'` | `"a" ++ "b"`, `"text"` | reported by GHC |
-| `"n = ${n}"` for a number | `"n = ${show(n)}"` | reported by GHC |
+| `"n = ${n}"` for a number | `"n = #{n}"` | reported by GHC |
+| `"hi #{name}"` for a string | `"hi ${name}"` | reported by GHC |
+| `"${x:5.2f}"` | `"${showFFloat(Just(2), x, "")}"`, from `Numeric` | `syntax/interpolation-format` |
 | `xs.map(f)`, `s.length` | `map(f, xs)`, `length(s)` | reported by GHC |
 | `{ name: "x", age: 1 }` | `Person { name = "x", age = 1 }`, or a tuple | `syntax/object-literal` |
 | `null` | `Nothing`, in a `Maybe` | |
@@ -2860,6 +2889,9 @@ Traps that no rule can catch, because the program means something:
   appears where the value is used, and `try` needs `evaluate` to catch it
   (chapter 10).
 - `x |> f(a)` puts `x` last: `n |> div(2)` is `div(2, n)` (chapter 3).
+- `#{x}` is `show(x)` and nothing else: the number 0.01 is shown as
+  `1.0e-2`, and a string inside a list or a `Just` keeps its quotes
+  (chapter 2).
 - There is no `i++`. `++` joins two lists, and at the end of a line it takes
   the next line as its right side.
 - A line that starts with `(` or with a prefix `-` starts a new statement,

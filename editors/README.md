@@ -253,7 +253,7 @@ the same rules:
   action (`bind_expression`), if no other symbol follows it; in `f()?.name`
   it is followed by the dot of a field. Any other `?` is part of an
   operator.
-- Strings with `${}` and `"""` strings, quasi-quotes, and `/* */`
+- Strings with `${}` and `#{}`, `"""` strings, quasi-quotes, and `/* */`
   comments, which nest.
 
 To work on the grammar, the tree-sitter command line tool is installed into
@@ -270,16 +270,13 @@ tracked `.curly` file and every `curly` block of
 [docs/language.md](../docs/language.md) and of
 [docs/tutorial/en.md](../docs/tutorial/en.md) that `curly check --lint=off`
 accepts, and fails if a tree has an `ERROR` or a `MISSING` node. At the
-time of writing that is 115 of the 116 files (the one left out is a test of
+time of writing that is 123 of the 124 files (the one left out is a test of
 the lexer that `curly check` rejects) and all 67 blocks, and all of them
 parse cleanly. `node test/compare-cst.js` goes further: it counts the nodes
 of `curly check --dump-cst` by kind and compares them with the counts of the
 corresponding nodes of the tree-sitter tree, which shows where the two
 parsers read a construct differently without either reporting an error. The
-counts agree for these sources and for the tests of the corpus, with one
-exception: in `curly-core/test/golden/fmt/yield.curly` a loop that is an
-argument of a call and starts with a tuple pattern, `f(for (let (a, b) <- xs)
-{ … })`, is read as a call of a function named `for`.
+counts agree for these sources and for the tests of the corpus.
 
 What the tree does not get right, or only roughly:
 

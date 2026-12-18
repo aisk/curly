@@ -116,8 +116,14 @@ siteTests =
       locals (inMain ["  putStrLn(\"${c.word}: ${tsh¦", "}"]) @?= ["counts"]
       place (inMain ["  putStrLn(\"${c.word}: ${tshow(c.ti¦)}\")", "}"]) @?= (Field, "", "ti")
       place (inMain ["  putStrLn(\"${¦}\")", "}"]) @?= (Expression, "", "")
+      -- a show insertion
+      place (inMain ["  putStrLn(\"${c.word}: #{sho¦", "}"]) @?= (Expression, "", "sho")
+      locals (inMain ["  putStrLn(\"${c.word}: #{sho¦", "}"]) @?= ["counts"]
+      place (inMain ["  putStrLn(\"#{c.times}: #{length(c.wo¦)}\")", "}"]) @?= (Field, "", "wo")
+      place (inMain ["  putStrLn(\"#{¦}\")", "}"]) @?= (Expression, "", "")
       -- the text of the string is no place for a name
-      forM_ ["  putStrLn(\"hello wo¦rld\")", "  putStrLn(\"${counts} wo¦\")", "  putStrLn(\"a wo¦ ${counts}\")", "  putStrLn(\"${counts} wo¦ ${counts}\")"] $ \l ->
+      forM_ ["  putStrLn(\"hello wo¦rld\")", "  putStrLn(\"${counts} wo¦\")", "  putStrLn(\"a wo¦ ${counts}\")", "  putStrLn(\"${counts} wo¦ ${counts}\")"
+            , "  putStrLn(\"#{counts} wo¦\")", "  putStrLn(\"a wo¦ #{counts}\")", "  putStrLn(\"\\#{wo¦}\")"] $ \l ->
         place (inMain [l, "}"]) @?= (Nowhere, "", "wo")
       place (inMain ["  putStrLn(\"hello\" ++ sho¦", "}"]) @?= (Expression, "", "sho")
   , testCase "comments and numbers" $ do

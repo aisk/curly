@@ -161,7 +161,7 @@ fn main(): IO<()> {
   let name = "Ada"
   let age: Int = 36
   putStrLn("name: " ++ name)
-  putStrLn("${name} is ${show(age)}; next year ${show(age + 1)}")
+  putStrLn("${name} is #{age}; next year #{age + 1}")
   putStrLn(show(length(name)) ++ " letters, reversed: " ++ reverse(name))
   let letter = """
     Dear ${name},
@@ -181,7 +181,7 @@ Dear Ada,
 
 `++` 连接两个字符串，也可以连接两个任意类型的列表：`String` 就是 `Char` 的列表，所有列表函数，例如 `length` 和 `reverse`，都能用在它上面。
 
-字符串中的 `${...}` 插入一个表达式的值，这个值本身必须是字符串。不会替你做任何转换：数值要先经过 `show`，也就是把值变成其文本形式的函数。忘记写 `show` 是使用字符串时最常见的错误；第 14 章会展示对应的消息。后面没有跟着 `{` 的 `$` 是普通字符。
+字符串中的 `${...}` 插入一个表达式的值，这个值本身必须是字符串。`#{...}` 则显示一个值：它插入的是 `show` 对这个值给出的结果，而 `show` 就是把值变成其文本形式的函数。所以字符串放进 `${}`，数值以及其他有文本形式的值放进 `#{}`。两者用反了会被报告：`${}` 里的数值不是字符串，`#{}` 里的字符串则会连同引号一起显示出来。第 14 章会展示这两条消息。后面没有跟着 `{` 的 `$` 或 `#` 是普通字符。
 
 写在 `"""` 之间的字符串可以跨多行。开头引号之后的换行、结尾引号之前的换行，以及所有行共有的缩进，都不属于字符串的内容。
 
@@ -196,7 +196,7 @@ fn hypotenuse(a: Double, b: Double): Double {
 }
 
 fn describe(name: String, n: Int): String =
-  if (n < 0) "${name} is negative" else "${name} squared is ${show(square(n))}"
+  if (n < 0) "${name} is negative" else "${name} squared is #{square(n)}"
 
 fn main(): IO<()> {
   putStrLn(describe("seven", 7))
@@ -257,7 +257,7 @@ fn main(): IO<()> {
   print(map(add(100), [1, 2, 3]))
   print(map(max(3), [1, 5, 2, 8]))
   let prices = [("tea", 3), ("cake", 5)]
-  print(map(((name, price)) => "${name}: ${show(price)}", prices))
+  print(map(((name, price)) => "${name}: #{price}", prices))
 }
 ```
 
@@ -317,7 +317,7 @@ fn swap<a, b>(pair: (a, b)): (b, a) = (snd(pair), fst(pair))
 
 fn largest<a>(x: a, y: a, z: a): a where Ord<a> = max(x, max(y, z))
 
-fn label<a>(name: String, x: a): String where Show<a> = "${name} = ${show(x)}"
+fn label<a>(name: String, x: a): String where Show<a> = "${name} = #{x}"
 
 fn main(): IO<()> {
   print(swap((1, "one")))
@@ -421,8 +421,8 @@ fn total(xs: [Int]): Int = match (xs) {
 
 fn classify(point: (Int, Int)): String = match (point) {
   (0, 0) -> "origin"
-  (x, 0) -> "on the x axis at ${show(x)}"
-  whole@(x, y) | x == y -> "on the diagonal: ${show(whole)}"
+  (x, 0) -> "on the x axis at #{x}"
+  whole@(x, y) | x == y -> "on the diagonal: #{whole}"
   _ -> "somewhere"
 }
 
@@ -466,7 +466,7 @@ fn safeDiv(a: Int, b: Int): Maybe<Int> = if (b == 0) Nothing else Just(div(a, b)
 fn sign(m: Maybe<Int>): String = if (let Just(n) = m, n > 0) "positive" else "other"
 
 fn half(n: Int): Either<String, Int> =
-  if (even(n)) Right(div(n, 2)) else Left("${show(n)} is odd")
+  if (even(n)) Right(div(n, 2)) else Left("#{n} is odd")
 
 fn main(): IO<()> {
   let ages = [("ann", 31), ("bob", 27)]
@@ -629,7 +629,7 @@ fn main(): IO<()> {
   hello
   hello
   let actions = [putStrLn("one"), putStrLn("two"), hello]
-  putStrLn("the list has ${show(length(actions))} actions")
+  putStrLn("the list has #{length(actions)} actions")
   sequence_(reverse(actions))
 }
 ```
@@ -663,7 +663,7 @@ fn main(): IO<()> {
   writeFile("notes.txt", "milk\neggs\n")
   appendFile("notes.txt", "tea\n")
   let n <- countLines("notes.txt")
-  putStrLn("${show(n)} lines")
+  putStrLn("#{n} lines")
 }
 ```
 
@@ -690,9 +690,9 @@ fn measure(what: String, value: Int): IO<Int> {
 fn main(): IO<()> {
   writeFile("notes.txt", "milk\neggs\ntea\n")
   let n = length(lines(readFile("notes.txt")?))
-  putStrLn("${show(n)} lines")
+  putStrLn("#{n} lines")
   let area = measure("width", 3)? * measure("height", 4)?
-  putStrLn("area: ${show(area)}")
+  putStrLn("area: #{area}")
   print(measure("volume", area * measure("depth", 2)?)?)
 }
 ```
@@ -780,10 +780,10 @@ import Control.Monad { forM_, unless, when }
 
 fn report(verbose: Bool, items: [(String, Int)]): IO<()> {
   when(verbose) {
-    putStrLn("${show(length(items))} items")
+    putStrLn("#{length(items)} items")
   }
   forM_(items) { ((name, count)) =>
-    putStrLn("${name}: ${show(count)}")
+    putStrLn("${name}: #{count}")
     when(count == 0) { putStrLn("  (out of stock)") }
   }
   unless(verbose) { putStrLn("done") }
@@ -966,7 +966,7 @@ fn printTable(entries: [(String, Maybe<Int>)]): IO<()> {
   for (let (name, value) <- entries, let Just(n) = value, n > 0) {
     if (name == "skip") { continue }
     if (name == "stop") { break }
-    putStrLn("${name} ${show(n)}")
+    putStrLn("${name} #{n}")
   }
   putStrLn("end")
 }
@@ -976,7 +976,7 @@ fn main(): IO<()> {
   printTable([("a", Just(1)), ("b", Nothing), ("c", Just(0)), ("skip", Just(5)), ("d", Just(2)),
     ("stop", Just(1)), ("e", Just(9))])
   for (let i <- [1 .. 2], let c <- "xy") {
-    putStrLn("${show(i)}${[c]}")
+    putStrLn("#{i}${[c]}")
   }
 }
 ```
@@ -1060,7 +1060,7 @@ fn main(): IO<()> {
   writeFile("log.txt", "")
   var turns = 0
   while (size("log.txt")? < 3) {
-    appendFile("log.txt", "turn ${show(turns)}\n")
+    appendFile("log.txt", "turn #{turns}\n")
     turns = turns + 1
   }
   putStr(readFile("log.txt")?)
@@ -1336,7 +1336,7 @@ fn main(): IO<()> {
   let counts = wordCounts("the cat and the hat and the bat")
   print(counts)
   for (let (word, n) <- Map.toList(counts), n > 1) {
-    putStrLn("${word}: ${show(n)}")
+    putStrLn("${word}: #{n}")
   }
   print((sum(counts), fmap(n => n * 2, stock)))
   let seen = Set.fromList([3, 1, 3, 2, 1])
@@ -1378,7 +1378,7 @@ import Data.Text.IO as TIO
 
 fn initials(name: Text): Text = T.words(name) |> map(T.take(1)) |> T.concat |> T.toUpper
 
-fn describe(name: Text, age: Int): Text = "${name} (${T.pack(show(age))})"
+fn describe(name: Text, age: Int): Text = "${name} (#{age})"
 
 fn main(): IO<()> {
   let name: Text = "grace brewster hopper"
@@ -1396,7 +1396,7 @@ Grace Brewster Hopper (85)
 grace brewster HOPPER
 ```
 
-打开这个设置后，字面量的类型由它所在的位置决定。传给 `T.splitOn` 的 `","` 是一个 `Text`，因为这个函数要的是 `Text`；同样的字面量作为 `putStrLn` 的参数时则是 `String`。`Data.Text` 中的函数与列表函数同名，所以要带前缀导入。`T.pack` 和 `T.unpack` 在 `String` 与 `Text` 之间来回转换，`Data.Text.IO` 提供 `Text` 的输入输出。
+打开这个设置后，字面量的类型由它所在的位置决定。传给 `T.splitOn` 的 `","` 是一个 `Text`，因为这个函数要的是 `Text`；同样的字面量作为 `putStrLn` 的参数时则是 `String`。`Data.Text` 中的函数与列表函数同名，所以要带前缀导入。`T.pack` 和 `T.unpack` 在 `String` 与 `Text` 之间来回转换，`Data.Text.IO` 提供 `Text` 的输入输出。`describe` 中的 `#{age}` 在这里是一个 `Text`，正如它在 `String` 中是 `String`；只用 `${}` 的话就得写成 `${T.pack(show(age))}`，这正是这种写法存在的原因。
 
 这个设置是有代价的。在没有任何东西要求某个特定类型的地方，仅凭字面量本身无法确定类型：`length("abc")` 会因为有歧义而被拒绝，因为 `length` 适用于任何集合。请写成 `T.length("abc")`，或者给字面量标上类型：`length(("abc" : String))`。
 
@@ -1449,7 +1449,7 @@ fn main(): IO<()> {
 class Shape<a> {
   fn area(shape: a): Double
   fn name(shape: a): String
-  fn describe(shape: a): String = "${name(shape)} of area ${show(area(shape))}"
+  fn describe(shape: a): String = "${name(shape)} of area #{area(shape)}"
 }
 
 data Circle { radius: Double }
@@ -1464,7 +1464,7 @@ instance Shape<Circle> {
 instance Shape<Square> {
   fn area(s) = s.side * s.side
   fn name(_) = "square"
-  fn describe(s) = "square with side ${show(s.side)}"
+  fn describe(s) = "square with side #{s.side}"
 }
 
 fn larger<a, b>(x: a, y: b): String where Shape<a>, Shape<b> =
@@ -1493,7 +1493,7 @@ square
 data Money { cents: Int }
 
 instance Show<Money> {
-  fn show(m) = "${show(div(m.cents, 100))}.${pad(mod(m.cents, 100))}"
+  fn show(m) = "#{div(m.cents, 100)}.${pad(mod(m.cents, 100))}"
 }
 
 instance Semigroup<Money> {
@@ -1504,7 +1504,7 @@ instance Monoid<Money> {
   let mempty = Money { cents = 0 }
 }
 
-fn pad(n: Int): String = if (n < 10) "0${show(n)}" else show(n)
+fn pad(n: Int): String = if (n < 10) "0#{n}" else show(n)
 
 newtype Metres(Double) deriving Show, Eq, Ord deriving newtype Num
 
@@ -1653,23 +1653,23 @@ fn withdraw(balance: Int, amount: Int): IO<Int> {
 fn main(): IO<()> {
   let r <- try(readFile("no-such-file.txt"))
   match (r) {
-    Left((e : IOException)) -> putStrLn("cannot read: ${show(e)}")
+    Left((e : IOException)) -> putStrLn("cannot read: #{e}")
     Right(text) -> putStr(text)
   }
   let left <- catch(withdraw(100, 300), (e: BankError) => {
-    putStrLn("refused: ${show(e)}")
+    putStrLn("refused: #{e}")
     pure(0)
   })
   print(left)
   let q <- try(evaluate(div(1, 0)))
   match (q) {
-    Left((e : ArithException)) -> putStrLn("arithmetic: ${show(e)}")
+    Left((e : ArithException)) -> putStrLn("arithmetic: #{e}")
     Right(n) -> print((n : Int))
   }
   let counted <- try(evaluate(length([1, 2, error("boom")])))
   match (counted) {
-    Left((e : SomeException)) -> putStrLn("failed: ${show(e)}")
-    Right(n) -> putStrLn("a list of ${show(n)} elements")
+    Left((e : SomeException)) -> putStrLn("failed: #{e}")
+    Right(n) -> putStrLn("a list of #{n} elements")
   }
 }
 ```
@@ -1764,7 +1764,7 @@ fn transfer(
 fn explain(who: String, result: Either<Problem, Account>): Either<String, Account> =
   match (result) {
     Right(account) -> Right(account)
-    Left(Overdrawn { missing }) -> Left("${who} is ${show(missing)} cents short")
+    Left(Overdrawn { missing }) -> Left("${who} is #{missing} cents short")
     Left(NotPositive) -> Left("the amount must be positive")
   }
 
@@ -2021,7 +2021,7 @@ average.curly:1:57: error: [GHC-83865]
 
 “Expected”（期望）是上下文所需要的，“actual”（实际）是被标记的表达式的类型：作用于 `Double` 的 `/` 需要一个 `Double`，而 `count` 是一个 `Int`。以“In the”开头的各行从被标记的表达式逐层向外。它们用 Haskell 的记法引用程序，在那种记法里调用不带圆括号和逗号；要看的是下面那一行源代码。修正的办法是 `total / fromIntegral(count)`。
 
-本章其余的消息按 `curly diag` 打印的样子给出。在字符串中忘记 `show`：
+本章其余的消息按 `curly diag` 打印的样子给出。在字符串的 `${}` 里写了数值：
 
 ```curly-error
 fn main(): IO<()> {
@@ -2038,13 +2038,32 @@ show.curly:3:20: error: [GHC-83865]
     • In the second argument of ‘(<>)’, namely ‘n’
       In the first argument of ‘putStrLn’, namely ‘("n is " <> n)’
       In the expression: putStrLn ("n is " <> n)
-    curly: `${n}` is put into the string as it is and has to have the type of the string; there is no conversion. For a number or another value that can be shown write `${show(n)}`.
+    curly: `${n}` is put into the string as it is and has to have the type of the string; there is no conversion. For a number or another value that can be shown write `#{n}`.
   |
 3 |   putStrLn("n is ${n}")
   |                    ^
 ```
 
 GHC 用它自己的说法解释这个错误，这些说法需要适应一下：`[Char]` 就是 `String`，而 `<>` 是把带 `${}` 的字符串的各个部分连接起来的东西。以 `curly:` 开头的那一行则用源代码的说法把它讲了出来。
+
+反过来，在 `#{}` 里写了字符串：
+
+```curly-error
+fn main(): IO<()> {
+  let name = "Ada"
+  putStrLn("hello #{name}")
+}
+```
+
+```curly-diag
+quotes.curly:3:19: error: [GHC-64725]
+    • `#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`
+  |
+3 |   putStrLn("hello #{name}")
+  |                   ^^^^^^^^^^
+```
+
+这里整条消息用的都是源代码的说法：`show("Ada")` 是带引号的文本 `"Ada"`，问候语并不需要引号。对单个字符也会这样报告；在打开了 `overloaded-strings` 的项目里，对 `Text` 也是如此。
 
 在 `return` 之后，需要动作的地方写了一个普通的值：
 
@@ -2181,7 +2200,7 @@ fn parseLog(text: String): ([Request], [String]) {
     if (null(words(line)) || isPrefixOf("#", line)) { continue }
     match (parseRequest(line)) {
       Right(request) -> { requests = [request, ...requests] }
-      Left(problem) -> { problems = ["line ${show(number)}: ${problem}", ...problems] }
+      Left(problem) -> { problems = ["line #{number}: ${problem}", ...problems] }
     }
   }
   (reverse(requests), reverse(problems))
@@ -2215,7 +2234,7 @@ fn report(requests: [Request]): [String] {
   let posts = length(filter(r => r.method == Post, requests))
   let header = "path      " ++ concatMap(cell, ["hits", "failed", "mean", "slowest"])
   [header, ...map(((path, s)) => row(path, s), busiest)]
-    ++ ["${show(length(requests))} requests, ${show(posts)} of them POST"]
+    ++ ["#{length(requests)} requests, #{posts} of them POST"]
 }
 
 let sample = """
@@ -2244,7 +2263,7 @@ fn main(): IO<()> {
   let (requests, problems) = parseLog(text)
   mapM_(putStrLn, report(requests))
   if (null(problems)) { return putStrLn("every line was understood") }
-  putStrLn("${show(length(problems))} lines skipped:")
+  putStrLn("#{length(problems)} lines skipped:")
   for (let p <- problems) { putStrLn("  ${p}") }
 }
 ```
@@ -2283,7 +2302,9 @@ path           hits   failed     mean  slowest
 | 在循环里写 `out.push(x)` | 在 `let out = for (…) { … }` 里写 `yield x` | |
 | `!done`、`a !== b` | `not(done)`、`a != b` | |
 | `"a" + "b"`、`'text'` | `"a" ++ "b"`、`"text"` | 由 GHC 报告 |
-| 对数值写 `"n = ${n}"` | `"n = ${show(n)}"` | 由 GHC 报告 |
+| 对数值写 `"n = ${n}"` | `"n = #{n}"` | 由 GHC 报告 |
+| 对字符串写 `"hi #{name}"` | `"hi ${name}"` | 由 GHC 报告 |
+| `"${x:5.2f}"` | `"${showFFloat(Just(2), x, "")}"`，来自 `Numeric` | `syntax/interpolation-format` |
 | `xs.map(f)`、`s.length` | `map(f, xs)`、`length(s)` | 由 GHC 报告 |
 | `{ name: "x", age: 1 }` | `Person { name = "x", age = 1 }`，或者元组 | `syntax/object-literal` |
 | `null` | `Maybe` 中的 `Nothing` | |
@@ -2312,6 +2333,7 @@ path           hits   failed     mean  slowest
 - 对两个记录类型共有的字段做更新 `{ ...r, name = x }` 是有歧义的（第 5 章）。
 - 值在被需要时才计算。纯值中的异常出现在这个值被使用的地方，`try` 需要借助 `evaluate` 才能捕获它（第 10 章）。
 - `x |> f(a)` 把 `x` 放在最后：`n |> div(2)` 就是 `div(2, n)`（第 3 章）。
+- `#{x}` 就是 `show(x)`，仅此而已：数值 0.01 显示为 `1.0e-2`，列表或 `Just` 里的字符串仍然带着引号（第 2 章）。
 - 没有 `i++`。`++` 连接两个列表，写在行尾时它会把下一行当作自己的右操作数。
 - 以 `(` 或前缀 `-` 开头的行开始一条新语句，而以二元运算符、`.field`、`|>` 或 `else` 开头的行则接续上一行。请把调用的 `(` 留在函数所在的那一行。
 

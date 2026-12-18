@@ -1,0 +1,61 @@
+/// With `overloaded-strings = true`: a string with `#{e}` has the type its
+/// place asks for, as a literal has, and the shown text is of that type.
+module Main
+
+import Data.ByteString.Builder as BB
+import Data.ByteString.Char8 as B
+import Data.ByteString.Lazy.Char8 as BL
+import Data.Text { Text }
+import Data.Text as T
+import Data.Text.IO as TIO
+import Data.Text.Lazy as TL
+import Data.Text.Lazy.Builder as TB
+import Data.Text.Lazy.IO as TLIO
+
+data Entry deriving Show { key: Text, value: Int }
+
+// 1: `Text`: a string as it is, a number shown
+fn render(e: Entry): Text = "${e.key}=#{e.value}"
+
+fn total(es: [Entry]): Text = "#{length(es)} entries, sum #{sum(map(e => e.value, es))}"
+
+// 2: other types of strings: the place decides
+fn lazy(n: Int): TL.Text = "lazy #{n}"
+
+fn bytes(n: Int, more: B.ByteString): B.ByteString = "bytes #{n} ${more} #{[n, n]}"
+
+fn built(es: [Entry]): TB.Builder = mconcat(["[#{e.value}]" | let e <- es])
+
+fn chunks(n: Int): BB.Builder = "builder #{n}" <> BB.intDec(n)
+
+fn plain(n: Int): String = "string #{n}"
+
+// 3: a type variable, and a `Text` inside a structure: shown with quotes
+fn label<a>(x: a): Text where Show<a> = "<#{x}>"
+
+fn inside(e: Entry): Text = "#{Just(e.key)} #{e}"
+
+// 4: the quotes of `show` on purpose
+fn quoted(name: Text): Text = "${name} ${T.pack(show(name))}"
+
+fn main(): IO<()> {
+  let entries = [Entry { key = "a", value = 1 }, Entry { key = "b", value = 2 }]
+  putStrLn("1")
+  TIO.putStrLn(T.intercalate(", ", map(render, entries)))
+  TIO.putStrLn(total(entries))
+  putStrLn("2")
+  TLIO.putStrLn(lazy(3))
+  B.putStrLn(bytes(4, "raw"))
+  TLIO.putStrLn(TB.toLazyText(built(entries)))
+  BL.putStrLn(BB.toLazyByteString(chunks(5)))
+  putStrLn(plain(6))
+  putStrLn("3")
+  TIO.putStrLn(label(entries))
+  TIO.putStrLn(label(T.pack("ann")))
+  TIO.putStrLn(inside(Entry { key = "k", value = 7 }))
+  putStrLn("4")
+  TIO.putStrLn(quoted("Ada"))
+  // nothing asks for a type: the default
+  print("n = #{length(entries)}")
+  print(T.length("#{12345}"))
+}

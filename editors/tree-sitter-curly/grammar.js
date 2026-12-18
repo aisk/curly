@@ -56,6 +56,7 @@ module.exports = grammar({
     $.quasi_quote_body,
     $._yield_keyword,
     $._bind_mark,
+    $._show_interpolation_start,
     $._error_sentinel,
   ],
 
@@ -74,7 +75,7 @@ module.exports = grammar({
     [$.constructor_declaration, $._atype],
     // `for (let x <- xs) { … }` is a loop, `for(xs) { … }` a call of a
     // function with that name.
-    [$.for_expression, $._primary],
+    [$.for_expression, $._named],
   ],
 
   rules: {
@@ -569,11 +570,14 @@ module.exports = grammar({
 
     while_expression: $ => seq('while', field('condition', $.condition), field('body', $.block)),
 
-    for_expression: $ => seq(
+    // Where both a loop and a call of a function named `for` with a trailing
+    // block can be read, as in `f(for (let (a, b) <- xs) { … })`, it is the
+    // loop.
+    for_expression: $ => prec.dynamic(1, seq(
       'for',
       field('condition', alias($._for_condition, $.condition)),
       field('body', $.block),
-    ),
+    )),
 
     _for_condition: $ => seq(
       '(',
@@ -615,9 +619,18 @@ module.exports = grammar({
     // `act()?`: the result of an action.  The `?` touches what is in front
     // of it, and no other operator character follows it, except for the dot
     // of a field.
+    // A `?` after the wildcard `_` is an operator.
     bind_expression: $ => seq(
-      field('action', $._postfix),
+      field('action', $._marked),
       alias($._bind_mark, '?'),
+    ),
+
+    _marked: $ => choice(
+      $._named,
+      $.call_expression,
+      $.field_expression,
+      $.type_application,
+      $.bind_expression,
     ),
 
     call_expression: $ => seq(
@@ -660,14 +673,15 @@ module.exports = grammar({
       repeat(seq(token.immediate('.'), alias($.identifier, $.field_identifier))),
     ),
 
-    _primary: $ => choice(
+    _primary: $ => choice($._named, $.wildcard),
+
+    _named: $ => choice(
       $.identifier,
       alias('for', $.identifier),
       alias('var', $.identifier),
       $.qualified_identifier,
       $.constructor,
       $.qualified_constructor,
-      $.wildcard,
       $.escaped_identifier,
       $.integer,
       $.float,
@@ -872,11 +886,14 @@ module.exports = grammar({
 
     string: $ => seq(
       $._string_start,
-      repeat(choice($.string_content, $.escape_sequence, $.interpolation)),
+      repeat(choice($.string_content, $.escape_sequence, $.interpolation, $.show_interpolation)),
       $._string_end,
     ),
 
+    // `${e}` puts a string in, `#{e}` the text `show(e)`.
     interpolation: $ => seq(alias($._interpolation_start, '${'), $._expression, '}'),
+
+    show_interpolation: $ => seq(alias($._show_interpolation_start, '#{'), $._expression, '}'),
 
     // ---------------------------------------------------------------------
     // Names, operators and literals

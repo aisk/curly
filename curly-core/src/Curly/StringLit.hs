@@ -2,7 +2,7 @@
 -- Module      : Curly.StringLit
 -- Description : String literals: interpolation and several lines
 --
--- A string literal is one token, or, if it contains @${e}@, several: the
+-- A string literal is one token, or, if it contains @${e}@ or @#{e}@, several: the
 -- text in front of the first expression, the texts between, and the one
 -- after the last.  This module turns their texts into Haskell literals.
 --
@@ -12,7 +12,7 @@
 -- >     b
 -- >   """                 "a\n  b"
 --
--- Escapes are those of Haskell, and @\\$@ is a dollar sign.  The lines of a
+-- Escapes are those of Haskell, @\\$@ is a dollar sign and @\\#@ a hash.  The lines of a
 -- literal in triple quotes are treated the way GHC does with
 -- @MultilineStrings@: the blanks that all lines but the first have in
 -- common are removed, blank lines are empty, and so is the break after the
@@ -38,7 +38,7 @@ haskellStrings toks = case toks of
           | otherwise -> map (quoted . raw . dollars) (T.split (== hole) (undent (T.intercalate (T.singleton hole) (map gaps (bodies 3)))))
   where
     quoted s = "\"" <> s <> "\""
-    -- the opening is the quotes or a `}`, the end is the quotes or a `${`
+    -- the opening is the quotes or a `}`, the end is the quotes, a `${` or a `#{`
     bodies q =
       [ T.drop (if i == 0 then q else 1) (T.dropEnd (if i == length toks - 1 then q else 2) t)
       | (i, t) <- zip [0 ..] toks ]
@@ -57,7 +57,7 @@ onEscapes escape plain = T.concat . go
       Just (c, r) -> plain c : go r
 
 dollars :: Text -> Text
-dollars = onEscapes (\e -> if e == "\\$" then "$" else e) T.singleton
+dollars = onEscapes (\e -> if e == "\\$" then "$" else if e == "\\#" then "#" else e) T.singleton
 
 -- Remove the string gaps, whose line breaks do not count as lines.
 gaps :: Text -> Text

@@ -1,0 +1,3 @@
+src/TextShows.curly:5:37: error: [GHC-64725]
+    • `#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`
+

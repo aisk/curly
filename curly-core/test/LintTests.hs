@@ -352,6 +352,32 @@ ruleCases =
         -- an ordinary definition whose right side uses a result
       , block ["let Just(x) = h(find()?)", "pure(x)"]
       ]
+  , RuleCase "show-insert-string"
+      [ ("fn greet(name: String): String = \"hello #{name}\"\n", [(1, 43)])
+      , ("fn f(c: Char, t: Text, u: T.Text): Text = \"#{c} #{t} #{(u)}\"\n", [(1, 46), (1, 51), (1, 57)])
+      , (block ["let line: String = g()", "var n: Text = h()", "putStrLn(\"#{line} #{n}\")"], [(4, 15), (4, 23)])
+        -- a literal, a string with insertions, a call of `show`
+      , (block ["putStrLn(\"#{\"a\"} #{'c'} #{\"a ${b}\"}\")"], [(2, 15), (2, 22), (2, 29)])
+      , (block ["putStrLn(\"n = #{show(n)}\")"], [(2, 19)])
+        -- a parameter of a lambda with its type
+      , ("fn f(xs: [String]) = map((x: String) => \"<#{x}>\", xs)\n", [(1, 45)])
+      ]
+      [ "fn greet(name: String): String = \"hello ${name}\"\n"
+      , "fn greet(name: String, n: Int): String = \"${name} is #{n} or #{length(name)}\"\n"
+        -- a string in a structure, and the quotes that are wanted
+      , "fn f(name: String): String = \"#{Just(name)} #{[name]} ${show(name)}\"\n"
+        -- a name without a type, and a name of a type that is not known to be a string
+      , block ["let line = g()", "putStrLn(\"#{line}\")"]
+      , "fn f(name: Name, xs: [String]): String = \"#{name} #{xs}\"\n"
+        -- the name is declared a second time
+      , "fn f(x: String): String {\n  let y = match (g(x)) { Just(x) -> \"#{x}\"; Nothing -> \"\" }\n  y\n}\n"
+        -- a name of the function around
+      , "fn f(x: String): [String] {\n  fn g(n: Int): String = \"#{x} #{n}\"\n  map(g, [1])\n}\n"
+        -- `show` with something else around it, and a function of another name
+      , block ["putStrLn(\"#{length(show(n))} #{M.show(n)} #{showHex(n, \"\")}\")"]
+        -- the characters, not an insertion
+      , block ["putStrLn(\"\\#{name} # {name}\")"]
+      ]
   , RuleCase "newline-open-paren"
       [ (block ["foo(1)", "(a, b)"], [(3, 3)])
       , (block ["let x <- get", "(put)(x)"], [(3, 3)])
@@ -412,7 +438,8 @@ lintTests examples programs = testGroup "lint"
         , ("L22", "return-nothing", SevWarning), ("L23", "return-last", SevWarning)
         , ("L24", "lowercase-type", SevWarning), ("L25", "literal-guard", SevWarning)
         , ("L26", "loop-without-yield", SevWarning), ("L27", "loop-as-comprehension", SevInfo)
-        , ("L28", "bind-mark-let", SevInfo), ("L29", "bind-mark-pattern", SevWarning) ]
+        , ("L28", "bind-mark-let", SevInfo), ("L29", "bind-mark-pattern", SevWarning)
+        , ("L30", "show-insert-string", SevWarning) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

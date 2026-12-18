@@ -407,3 +407,39 @@ let twice = once A.// more // and this is a comment
         (operator))
       (identifier)))
   (line_comment))
+
+================================================================================
+A question mark after a wildcard is an operator
+================================================================================
+
+let a = _ ? x
+let b = f(_, xs?)
+let c = map(_?.name, xs)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (infix_expression
+      (wildcard)
+      (operator)
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (wildcard)
+        (bind_expression
+          (identifier)))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (infix_expression
+          (wildcard)
+          (operator)
+          (identifier))
+        (identifier)))))

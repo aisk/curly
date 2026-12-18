@@ -1,0 +1,6 @@
+src/ShowsString.curly:3:41: error:
+    • `#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`
+
+src/ShowsString.curly:5:49: error:
+    • `#{…}` shows a value, and a character would be shown with its quotes: insert it as a string, `${[c]}`
+

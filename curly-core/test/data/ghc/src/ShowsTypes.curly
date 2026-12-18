@@ -1,0 +1,7 @@
+export module ShowsTypes
+
+fn count(n: Int, name: String): String = "${name}: ${n} of #{n + 1}"
+
+fn shown(n: Int): Int = "n = #{n}"
+
+fn total(xs: [Int]): String = "sum #{sum(xs) + "1"}"

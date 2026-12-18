@@ -1,0 +1,21 @@
+[1 of 1] Compiling ShowsString      ( gen/ShowsString.hs, nothing )
+
+src/ShowsString.curly:3:41: error: [GHC-64725]
+    • `#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`
+    • In the second argument of ‘(<>)’, namely ‘curly'show name’
+      In the expression: "hello " <> curly'show name
+      In an equation for ‘greet’:
+          greet name = ("hello " <> curly'show name)
+  |
+3 | fn greet(name: String): String = "hello #{name}"
+  |                                         ^^^^^^^^^^
+
+src/ShowsString.curly:5:49: error: [GHC-64725]
+    • `#{…}` shows a value, and a character would be shown with its quotes: insert it as a string, `${[c]}`
+    • In the second argument of ‘(<>)’, namely ‘curly'show (head name)’
+      In the expression: "starts with " <> curly'show (head name)
+      In an equation for ‘initial’:
+          initial name = ("starts with " <> curly'show (head name))
+  |
+5 | fn initial(name: String): String = "starts with #{head(name)}"
+  |                                                 ^^^^^^^^^^

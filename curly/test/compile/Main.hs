@@ -68,7 +68,7 @@ libModules = ["Data" </> "Queue.curly", "Powers.curly"]
 
 -- | The programs written for @overloaded-strings = true@.
 textPrograms :: [String]
-textPrograms = ["Inventory", "Texts"]
+textPrograms = ["Inventory", "ShowsText", "Texts"]
 
 -- Scratch space: inside dist-newstyle, removed at the start of every run.
 workDir :: FilePath

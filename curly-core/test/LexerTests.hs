@@ -9,6 +9,8 @@ import qualified Data.Text as T
 import Test.Tasty
 import Test.Tasty.HUnit
 
+import Curly.Diagnostic (diagMessage)
+import Curly.Lexer (lexDiagnostics, lexSource)
 import Curly.Position
 import Curly.Token
 import TestUtil
@@ -68,6 +70,13 @@ tokenCases =
   , ("strings: braces inside an expression", "\"${f({ a; b })}${c}\" x", "\"${ f ( { a ; b } ) }${ c }\" x")
   , ("strings: a string inside an expression", "\"a${\"b${c}\"}\"", "\"a${ \"b${ c }\" }\"")
   , ("strings: no expression", "\"$5 \\${a} $\" \"a\"", "\"$5 \\${a} $\" \"a\"")
+  , ("strings: a show insertion", "f(\"a #{b + 1} c\")\nd", "f ( \"a #{ b + 1 } c\" ) ;A d")
+  , ("strings: both insertions", "\"${a}#{b}${c} #{d}\" x", "\"${ a }#{ b }${ c } #{ d }\" x")
+  , ("strings: a string inside a show insertion", "\"n#{length(\"b${c}#{d}\")}\"", "\"n#{ length ( \"b${ c }#{ d }\" ) }\"")
+  , ("strings: a hash that opens nothing", "\"#1 # {x} a# \\#{a} \\# #\" \"%{e} {{e}} $={e}\"", "\"#1 # {x} a# \\#{a} \\# #\" \"%{e} {{e}} $={e}\"")
+  , ("strings: a hash or a dollar in front of an insertion", "\"#${a} $#{b} ##{c} $${d}\"", "\"#${ a } $#{ b } ##{ c } $${ d }\"")
+  , ("strings: a backslash in front of a show insertion", "\"\\\\#{a}\"", "\"\\\\#{ a }\"")
+  , ("strings: three quotes with a show insertion", "\"\"\"a \"b\"\n  #{c} \\#{d}\"\"\"\nd", "\"\"\"a \"b\"\n  #{ c } \\#{d}\"\"\" ;A d")
   , ("strings: three quotes", "\"\"\"a \"b\"\n  ${c}\"\"\"\nd", "\"\"\"a \"b\"\n  ${ c }\"\"\" ;A d")
   , ("special tokens: pragma is one token", "{-# INLINE f #-}\nlet x = 1", "{-# INLINE f #-} ;A let x = 1")
   , ("special tokens: a quasi-quote is one token", "let x = [q| a // |] + b", "let x = [q| a // |] + b")
@@ -144,12 +153,19 @@ lexerTests = testGroup "lexer"
       , testCase "identifiers: the names of the translation are reserved" $ do
           lexRules "curly'x" @?= ["lex/reserved-identifier"]
           lexRules "Curly.x" @?= ["lex/reserved-identifier"]
-          lexRules "curly __arg1 Curl.x" @?= []
+          lexRules "Curly'Shown" @?= ["lex/reserved-identifier"]
+          lexRules "curly __arg1 Curl.x Curly Curlys' M.Curly'x" @?= []
       , testCase "special tokens: a backtick token contains no whitespace" $ lexRules "a ` b" @?= ["lex/bad-backtick"]
       , testCase "brackets: unmatched and unclosed brackets" $ do
           lexRules "f(a]" @?= ["lex/unclosed-bracket", "lex/unmatched-bracket"]
           lexRules "{ a" @?= ["lex/unclosed-bracket"]
           lexRules "a }" @?= ["lex/unmatched-bracket"]
+      , testCase "strings: an insertion that is not closed is named by its form" $ do
+          let messages = map diagMessage . lexDiagnostics . lexSource
+          messages "\"a ${b" @?= ["a `${` in this string has no matching `}`"]
+          messages "\"a #{b" @?= ["a `#{` in this string has no matching `}`"]
+          messages "\"a ${b} #{c" @?= ["a `#{` in this string has no matching `}`"]
+          messages "\"\"\"a #{b}\n  ${c" @?= ["a `${` in this string has no matching `}`"]
       , testCase "brackets: an angle mismatch is not a lexer error" $ lexRules "a<b\nc" @?= []
       ]
   , testGroup "kinds"

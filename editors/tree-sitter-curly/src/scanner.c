@@ -47,6 +47,7 @@ enum TokenType {
   QUASI_QUOTE_BODY,
   YIELD_KEYWORD,
   BIND_MARK,
+  SHOW_INTERPOLATION_START,
   ERROR_SENTINEL,
 };
 
@@ -237,7 +238,7 @@ static bool skip_string(TSLexer *lexer, unsigned nesting) {
       if (!lexer->eof(lexer)) advance(lexer);
     } else if (c == '\n' && !triple) {
       return false;
-    } else if (c == '$' && lexer->lookahead == '{') {
+    } else if ((c == '$' || c == '#') && lexer->lookahead == '{') {
       if (!skip_group(lexer, nesting + 1)) return false;
     } else if (c == '"') {
       if (!triple) return true;
@@ -417,7 +418,8 @@ static bool scan_inside_string(Scanner *scanner, TSLexer *lexer) {
       lexer->result_symbol = STRING_END;
       return true;
     }
-    if (c == '$') {
+    // `${` and `#{` open an expression
+    if (c == '$' || c == '#') {
       lexer->mark_end(lexer);
       advance(lexer);
       if (lexer->lookahead != '{') { content = true; continue; }
@@ -427,7 +429,7 @@ static bool scan_inside_string(Scanner *scanner, TSLexer *lexer) {
       }
       advance(lexer);
       lexer->mark_end(lexer);
-      lexer->result_symbol = INTERPOLATION_START;
+      lexer->result_symbol = c == '$' ? INTERPOLATION_START : SHOW_INTERPOLATION_START;
       return true;
     }
     if (c == '\\') {

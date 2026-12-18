@@ -1,0 +1,37 @@
+src/Shows.curly:10:40: error: [GHC-39999]
+    • No instance for ‘Show<Shape>’ arising from a `#{…}` insertion
+
+src/Shows.curly:12:41: error: [GHC-39999]
+    • No instance for ‘Show<Int -> Int>’
+        arising from a `#{…}` insertion
+        (maybe you haven't applied a function to enough arguments?)
+
+src/Shows.curly:14:32: error: [GHC-39999]
+    • Ambiguous type variable ‘a0’ arising from a `#{…}` insertion
+      prevents the constraint ‘(Show<a0>)’ from being solved.
+      Probable fix: use a type annotation to specify what ‘a0’ should be.
+      Potentially matching instances:
+        instance Show Ordering -- Defined in ‘GHC.Internal.Show’
+        instance Show Integer -- Defined in ‘GHC.Internal.Show’
+        ...plus 25 others
+        ...plus 14 instances involving out-of-scope types
+        (use -fprint-potential-instances to see them all)
+
+src/Shows.curly:14:42: error: [GHC-39999]
+    • Ambiguous type variable ‘a1’ arising from a `#{…}` insertion
+      prevents the constraint ‘(Show<a1>)’ from being solved.
+      Probable fix: use a type annotation to specify what ‘a1’ should be.
+      Potentially matching instances:
+        instance Show Ordering -- Defined in ‘GHC.Internal.Show’
+        instance Show Integer -- Defined in ‘GHC.Internal.Show’
+        ...plus 25 others
+        ...plus 14 instances involving out-of-scope types
+        (use -fprint-potential-instances to see them all)
+
+src/Shows.curly:22:5: error: [GHC-39999]
+    • No instance for ‘Show<Token>’ arising from a `#{…}` insertion
+
+src/Shows.curly:26:18: error: [GHC-39999]
+    • No instance for ‘Show<IO<String>>’
+        arising from a `#{…}` insertion
+

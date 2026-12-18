@@ -1,0 +1,17 @@
+1
+a=1, b=2
+2 entries, sum 3
+2
+lazy 3
+bytes 4 raw [4,4]
+[1][2]
+builder 55
+string 6
+3
+<[Entry {key = "a", value = 1},Entry {key = "b", value = 2}]>
+<"ann">
+Just "k" Entry {key = "k", value = 7}
+4
+Ada "Ada"
+"n = 2"
+5

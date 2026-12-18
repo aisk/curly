@@ -53,8 +53,9 @@ fn marks(path: String): IO<Int> {
 }
 let var = break + 1
 let shown = "sum ${f(Pair { a = 1, b = "x ${y}" })} \${no} // not" ++ " end"
+let count = "n = #{length(xs) + 1} of #{"a #{b}"} \#{no} # {no} #1"
 let long = """
-  usage "quoted" ${name}
+  usage "quoted" ${name} #{size}
     more
   """
 let after = 1

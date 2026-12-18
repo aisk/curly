@@ -160,7 +160,8 @@ textFormat diagnostics versions =
                  assertBool (name ++ " has diagnostics") (not (null (starts "9.6.6")))
                  mapM_ (\v -> assertEqual (name ++ " " ++ v) (starts "9.6.6") (starts v)) versions)
             ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Interp", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Quotes", "Return", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"
-            , "Missing", "TrailingReturn", "PairLambda", "PairShow", "Marks", "MarksInside"]
+            , "Missing", "TrailingReturn", "PairLambda", "PairShow", "Marks", "MarksInside"
+            , "Shows", "ShowsTypes", "ShowsString", "TextShows"]
   , testCase "forms of the position" $ do
       shape (one "a.curly:3:5: error:\n    m\n") @?= ((3, 5), Nothing, False, GhcError, Nothing, [])
       shape (one "a.curly:3:5-9: error: m\n") @?= ((3, 5), Just (3, 10), False, GhcError, Nothing, [])
@@ -364,6 +365,11 @@ capturedHints sources diagnostics versions =
       , ("Vars", [(45, "block-value")])
       , ("Marks", [(12, "bind-mark-value"), (16, "bind-mark-missing"), (17, "bind-mark-missing"), (21, "bind-mark-monad"), (22, "bind-mark-monad"), (23, "bind-mark-monad"), (27, "pure-block")])
       , ("MarksInside", [])
+      , ("Shows", [(10, "show-insertion"), (12, "show-insertion"), (14, "show-insertion"), (14, "show-insertion"), (22, "show-insertion"), (26, "show-insertion")])
+      , ("ShowsTypes", [(3, "interpolation"), (7, "string-plus")])
+        -- the message of the instance says it all
+      , ("ShowsString", [])
+      , ("TextShows", [])
       , ("Synth", [])
       , ("Synth2", [])
       , ("Tabs", [])
@@ -405,7 +411,28 @@ hintCases =
         , "interpolation", "return-value", "single-quotes", "generated-signature", "for-collection", "tuple-argument"
         , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return"
         , "tuple-pattern", "where-constraint", "import-constructors", "unused-result"
-        , "yield-name", "loop-list", "loop-action", "bind-mark-missing", "bind-mark-value", "bind-mark-monad" ])
+        , "yield-name", "loop-list", "loop-action", "bind-mark-missing", "bind-mark-value", "bind-mark-monad"
+        , "show-insertion" ])
+  , testCase "show-insertion" $ do
+      let src = "fn f(g: Int -> Int, path: String): IO<()> {\n  putStrLn(\"g is #{g}, ${g}\")\n  putStrLn(\"#{[]}#{readFile(path)}\")\n  putStrLn(\"#{readFile(path)?}\")\n}\n"
+          none = "• No instance for ‘Show (Int -> Int)’\n    arising from a use of ‘curly'show’"
+          old = "• No instance for (Show (Int -> Int))\n    arising from a use of ‘curly'show’"
+          open = "• Ambiguous type variable ‘a0’ arising from a use of ‘curly'show’\n  prevents the constraint ‘(Show a0)’ from being solved."
+          action = "• No instance for ‘Show (IO String)’\n    arising from a use of ‘curly'show’"
+      fired src (diag 2 18 (Just 39999) none) @?= ["show-insertion"]
+      fired src (diag 2 18 Nothing old) @?= ["show-insertion"]
+      assertBool "the text" ("`#{g}` shows its value with `show`, and a value of this type has no text form" `T.isInfixOf` hintText' src (diag 2 18 Nothing none))
+      fired src (diag 3 13 (Just 39999) open) @?= ["show-insertion"]
+      assertBool "the text" ("write the type, `#{(e : T)}`" `T.isInfixOf` hintText' src (diag 3 13 Nothing open))
+      -- an action that was to be run
+      fired src (diag 3 18 (Just 39999) action) @?= ["show-insertion"]
+      assertBool "the text" ("`#{readFile(path)?}` runs it before this statement and shows its result" `T.isInfixOf` hintText' src (diag 3 18 Nothing action))
+      assertBool "the result of an action" (not ("runs it before" `T.isInfixOf` hintText' src (diag 4 13 Nothing action)))
+      -- at the text in front of the `#{`, at the inserted expression, at a `${`; another message
+      fired src (diag 2 12 (Just 39999) none) @?= []
+      fired src (diag 2 20 (Just 39999) none) @?= []
+      fired src (diag 2 23 (Just 39999) none) @?= []
+      fired src (diag 2 18 (Just 83865) (mismatchMsg "String" "Int")) @?= []
   , testCase "bind-mark-missing" $ do
       let src = "fn f(): IO<()> {\n  putStrLn(getLine())\n  putStrLn(\"n = ${getLine()}\")\n  let s = getLine()\n  putStrLn(s)\n}\n"
           msg = "• Couldn't match type: IO String\n                 with: [Char]\n  Expected: String\n    Actual: IO String\n• In the first argument of ‘putStrLn’, namely ‘getLine’"
@@ -547,7 +574,10 @@ hintCases =
           msg = "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: String\n    Actual: Int\n• In the second argument of ‘(<>)’, namely ‘n’"
       fired src (diag 1 42 (Just 83865) msg) @?= ["interpolation"]
       fired src (diag 1 48 (Just 83865) msg) @?= ["interpolation"]
-      assertBool "the text" ("`${show(n)}`" `T.isInfixOf` hintText' src (diag 1 42 Nothing msg))
+      assertBool "the text" ("write `#{n}`" `T.isInfixOf` hintText' src (diag 1 42 Nothing msg))
+      -- `#{n}` is shown: the message is about something else
+      fired "fn f(n: Int): Int = \"n = #{n}, ${n}\"\n" (diag 1 28 (Just 83865) msg) @?= []
+      fired "fn f(n: Int): Int = \"n = #{n}, ${n}\"\n" (diag 1 34 (Just 83865) msg) @?= ["interpolation"]
       -- inside an inserted expression; outside of the string; another message
       fired src (diag 1 54 (Just 83865) msg) @?= []
       fired src (diag 1 68 (Just 83865) msg) @?= []
@@ -836,9 +866,9 @@ hintCases =
           list = "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: [String]\n    Actual: [Int]\n• In the first argument of ‘sum’, namely ‘xs’\n  In the first argument of ‘(<>)’, namely ‘sum xs’"
           operand = "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: String\n    Actual: Int\n• In the second argument of ‘(+)’, namely ‘n’\n  In the second argument of ‘(<>)’, namely ‘(1 + n)’"
       fired src (diag 1 53 (Just 83865) list) @?= ["interpolation"]
-      assertBool "the text" ("`${show(sum(xs))}`" `T.isInfixOf` hintText' src (diag 1 53 Nothing list))
+      assertBool "the text" ("`#{sum(xs)}`" `T.isInfixOf` hintText' src (diag 1 53 Nothing list))
       fired src (diag 1 64 (Just 83865) operand) @?= ["interpolation"]
-      assertBool "the text" ("`${show(1 + n)}`" `T.isInfixOf` hintText' src (diag 1 64 Nothing operand))
+      assertBool "the text" ("`#{1 + n}`" `T.isInfixOf` hintText' src (diag 1 64 Nothing operand))
       -- an argument of a function that is not arithmetic: its type is its own
       fired src (diag 1 74 (Just 83865) operand) @?= []
       fired src (diag 1 85 (Just 83865) operand) @?= []

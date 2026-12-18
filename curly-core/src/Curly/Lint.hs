@@ -35,6 +35,7 @@
 -- [@L27 loop-as-comprehension@]  (info) a @for@ whose body is one @yield@
 -- [@L28 bind-mark-let@]         (info) @let x = e?@, which is @let x <- e@
 -- [@L29 bind-mark-pattern@]     @let Just(x) = e?@: the pattern is not checked where the @let@ stands
+-- [@L30 show-insert-string@]   @#{name}@ with a string, a character or a call of @show@
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 --
@@ -121,6 +122,7 @@ lintRules =
   , LintRule "L27" "loop-as-comprehension" SevInfo "a for whose body is one yield is a list comprehension"
   , LintRule "L28" "bind-mark-let" SevInfo "let x = e? is let x <- e"
   , LintRule "L29" "bind-mark-pattern" SevWarning "let Just(x) = e? does not stop the block when the pattern fails"
+  , LintRule "L30" "show-insert-string" SevWarning "#{name} shows a string with its quotes; a string is inserted with ${name}"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   ]
@@ -337,7 +339,8 @@ localRules ctx n = case nodeKind n of
   KEOpRef -> jsOperators ctx n
   KETrailing -> punInTrailingBlock n ++ returnLast n
   KEReturn -> returnNothing n
-  KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n
+  KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n ++ shownNames n
+  KEInterp -> shownStrings n
   KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n ++ markedLets n
   KModule -> newlineStatements n
   KTVar -> lowercaseType n
@@ -418,6 +421,54 @@ markedLets block = concat
       KPWild -> True
       KPUnit -> True
       k -> k `elem` [KPTuple, KPParen, KPBang, KPSig] && all irrefutable [c | c <- childNodes p, isPatKind (nodeKind c)]
+
+-- The expressions of the `#{…}` of a string.
+shownParts :: Node -> [Node]
+shownParts n = [e | (CTok t, CNode e) <- zip cs (drop 1 cs), "#{" `T.isSuffixOf` tokText t]
+  where cs = nodeChildren n
+
+-- An expression without the parentheses around it.
+bare :: Node -> Node
+bare e = case (nodeKind e, childNodes e) of
+  (KEParen, [inner]) -> bare inner
+  _ -> e
+
+showsString, showsChar :: Text
+showsString = "`#{…}` shows its value, and this one is a string already: it would appear with quotes. Insert a string with `${…}`"
+showsChar = "`#{…}` shows its value, and this one is a character: it would appear with quotes. Insert it as a string, `${[c]}`"
+
+-- L30: @#{"text"}@, @#{'c'}@, @#{show(e)}@.
+shownStrings :: Node -> [Finding]
+shownStrings n = concat
+  [ case nodeKind e of
+      KEInterp -> [Finding "show-insert-string" (spanOf e) showsString]
+      KELit | any ((== TkString) . tokKind) (childTokens e) -> [Finding "show-insert-string" (spanOf e) showsString]
+            | any ((== TkChar) . tokKind) (childTokens e) -> [Finding "show-insert-string" (spanOf e) showsChar]
+      KECall | Just (f, _, [arg]) <- callParts e, Just t <- plainVar f, tokText t == "show" ->
+        [ Finding "show-insert-string" (spanOf e)
+            ("`#{…}` already calls `show`: write `#{" <> (if T.length (nodeText arg) <= 40 then nodeText arg else "e") <> "}`") ]
+      _ -> []
+  | e <- map bare (shownParts n) ]
+
+-- L30: @#{name}@ where the function declares @name@ with the type of a
+-- string or a character: a parameter, a @let@ or a @var@ with its type.  A
+-- name that the function declares a second time is left alone.
+shownNames :: Node -> [Finding]
+shownNames fn =
+  [ Finding "show-insert-string" (tokSpan t) (if ty == "Char" then showsChar else showsString)
+  | s <- inside fn, nodeKind s == KEInterp
+  , e <- map bare (shownParts s)
+  , Just t <- [plainVar e]
+  , [d] <- [[d | (name, d) <- binders, name == tokText t]]
+  , nodeKind d `elem` [KParam, KDLet, KSVar]
+  , Just ann <- [firstOfKind KTypeAnn d]
+  , let ty = T.strip (T.drop 1 (nodeText ann))
+  , ty `elem` ["String", "Text", "T.Text", "Char"] ]
+  where
+    -- the nodes of this function without those of the functions in it
+    inside n = n : concat [inside c | c <- childNodes n, nodeKind c /= KDFn]
+    -- every name a pattern gives, with the node the pattern stands in
+    binders = [(T.concat (map tokText (childTokens v)), d) | d <- inside fn, v <- childNodes d, nodeKind v == KPVar]
 
 -- L3: @pure()@.
 unitCallPure :: Node -> [Finding]

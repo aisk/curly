@@ -274,7 +274,8 @@ The style:
   of the line that opened it. A continuation line is two columns in from the
   start of its statement or declaration.
 - One blank between tokens, with the exceptions that make curly read as it
-  does: none inside `( )`, `[ ]` and `< >`, one inside `{ }`; none between a
+  does: none inside `( )`, `[ ]` and `< >`, one inside `{ }`, none inside
+  the braces of `${ }` and `#{ }` in a string; none between a
   function, a constructor or a type and its `(` or `<`; none before `,` and
   `;`; `x: T` for the annotation of a parameter, a result, a binding and a
   field, ` : ` in `(e : T)`; none in front of the `?` that takes the result
@@ -305,7 +306,7 @@ The style:
   kept.
 - Not touched at all: string and character literals, quasi-quotes, pragmas.
   A line is never broken inside a string, also not in the expressions of
-  `${...}`.
+  `${...}` and `#{...}`.
 - Nothing is rewritten: `f()` stays `f()`, `{}` and `{ }` both stay, and
   parentheses are neither added nor removed.
 
@@ -792,6 +793,7 @@ syntax error.
 | L27 | `loop-as-comprehension` | info | a `for` whose list is used and whose body is one `yield`, `for (let x <- xs, x > 0) { yield x * x }`: the list comprehension `[x * x \| let x <- xs, x > 0]` says the same. A body with a `?` is left alone |
 | L28 | `bind-mark-let` | info | `let x = e?`, with a variable on the left: it is `let x <- e`, and `<-` is the notation for naming the whole result of an action |
 | L29 | `bind-mark-pattern` | warning | `let Just(x) = e?`, with a pattern that can fail and no `else`: the pattern is checked where its names are used, as in every `let p = …`; `let Just(x) <- e` stops the block, and `else { … }` says what to do |
+| L30 | `show-insert-string` | warning | `#{e}` where `e` is a string literal, a character literal, a string with insertions, a call of `show`, or a name that the function declares as a `String`, a `Text` or a `Char`: it would be shown with its quotes, a string is inserted with `${e}`. GHC reports the same from the types; this rule also sees a `Text` in a project without `overloaded-strings` |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression, a definition or an assignment: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-` or `!` on a new line: not a binary operator |
 
@@ -865,7 +867,7 @@ comments and editor integrations should rely on. They fall into families:
 | Family | Reported by | Examples |
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/string-gap` (a `\` at the end of a line of a `"""` string without the `\` that ends the gap), `lex/cpp-directive`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), the rules for a `?` that takes the result of an action where it cannot: `syntax/bind-mark-short-circuit` (behind `&&` or `\|\|`), `syntax/bind-mark-branch` (in a branch of an `if` or a `match` inside an expression), `syntax/bind-mark-condition` (in a later condition, or in a guard), `syntax/bind-mark-comprehension`, `syntax/bind-mark-whole` (`e?` as a whole statement, result or body), `syntax/bind-mark-outside-block` (in a `let` that is not in a block, in a quotation or a splice), `syntax/bind-mark-operand` (behind a trailing block, a record construction or a loop without parentheses), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop) |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/interpolation-format` (`${x:5.2f}`, `#{n: Int}`: an insertion takes no format), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), the rules for a `?` that takes the result of an action where it cannot: `syntax/bind-mark-short-circuit` (behind `&&` or `\|\|`), `syntax/bind-mark-branch` (in a branch of an `if` or a `match` inside an expression), `syntax/bind-mark-condition` (in a later condition, or in a guard), `syntax/bind-mark-comprehension`, `syntax/bind-mark-whole` (`e?` as a whole statement, result or body), `syntax/bind-mark-outside-block` (in a `let` that is not in a block, in a quotation or a splice), `syntax/bind-mark-operand` (behind a trailing block, a record construction or a loop without parentheses), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop) |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
@@ -948,7 +950,8 @@ The hints, by their identifiers:
 | `hint/not-stock-derivable` | a class that `deriving` cannot write an instance of by itself |
 | `hint/failed-pattern` | a `let` whose pattern does not match every value |
 | `hint/tuple-parameter` | a function of two parameters where a function of one tuple is expected, or the other way round: a mismatch with a tuple at the lambda; GHC's remark that the lambda has more arguments than its type, where the type has a tuple; and, at the place where the result of the call is used, a missing instance for a function type or a function where a value is expected, when a lambda of several parameters is passed to `map`, `filter`, `forM_`, `sortOn` or another function that calls its argument with one value |
-| `hint/interpolation` | a type that is not a string at `${e}` in a string, or at an operand of the arithmetic in it (`${1 + n}`, `${sum(xs)}`): the expression needs `show(e)` |
+| `hint/interpolation` | a type that is not a string at `${e}` in a string, or at an operand of the arithmetic in it (`${1 + n}`, `${sum(xs)}`): `${e}` is put in as it is, a value is shown with `#{e}` |
+| `hint/show-insertion` | at the `#` of a `#{e}` in a string: no `Show` instance for the value (derive `Show`, or insert a string with `${…}`; for an action, `#{e?}` runs it first), or a type that nothing gives, as in `#{[]}` (write it, `#{(e : T)}`) |
 | `hint/return-value` | a number or another plain value after `return` in an action: the result is `return pure(e)` |
 | `hint/single-quotes` | a name that is not in scope at `'word'`: a string has double quotes, single quotes are for one character |
 | `hint/for-collection` | a value that is no collection behind the `<-` of a `for`: a number wants a range `[1 .. n]`, a `Text` wants `unpack(t)` |
@@ -1104,7 +1107,10 @@ touched; of the rest,
   shown as `zip`.
 
 What stays is the notation that is curly's own in other clothes: `"a" <> x`
-for the parts of a string with `${x}`, and `do` for a block. Where the
+for the parts of a string with `${x}`, and `do` for a block. The `show` of a
+`#{x}` is called a `#{…}` insertion, and the items of the context that quote
+it are left out. The message for a string in `#{…}` is curly's own text,
+which GHC prints as it is. Where the
 source decides (the `match`, the guard, the `let _`), it is read at the
 position of the diagnostic; a message whose file cannot be read is only
 rewritten in the ways that need no source.

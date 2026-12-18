@@ -1,0 +1,13 @@
+// The insertions of a string: no blanks behind the opening and in front of
+// the closing brace, and no line break inside.
+fn main(): IO<()> {
+  putStrLn("n = #{n}, ${name}")
+  putStrLn("#{n + 1} of #{length(xs)}")
+  let s = "\#{n} #{if (c) 1 else 2} #{(n : Int)}"
+  let long = "the first value is #{firstValue(argumentNumberOne)}, the second value is #{secondValue(argumentNumberTwo)} and the third is #{thirdValue}"
+  let t = """
+    total: #{sum(xs)}
+      ${name}
+    """
+  print("n = #{count(path)?}")
+}

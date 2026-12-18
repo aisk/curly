@@ -161,7 +161,7 @@ fn main(): IO<()> {
   let name = "Ada"
   let age: Int = 36
   putStrLn("name: " ++ name)
-  putStrLn("${name} is ${show(age)}; next year ${show(age + 1)}")
+  putStrLn("${name} is #{age}; next year #{age + 1}")
   putStrLn(show(length(name)) ++ " letters, reversed: " ++ reverse(name))
   let letter = """
     Dear ${name},
@@ -181,7 +181,7 @@ Dear Ada,
 
 `++` は二つの文字列を連結します。文字列に限らず、どんなリストでも二つを連結できます。`String` は `Char` のリストなので、`length` や `reverse` といったリストの関数はすべて文字列にも使えます。
 
-文字列の中の `${...}` は式の値を埋め込みます。その式自体が文字列でなければなりません。自動的な変換は一切行われません。数値は、値をそのテキスト表現に変える関数 `show` を通します。`show` を忘れるのは、文字列に関して最もよくある間違いです。そのときのメッセージは 14 章で示します。後ろに `{` が続かない `$` は通常の文字です。
+文字列の中の `${...}` は式の値を埋め込みます。その式自体が文字列でなければなりません。`#{...}` は値を表示します。つまり、その値から `show` が作るテキストを埋め込みます。`show` は、値をそのテキスト表現に変える関数です。したがって、文字列は `${}` に、数値など、テキスト表現を持つそのほかの値は `#{}` に入れます。二つを取り違えると報告されます。`${}` の中の数値は文字列ではありませんし、`#{}` の中の文字列は引用符付きで表示されてしまうからです。どちらのメッセージも 14 章で示します。後ろに `{` が続かない `$` や `#` は通常の文字です。
 
 `"""` で囲んだ文字列は複数行にわたります。開始の引用符の直後の改行、終了の引用符の直前の改行、そしてすべての行に共通するインデントは、文字列に含まれません。
 
@@ -196,7 +196,7 @@ fn hypotenuse(a: Double, b: Double): Double {
 }
 
 fn describe(name: String, n: Int): String =
-  if (n < 0) "${name} is negative" else "${name} squared is ${show(square(n))}"
+  if (n < 0) "${name} is negative" else "${name} squared is #{square(n)}"
 
 fn main(): IO<()> {
   putStrLn(describe("seven", 7))
@@ -257,7 +257,7 @@ fn main(): IO<()> {
   print(map(add(100), [1, 2, 3]))
   print(map(max(3), [1, 5, 2, 8]))
   let prices = [("tea", 3), ("cake", 5)]
-  print(map(((name, price)) => "${name}: ${show(price)}", prices))
+  print(map(((name, price)) => "${name}: #{price}", prices))
 }
 ```
 
@@ -317,7 +317,7 @@ fn swap<a, b>(pair: (a, b)): (b, a) = (snd(pair), fst(pair))
 
 fn largest<a>(x: a, y: a, z: a): a where Ord<a> = max(x, max(y, z))
 
-fn label<a>(name: String, x: a): String where Show<a> = "${name} = ${show(x)}"
+fn label<a>(name: String, x: a): String where Show<a> = "${name} = #{x}"
 
 fn main(): IO<()> {
   print(swap((1, "one")))
@@ -421,8 +421,8 @@ fn total(xs: [Int]): Int = match (xs) {
 
 fn classify(point: (Int, Int)): String = match (point) {
   (0, 0) -> "origin"
-  (x, 0) -> "on the x axis at ${show(x)}"
-  whole@(x, y) | x == y -> "on the diagonal: ${show(whole)}"
+  (x, 0) -> "on the x axis at #{x}"
+  whole@(x, y) | x == y -> "on the diagonal: #{whole}"
   _ -> "somewhere"
 }
 
@@ -466,7 +466,7 @@ fn safeDiv(a: Int, b: Int): Maybe<Int> = if (b == 0) Nothing else Just(div(a, b)
 fn sign(m: Maybe<Int>): String = if (let Just(n) = m, n > 0) "positive" else "other"
 
 fn half(n: Int): Either<String, Int> =
-  if (even(n)) Right(div(n, 2)) else Left("${show(n)} is odd")
+  if (even(n)) Right(div(n, 2)) else Left("#{n} is odd")
 
 fn main(): IO<()> {
   let ages = [("ann", 31), ("bob", 27)]
@@ -629,7 +629,7 @@ fn main(): IO<()> {
   hello
   hello
   let actions = [putStrLn("one"), putStrLn("two"), hello]
-  putStrLn("the list has ${show(length(actions))} actions")
+  putStrLn("the list has #{length(actions)} actions")
   sequence_(reverse(actions))
 }
 ```
@@ -663,7 +663,7 @@ fn main(): IO<()> {
   writeFile("notes.txt", "milk\neggs\n")
   appendFile("notes.txt", "tea\n")
   let n <- countLines("notes.txt")
-  putStrLn("${show(n)} lines")
+  putStrLn("#{n} lines")
 }
 ```
 
@@ -690,9 +690,9 @@ fn measure(what: String, value: Int): IO<Int> {
 fn main(): IO<()> {
   writeFile("notes.txt", "milk\neggs\ntea\n")
   let n = length(lines(readFile("notes.txt")?))
-  putStrLn("${show(n)} lines")
+  putStrLn("#{n} lines")
   let area = measure("width", 3)? * measure("height", 4)?
-  putStrLn("area: ${show(area)}")
+  putStrLn("area: #{area}")
   print(measure("volume", area * measure("depth", 2)?)?)
 }
 ```
@@ -780,10 +780,10 @@ import Control.Monad { forM_, unless, when }
 
 fn report(verbose: Bool, items: [(String, Int)]): IO<()> {
   when(verbose) {
-    putStrLn("${show(length(items))} items")
+    putStrLn("#{length(items)} items")
   }
   forM_(items) { ((name, count)) =>
-    putStrLn("${name}: ${show(count)}")
+    putStrLn("${name}: #{count}")
     when(count == 0) { putStrLn("  (out of stock)") }
   }
   unless(verbose) { putStrLn("done") }
@@ -966,7 +966,7 @@ fn printTable(entries: [(String, Maybe<Int>)]): IO<()> {
   for (let (name, value) <- entries, let Just(n) = value, n > 0) {
     if (name == "skip") { continue }
     if (name == "stop") { break }
-    putStrLn("${name} ${show(n)}")
+    putStrLn("${name} #{n}")
   }
   putStrLn("end")
 }
@@ -976,7 +976,7 @@ fn main(): IO<()> {
   printTable([("a", Just(1)), ("b", Nothing), ("c", Just(0)), ("skip", Just(5)), ("d", Just(2)),
     ("stop", Just(1)), ("e", Just(9))])
   for (let i <- [1 .. 2], let c <- "xy") {
-    putStrLn("${show(i)}${[c]}")
+    putStrLn("#{i}${[c]}")
   }
 }
 ```
@@ -1060,7 +1060,7 @@ fn main(): IO<()> {
   writeFile("log.txt", "")
   var turns = 0
   while (size("log.txt")? < 3) {
-    appendFile("log.txt", "turn ${show(turns)}\n")
+    appendFile("log.txt", "turn #{turns}\n")
     turns = turns + 1
   }
   putStr(readFile("log.txt")?)
@@ -1336,7 +1336,7 @@ fn main(): IO<()> {
   let counts = wordCounts("the cat and the hat and the bat")
   print(counts)
   for (let (word, n) <- Map.toList(counts), n > 1) {
-    putStrLn("${word}: ${show(n)}")
+    putStrLn("${word}: #{n}")
   }
   print((sum(counts), fmap(n => n * 2, stock)))
   let seen = Set.fromList([3, 1, 3, 2, 1])
@@ -1378,7 +1378,7 @@ import Data.Text.IO as TIO
 
 fn initials(name: Text): Text = T.words(name) |> map(T.take(1)) |> T.concat |> T.toUpper
 
-fn describe(name: Text, age: Int): Text = "${name} (${T.pack(show(age))})"
+fn describe(name: Text, age: Int): Text = "${name} (#{age})"
 
 fn main(): IO<()> {
   let name: Text = "grace brewster hopper"
@@ -1396,7 +1396,7 @@ Grace Brewster Hopper (85)
 grace brewster HOPPER
 ```
 
-この設定を有効にすると、リテラルは、それが置かれた場所の求める型になります。`T.splitOn` に与えた `","` は、この関数が `Text` を求めるので `Text` になり、同じリテラルが `putStrLn` の引数であれば `String` になります。`Data.Text` の関数はリストの関数と同じ名前を持つので、接頭辞を付けてインポートします。`T.pack` と `T.unpack` は `String` との相互変換を行い、`Data.Text.IO` には `Text` 用の入出力があります。
+この設定を有効にすると、リテラルは、それが置かれた場所の求める型になります。`T.splitOn` に与えた `","` は、この関数が `Text` を求めるので `Text` になり、同じリテラルが `putStrLn` の引数であれば `String` になります。`Data.Text` の関数はリストの関数と同じ名前を持つので、接頭辞を付けてインポートします。`T.pack` と `T.unpack` は `String` との相互変換を行い、`Data.Text.IO` には `Text` 用の入出力があります。`describe` の中の `#{age}` は、`String` の中では `String` になるのと同じように、ここでは `Text` になります。`${}` だけで書くなら `${T.pack(show(age))}` となるところで、この形があるのはそのためです。
 
 この設定には代償があります。特定の型を求めるものが何もない場所では、リテラルだけでは型が決まりません。`length("abc")` は曖昧であるとして拒否されます。`length` はどんなコレクションにも使えるからです。`T.length("abc")` と書くか、`length(("abc" : String))` のようにリテラルに型を与えてください。
 
@@ -1449,7 +1449,7 @@ fn main(): IO<()> {
 class Shape<a> {
   fn area(shape: a): Double
   fn name(shape: a): String
-  fn describe(shape: a): String = "${name(shape)} of area ${show(area(shape))}"
+  fn describe(shape: a): String = "${name(shape)} of area #{area(shape)}"
 }
 
 data Circle { radius: Double }
@@ -1464,7 +1464,7 @@ instance Shape<Circle> {
 instance Shape<Square> {
   fn area(s) = s.side * s.side
   fn name(_) = "square"
-  fn describe(s) = "square with side ${show(s.side)}"
+  fn describe(s) = "square with side #{s.side}"
 }
 
 fn larger<a, b>(x: a, y: b): String where Shape<a>, Shape<b> =
@@ -1493,7 +1493,7 @@ square
 data Money { cents: Int }
 
 instance Show<Money> {
-  fn show(m) = "${show(div(m.cents, 100))}.${pad(mod(m.cents, 100))}"
+  fn show(m) = "#{div(m.cents, 100)}.${pad(mod(m.cents, 100))}"
 }
 
 instance Semigroup<Money> {
@@ -1504,7 +1504,7 @@ instance Monoid<Money> {
   let mempty = Money { cents = 0 }
 }
 
-fn pad(n: Int): String = if (n < 10) "0${show(n)}" else show(n)
+fn pad(n: Int): String = if (n < 10) "0#{n}" else show(n)
 
 newtype Metres(Double) deriving Show, Eq, Ord deriving newtype Num
 
@@ -1653,23 +1653,23 @@ fn withdraw(balance: Int, amount: Int): IO<Int> {
 fn main(): IO<()> {
   let r <- try(readFile("no-such-file.txt"))
   match (r) {
-    Left((e : IOException)) -> putStrLn("cannot read: ${show(e)}")
+    Left((e : IOException)) -> putStrLn("cannot read: #{e}")
     Right(text) -> putStr(text)
   }
   let left <- catch(withdraw(100, 300), (e: BankError) => {
-    putStrLn("refused: ${show(e)}")
+    putStrLn("refused: #{e}")
     pure(0)
   })
   print(left)
   let q <- try(evaluate(div(1, 0)))
   match (q) {
-    Left((e : ArithException)) -> putStrLn("arithmetic: ${show(e)}")
+    Left((e : ArithException)) -> putStrLn("arithmetic: #{e}")
     Right(n) -> print((n : Int))
   }
   let counted <- try(evaluate(length([1, 2, error("boom")])))
   match (counted) {
-    Left((e : SomeException)) -> putStrLn("failed: ${show(e)}")
-    Right(n) -> putStrLn("a list of ${show(n)} elements")
+    Left((e : SomeException)) -> putStrLn("failed: #{e}")
+    Right(n) -> putStrLn("a list of #{n} elements")
   }
 }
 ```
@@ -1764,7 +1764,7 @@ fn transfer(
 fn explain(who: String, result: Either<Problem, Account>): Either<String, Account> =
   match (result) {
     Right(account) -> Right(account)
-    Left(Overdrawn { missing }) -> Left("${who} is ${show(missing)} cents short")
+    Left(Overdrawn { missing }) -> Left("${who} is #{missing} cents short")
     Left(NotPositive) -> Left("the amount must be positive")
   }
 
@@ -2021,7 +2021,7 @@ average.curly:1:57: error: [GHC-83865]
 
 「Expected」は周囲が必要としているもの、「actual」は印の付いた式が実際に持っているものです。`Double` に対する `/` は `Double` を必要としますが、`count` は `Int` です。「In the」で始まる行は、印の付いた式から外側へと順にたどっていきます。これらの行はプログラムを Haskell の記法で引用しており、そこでは呼び出しが丸括弧もカンマもなしで書かれます。見るべきなのは、その下のソース行です。修正は `total / fromIntegral(count)` です。
 
-この章の残りのメッセージは、`curly diag` が表示する形で示します。文字列の中で `show` を忘れた場合は次のとおりです。
+この章の残りのメッセージは、`curly diag` が表示する形で示します。文字列の `${}` の中に数値を書いた場合は次のとおりです。
 
 ```curly-error
 fn main(): IO<()> {
@@ -2038,13 +2038,32 @@ show.curly:3:20: error: [GHC-83865]
     • In the second argument of ‘(<>)’, namely ‘n’
       In the first argument of ‘putStrLn’, namely ‘("n is " <> n)’
       In the expression: putStrLn ("n is " <> n)
-    curly: `${n}` is put into the string as it is and has to have the type of the string; there is no conversion. For a number or another value that can be shown write `${show(n)}`.
+    curly: `${n}` is put into the string as it is and has to have the type of the string; there is no conversion. For a number or another value that can be shown write `#{n}`.
   |
 3 |   putStrLn("n is ${n}")
   |                    ^
 ```
 
 GHC は間違いを GHC 自身の用語で説明するので、慣れるまでに少し時間がかかります。`[Char]` は `String` のことであり、`<>` は `${}` を含む文字列の各部分を連結するものです。`curly:` で始まる行は、同じことをソースの用語で述べています。
+
+逆に、`#{}` の中に文字列を書いた場合は次のとおりです。
+
+```curly-error
+fn main(): IO<()> {
+  let name = "Ada"
+  putStrLn("hello #{name}")
+}
+```
+
+```curly-diag
+quotes.curly:3:19: error: [GHC-64725]
+    • `#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`
+  |
+3 |   putStrLn("hello #{name}")
+  |                   ^^^^^^^^^^
+```
+
+こちらは、メッセージ全体がソースの用語で書かれています。`show("Ada")` は引用符の付いたテキスト `"Ada"` であり、挨拶文には不要なものです。1 文字に対しても、また `overloaded-strings` を有効にしたプロジェクトでは `Text` に対しても、同じように報告されます。
 
 `return` の後ろで、アクションが必要な場所にただの値がある場合は次のとおりです。
 
@@ -2181,7 +2200,7 @@ fn parseLog(text: String): ([Request], [String]) {
     if (null(words(line)) || isPrefixOf("#", line)) { continue }
     match (parseRequest(line)) {
       Right(request) -> { requests = [request, ...requests] }
-      Left(problem) -> { problems = ["line ${show(number)}: ${problem}", ...problems] }
+      Left(problem) -> { problems = ["line #{number}: ${problem}", ...problems] }
     }
   }
   (reverse(requests), reverse(problems))
@@ -2215,7 +2234,7 @@ fn report(requests: [Request]): [String] {
   let posts = length(filter(r => r.method == Post, requests))
   let header = "path      " ++ concatMap(cell, ["hits", "failed", "mean", "slowest"])
   [header, ...map(((path, s)) => row(path, s), busiest)]
-    ++ ["${show(length(requests))} requests, ${show(posts)} of them POST"]
+    ++ ["#{length(requests)} requests, #{posts} of them POST"]
 }
 
 let sample = """
@@ -2244,7 +2263,7 @@ fn main(): IO<()> {
   let (requests, problems) = parseLog(text)
   mapM_(putStrLn, report(requests))
   if (null(problems)) { return putStrLn("every line was understood") }
-  putStrLn("${show(length(problems))} lines skipped:")
+  putStrLn("#{length(problems)} lines skipped:")
   for (let p <- problems) { putStrLn("  ${p}") }
 }
 ```
@@ -2283,7 +2302,9 @@ path           hits   failed     mean  slowest
 | ループの中の `out.push(x)` | `let out = for (…) { … }` の中の `yield x` | |
 | `!done`, `a !== b` | `not(done)`, `a != b` | |
 | `"a" + "b"`, `'text'` | `"a" ++ "b"`, `"text"` | GHC が報告 |
-| 数値に対する `"n = ${n}"` | `"n = ${show(n)}"` | GHC が報告 |
+| 数値に対する `"n = ${n}"` | `"n = #{n}"` | GHC が報告 |
+| 文字列に対する `"hi #{name}"` | `"hi ${name}"` | GHC が報告 |
+| `"${x:5.2f}"` | `"${showFFloat(Just(2), x, "")}"`（`Numeric` の関数） | `syntax/interpolation-format` |
 | `xs.map(f)`, `s.length` | `map(f, xs)`, `length(s)` | GHC が報告 |
 | `{ name: "x", age: 1 }` | `Person { name = "x", age = 1 }`、またはタプル | `syntax/object-literal` |
 | `null` | `Maybe` の `Nothing` | |
@@ -2312,6 +2333,7 @@ path           hits   failed     mean  slowest
 - 二つのレコード型が共有するフィールドに対する更新 `{ ...r, name = x }` は曖昧です（5 章）。
 - 値は必要になったときに計算されます。純粋な値の中の例外は、その値が使われた場所で現れ、`try` でそれを捕捉するには `evaluate` が必要です（10 章）。
 - `x |> f(a)` は `x` を最後に置きます。`n |> div(2)` は `div(2, n)` です（3 章）。
+- `#{x}` は `show(x)` そのものであり、それ以外のことはしません。数値 0.01 は `1.0e-2` と表示され、リストや `Just` の中の文字列には引用符が付いたままです（2 章）。
 - `i++` はありません。`++` は二つのリストを連結するもので、行末にあると次の行を右辺として取ります。
 - `(` または前置の `-` で始まる行は新しい文を始め、二項演算子、`.field`、`|>`、`else` で始まる行は前の行の続きになります。呼び出しの `(` は関数と同じ行に置いてください。
 

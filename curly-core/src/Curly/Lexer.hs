@@ -446,6 +446,9 @@ identifier st =
       st1 | not qualified, any (`T.isPrefixOf` text) ["curly'", "_curly'"] =
               addDiag (mkError "lex/reserved-identifier" (spanOfLen st n)
                 "names that start with `curly'` are reserved for the translation; choose another name") st
+          | not qualified, "Curly'" `T.isPrefixOf` text =
+              addDiag (mkError "lex/reserved-identifier" (spanOfLen st n)
+                "names that start with `Curly'` are reserved for the translation; choose another name") st
           | qualified, "Curly." `T.isPrefixOf` text =
               addDiag (mkError "lex/reserved-identifier" (spanOfLen st n)
                 "the qualifier `Curly` is reserved for the translation; import the module under another name") st
@@ -520,15 +523,16 @@ scanNumber t = case T.unpack (T.take 2 t) of
            (Just n, Nothing) -> (TkFloat, n)
            _ -> (TkInteger, n1)
 
--- The quotes of the string literal whose @${@ the next @}@ closes.
+-- The quotes of the string literal whose @${@ or @#{@ the next @}@ closes.
 interpolation :: LS -> Maybe Text
 interpolation st = case dropWhile ((`notElem` [TkOpenBrace, TkStrOpen]) . oKind) (lsStack st) of
   (o : _) | oKind o == TkStrOpen -> Just (if isMultiline (oText o) then "\"\"\"" else "\"")
   _ -> Nothing
 
--- A string literal up to its end or to the next @${@, after the opening
--- quotes or the @}@, which are @start@ characters.  The kinds are the ones
--- for either end.
+-- A string literal up to its end or to the next @${@ or @#{@, after the
+-- opening quotes or the @}@, which are @start@ characters.  The kinds are
+-- the ones for either end; the two forms of insertion differ in the text of
+-- the token, which ends with the opener.
 stringPart :: Text -> (TokenKind, TokenKind) -> Int -> LS -> LS
 stringPart quotes (whole, part) start st0 = go st0 start (T.drop start (lsInput st0))
   where
@@ -551,7 +555,7 @@ stringPart quotes (whole, part) start st0 = go st0 start (T.drop start (lsInput 
     go s !n t = case T.uncons t of
       Nothing -> unterminated s n
       Just ('"', _) | quotes `T.isPrefixOf` t -> emitTok whole (n + T.length quotes) s
-      Just ('$', r) | "{" `T.isPrefixOf` r -> emitTok part (n + 2) s
+      Just (c, r) | c == '$' || c == '#', "{" `T.isPrefixOf` r -> emitTok part (n + 2) s
       Just ('\n', _) | not long -> unterminated s n
       Just ('\\', r) -> case T.uncons r of
         Just (c, r')
@@ -732,7 +736,7 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
   TkThOpen -> push (Open TkThOpen idx False (tokSpan tok) (tokText tok))
   TkThClose -> close TkThOpen
   TkStrOpen -> push string
-  TkStrMid -> let s = close TkStrOpen in s { lsStack = string { oText = quotes } : lsStack s }
+  TkStrMid -> let s = close TkStrOpen in s { lsStack = string { oText = (if isMultiline quotes then "\"\"\"" else "\"") <> T.takeEnd 2 (tokText tok) } : lsStack s }
   TkStrClose -> close TkStrOpen
   TkCloseAngle -> case lsStack st of
     (o : rest) -> pair o (setStack rest st)
@@ -766,7 +770,7 @@ bracketEffects tok prevIsCondKw st = case tokKind tok of
       | otherwise = reportUnclosed o s
 
 reportUnclosed :: Open -> LS -> LS
-reportUnclosed o = addDiag (mkError "lex/unclosed-bracket" (oSpan o) (if oKind o == TkStrOpen then "a `${` in this string has no matching `}`" else "`" <> oText o <> "` has no matching closing bracket"))
+reportUnclosed o = addDiag (mkError "lex/unclosed-bracket" (oSpan o) (if oKind o == TkStrOpen then "a `" <> T.takeEnd 2 (oText o) <> "` in this string has no matching `}`" else "`" <> oText o <> "` has no matching closing bracket"))
 
 -- ---------------------------------------------------------------------------
 -- End of input and the post-pass (matching table, LAM, wsAfter)

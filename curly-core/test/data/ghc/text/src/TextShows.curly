@@ -1,0 +1,7 @@
+export module TextShows
+
+import Data.Text { Text }
+
+fn greet(name: Text): Text = "hello #{name}"
+
+fn count(n: Int): Text = "n = #{n}"

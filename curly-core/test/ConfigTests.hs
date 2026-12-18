@@ -31,6 +31,20 @@ configTests = testGroup "curly.toml"
       assertBool "the fold" ("import qualified Data.Foldable as Curly;" `T.isInfixOf` T.filter (/= ' ') loop
                              || "import qualified Data.Foldable as Curly" `T.isInfixOf` loop)
       assertBool "no other import of Data.Text" (T.count "Data.Text" loop == 1)
+  , testCase "a show insertion is translated the same way, and a Text in one is refused only with overloaded-strings" $ do
+      let src = "fn f(x, n) = \"a ${x} b #{n + 1}\"\n"
+          -- without the blanks and the positions
+          plain = T.filter (/= ' ') . T.concat . map (T.drop 3 . snd . T.breakOn "#-}") . T.splitOn "{-# COLUMN "
+          translation = T.filter (/= ' ') "(\"a \" Curly.<> x Curly.<> \" b \" Curly.<> curly'show (n + 1))"
+          refuses ty = " => Curly'Shown " <> ty
+      assertBool "off" (translation `T.isInfixOf` plain (emittedFrom False src))
+      assertBool "on" (translation `T.isInfixOf` plain (emittedFrom True src))
+      map (\ty -> refuses ty `T.isInfixOf` emittedFrom False src) ["Curly.String", "Curly.Char", "Curly.Text"] @?= [True, True, False]
+      map (\ty -> refuses ty `T.isInfixOf` emittedFrom True src) ["Curly.String", "Curly.Char", "Curly.Text"] @?= [True, True, True]
+      assertBool "the imports have lists" $ all (`T.isInfixOf` emittedFrom True src)
+        [ "import qualified Data.String as Curly (IsString, String, fromString)", "import qualified Text.Show as Curly (Show, show)"
+        , "import qualified Data.Char as Curly (Char)", "import qualified GHC.TypeLits as Curly (TypeError, ErrorMessage (Text))" ]
+      assertBool "a file without one has none of it" (not ("Shown" `T.isInfixOf` emittedFrom True "fn f(x) = \"a ${x} \\#{x}\"\n"))
   ]
   where
     leftOf = either Just (const Nothing)

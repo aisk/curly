@@ -820,3 +820,78 @@ fn main(): IO<()> {
       (call_expression
         (identifier)
         (arguments)))))
+
+================================================================================
+A loop with a tuple pattern as an argument
+================================================================================
+
+let v = combine(
+  for (let (a, b) <- pairs) { yield a * b },
+  for (let (a, b) <- pairs) { yield a - b }
+)
+let w = total(for (let (a, b) <- pairs) { yield a })
+let u = for(pairs) { x => use(x) }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (for_expression
+          (condition
+            (binding
+              (tuple_pattern
+                (identifier)
+                (identifier))
+              (identifier)))
+          (block
+            (yield_statement
+              (infix_expression
+                (identifier)
+                (operator)
+                (identifier)))))
+        (for_expression
+          (condition
+            (binding
+              (tuple_pattern
+                (identifier)
+                (identifier))
+              (identifier)))
+          (block
+            (yield_statement
+              (infix_expression
+                (identifier)
+                (operator)
+                (identifier))))))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (for_expression
+          (condition
+            (binding
+              (tuple_pattern
+                (identifier)
+                (identifier))
+              (identifier)))
+          (block
+            (yield_statement
+              (identifier)))))))
+  (let_declaration
+    (identifier)
+    (trailing_block_call
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)))
+      (trailing_block
+        (block_parameters
+          (identifier))
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))))))

@@ -1,0 +1,37 @@
+1
+Ada is 36; next year 37
+3 numbers, sum 6, largest 3
+2
+1.0e-2 0.30000000000000004 2.5 1.0e7
+Order {item = "tea", count = 2}
+Red [Red,Green] Just Green
+Just "tea" ("tea",2) ["a","b"]
+21.6 C fromList [(1,"one")]
+-3 -3 False ()
+3
+[] Nothing 3 1180591620717411303424 3.5
+4
+<3>
+<"ann">
+<'c'>
+<[Red]>
+5
+Ada "Ada" x 'x'
+6
+#{n} # #1 a#b #5 $5 #5 {5} \5
+7
+5 ["<1>","<2>"] 1;2;
+8
+3 Green 7
+0 Red 1
+9
+item:  tea
+count: 2
+  twice: 4 #{o}
+10
+first 1, then 20
+now 2
+11
+1: ann
+3: cy
+["full","one digit","other"]

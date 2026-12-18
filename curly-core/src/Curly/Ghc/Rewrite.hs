@@ -170,7 +170,9 @@ unqualifiedName = T.takeWhileEnd (/= '.')
 withoutTranslation :: Maybe Place -> [Text] -> [Text]
 withoutTranslation place ls
   | any (\l -> T.any (== '\ESC') l || "{" `T.isPrefixOf` l) ls = ls
-  | otherwise = map named (items False (withoutSuggestions ls))
+  -- the context goes first: an item of it can end with a line that starts
+  -- with a name of the translation, as an entry of a list of suggestions does
+  | otherwise = map named (withoutSuggestions (items False ls))
   where
     -- Lines with what belongs to each: the lines behind it that are
     -- indented further.  The flag: the item in front, which had the
@@ -187,7 +189,7 @@ withoutTranslation place ls
                     | otherwise = l
               gone = items lost others
               (shown', inner') = statement shown inner
-          in if "In " `T.isPrefixOf` content && quotesTranslation content inner || "curly'" `T.isPrefixOf` content then gone
+          in if "In " `T.isPrefixOf` content && quotesTranslation content inner || "curly'" `T.isPrefixOf` content || "Curly'Shown" `T.isInfixOf` content then gone
              else if any (`T.isSuffixOf` T.stripEnd content) listHeaders
                then case items False inner of
                  [] | not (null inner) -> gone
@@ -268,7 +270,8 @@ withoutTranslation place ls
     named l = selectors (unqualified (results (foldl (\t (name, what) -> T.replace ("‘" <> name <> "’") what (T.replace ("a use of ‘" <> name <> "’") what t)) l
       [ ("curly'for", "a `for` loop"), ("curly'while", "a `while` loop")
       , ("curly'set", "an assignment"), ("curly'join", "the rest of the block"), ("curly'var", "a variable")
-      , ("curly'yield", "a `yield`"), ("curly'collect", "the list of a loop") ])))
+      , ("curly'yield", "a `yield`"), ("curly'collect", "the list of a loop")
+      , ("curly'show", "a `#{…}` insertion"), ("curly'shown", "a `#{…}` insertion") ])))
     unqualified t = case T.breakOn "Curly." t of
       (before, after)
         | T.null after -> t
@@ -296,7 +299,7 @@ withoutSuggestions ls
     internal l =
       let text = T.stripStart l
           entry = fromMaybe text (listToMaybe [r | p <- ["Suggested fix: Perhaps use ", "Perhaps use ", "Perhaps you meant "], Just r <- [T.stripPrefix p text]])
-      in any (`T.isPrefixOf` entry) ["‘Curly.", "‘curly'", "`Curly.", "`curly'"]
+      in any (`T.isPrefixOf` entry) ["‘Curly.", "‘curly'", "‘Curly'", "`Curly.", "`curly'", "`Curly'"]
     -- a heading without entries goes, and so does the comma of an entry
     -- that is the last one now
     tidy = \case

@@ -269,6 +269,15 @@ helperNote collects = T.intercalate "\n" $
        , "-- `yield` puts a value in front of it, and the end of the loop turns the"
        , "-- list round." ] ]
 
+-- | The comment in front of the function that a @#{e}@ in a string is
+-- translated to, and of its class.
+showNote :: Text
+showNote = T.intercalate "\n"
+  [ "-- What `#{e}` in a string is translated to: `show`, with a string of the"
+  , "-- type of its place for a result.  The class has an instance for every"
+  , "-- type, which does nothing; the instances for strings and characters"
+  , "-- cannot be used, and the compiler reports a `#{e}` with one of them." ]
+
 data Frame = Frame
   { fIndent :: !Int    -- ^ the column of the items of the block
   , fDepth  :: !Int    -- ^ brackets that are open in the current item
@@ -432,6 +441,8 @@ step s st i
             && fFirst top0 `notElem` ["module", "class", "instance", "data", "newtype", "type", "pattern", ""]
           st1 = case stPending st of
             NewItem
+              | helperSignature, hsText t == "curly'show" ->
+                  newline False base (write showNote (newline True base st))
               | helperSignature, not (afterHelper i) ->
                   newline False base (write (helperNote collects) (newline True base st))
               | helperSignature -> newline True base st

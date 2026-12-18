@@ -23,7 +23,7 @@ module Curly.Emit.Tree
 
 import Control.Monad (forM_, unless, void, when)
 import qualified Data.IntMap.Strict as IM
-import Data.Maybe (listToMaybe, mapMaybe)
+import Data.Maybe (isJust, listToMaybe, mapMaybe)
 import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -34,6 +34,7 @@ import Curly.Diagnostic (mkError)
 import Curly.Emit.Monad
 import Curly.Emit.Piece
 import Curly.Emit.Type
+import Curly.Position
 import Curly.StringLit
 import Curly.Token
 
@@ -84,9 +85,12 @@ emitModuleTree overloadedStrings filePragma root = do
         ++ [importText "Data.List" <> " (reverse)" | S.member "collect" helpers]
         ++ [importText "Data.Monoid" | S.member "append" helpers]
         ++ [importText "Control.Applicative" | S.member "pure" helpers]
+        ++ concat [ [ importText "Data.String" <> " (IsString, String, fromString)", importText "Text.Show" <> " (Show, show)"
+                    , importText "Data.Char" <> " (Char)", importText "GHC.TypeLits" <> " (TypeError, ErrorMessage (Text))" ]
+                  | S.member "show" helpers ]
       defaults = ["default (Integer, Double, Curly.Text)" | overloadedStrings]
   mapM_ dropNode (kindsOf [KExportList] root)
-  semicolons (map trail support ++ map import_ imports ++ map trail defaults ++ map (decl TopLevel) decls ++ map trail (helperCode helpers))
+  semicolons (map trail support ++ map import_ imports ++ map trail defaults ++ map (decl TopLevel) decls ++ map trail (helperCode overloadedStrings helpers))
   forM_ [t | t <- childTokens root, tokKind t == TkEOF] $ \t -> do
     dropTok t
     anchoredAt (tokenPos t) "}"
@@ -101,9 +105,18 @@ emitModuleTree overloadedStrings filePragma root = do
 -- The helper functions of the statements, written into the files that use
 -- them.  They only arrange what is there already; their shape decides in
 -- which order GHC infers the types.
-helperCode :: S.Set Text -> [Text]
-helperCode used = concat [code | (name, code) <- table, S.member name used]
+--
+-- @curly'show@ is the `show` of `#{e}`.  Its class has one method, which
+-- gives its argument back, and an instance for every type; the instances
+-- for the types of strings and characters cannot be used, and say why:
+-- `show` would write the quotes.  A type that is not known where the
+-- string stands takes the general instance.
+helperCode :: Bool -> S.Set Text -> [Text]
+helperCode overloadedStrings used = concat [code | (name, code) <- table, S.member name used]
   where
+    refused message ty = "instance {-# INCOHERENT #-} Curly.TypeError ('Curly.Text \"" <> message <> "\") => Curly'Shown " <> ty
+    string = "`#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`"
+    char = "`#{…}` shows a value, and a character would be shown with its quotes: insert it as a string, `${[c]}`"
     table =
       [ ("for", [ "curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r"
                 , "curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's", "{-# INLINE curly'for #-}" ])
@@ -119,7 +132,13 @@ helperCode used = concat [code | (name, code) <- table, S.member name used]
       , ("yield", [ "curly'yield :: [a] -> a -> [a]"
                   , "curly'yield curly's curly'x = curly'x : curly's", "{-# INLINE curly'yield #-}" ])
       , ("collect", [ "curly'collect :: [a] -> [a]"
-                    , "curly'collect curly's = Curly.reverse curly's", "{-# INLINE curly'collect #-}" ]) ]
+                    , "curly'collect curly's = Curly.reverse curly's", "{-# INLINE curly'collect #-}" ])
+      , ("show", [ "curly'show :: (Curly'Shown a, Curly.Show a, Curly.IsString s) => a -> s"
+                 , "curly'show curly'x = Curly.fromString (Curly.show (curly'shown curly'x))", "{-# INLINE curly'show #-}"
+                 , "class Curly'Shown a where { curly'shown :: a -> a; curly'shown curly'x = curly'x }"
+                 , "instance {-# OVERLAPPABLE #-} Curly'Shown a"
+                 , refused string "Curly.String", refused char "Curly.Char" ]
+                 ++ [refused string "Curly.Text" | overloadedStrings]) ]
 
 -- Separate items by semicolons.
 semicolons :: [E ()] -> E ()
@@ -135,7 +154,7 @@ semicolons = sepByTrail ";"
 -- The names carry the name of their module, because a name that is defined
 -- here and also comes from the Prelude would be ambiguous.
 moduleHead :: Node -> E ()
-moduleHead root = asks (null . helperCode . envHelpers) >>= moduleHeadWith root
+moduleHead root = asks (null . helperCode False . envHelpers) >>= moduleHeadWith root
 
 -- A module that exports everything lists its declarations if helper
 -- functions, which must stay private, are added to it.
@@ -1474,15 +1493,37 @@ typeApp n = forM_ (childNodes n) $ \m ->
           trail ")"
 
 -- > "a ${x} b"                    ("a " Curly.<> x Curly.<> " b")
+-- > "n = #{n + 1}"                ("n = " Curly.<> curly'show (n + 1))
 --
 -- The first text is written even if it is empty, so that the result has the
--- type of a string literal whatever is in it.
+-- type of a string literal whatever is in it.  The `show` of `#{` stands at
+-- the `#`.
+--
+-- > "#{p.name}"                   ("" Curly.<> (let { curly'sh1 = p.name } in curly'show curly'sh1))
+--
+-- The type of a field is found by solving a constraint, and GHC would choose
+-- how to show the value before it has done so: a string would not be
+-- noticed.  The `let` has the type worked out first.
 interpolation :: Node -> E ()
 interpolation n = do
   needHelper "append"
+  when (any (isJust . snd) children) (needHelper "show")
   let texts = haskellStrings (map tokText (childTokens n))
-      part c (ts, acc) = case c of
-        CNode e -> (ts, (if atomic e || nodeKind e == KECall then expr e else parens (expr e)) : acc)
+      shownAt at e
+        | any ((== KEField) . nodeKind) (universe e) = do
+            number <- fresh
+            let name = "curly'sh" <> T.pack (show number)
+            lead ("(let { " <> name <> " = ")
+            expr e
+            trail " } in"
+            anchoredAt at "curly'show"
+            anchoredAt at name
+            trail ")"
+        | otherwise = anchoredAt at "curly'show" >> argument e
+      part (c, shown) (ts, acc) = case c of
+        CNode e
+          | Just at <- shown -> (ts, shownAt at e : acc)
+          | otherwise -> (ts, (if atomic e || nodeKind e == KECall then expr e else parens (expr e)) : acc)
         CTok t -> (drop 1 ts, case ts of
           (s : more) | s == "\"\"" && not (null more) -> dropped t acc
                      | otherwise -> tokAs s t : acc
@@ -1492,11 +1533,19 @@ interpolation n = do
         (e : es) -> (dropTok t >> e) : es
         [] -> [dropTok t]
       -- walked from the end, with the texts in that order
-      items = snd (foldr part (reverse texts, []) (nodeChildren n))
+      items = snd (foldr part (reverse texts, []) children)
   case (items, reverse (childTokens n)) of
     (_ : _, t : _) | take 1 (reverse texts) == ["\"\""], length texts > 1 ->
       parens (sepByTrail "Curly.<>" (init items) >> dropTok t)
     _ -> parens (sepByTrail "Curly.<>" items)
+
+  where
+    -- every part with the place of the `#` if a `#{` opens it
+    children = zip (nodeChildren n) (Nothing : map opener (nodeChildren n))
+    opener c = case c of
+      CTok t | "#{" `T.isSuffixOf` tokText t ->
+        let end = spanEnd (tokSpan t) in Just (posLine end, posCol end - 2)
+      _ -> Nothing
 
 -- `{ ...p, a.b = x, a.c = y }` is `p { a = p.a { b = x, c = y } }`.
 --

@@ -1,0 +1,18 @@
+src/ShowsTypes.curly:3:54: error:
+    • Couldn't match type ‘Int’ with ‘[Char]’
+      Expected: String
+        Actual: Int
+    • In the first argument of ‘(<>)’, namely ‘n’
+
+src/ShowsTypes.curly:5:25: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the first argument of ‘(<>)’, namely ‘"n = "’
+
+src/ShowsTypes.curly:7:48: error:
+    • Couldn't match type ‘[Char]’ with ‘Int’
+      Expected: Int
+        Actual: String
+    • In the second argument of ‘(+)’, namely ‘"1"’
+

@@ -135,6 +135,7 @@ rules =
   , ("hint/failed-pattern", failedPattern)
   , ("hint/tuple-parameter", tupleParameter)
   , ("hint/interpolation", interpolation)
+  , ("hint/show-insertion", showInsertion)
   , ("hint/return-value", returnValue)
   , ("hint/single-quotes", singleQuotes)
   , ("hint/for-collection", forCollection)
@@ -342,9 +343,11 @@ interpolation s = do
     _ -> Nothing
   whole <- enclosing KEInterp s
   part <- find (startsAtSite s) (childNodes whole) <|> computed whole
+  -- `#{n}` is shown already
+  if any (\(o, e) -> e == part && isShown o) (insertions whole) then Nothing else Just ()
   pure (T.concat
     [ "`${", text part, "}` is put into the string as it is and has to have the type of the string; there is no conversion. "
-    , "For a number or another value that can be shown write `${show(", text part, ")}`." ])
+    , "For a number or another value that can be shown write `#{", text part, "}`." ])
 
   where
     -- GHC is at an operand below the inserted expression: in `${1 + n}` at
@@ -369,6 +372,36 @@ interpolation s = do
         [] -> False
       _ -> False
     numberFunctions = ["sum", "product", "maximum", "minimum", "abs", "negate"]
+
+-- The inserted expressions of a string, each with the text in front of it,
+-- which ends with `${` or with `#{`.
+insertions :: Node -> [(Token, Node)]
+insertions whole = [(o, e) | (CTok o, CNode e) <- zip cs (drop 1 cs)]
+  where cs = nodeChildren whole
+
+isShown :: Token -> Bool
+isShown o = "#{" `T.isSuffixOf` tokText o
+
+-- The `show` of a `#{e}`, which stands at the `#`: a value that cannot be
+-- shown, an action that was to be run first, or a value whose type nothing
+-- gives.
+showInsertion :: Site -> Maybe Text
+showInsertion s = do
+  o <- siteToken s
+  let end = spanEnd (tokSpan o)
+  if isShown o && ghcStart (siteDiag s) == (posLine end, posCol end - 2) then Just () else Nothing
+  whole <- enclosing KEInterp s
+  part <- listToMaybe [e | (t, e) <- insertions whole, tokIndex t == tokIndex o]
+  case () of
+    _ | says "No instance for" s, says "Show (IO " s, nodeKind part /= KEBind -> Just (T.concat
+          [ "`#{", text part, "}` shows its value with `show`, and this one is an action, which has no text form: `#{", text part
+          , "?}` runs it before this statement and shows its result." ])
+      | says "No instance for" s, says "Show" s -> Just (T.concat
+          [ "`#{", text part, "}` shows its value with `show`, and a value of this type has no text form: "
+          , "derive `Show` for the type, or insert a string with `${…}`." ])
+      | says "Ambiguous type variable" s -> Just
+          "`#{…}` can show a value of any type, and nothing here says which one this is: write the type, `#{(e : T)}`."
+      | otherwise -> Nothing
 
 -- `return e` in a function whose result is an action, with a plain value.
 returnValue :: Site -> Maybe Text

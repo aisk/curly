@@ -1,0 +1,113 @@
+// `#{e}`: the text `show(e)` in a string.  `${e}` puts a string in as it
+// is; `#{e}` shows a value of any type that can be shown.
+import Data.IORef { IORef, modifyIORef, newIORef, readIORef }
+import Data.Map as Map
+import Numeric { showFFloat }
+
+data Order deriving Show { item: String, count: Int }
+
+data Colour deriving Show, Eq { Red, Green }
+
+newtype Celsius { Celsius(Double) }
+
+// A type with a `show` of its own.
+instance Show<Celsius> {
+  fn show(Celsius(d)) = showFFloat(Just(1), d, "") ++ " C"
+}
+
+// 1: numbers, an expression, a call, both forms in one string
+fn line(name: String, age: Int): String = "${name} is #{age}; next year #{age + 1}"
+
+fn sizes(xs: [Int]): String = "#{length(xs)} numbers, sum #{sum(xs)}, largest #{maximum(xs)}"
+
+// 2: `show` and nothing else: how a `Double`, a record, a constructor and a
+// string inside a structure are shown
+fn values(o: Order): [String] = [
+  "#{0.01} #{0.1 + 0.2} #{2.5} #{1.0e7}",
+  "#{o}",
+  "#{Red} #{[Red, Green]} #{Just(Green)}",
+  "#{Just(o.item)} #{(o.item, o.count)} #{words("a b")}",
+  "#{Celsius(21.55)} #{Map.fromList([(1, "one")])}",
+  "#{-3} #{negate(3)} #{True && False} #{()}",
+]
+
+// 3: a type that the place does not give is written, or is the default
+fn open(): String = "#{([] : [Int])} #{(Nothing : Maybe<Bool>)} #{1 + 2} #{2 ^ 70} #{7 / 2}"
+
+// 4: a type variable: whatever the type is, it is shown
+fn label<a>(x: a): String where Show<a> = "<#{x}>"
+
+fn labels(): [String] = [label(3), label("ann"), label('c'), label([Red])]
+
+// 5: a string as it is, a string with its quotes, a character
+fn quoted(name: String, c: Char): String = "${name} ${show(name)} ${[c]} ${show(c)}"
+
+// 6: the characters `#{`, and a `#` that opens nothing
+fn plain(n: Int): String = "\#{n} # #1 a#b ##{n} $#{n} #${show(n)} {#{n}} \\#{n}"
+
+// 7: strings inside the expression, and insertions in them
+fn nested(xs: [Int], name: String): String =
+  "#{length("a ${name}")} #{map(x => "<#{x}>", xs)} ${concat(["#{x};" | let x <- xs])}"
+
+// 8: `if`, `match` and a block inside the braces
+fn choice(n: Int): String =
+  "#{if (n > 0) n else 0} #{match (n) { 0 -> Red; _ -> Green }} #{{ let m = n * 2; m + 1 }}"
+
+// 9: three quotes
+fn card(o: Order): String = """
+  item:  ${o.item}
+  count: #{o.count}
+    twice: #{o.count * 2} \#{o}
+  """
+
+// 10: the result of an action: it runs before the statement
+fn next(counter: IORef<Int>): IO<Int> {
+  modifyIORef(counter, n => n + 1)
+  readIORef(counter)
+}
+
+fn counted(counter: IORef<Int>): IO<()> {
+  putStrLn("first #{next(counter)?}, then #{next(counter)? * 10}")
+  putStrLn("now #{readIORef(counter)?}")
+}
+
+// 11: in a loop that gives a list, in a guard and in a comprehension
+fn rows(names: [String]): [String] = for (let (i, name) <- zip([1 ..], names)) {
+  if (i == 2) { continue }
+  yield "#{(i : Int)}: ${name}"
+}
+
+fn grade(n: Int): String = match (n) {
+  _ | "#{n}" == "100" -> "full"
+    | length("#{n}") == 1 -> "one digit"
+  _ -> "other"
+}
+
+fn main(): IO<()> {
+  putStrLn("1")
+  putStrLn(line("Ada", 36))
+  putStrLn(sizes([3, 1, 2]))
+  putStrLn("2")
+  mapM_(putStrLn, values(Order { item = "tea", count = 2 }))
+  putStrLn("3")
+  putStrLn(open())
+  putStrLn("4")
+  mapM_(putStrLn, labels())
+  putStrLn("5")
+  putStrLn(quoted("Ada", 'x'))
+  putStrLn("6")
+  putStrLn(plain(5))
+  putStrLn("7")
+  putStrLn(nested([1, 2], "Ada"))
+  putStrLn("8")
+  putStrLn(choice(3))
+  putStrLn(choice(0))
+  putStrLn("9")
+  putStrLn(card(Order { item = "tea", count = 2 }))
+  putStrLn("10")
+  let counter <- newIORef(0)
+  counted(counter)
+  putStrLn("11")
+  mapM_(putStrLn, rows(["ann", "bob", "cy"]))
+  putStrLn("#{map(grade, [100, 7, 42])}")
+}

@@ -3869,34 +3869,38 @@
       ]
     },
     "for_expression": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "for"
-        },
-        {
-          "type": "FIELD",
-          "name": "condition",
-          "content": {
-            "type": "ALIAS",
+      "type": "PREC_DYNAMIC",
+      "value": 1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "for"
+          },
+          {
+            "type": "FIELD",
+            "name": "condition",
+            "content": {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_for_condition"
+              },
+              "named": true,
+              "value": "condition"
+            }
+          },
+          {
+            "type": "FIELD",
+            "name": "body",
             "content": {
               "type": "SYMBOL",
-              "name": "_for_condition"
-            },
-            "named": true,
-            "value": "condition"
+              "name": "block"
+            }
           }
-        },
-        {
-          "type": "FIELD",
-          "name": "body",
-          "content": {
-            "type": "SYMBOL",
-            "name": "block"
-          }
-        }
-      ]
+        ]
+      }
     },
     "_for_condition": {
       "type": "SEQ",
@@ -4099,7 +4103,7 @@
           "name": "action",
           "content": {
             "type": "SYMBOL",
-            "name": "_postfix"
+            "name": "_marked"
           }
         },
         {
@@ -4110,6 +4114,31 @@
           },
           "named": false,
           "value": "?"
+        }
+      ]
+    },
+    "_marked": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_named"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "call_expression"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "field_expression"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "type_application"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "bind_expression"
         }
       ]
     },
@@ -4458,6 +4487,19 @@
       "members": [
         {
           "type": "SYMBOL",
+          "name": "_named"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "wildcard"
+        }
+      ]
+    },
+    "_named": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
           "name": "identifier"
         },
         {
@@ -4489,10 +4531,6 @@
         {
           "type": "SYMBOL",
           "name": "qualified_constructor"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "wildcard"
         },
         {
           "type": "SYMBOL",
@@ -6000,6 +6038,10 @@
               {
                 "type": "SYMBOL",
                 "name": "interpolation"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "show_interpolation"
               }
             ]
           }
@@ -6021,6 +6063,28 @@
           },
           "named": false,
           "value": "${"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_expression"
+        },
+        {
+          "type": "STRING",
+          "value": "}"
+        }
+      ]
+    },
+    "show_interpolation": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_show_interpolation_start"
+          },
+          "named": false,
+          "value": "#{"
         },
         {
           "type": "SYMBOL",
@@ -6384,7 +6448,7 @@
     ],
     [
       "for_expression",
-      "_primary"
+      "_named"
     ]
   ],
   "precedences": [],
@@ -6448,6 +6512,10 @@
     {
       "type": "SYMBOL",
       "name": "_bind_mark"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_show_interpolation_start"
     },
     {
       "type": "SYMBOL",

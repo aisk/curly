@@ -210,3 +210,75 @@ let one = """one line"""
     (identifier)
     (string
       (string_content))))
+
+================================================================================
+Show insertion
+================================================================================
+
+fn greet(name: String, n: Int): String =
+  "hello ${name}, you are number #{n + 1}"
+let plain = "\#{n} # #1 a# ##{n} $#{n}"
+let nested = "x #{length("y ${z} #{w}")} v"
+let lines = """
+  total: #{sum(xs)}
+  """
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (string
+      (string_content)
+      (interpolation
+        (identifier))
+      (string_content)
+      (show_interpolation
+        (infix_expression
+          (identifier)
+          (operator)
+          (integer)))))
+  (let_declaration
+    (identifier)
+    (string
+      (escape_sequence)
+      (string_content)
+      (show_interpolation
+        (identifier))
+      (string_content)
+      (show_interpolation
+        (identifier))))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content)
+      (show_interpolation
+        (call_expression
+          (identifier)
+          (arguments
+            (string
+              (string_content)
+              (interpolation
+                (identifier))
+              (string_content)
+              (show_interpolation
+                (identifier))))))
+      (string_content)))
+  (let_declaration
+    (identifier)
+    (string
+      (string_content)
+      (show_interpolation
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier))))
+      (string_content))))

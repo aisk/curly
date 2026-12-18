@@ -1,0 +1,27 @@
+export module Shows
+
+data Shape { Circle(Double), Square(Double) }
+
+fn area(s: Shape): Double = match (s) {
+  Circle(r) -> 3 * r * r
+  Square(a) -> a * a
+}
+
+fn describe(s: Shape): String = "shape #{s} of #{area(s)}"
+
+fn apply(f: Int -> Int): String = "f is #{f}, f(1) is #{f(1)}"
+
+fn nothing(): String = "empty: #{[]} and #{Nothing}"
+
+fn typed(): String = "empty: #{([] : [Int])}"
+
+data Token { Word(String), Stop }
+
+fn report(t: Token): String = """
+  token:
+    #{t}
+  """
+
+fn size(path: String): IO<()> {
+  putStrLn("size #{readFile(path)}")
+}

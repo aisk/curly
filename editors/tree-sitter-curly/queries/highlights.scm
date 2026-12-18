@@ -148,6 +148,10 @@
   "${" @punctuation.special
   "}" @punctuation.special) @none
 
+(show_interpolation
+  "#{" @punctuation.special
+  "}" @punctuation.special) @none
+
 ; Template Haskell
 
 (splice

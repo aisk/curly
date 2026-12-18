@@ -193,6 +193,26 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , "      curly'b3 <- getLine"
             , "      print (n + length curly'b3)"
             , "    else Curly.pure ()" ]
+  , testCase "a show insertion: its function and the class behind the module, with a note" $ do
+      let src = T.unlines
+            [ "fn label(name: String, n: Int): String = \"${name}: #{n + 1}\"" ]
+      case toHsPretty (defaultEmitOptions "Label.curly") src of
+        Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
+        Right p -> do
+          (prForm p, prVerified p) @?= (PrettyLayout, True)
+          take 12 (dropWhile (not . T.isPrefixOf "label ::") (T.lines (prText p))) @?=
+            [ "label :: String -> Int -> String"
+            , "label name n = (\"\" Curly.<> name Curly.<> \": \" Curly.<> curly'show (n + 1))"
+            , ""
+            , "-- What `#{e}` in a string is translated to: `show`, with a string of the"
+            , "-- type of its place for a result.  The class has an instance for every"
+            , "-- type, which does nothing; the instances for strings and characters"
+            , "-- cannot be used, and the compiler reports a `#{e}` with one of them."
+            , "curly'show :: (Curly'Shown a, Curly.Show a, Curly.IsString s) => a -> s"
+            , "curly'show curly'x = Curly.fromString (Curly.show (curly'shown curly'x))"
+            , "{-# INLINE curly'show #-}"
+            , "class Curly'Shown a where"
+            , "  curly'shown :: a -> a" ]
   , testCase "the command line: --pretty and the plain translation" $ do
       let file = samplesDir </> "Statements.curly"
       p <- pretty "Statements"

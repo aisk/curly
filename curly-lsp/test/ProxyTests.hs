@@ -199,7 +199,7 @@ shown uri out = case published uri out of
 sourceMaps :: [TestTree]
 sourceMaps =
   [ testCase "every name of the source is found in the generated text, and back" $
-      forM_ [aText, bText, shifted, loops, marks] $ \source -> do
+      forM_ [aText, bText, shifted, loops, marks, shows] $ \source -> do
         let parsed = parseModule source
             sm = mapOf "/work/gen/M.hs" source
             index = lineIndex (plainText sm)
@@ -280,6 +280,16 @@ sourceMaps =
       , "  print(sum(sizes) + n + parse(input()?)?)"
       , "  pure(n)"
       , "}"
+      ]
+    -- show insertions: the function that shows stands at the `#`
+    shows = T.unlines
+      [ "module M"
+      , "fn report(name: String, sizes: [Int]): String ="
+      , "  \"${name}: #{length(sizes)} files, #{sum(sizes) + 1} bytes, largest #{maximum(sizes)}\""
+      , "fn card(name: String, n: Int): String = \"\"\""
+      , "  name:  ${name}"
+      , "    size: #{n} of #{n * 2}"
+      , "  \"\"\""
       ]
     -- annotations that the translation moves into a signature, so that
     -- columns shift and COLUMN pragmas appear

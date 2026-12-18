@@ -185,6 +185,11 @@ cases =
   , only "lex/unterminated-string" 1 9 "let s = \"\"\"a\n"
   , only "lex/unclosed-bracket" 1 9 "let s = \"a ${b\n"
   , only "syntax/empty-interpolation" 1 14 "let s = \"a ${} b\"\n"
+  , only "syntax/empty-interpolation" 1 14 "let s = \"a #{} b\"\n"
+  , only "lex/unclosed-bracket" 1 9 "let s = \"a #{b\n"
+  , only "syntax/interpolation-format" 1 15 "let s = \"a ${x:5.2f}\"\n"
+  , only "syntax/interpolation-format" 1 16 "let s = \"a #{x : Int} ${y}\"\n"
+  , only "syntax/interpolation-format" 1 25 "let s = \"${a} #{f(x) + 1: T}\"\n"
   , only "syntax/misplaced-return" 2 13 "fn f(x) {\n  when(x) { return pure(()) }\n  g(x)\n}\n"
   , only "syntax/misplaced-return" 1 9 "let y = return 1\n"
   , only "syntax/misplaced-return" 2 15 "fn f(x) {\n  let y = 1 + return 2\n  y\n}\n"
@@ -271,6 +276,7 @@ cases =
   , only "syntax/misplaced-attribute" 1 1 "@foreign(\"sin\") let s = 1\n"
   , only "syntax/operator-name" 1 12 "import A { `+` }\n"
   , only "syntax/expected-pattern" 1 21 "let y = match (x) { \"a${b}\" -> 1 }\n"
+  , only "syntax/expected-pattern" 1 21 "let y = match (x) { \"a#{b}\" -> 1 }\n"
   , only "syntax/parallel-comprehension" 1 26 "let x = [a | let a <- xs | let b <- ys]\n"
   , among "syntax/spread-first" 1 10 "let x = [...xs, ...ys]\n"
   , only "syntax/spread-first" 1 10 "let x = [...xs]\n"
@@ -297,6 +303,8 @@ cases =
   , only "syntax/spread-not-last" 1 15 "let x: '[...as, a] = 1\n"
   , only "lex/reserved-identifier" 1 5 "let curly'x = 1\n"
   , only "lex/reserved-identifier" 1 9 "let x = Curly.f(1)\n"
+  , only "lex/reserved-identifier" 1 6 "data Curly'T { A }\n"
+  , only "lex/reserved-identifier" 1 9 "let x = Curly'A\n"
   , only "syntax/angle-in-expression" 1 10 "let x = f<Int(y)\n"
   , only "syntax/angle-in-expression" 1 10 "let x = a<b\nlet y = 1\n"
   , only "syntax/block-lambda" 2 3 "let x = {\n  x => a\n  b\n}\n"
@@ -413,7 +421,14 @@ cases =
 -- come from another language: (source, rule, a part of the message).
 wording :: [(Text, Text, Text)]
 wording =
-  [ ("fn f(x: Int) -> Int = x\n", "syntax/result-arrow", "follows a colon")
+  [ ("let s = \"a #{} b\"\n", "syntax/empty-interpolation", "`#{}` needs an expression: `#{count}`; for the characters `#{` in a string write `\\#{`")
+  , ("let s = \"a ${} b\"\n", "syntax/empty-interpolation", "`${}` needs an expression: `${name}`")
+  , ("let s = \"a ${x:5.2f}\"\n", "syntax/interpolation-format", "an insertion takes no format: `#{e}` is `show(e)` and nothing else")
+  , ("let s = \"a #{x: Int}\"\n", "syntax/interpolation-format", "an expression with its type is written `${(e : T)}`")
+  , ("let y = match (x) { \"a#{b}\" -> 1 }\n", "syntax/expected-pattern", "a string with `${…}` or `#{…}` is not a pattern: match a name and compare")
+  , ("let s = \"a #{b\n", "lex/unclosed-bracket", "a `#{` in this string has no matching `}`")
+  , ("data Curly'T { A }\n", "lex/reserved-identifier", "names that start with `Curly'` are reserved")
+  , ("fn f(x: Int) -> Int = x\n", "syntax/result-arrow", "follows a colon")
   , ("fn f(xs: [Int]): Int {\n  for (let x of xs) { return x }\n  0\n}\n", "syntax/for-generator", "follows `<-`, not `of`")
   , ("fn f(n: Int): Int {\n  var i = n\n  while (i > 0) { i-- }\n  i\n}\n", "lex/dash-operator", "`i = i - 1`")
   , ("let y = x--1\n", "lex/dash-operator", "`a - -x`")
@@ -492,7 +507,12 @@ wording =
 -- Inputs that look like the cases above and are accepted.
 accepted :: [(String, Text)]
 accepted =
-  [ ("a mark in arguments, operands, pipes and literals", "fn f(p) {\n  print(g(h()?, k(p)?) + m()? |> n(o()?))\n  print([a()?, b()?], (c()?, d()?), [e()? .. 9], (i()? : Int), (j()?))\n  print(P { x = a()? }, { ...p, x = b()? }, \"${c()?} and ${d()?}\")\n}\n")
+  [ ("both insertions, and a hash that opens none", "fn f(x, n) = \"a ${x} b #{n + 1} \\#{n} # #1 ##{n}\"\n")
+  , ("an expression with its type in an insertion", "fn f(x, xs) = \"${(x : String)} #{(xs : [Int])} #{[y + 1 | let y <- xs]}\"\n")
+  , ("a show insertion with a block, a match, a string and a lambda in it", "fn f(x) = \"#{if (x) 1 else 2} #{match (x) { True -> 1; _ -> 2 }} #{length(\"a #{x}\")} #{map(y => y, [x])}\"\n")
+  , ("a mark in a show insertion", "fn f(p) {\n  putStrLn(\"n = #{count(p)?} of #{total()?}\")\n}\n")
+  , ("a show insertion in three quotes", "let s = \"\"\"\n  a #{b}\n    \\#{c} ${d}\n  \"\"\"\n")
+  , ("a mark in arguments, operands, pipes and literals", "fn f(p) {\n  print(g(h()?, k(p)?) + m()? |> n(o()?))\n  print([a()?, b()?], (c()?, d()?), [e()? .. 9], (i()? : Int), (j()?))\n  print(P { x = a()? }, { ...p, x = b()? }, \"${c()?} and ${d()?}\")\n}\n")
   , ("a mark on a name, a field, a call of a result and a mark", "fn f(x) {\n  print(x? + x.y? + g()?.z + g()?(1) + (g()?)?)\n  print(g()?\n    .z)\n}\n")
   , ("a mark before the first `&&` or `||`", "fn f(a) {\n  print(g()? && a || a)\n}\n")
   , ("a mark in the condition of a statement `if` and the scrutinee of a statement `match`", "fn f() {\n  if (g()?) { h() }\n  match (k()?) {\n    0 -> h()\n    _ -> pure(())\n  }\n}\n")
