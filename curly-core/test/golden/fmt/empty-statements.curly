@@ -1,0 +1,14 @@
+// A semicolon behind another one ends an empty statement and is dropped.
+fn f(x) {
+  g(x)
+  h(x); k(x)
+  m(x); n(x) // the last ones
+  let v = match (x) { 0 -> 1; _ -> 2 };
+  { p(x); q(x) }
+  v;
+}
+
+let a = 1
+let b = 2
+class C<a> { fn c(x: a): Int; fn d(x: a): Int }
+let e = 3;

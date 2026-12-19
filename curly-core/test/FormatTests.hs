@@ -111,6 +111,11 @@ formatTests sources guides = do
             src <- TE.decodeUtf8 <$> BS.readFile (goldenDir </> name)
             pure (BL.fromStrict (TE.encodeUtf8 (either (T.pack . show) id (formatSource defaultFormatOptions src))))
         | name <- inputs ]
+    , testGroup "laws on the inputs of the golden files"
+        [ testCase (name ++ ", width " ++ show w) $ do
+            src <- TE.decodeUtf8 <$> BS.readFile (goldenDir </> name)
+            maybe (pure ()) assertFailure (formatLaws defaultFormatOptions { fmtWidth = w } src)
+        | name <- inputs, w <- [100, 60, 30] ]
     , testGroup "laws on the files of the repository"
         [ testCase (f ++ ", width " ++ show w) $
             maybe (pure ()) assertFailure (formatLaws defaultFormatOptions { fmtWidth = w } src)
@@ -134,6 +139,37 @@ formatTests sources guides = do
         formatSource defaultFormatOptions "" @?= Right ""
         formatSource defaultFormatOptions "\n\n  \n" @?= Right ""
         formatSource defaultFormatOptions "\n  // only\n\n\n   /* this */  \n" @?= Right "// only\n\n/* this */\n"
+    , testCase "the ends of the lines are those of the first line" $ do
+        let fmt = formatSource defaultFormatOptions
+            crlf = T.replace "\n" "\r\n"
+            mixed = "fn f(x) {\n  let y   = x\r\n  /* a\r\n     b */\n  y // c  \r\n}\r\n"
+            unix = "fn f(x) {\n  let y = x\n  /* a\n     b */\n  y // c\n}\n"
+        fmt mixed @?= Right unix
+        fmt ("fn f(x) {\r\n" <> T.drop 10 mixed) @?= Right (crlf unix)
+        fmt (crlf unix) @?= Right (crlf unix)
+        -- one line without an end, and a first line that is empty
+        fmt "let a   = 1" @?= Right "let a = 1\n"
+        fmt "\r\nlet a   = 1\nlet b = 2\n" @?= Right "let a = 1\r\nlet b = 2\r\n"
+        -- a string is left as it is, with the line ends it has
+        let gap = "let s = \"a\\\r\n  \\b\"\n"
+        fmt ("let a = 1\n" <> gap) @?= Right ("let a = 1\n" <> gap)
+        mapM_ (\src -> maybe (pure ()) assertFailure (formatLaws defaultFormatOptions src))
+          [mixed, crlf unix, crlf mixed, "let a = 1\r\n" <> gap]
+    , testCase "a semicolon behind another one is dropped" $ do
+        let fmt = formatSource defaultFormatOptions
+        fmt "fn f() { a();; b() }\n" @?= Right "fn f() { a(); b() }\n"
+        fmt "fn f() {\n  a();;\n  b(); ; ;\n  ;\n  c()\n}\n" @?= Right "fn f() {\n  a()\n  b()\n  c()\n}\n"
+        fmt "let a = 1;;\n;;let b = 2\n" @?= Right "let a = 1\nlet b = 2\n"
+        -- the parser takes the empty statement, and it means nothing
+        [d | d <- parseDiagnostics (parseModule "fn f() { a();; b() }\n")] @?= []
+        emittedTokens "fn f() { a();; b();;; c() }\n" @?= emittedTokens "fn f() { a(); b(); c() }\n"
+    , testGroup "`deriving` stands in a `newtype` as in a `data`"
+        [ testCase ("width " ++ show w) $ do
+            let fmt = either (T.pack . show) id . formatSource defaultFormatOptions { fmtWidth = w }
+                -- the two heads are of one length, so the lines break alike
+                asNewtype = T.replace "data Txxx" "newtype T"
+            [(d, fmt (asNewtype d)) | d <- derivingForms, asNewtype (fmt d) /= fmt (asNewtype d)] @?= []
+        | w <- [100, 40, 20] ]
     , testGroup "the files of the repository are formatted"
         [ testCase f $ case formatSource defaultFormatOptions src of
             Right out | f `elem` map fst unformatted -> assertBool "listed as unformatted, but it is formatted" (out /= src)
@@ -146,3 +182,20 @@ formatTests sources guides = do
             Left err -> assertFailure (show err)
         | (file, text) <- guides, (line, src) <- curlyBlocks text ]
     ]
+
+-- Type declarations with `deriving` clauses, written as a `data`: with one
+-- field in parentheses and with a body in braces, on one line and with the
+-- clauses on lines of their own.
+derivingForms :: [Text]
+derivingForms =
+  [ modifier <> "data Txxx" <> params <> rest
+  | modifier <- ["", "export "]
+  , params <- ["", "<a>", "<a, b>"]
+  , clauses <- [ ["deriving Show, Eq"], ["deriving Show, Eq", "deriving newtype Num"]
+               , ["deriving Show", "deriving (Semigroup, Monoid) via Sum<Int>"]
+               , ["deriving Show", "deriving anyclass NFData", "deriving newtype Num, Ord"] ]
+  , sep <- [" ", "\n", "\n      "]
+  , let derivings = T.concat (map (sep <>) clauses)
+  , rest <- "(Int)" <> derivings <> "\n"
+            : [derivings <> " " <> body <> "\n" | body <- ["{ run: Int }", "{ Mk(Int) }", "{\nrun: Int\n}", "{\n  Mk(Int)\n}"]]
+  ]

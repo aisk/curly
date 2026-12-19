@@ -304,18 +304,33 @@ spanOf n = fromMaybe (pointSpan startPos) (nodeSpan n)
 startCol :: Node -> Int
 startCol = posCol . spanStart . spanOf
 
--- The text of a node without the trivia around it, on one line.
+-- The text of a node without the trivia around it, on one line and
+-- without its comments.
 nodeText :: Node -> Text
-nodeText n = T.unwords (T.words (T.concat (pieces (nodeTokens n))))
+nodeText = T.unwords . T.words . T.concat . map snd . nodePieces
+
+-- The tokens of a node and the trivia between them; 'True' marks trivia.
+nodePieces :: Node -> [(Bool, Text)]
+nodePieces n = pieces (nodeTokens n)
   where
     pieces [] = []
-    pieces [t] = [tokText t]
-    pieces (t : ts) = (tokText t <> trail t) : middle ts
+    pieces [t] = [(False, tokText t)]
+    pieces (t : ts) = (False, tokText t) : map space (tokTrailing t) ++ middle ts
     middle [] = []
-    middle [t] = [lead t <> tokText t]
-    middle (t : ts) = tokenSource t : middle ts
-    lead t = T.concat (map triviaText (tokLeading t))
-    trail t = T.concat (map triviaText (tokTrailing t))
+    middle [t] = map space (tokLeading t) ++ [(False, tokText t)]
+    middle (t : ts) = map space (tokLeading t) ++ (False, tokText t) : map space (tokTrailing t) ++ middle ts
+    space tr = (True, if triviaKind tr `elem` [TrWhitespace, TrNewline] then triviaText tr else " ")
+
+-- Does a node stand on several lines?  Joined to one line, the statements
+-- of a block and the branches of a `match` would run together, since the
+-- ends of the lines are what separates them.
+spansLines :: Node -> Bool
+spansLines n = or [T.any (== '\n') t | (True, t) <- nodePieces n]
+
+-- The text of a node for a message, or @short@ where the node does not fit
+-- on a line.
+quoted :: Text -> Node -> Text
+quoted short n = if spansLines n then short else nodeText n
 
 exprChildren :: Node -> [Node]
 exprChildren n = [c | c <- childNodes n, isExprKind (nodeKind c)]
@@ -488,7 +503,7 @@ loopAsComprehension :: (Text -> Bool) -> Node -> [Finding]
 loopAsComprehension declared c =
   [ Finding "loop-as-comprehension" (tokSpan t)
       ("a `for` over a list whose body is one `yield` is a list comprehension, "
-        <> (if T.length comprehension <= 72 then "`" <> comprehension <> "`" else "`[e | let x <- xs, …]`")
+        <> (if fits then "`" <> comprehension <> "`" else "`[e | let x <- xs, …]`")
         <> ": a loop is for a body with statements, and builds its whole list before it gives it")
   | [l] <- [childNodes c], nodeKind l == KEFor
   , not (any ((== KError) . nodeKind) (universe c))
@@ -499,6 +514,7 @@ loopAsComprehension declared c =
   , not (any ((== KEBind) . nodeKind) (universe c))
   , all (listSource declared) (generatorSources cond)
   , let comprehension = "[" <> nodeText e <> " | " <> T.intercalate ", " (map nodeText (childNodes cond)) <> "]"
+        fits = T.length comprehension <= 72 && not (spansLines e || spansLines cond)
   , Just t <- [firstToken c] ]
 
 -- What the generators of a condition go through.
@@ -544,7 +560,7 @@ loopsOverDeclaredLists fn =
 letCallUnit :: Node -> [Finding]
 letCallUnit block =
   [ Finding "let-call-unit" (spanOf call)
-      ("if `" <> tokText f <> "` is an action and you want its result, write `let " <> pat <> " <- " <> nodeText call
+      ("if `" <> tokText f <> "` is an action and you want its result, write `let " <> pat <> " <- " <> quoted (tokText f <> "(…)") call
         <> "`; `=` only gives the action itself another name")
   | d <- childNodes block, nodeKind d == KDLet
   , Just rhs <- [firstOfKind KEqRhs d]
@@ -573,7 +589,7 @@ markedLets block = concat
   , q <- take 1 (reverse (childTokens m))
   , p <- take 1 [c | c <- childNodes d, isPatKind (nodeKind c)] ]
   where
-    short e = let text = nodeText e in if T.length text <= 40 then text else "e"
+    short e = let text = nodeText e in if T.length text <= 40 && not (spansLines e) then text else "e"
     irrefutable p = case nodeKind p of
       KPVar -> True
       KPWild -> True
@@ -604,7 +620,7 @@ shownStrings n = concat
             | any ((== TkChar) . tokKind) (childTokens e) -> [Finding "show-insert-string" (spanOf e) showsChar]
       KECall | Just (f, _, [arg]) <- callParts e, Just t <- plainVar f, tokText t == "show" ->
         [ Finding "show-insert-string" (spanOf e)
-            ("`#{…}` already calls `show`: write `#{" <> (if T.length (nodeText arg) <= 40 then nodeText arg else "e") <> "}`") ]
+            ("`#{…}` already calls `show`: write `#{" <> (if T.length (nodeText arg) <= 40 && not (spansLines arg) then nodeText arg else "e") <> "}`") ]
       _ -> []
   | e <- map bare (shownParts n) ]
 
@@ -640,7 +656,7 @@ unitCallPure n = case callParts n of
 pureNotLast :: Node -> [Finding]
 pureNotLast block =
   [ Finding "pure-not-last" (spanOf s)
-      ("`" <> tokText t <> "(...)` is not the last statement of the block: it is an ordinary function that does not leave, and the statements after it run as usual; to leave the function write `return " <> nodeText s <> "`")
+      ("`" <> tokText t <> "(...)` is not the last statement of the block: it is an ordinary function that does not leave, and the statements after it run as usual; to leave the function write `return " <> quoted (tokText t <> "(…)") s <> "`")
   | s <- drop 1 (reverse (childNodes block))
   , Just (f, _, _ : _) <- [callParts s]
   , Just t <- [plainVar f], tokText t == "pure"
@@ -710,7 +726,7 @@ tupleParamLambda :: Node -> [Finding]
 tupleParamLambda n = case callParts n of
   Just (_, _, args) ->
     [ Finding "tuple-param-lambda" (spanOf ps)
-        ("`" <> nodeText ps <> " => …` takes " <> count (length params) <> " arguments; to take apart one tuple write `(" <> nodeText ps <> ") => …`")
+        ("`" <> quoted "(a, b)" ps <> " => …` takes " <> count (length params) <> " arguments; to take apart one tuple write `(" <> quoted "(a, b)" ps <> ") => …`")
     | lam <- args, nodeKind lam == KELambda
     , (ps : _) <- [childNodes lam], nodeKind ps == KParamList
     , let params = [p | p <- childNodes ps, nodeKind p == KParam]
@@ -802,19 +818,20 @@ curriedCall :: Node -> [Finding]
 curriedCall n = case callParts n of
   Just (f, al, _ : _) | Just (g, _, _ : _) <- callParts f ->
     [ Finding "curried-call" (spanOf al)
-        ("`" <> nodeText g <> "(…)(…)` is the same call as `" <> nodeText g <> "(…, …)`; write the arguments in one list") ]
+        ("`" <> quoted "g" g <> "(…)(…)` is the same call as `" <> quoted "g" g <> "(…, …)`; write the arguments in one list") ]
   _ -> []
 
 -- L20: @n & div(2)@, where the piped value becomes the last argument.
 pipedDivision :: Node -> [Finding]
 pipedDivision sq =
   [ Finding "piped-division" (spanOf call)
-      ("the piped value is the last argument: this is `" <> nodeText f <> "(" <> nodeText a <> ", x)`, not `" <> nodeText f <> "(x, "
-        <> nodeText a <> ")`; write `|> (x => " <> nodeText f <> "(x, " <> nodeText a <> "))`")
+      ("the piped value is the last argument: this is `" <> nodeText f <> "(" <> arg <> ", x)`, not `" <> nodeText f <> "(x, "
+        <> arg <> ")`; write `|> (x => " <> nodeText f <> "(x, " <> arg <> "))`")
   | (CTok op, CNode call) <- zip (nodeChildren sq) (drop 1 (nodeChildren sq))
   , tokText op `elem` ["|>", "&", "<&>"]
   , Just (f, _, [a]) <- [callParts call]
   , Just t <- [plainVar f], tokText t `elem` ["div", "mod", "quot", "rem", "divMod", "quotRem", "shiftL", "shiftR"]
+  , let arg = quoted "n" a
   ]
 
 -- L21: @f(a\<b, c>(d))@.  Type arguments of a variable that are nothing but

@@ -2983,6 +2983,7 @@ The names in the third column are the rules that report them.
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`, for a `var` | `syntax/compound-assignment` |
 | `out.push(x)` in a loop | `yield x`, in `let out = for (...) { ... }` | |
+| `yield - x` | `yield -x` | `syntax/yield-operator` |
 | `!done`, `a !== b` | `not(done)`, `a != b` | |
 | `"a" + "b"`, `'text'` | `"a" ++ "b"`, `"text"` | reported by GHC |
 | `"n = ${n}"` for a number | `"n = #{n}"` | reported by GHC |
@@ -2999,6 +3000,9 @@ The names in the third column are the rules that report them.
 | `ok && check()?` | `if (ok) { ... }` around the use of `check()?` | `syntax/bind-mark-short-circuit` |
 | `parse(s)?` in `IO` for an `Either` or a `Maybe`, `user?.name` for a `Maybe` | `match`, or `let ... else` | reported by GHC |
 | `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
+| `readFile(p)?` in a function whose result is `Int` | give the function the type of an action, `IO<Int>` | `syntax/bind-mark-pure` |
+| `n = if (x < 0) continue else x` | `if (x < 0) { continue }`, then `n = x` | `syntax/misplaced-jump` |
+| a function with a result that ends with its loop | the result on a line behind the loop | reported by GHC (`hint/loop-end`) |
 | `a -b`, `a<b` | `a - b`, `a < b` | `syntax/prefix-minus-after-operand`, `syntax/angle-in-expression` |
 | `{` on a line of its own | `{` at the end of the line before | `syntax/brace-on-new-line` |
 | `catch (e) { ... }` | `catch (e: IOException) { ... }` | `syntax/catch-type` |

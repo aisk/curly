@@ -16,19 +16,25 @@
 -- * a line that is wider than 'fmtWidth': it is broken where that cannot
 --   change the meaning (after the @=@ of a definition, around the items of a
 --   bracketed list, in front of the operators of a chain, in front of the
---   arrows of a type).  Never in front of the @catch@ or the @finally@ of a
---   @try@: at the start of a line the word is the name of a function;
+--   arrows of a type, in front of the @where@ of a head and then in front
+--   of each of its constraints).  Never in front of the @catch@ or the
+--   @finally@ of a @try@: at the start of a line the word is the name of a
+--   function;
 -- * an explicit @;@ at the end of a line, which becomes an automatic one,
---   and the comma in front of the closing bracket of a list, which is
---   dropped when the bracket stands on the line of the comma.
+--   a @;@ that follows another one, which ends an empty statement and is
+--   dropped, and the comma in front of the closing bracket of a list, which
+--   is dropped when the bracket stands on the line of the comma;
+-- * the ends of the lines: all of them are written like the end of the
+--   first line of the source, @\\r\\n@ or @\\n@, also inside a block
+--   comment.
 --
 -- What it guarantees, and checks on every run before it returns a text
 -- ('formatCheck'): the result parses without errors to the same tokens with
 -- the same prefix \/ tight \/ loose classes and the same semicolons, apart
--- from the two normalisations above, and has the same comments.
+-- from the normalisations above, and has the same comments.
 --
--- Left alone, byte for byte: comments, string literals, quasi-quotes and
--- pragmas.
+-- Left alone, byte for byte: string literals, quasi-quotes and pragmas, and
+-- comments apart from the ends of their lines.
 module Curly.Format
   ( FormatOptions (..)
   , defaultFormatOptions
@@ -95,8 +101,16 @@ formatSource opts src
     pr = parseModule src
     errors = filter isError (parseDiagnostics pr)
     attempt normalise =
-      let out = layout opts normalise pr
+      let out = layout opts normalise (lineEnd src) pr
       in maybe (Right out) Left (checkAgainst pr out)
+
+-- The end of the first line of a text; of a text of one line, a line feed.
+lineEnd :: Text -> Text
+lineEnd src = if "\r" `T.isSuffixOf` T.takeWhile (/= '\n') src && T.any (== '\n') src then "\r\n" else "\n"
+
+-- A text with every line ending in a line feed.
+unixLines :: Text -> Text
+unixLines = T.replace "\r\n" "\n"
 
 -- | Is the second text a faithful formatting of the first?  'Nothing' if
 -- it is; otherwise the first difference.
@@ -127,10 +141,10 @@ tshow = T.pack . show
 
 -- | The tokens of a parsed file as the formatter must preserve them: kind,
 -- spelling and occurrence class.  An automatic and an explicit semicolon
--- are the same, and the comma in front of the closing bracket of a list
--- that allows one is left out.
+-- are the same, semicolons in a row are one, and the comma in front of the
+-- closing bracket of a list that allows one is left out.
 normalisedTokens :: ParseResult -> [(TokenKind, Text, Occurrence)]
-normalisedTokens pr = dropFinalSemis (mapMaybe one ts)
+normalisedTokens pr = dropFinalSemis (oneSemi (mapMaybe one ts))
   where
     toks = parseTokenArray pr
     ts = elems toks
@@ -141,14 +155,17 @@ normalisedTokens pr = dropFinalSemis (mapMaybe one ts)
       | tokKind t == TkSemi = Just (TkSemi, ";", OccNone)
       | tokKind t == TkComma, tokIndex t < hi, isTrailingComma ctx t (toks ! (tokIndex t + 1)) = Nothing
       | otherwise = Just (tokKind t, tokText t, tokOcc t)
+    oneSemi (a@(TkSemi, _, _) : (TkSemi, _, _) : rest) = oneSemi (a : rest)
+    oneSemi (a : rest) = a : oneSemi rest
+    oneSemi [] = []
     -- a semicolon in front of the end of the file separates nothing
     dropFinalSemis = reverse . dropWhile (\(k, _, _) -> k == TkSemi) . reverse
 
 -- | The comments of a file in order, without the blanks at the end of a
--- line comment.
+-- line comment and with a line feed at the end of every line.
 commentTexts :: Array Int Token -> [Text]
 commentTexts toks =
-  [ T.stripEnd (triviaText tr)
+  [ T.stripEnd (unixLines (triviaText tr))
   | t <- elems toks, tr <- tokLeading t ++ tokTrailing t
   , triviaKind tr `notElem` [TrWhitespace, TrNewline] ]
 
@@ -397,8 +414,8 @@ data RS = RS
   , rPend    :: !Int                       -- line breaks owed by elements that were left out
   }
 
-layout :: FormatOptions -> Bool -> ParseResult -> Text
-layout opts normalise pr
+layout :: FormatOptions -> Bool -> Text -> ParseResult -> Text
+layout opts normalise eol pr
   | n == 0 = ""
   | otherwise = go (IS.fromList [i | (i, e) <- zip [0 ..] elList, eNl e >= 1]) (0 :: Int)
   where
@@ -430,8 +447,8 @@ layout opts normalise pr
     breakIn brks a b = any (`IS.member` brks) [a .. b]
 
     -- An explicit semicolon at the end of a line that an automatic one replaces.
-    elided brks i = normalise && case eTok (els ! i) of
-      Just t | tokKind t == TkSemi, k > 0 -> case nextTok (i + 1) of
+    elided brks i = normalise && not (emptySemi i) && case eTok (els ! i) of
+      Just t | tokKind t == TkSemi, k > 0 -> case nextFull (i + 1) of
         Just j | Just b <- eTok (els ! j) ->
           breakIn brks (i + 1) j
             && mayEnd a && tokKind a `notElem` [TkVarSym, TkConSym, TkQVarSym, TkQConSym, TkBacktick]
@@ -443,6 +460,16 @@ layout opts normalise pr
           k = tokIndex t
           a = toks ! (k - 1)
       _ -> False
+
+    -- A semicolon directly behind another one: it ends an empty statement.
+    emptySemi i = normalise && case eTok (els ! i) of
+      Just t -> tokKind t == TkSemi && tokIndex t > 0 && tokKind (toks ! (tokIndex t - 1)) == TkSemi
+      Nothing -> False
+
+    -- the next element that is a token and no such semicolon
+    nextFull i = case nextTok i of
+      Just j | emptySemi j -> nextFull (j + 1)
+      other -> other
 
     -- Is the bracket one whose line breaks separate items (N1)?  -1: no bracket.
     linesCount o
@@ -462,14 +489,14 @@ layout opts normalise pr
              Nothing -> False
       _ -> False
 
-    skipped brks i = elided brks i || dropped brks i
+    skipped brks i = emptySemi i || elided brks i || dropped brks i
 
     render :: IS.IntSet -> (Text, [Line], IM.IntMap Int)
     render brks =
       let st0 = RS mempty 0 (-1) IM.empty IM.empty 0 (-1) [] 0 0 0
           st = foldl' (step brks) st0 [0 .. n - 1]
           lns = closeLine (n - 1) st
-          out = if rPrev st < 0 then "" else TL.toStrict (B.toLazyText (rOut st <> "\n"))
+          out = if rPrev st < 0 then "" else TL.toStrict (B.toLazyText (rOut st <> B.fromText eol))
       in (out, reverse lns, rEnds st)
 
     closeLine lastEl st
@@ -492,12 +519,16 @@ layout opts normalise pr
               gap | eCom e /= 0 && endsLine brks i = T.replicate (max 1 (blanks (eGap e))) " "
                   | space (els ! rPrev st) e = " "
                   | otherwise = ""
-              before | lineStart = T.replicate nl "\n" <> lead
+              before | lineStart = T.replicate nl eol <> lead
                      | otherwise = gap
-              text0 = if eCom e == 1 then T.stripEnd (eText e) else eText e
-              text = text0
+              -- the lines of a block comment end like the other lines
+              text0 = case eCom e of
+                1 -> T.stripEnd (eText e)
+                2 -> unixLines (eText e)
+                _ -> eText e
+              text = if eCom e == 2 && eol /= "\n" then T.replace "\n" eol text0 else text0
               col0 = if lineStart then indent else rCol st + T.length gap
-              rows = T.splitOn "\n" text
+              rows = T.splitOn "\n" text0
               colEnd = case rows of
                 [r] -> col0 + T.length r
                 _ -> T.length (last rows)
@@ -634,7 +665,7 @@ layout opts normalise pr
                 j = back i0
             in if j <= 0 || IS.member j brks || not (breakSafe k) || any ((== KEInterp) . anKind) (cxAnc (ctx ! k)) then Nothing else Just j
         fresh ks = mapMaybe breakPoint ks
-        candidates = filter (\(_, _, _, _, new) -> not (null new)) (lists ++ chains ++ typeChains ++ rhss ++ alternatives ++ elses)
+        candidates = filter (\(_, _, _, _, new) -> not (null new)) (lists ++ chains ++ typeChains ++ rhss ++ alternatives ++ elses ++ wheres)
 
         lists =
           [ (beyond c, depth o, rank, i, fresh (items ++ [c]))
@@ -687,6 +718,20 @@ layout opts normalise pr
               [ (i, t) | (i, t) <- lineToks, let k = tokIndex t
               , tokIsKw "deriving" t, cxPar (ctx ! k) == KDeriving ]
               ]
+
+        -- the constraints of a head that reach past the limit, with the `=`
+        -- or the `{` that has to follow them on their line: in front of the
+        -- `where`, and for a `where` that starts its line in front of every
+        -- constraint.  The parameters of the head are broken first where
+        -- they reach past the limit themselves.
+        wheres =
+          [ (True, depth k, 2, i, new)
+          | (i, t) <- lineToks, tokIsKw "where" t, let k = tokIndex t, cxPar (ctx ! k) == KWhereConstraints
+          , let end = nodeLast k
+          , let next = toks ! (end + 1)
+          , beyond (if end < lastTok && (tokKind next == TkOpenBrace || tokIsSym "=" next) then end + 1 else end)
+          , let starts = k + 1 : [j + 1 | j <- [k + 1 .. end - 1], tokKind (toks ! j) == TkComma, cxNode (ctx ! j) == cxNode (ctx ! k)]
+          , let new = if i == s then fresh starts else fresh [k] ]
 
         -- `if (c) a else b`: in front of the `else`
         elses =

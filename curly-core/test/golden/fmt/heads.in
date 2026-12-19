@@ -1,0 +1,70 @@
+// The constraints of a head that does not fit: first the `where` goes to a
+// line of its own, then every constraint does.
+fn lookupOrInsert<k, v, m>(def: v, key: k, entries: [(k, v)]): m<v> where Eq<k>, Ord<k>, Show<v>, Monad<m> = pure(def)
+
+fn blockBody<k, v, m>(def: v, key: k, entries: [(k, v)]): m<v> where Eq<k>, Ord<k>, Show<v>, Monad<m> {
+  pure(def)
+}
+
+instance Pretty<Tree<a, b, c>> where Pretty<a>, Pretty<b>, Pretty<c>, Show<a>, Show<b>, Show<c>, Eq<a>, Ord<b> {
+  fn pretty(t) = "tree"
+}
+
+class Container<f> where Functor<f>, Foldable<f>, Traversable<f>, Applicative<f>, Monad<f>, Alternative<f> {
+  fn empty<a>(): f<a>
+  fn describe<a, b, c>(first: f<a>, second: f<b>, third: f<c>): String where Show<a>, Show<b>, Show<c>, Eq<a>
+}
+
+instance Codec<Either<VeryLongLeftHandSideTypeName, VeryLongRightHandSideTypeName>> where Codec<VeryLongLeftHandSideTypeName>, Codec<VeryLongRightHandSideTypeName>, Show<VeryLongLeftHandSideTypeName> {
+  fn encode(e) = either(encode, encode, e)
+}
+
+fn tooLongEverywhere<k, v, m>(defaultValue: v, lookupKey: k, entries: [(k, v)], fallback: k -> m<v>, combine: (v, v) -> v): m<v> where Eq<k>, Ord<k> = fallback(lookupKey)
+
+// one that fits stays, and the line breaks of the source are kept
+fn short<a>(x: a): String where Show<a> = show(x)
+
+fn broken<a, b>(x: a, y: b): String
+where Show<a>,
+Show<b> = show(x) ++ show(y)
+
+fn listed<a, b>(x: a, y: b): String where
+Show<a>,
+Show<b> {
+  show(x) ++ show(y)
+}
+
+// `deriving` stands the same way in a `data` and in a `newtype`
+data Celsius
+deriving Show, Eq
+deriving anyclass NFData { Celsius(Double) }
+
+newtype Kelvin
+deriving Show, Eq
+deriving anyclass NFData { Kelvin(Double) }
+
+data Metres(Double)
+deriving Show, Eq
+deriving newtype Num
+
+newtype Seconds(Double)
+deriving Show, Eq
+deriving newtype Num
+
+data Measuring<unit> deriving Show, Eq, Ord, Read, Generic deriving anyclass NFData, Hashable, Binary { value: Double }
+
+newtype Tagged<unit> deriving Show, Eq, Ord, Read, Generic deriving anyclass NFData, Hashable, Binary { value: Double }
+
+data DistanceRun(Double) deriving Show, Eq, Ord, Read, Generic deriving newtype Num, Fractional deriving anyclass NFData
+
+newtype Duration(Double) deriving Show, Eq, Ord, Read, Generic deriving newtype Num, Fractional deriving anyclass NFData
+
+data Wide<a>
+    deriving Show {
+  Wide(a)
+}
+
+newtype Thin<a>
+    deriving Show {
+  Thin(a)
+}

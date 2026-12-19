@@ -2388,6 +2388,7 @@ path           hits   failed     mean  slowest
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`（`var` に対して） | `syntax/compound-assignment` |
 | ループの中の `out.push(x)` | `let out = for (...) { ... }` の中の `yield x` | |
+| `yield - x` | `yield -x` | `syntax/yield-operator` |
 | `!done`, `a !== b` | `not(done)`, `a != b` | |
 | `"a" + "b"`, `'text'` | `"a" ++ "b"`, `"text"` | GHC が報告 |
 | 数値に対する `"n = ${n}"` | `"n = #{n}"` | GHC が報告 |
@@ -2404,6 +2405,9 @@ path           hits   failed     mean  slowest
 | `ok && check()?` | `check()?` を使う箇所を `if (ok) { ... }` で囲む | `syntax/bind-mark-short-circuit` |
 | `IO` の中で `Either` や `Maybe` に付けた `parse(s)?`、`Maybe` に対する `user?.name` | `match`、または `let ... else` | GHC が報告 |
 | `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
+| 結果が `Int` の関数の中の `readFile(p)?` | 関数にアクションの型 `IO<Int>` を与える | `syntax/bind-mark-pure` |
+| `n = if (x < 0) continue else x` | `if (x < 0) { continue }` の後に `n = x` | `syntax/misplaced-jump` |
+| 結果を持つ関数をループで終える | ループの後の行に結果を書く | GHC が報告（`hint/loop-end`） |
 | `a -b`, `a<b` | `a - b`, `a < b` | `syntax/prefix-minus-after-operand`, `syntax/angle-in-expression` |
 | 単独の行に置いた `{` | 前の行の末尾に置いた `{` | `syntax/brace-on-new-line` |
 | `catch (e) { ... }` | `catch (e: IOException) { ... }` | `syntax/catch-type` |

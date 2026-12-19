@@ -2388,6 +2388,7 @@ path           hits   failed     mean  slowest
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`，针对 `var` 变量 | `syntax/compound-assignment` |
 | 在循环里写 `out.push(x)` | 在 `let out = for (...) { ... }` 里写 `yield x` | |
+| `yield - x` | `yield -x` | `syntax/yield-operator` |
 | `!done`、`a !== b` | `not(done)`、`a != b` | |
 | `"a" + "b"`、`'text'` | `"a" ++ "b"`、`"text"` | 由 GHC 报告 |
 | 对数值写 `"n = ${n}"` | `"n = #{n}"` | 由 GHC 报告 |
@@ -2404,6 +2405,9 @@ path           hits   failed     mean  slowest
 | `ok && check()?` | 用 `if (ok) { ... }` 把使用 `check()?` 的地方包起来 | `syntax/bind-mark-short-circuit` |
 | 在 `IO` 里对 `Either` 或 `Maybe` 写 `parse(s)?`，对 `Maybe` 写 `user?.name` | `match`，或者 `let ... else` | 由 GHC 报告 |
 | `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
+| 在结果为 `Int` 的函数里写 `readFile(p)?` | 把函数的类型改成动作的类型 `IO<Int>` | `syntax/bind-mark-pure` |
+| `n = if (x < 0) continue else x` | 先写 `if (x < 0) { continue }`，然后 `n = x` | `syntax/misplaced-jump` |
+| 有结果的函数以循环结尾 | 把结果写在循环后面的一行 | 由 GHC 报告（`hint/loop-end`） |
 | `a -b`、`a<b` | `a - b`、`a < b` | `syntax/prefix-minus-after-operand`、`syntax/angle-in-expression` |
 | `{` 单独占一行 | `{` 写在上一行的末尾 | `syntax/brace-on-new-line` |
 | `catch (e) { ... }` | `catch (e: IOException) { ... }` | `syntax/catch-type` |

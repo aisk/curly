@@ -107,6 +107,14 @@ emitTests examples cellList extras = testGroup "emitter"
       case emitSource (defaultEmitOptions "a.curly") "let x = (1 +\n" of
         (diags, Nothing) -> assertBool "no error reported" (any isError diags)
         (_, Just _) -> assertFailure "emitted"
+  , testCase "a field on the line after its operand goes to the operand's line, behind a `?` as without one" $ do
+      -- `.name` selects a field only where it touches what it selects from,
+      -- so it cannot keep a line of its own; GHC reports the selection at
+      -- the start of the operand in both cases
+      let fieldLines src = [n | (n, l) <- sourceLines (emitText PositionsFull "a.curly" src), ".zz" `T.isInfixOf` l]
+      fieldLines "fn plain(p) {\n  let a = p\n    .zz\n  pure(a)\n}\n\nfn marked(p) {\n  let a = mk(p)?\n    .zz\n  pure(a)\n}\n" @?= [2, 8]
+      fieldLines "fn plain(p) {\n  let a = mk(\n    p)\n    .zz\n  pure(a)\n}\n\nfn marked(p) {\n  let a = mk(\n    p)?\n    .zz\n  pure(a)\n}\n" @?= [3, 10]
+      fieldLines "fn plain(p) {\n  print(\n    p\n      .yy\n      .zz)\n}\n\nfn marked(p) {\n  print(\n    mk(p)?\n      .yy\n      .zz)\n}\n" @?= [3, 10]
   , testGroup "--positions=header: output (golden)"
       [ goldenVsString name (goldenDir </> "header" </> (name -<.> "hs")) (pure (bytes (emitText PositionsHeader name src)))
       | (name, src) <- headerInputs ]
@@ -130,3 +138,14 @@ emitTests examples cellList extras = testGroup "emitter"
           | code `elem` seen = go seen rest
           | otherwise = x : go (code : seen) rest
     headerInputs = [(file name, src) | (name, src) <- blocks, name == "program"] ++ extras
+
+-- The lines of an emitted file with the source line each one stands for,
+-- as its `LINE` pragmas say.
+sourceLines :: Text -> [(Int, Text)]
+sourceLines = go 0 . T.lines
+  where
+    go :: Int -> [Text] -> [(Int, Text)]
+    go _ [] = []
+    go n (l : ls) = case T.words l of
+      ("{-#" : "LINE" : k : _) | [(m, "")] <- reads (T.unpack k) -> go (m - 1) ls
+      _ -> (n + 1, l) : go (n + 1) ls

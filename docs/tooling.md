@@ -244,12 +244,13 @@ A file with syntax errors is not formatted. Its errors are printed as `curly
 check` prints them, the file is left as it is, and the other files are still
 done.
 
-The formatter changes the white space between tokens, and two things besides:
-an explicit `;` at the end of a line goes when the line break alone ends the
-statement, and a comma in front of a closing bracket on the same line goes
-too. It never reorders, adds or removes anything else, and it does not join
-lines: where you break a line is yours to decide, and it only adds breaks to
-lines that are too wide.
+The formatter changes the white space between tokens, and three things
+besides: an explicit `;` at the end of a line goes when the line break alone
+ends the statement, a `;` directly behind another one goes because the
+statement between them is empty (`a();; b()` becomes `a(); b()`), and a comma
+in front of a closing bracket on the same line goes too. It never reorders,
+adds or removes anything else, and it does not join lines: where you break a
+line is yours to decide, and it only adds breaks to lines that are too wide.
 
 ```curly
 module Tidy
@@ -292,21 +293,30 @@ The style:
   the distance it had, and a comment on its own line is indented like the
   line after it. The text of a comment is never changed, and a line that is
   too wide because of a comment is not broken.
-- A line wider than 100 columns is broken, at the outermost place that
-  helps: behind the `=`, `->` or `=>` that starts a right-hand side; at the
-  commas of a bracketed list, one item to a line, the closing bracket on a
-  line of its own; in front of the operators of a chain, those that bind
-  loosest first; in front of the arrows of a type; in front of `else`; in a
-  comprehension in front of the `|` and behind every comma after it. A line
-  is only broken where the break cannot end a statement: an operator or an
-  arrow goes to the start of the new line and an opening bracket never does.
-  A line is never broken in front of the `catch` or the `finally` of a
-  `try`, where the word would become the name of a function; a `try` that
-  is too wide is broken inside its blocks.
+- A line wider than 100 columns is broken, at the outermost place that helps:
+  behind the `=`, `->` or `=>` that starts a right-hand side; at the commas of
+  a bracketed list, one item to a line, the closing bracket on a line of its
+  own; in front of the operators of a chain, those that bind loosest first; in
+  front of the arrows of a type; in front of `else`; in a comprehension in
+  front of the `|` and behind every comma after it. Constraints of a `fn`, a
+  `class` or an `instance` that reach past the width, with the `=` or the `{`
+  behind them, go to a line of their own, in front of the `where`; if that line
+  is too wide as well, the `where` stands alone and every constraint has its
+  line below it. A line is only broken where the break cannot end a statement:
+  an operator or an arrow goes to the start of the new line and an opening
+  bracket never does. A line is never broken in front of the `catch` or the
+  `finally` of a `try`, where the word would become the name of a function; a
+  `try` that is too wide is broken inside its blocks.
 - The guards of an alternative that follow the first one on lines of their
   own stand under it.
 - Trailing commas are not added. One that is followed by a line break is
   kept.
+- The lines end the way the first line of the input ends: a file whose
+  first line ends with a carriage return and a line feed is written with
+  that pair at the end of every line, every other file with a line feed
+  alone. A file with both kinds comes out with one, also inside a block
+  comment. A string that goes over several lines and a quasi-quote keep the
+  line ends they have.
 - Not touched at all: string and character literals, quasi-quotes, pragmas.
   A line is never broken inside a string, also not in the expressions of
   `${...}` and `#{...}`.
@@ -317,7 +327,9 @@ Formatting is idempotent, and it cannot change the program: before the
 formatter returns a text it parses it again and compares the tokens, their
 prefix, tight or loose reading, the semicolons and the comments with those
 of the input. If that comparison failed the file would be reported with
-`[internal/format]` and left alone, which is a bug to report.
+`[internal/format]` and left alone, which is a bug to report. Semicolons in a
+row count as one in that comparison, and the line ends of a block comment
+are not part of it.
 
 The formatter is the function `formatSource` of the module `Curly.Format` in
 curly-core; `curly-lsp` uses it too.
@@ -881,7 +893,7 @@ comments and editor integrations should rely on. They fall into families:
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
 | `pgmf/...`, `io/...` | the command line tool | `pgmf/cpp`, `io/invalid-utf8`, `io/read` (a file that cannot be read, or a directory given to `curly check`) |
 | `config` | every command, for a mistake in [`curly.toml`](#curlytoml) | |
-| `internal/...` | a bug in curly | `internal/invariant`, `internal/token-coverage` |
+| `internal/...` | a bug in curly | `internal/invariant`, `internal/token-coverage`, `internal/format` |
 
 The parser reports at most one syntax error per statement (declaration, block
 statement or alternative) and continues with the next one. An unclosed

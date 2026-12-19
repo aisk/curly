@@ -12,8 +12,8 @@ fn caller(): IO<()> = traverse_(
 fn combine<a, b, c>(first: Map<String, a>, second: Map<String, b>, third: Map<String, c>): [(
   String,
   String
-)] where Show<a>, Show<b>, Show<c> =
-  undefined
+)]
+  where Show<a>, Show<b>, Show<c> = undefined
 let pipeline: (Map<String, Int>, Map<String, Double>, Map<String, Bool>)
   -> Either<String, Map<String, (Int, Double, Bool)>> =
     undefined
@@ -25,9 +25,10 @@ data Shape deriving Show, Eq {
   Rectangle { width: Double, height: Double },
   Triangle { a: Double, b: Double }
 }
-class Container<f> where Functor<f>, Foldable<f>, Traversable<f>, SomeOtherClass<f>, YetAnotherClass<f> {
-  fn size<a>(x: f<a>): Int
-}
+class Container<f>
+  where Functor<f>, Foldable<f>, Traversable<f>, SomeOtherClass<f>, YetAnotherClass<f> {
+    fn size<a>(x: f<a>): Int
+  }
 export {
   compute,
   caller,

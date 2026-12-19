@@ -39,7 +39,8 @@ file header and the [helper functions](#control-flow).
 | `"hi ${name}"` | `"hi " <> name` |
 | `"n = #{n}"` | `"n = " <> show n` |
 | `a != b` | `a /= b` |
-| `return`, `for`, `while`, `break`, `var` | expressions, see [Control flow](#control-flow) |
+| `return`, `for`, `while`, `break`, `continue`, `var` | expressions, see [Control flow](#control-flow) |
+| `let ys = for (let x <- xs) { if (p(x)) { yield f(x) } }` | `ys = [f x \| x <- xs, p x]`, written as a fold, see [Loops that give a list](#loops-that-give-a-list) |
 | `try { a } catch (e: T) { b } finally { c }` (in `IO`) | `` (a `catch` \(e :: T) -> b) `finally` c ``, see [`try`](#try) |
 
 ## One dialect
@@ -1107,14 +1108,13 @@ exception that a clause throws away from the clauses next to it.
 - `return e` in the block runs the action `e` there, inside the `try`, so a
   clause still catches what it throws; the result then leaves the function
   through the `finally` block.
-- A `try` has a value where one is used: `let v <- try { ... } catch ...`,
-  the last statement of a function, an argument. It is the value of the
-  block or of the clause that ran, so they end with actions of one type; a
-  clause that leaves, or throws, needs none. Where statements follow the
-  `try`, its value is dropped, as that of the body of a loop is: the block
-  and the clauses can end with actions of any type, `throwIO(e)` among
-  them. The value of the block is
-  evaluated before the block is left, so `try { pure(div(1, 0)) }` throws
+- A `try` has a value where one is used: `let v <- try { ... } catch ...`, the
+  last statement of a function, an argument. It is the value of the block or of
+  the clause that ran, so they end with actions of one type; a clause that
+  leaves, or throws, needs none. Where statements follow the `try`, its value
+  is dropped, as that of the body of a loop is: the block and the clauses can
+  end with actions of any type, `throwIO(e)` among them. The value of the block
+  is evaluated before the block is left, so `try { pure(div(1, 0)) }` throws
   inside. Only its outermost constructor is: the elements of a list or the
   fields of a record are evaluated where they are used, and throw there.
 - The block cannot assign to a variable of the code around the `try`
@@ -1253,14 +1253,14 @@ runs xs limit =
   `yield (-x)`.
 - Whether the loop is an action is read from its body. If a statement of the
   body is an expression or a `let p <- e`, or has a `?` in it, the loop runs
-  these actions and is an action that gives the list: `let ys <- for …`, or a function of type
-  `IO<[a]>`. If the body consists of definitions, assignments, jumps and
-  `yield`, the value of the loop is the list itself: `let ys = for …`. A
-  loop that is a statement of the body, an `if` and a `match` count as what
-  the statements in them are, so a `for` with a `break` in it, or an `if`
-  that assigns to a variable of its own block, runs no action. `=`
-  where `<-` is needed, and the other way round, are errors
-  (`syntax/action-in-let`, `syntax/pure-loop-bind`).
+  these actions and is an action that gives the list: `let ys <- for …`, or a
+  function of type `IO<[a]>`. If the body consists of definitions, assignments,
+  jumps and `yield`, the value of the loop is the list itself: `let ys = for
+  …`. A loop that is a statement of the body, an `if` and a `match` count as
+  what the statements in them are, so a `for` with a `break` in it, or an `if`
+  that assigns to a variable of its own block, runs no action. `=` where `<-`
+  is needed, and the other way round, are errors (`syntax/action-in-let`,
+  `syntax/pure-loop-bind`).
 - On the right side of a `let`, a `let <-` or a `var`, and as the body of a
   function, the loop is part of the block around it: it can assign to the
   variables of that block, and `return` leaves the function. What was yielded
@@ -1423,17 +1423,16 @@ arithmetic, `==`, `<=`, `&&`, `||`, `++`, `<>`, `.` for composition, `<$>`,
   `not(x)`.
 - There is no `c ? a : b` (`syntax/ternary`): write `if (c) a else b`. There
   are no compound assignments (`syntax/compound-assignment`): `x += e` is
-  written `x = x + e`, and there is no `i++` or `i--`: write `i = i + 1`.
-  A `?` that touches the operand in front of it is not an operator: it takes
-  the [result of an action](#results-inside-an-expression).
-  The operators `?`, `+=`, `-=`, `*=`, `&&=`, `||=`,
-  `??=` and `++=` are errors between two operands, and a file cannot define
-  one of them, with `fn` or with `let` (`syntax/reserved-operator`). A library that has an operator of
-  such a name is still in reach: the name in parentheses is the function,
-  `(+=)(counter, 1)`, which is also how an import list names it, and with the
-  name of its module the operator stands between its operands,
-  `counter L.+= 1`. An instance can define a member of its class that has
-  such a name.
+  written `x = x + e`, and there is no `i++` or `i--`: write `i = i + 1`. A `?`
+  that touches the operand in front of it is not an operator: it takes the
+  [result of an action](#results-inside-an-expression). The operators `?`,
+  `+=`, `-=`, `*=`, `&&=`, `||=`, `??=` and `++=` are errors between two
+  operands, and a file cannot define one of them, with `fn` or with `let`
+  (`syntax/reserved-operator`). A library that has an operator of such a name
+  is still in reach: the name in parentheses is the function, `(+=)(counter,
+  1)`, which is also how an import list names it, and with the name of its
+  module the operator stands between its operands, `counter L.+= 1`. An
+  instance can define a member of its class that has such a name.
 - An operator as a value is in parentheses: `foldr((+), 0, xs)`. There are no
   sections (`syntax/section`): write `x => x + 1`.
 - A function is not used as an infix operator: `div(a, b)`, `elem(x, xs)`.
@@ -1908,6 +1907,8 @@ What a Haskell programmer looks for and does not find, with what is there:
 | `return x` in a monad | `pure(x)`; `return` leaves the function |
 | `f <$> g <*> h`, `g >>= f` for the sake of one line | `f(g()?, h()?)`, `f(g()?)`, as statements |
 | `when c $ return ()` to skip the rest | `if (c) { return pure(()) }` |
+| `"n = " ++ show n` | `"n = #{n}"` |
+| `mapM`, `forM`, `concatMap` or a recursion with an accumulator, to build a list with a body of statements | `let ys <- for (...) { ... yield e ... }`, or `let ys = for` where the body runs no action; a comprehension where the body is one value |
 | `catch`, `handle`, `finally` around an `IO` action | the statement `try { ... } catch (e: T) { ... } finally { ... }`; the functions are still there, and `bracket` stays a function |
 | lazy patterns, view patterns, `RecordWildCards` | a `let`, a guard, the fields by name |
 | pattern synonyms, functional dependencies, data families, arrows, CPP, implicit parameters, `MagicHash` | a Haskell module |

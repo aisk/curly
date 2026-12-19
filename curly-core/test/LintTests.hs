@@ -524,6 +524,26 @@ lintTests examples programs = testGroup "lint"
           msgs (block ["let line = getLine()", "pure(line)"]) @?=
             ["if `getLine` is an action and you want its result, write `let line <- getLine()`; `=` only gives the action itself another name"]
           msgs "let v = p { age }\n" @?= ["this passes `age` to `p`; a record update is written `{ ...p, age }`"]
+      , testCase "code that spans lines is not joined into one" $ do
+          let msgs src = map diagMessage (lintSource defaultLintConfig src)
+              one rule src = case [m | (r, m) <- [(diagRule d, diagMessage d) | d <- lintSource defaultLintConfig src], r == rule] of
+                [m] -> pure m
+                ms -> assertFailure (show (rule, ms))
+              inner = ["  let a = 1", "  a"]
+          m1 <- one "lint/loop-as-comprehension"
+                  "fn f(xs: [Int]): [Int] = for (let x <- xs) {\n  yield match (x) {\n    0 -> 1\n    9 -> 2\n    _ -> x\n  }\n}\n"
+          assertBool (T.unpack m1) ("`[e | let x <- xs, …]`" `T.isInfixOf` m1 && not ("match" `T.isInfixOf` m1))
+          m2 <- one "lint/pure-not-last" (block (["pure({"] ++ inner ++ ["})", "pure(())"]))
+          assertBool (T.unpack m2) ("write `return pure(…)`" `T.isSuffixOf` m2)
+          m3 <- one "lint/bind-mark-let" (block (["let v = foo({"] ++ inner ++ ["})?", "pure(v)"]))
+          assertBool (T.unpack m3) ("`let v = e?` is `let v <- e`" `T.isPrefixOf` m3)
+          m4 <- one "lint/show-insert-string" (block (["putStrLn(\"#{show({"] ++ inner ++ ["})}\")"]))
+          assertBool (T.unpack m4) ("write `#{e}`" `T.isSuffixOf` m4)
+          m5 <- one "lint/piped-division" (block (["let q = 5 |> div({"] ++ inner ++ ["})", "pure(q)"]))
+          assertBool (T.unpack m5) ("this is `div(n, x)`" `T.isInfixOf` m5)
+          -- on one line the code is quoted as it stands, without its comments
+          msgs "fn f(xs: [Int]) = for (let x <- xs /* all */, x > 0) { yield x * x }\n" @?=
+            ["a `for` over a list whose body is one `yield` is a list comprehension, `[x * x | let x <- xs, x > 0]`: a loop is for a body with statements, and builds its whole list before it gives it"]
       ]
   , testGroup "a line with a syntax error"
       [ testCase "a rule that guesses is silent on it" $ do
