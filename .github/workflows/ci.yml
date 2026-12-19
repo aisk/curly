@@ -1,0 +1,95 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.6.6"
+          cabal-version: "3.14"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cabal/store
+            ~/.local/state/cabal/store
+            dist-newstyle
+          key: cabal-${{ runner.os }}-9.6.6-${{ hashFiles('cabal.project', '**/*.cabal') }}
+          restore-keys: cabal-${{ runner.os }}-9.6.6-
+
+      - run: cabal update
+      - run: cabal build all --enable-tests
+
+      - run: cabal test curly-core:test:fast
+      - run: cabal test curly:test:cli
+      - run: cabal test curly:test:compile
+      - run: cabal test curly-lsp:test:lsp
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: tree-sitter grammar
+        working-directory: editors/tree-sitter-curly
+        run: |
+          export CURLY="$(cd ../.. && cabal list-bin curly:exe:curly)"
+          npm ci
+          npm test
+          node test/compare-cst.js
+
+      - name: VS Code grammar
+        working-directory: editors/vscode
+        run: node test/check.js
+
+  full:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.6.6"
+          cabal-version: "3.14"
+
+      - name: other compilers
+        run: |
+          ghcup install ghc 9.4.8
+          ghcup install ghc 9.12.4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cabal/store
+            ~/.local/state/cabal/store
+            dist-newstyle
+          key: cabal-${{ runner.os }}-9.6.6-${{ hashFiles('cabal.project', '**/*.cabal') }}
+          restore-keys: cabal-${{ runner.os }}-9.6.6-
+
+      - run: cabal update
+      - run: cabal build all --enable-tests
+
+      - run: cabal test curly:test:compile curly-lsp:test:lsp
+        env:
+          CURLY_TEST_OTHER_GHCS: ghc-9.4.8 ghc-9.12.4
+      - run: cabal test curly-tools:test:heavy
