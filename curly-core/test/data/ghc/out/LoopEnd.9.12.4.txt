@@ -1,0 +1,212 @@
+[1 of 1] Compiling LoopEnd          ( gen/LoopEnd.hs, nothing )
+src/LoopEnd.curly:10:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+    • In the first argument of ‘pure’, namely ‘()’
+      In the third argument of ‘curly'for’, namely ‘(pure ())’
+      In the expression:
+        curly'for
+          xs (\ x curly'next1 -> if (x > 1) then pure x else curly'next1)
+          (pure ())
+   |
+10 |   }
+   |   ^^
+
+src/LoopEnd.curly:18:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘f0 ()’
+    • In the expression: pure ()
+      In the expression:
+        if (n > 0) then
+            case curly'set n (n - 1) of
+              !n -> if (n == 3) then n else curly'next1 n
+        else
+            pure ()
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !n
+            -> if (n > 0) then
+                   case curly'set n (n - 1) of
+                     !n -> if (n == 3) then n else curly'next1 n
+               else
+                   pure ())’
+   |
+18 |   }
+   |   ^^^^^^^^^^
+
+src/LoopEnd.curly:24:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘f1 ()’
+    • In the third argument of ‘curly'for’, namely ‘(pure ())’
+      In the expression:
+        curly'for
+          xs (\ x curly'next1 -> if (x > 1) then x else curly'next1)
+          (pure ())
+      In an equation for ‘search’:
+          search xs
+            = (curly'for
+                 xs (\ x curly'next1 -> if (x > 1) then x else curly'next1)
+                 (pure ()))
+   |
+24 |   }
+   |   ^^^^^^^^^^
+
+src/LoopEnd.curly:29:18: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+    • In the first argument of ‘pure’, namely ‘()’
+      In the expression: pure ()
+      In the expression:
+        if (x > 1) then
+            pure ()
+        else
+            do _ <- print x
+               curly'next1
+   |
+29 |     if (x > 1) { break }
+   |                  ^^
+
+src/LoopEnd.curly:31:3: error: [GHC-83865]
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+    • In the first argument of ‘pure’, namely ‘()’
+      In the third argument of ‘curly'for’, namely ‘(pure ())’
+      In a stmt of a 'do' block:
+        curly'for
+          xs
+          (\ x curly'next1
+             -> if (x > 1) then
+                    pure ()
+                else
+                    do _ <- print x
+                       curly'next1)
+          (pure ())
+   |
+31 |   }
+   |   ^^
+
+src/LoopEnd.curly:35:1: error: [GHC-83865]
+    • Couldn't match type ‘IO b0’ with ‘Int’
+      Expected: Count
+        Actual: IO b0
+    • In a stmt of a 'do' block: curly'b1 <- val x
+      In the expression:
+        do curly'b1 <- val x
+           let a = curly'b1 + 1
+           a
+      In an equation for ‘plain’:
+          plain x
+            = do curly'b1 <- val x
+                 let a = ...
+                 a
+   |
+35 |   let a = val(x)? + 1
+   | ^^^^^^^^^^^^^^^
+
+src/LoopEnd.curly:36:3: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘IO b0’
+      Expected: IO b0
+        Actual: Count
+    • In a stmt of a 'do' block: a
+      In the expression:
+        do curly'b1 <- val x
+           let a = curly'b1 + 1
+           a
+      In an equation for ‘plain’:
+          plain x
+            = do curly'b1 <- val x
+                 let a = ...
+                 a
+   |
+36 |   a
+   |   ^
+
+src/LoopEnd.curly:41:1: error: [GHC-83865]
+    • Couldn't match type ‘IO b1’ with ‘Int’
+      Expected: Count
+        Actual: IO b1
+    • In a stmt of a 'do' block: curly'b2 <- val n
+      In the expression:
+        do curly'b2 <- val n
+           if (curly'b2 < x) then
+               case curly'set n (n + 1) of !n -> curly'next1 n
+           else
+               n
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !n
+            -> do curly'b2 <- val n
+                  if (curly'b2 < x) then
+                      case curly'set n (n + 1) of !n -> ...
+                  else
+                      n)’
+   |
+41 |   while (val(n)? < x) {
+   | ^^^^^^^^^^^^^^
+
+src/LoopEnd.curly:42:10: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘IO b1’
+      Expected: IO b1
+        Actual: Count
+    • In the expression: curly'next1 n
+      In a case alternative: !n -> curly'next1 n
+      In the expression: case curly'set n (n + 1) of !n -> curly'next1 n
+   |
+42 |     n = n + 1
+   |          ^^^^^^^^^^^^^
+
+src/LoopEnd.curly:44:3: error: [GHC-83865]
+    • Couldn't match expected type ‘IO b1’ with actual type ‘Int’
+    • In the expression: n
+      In a stmt of a 'do' block:
+        if (curly'b2 < x) then
+            case curly'set n (n + 1) of !n -> curly'next1 n
+        else
+            n
+      In the expression:
+        do curly'b2 <- val n
+           if (curly'b2 < x) then
+               case curly'set n (n + 1) of !n -> curly'next1 n
+           else
+               n
+   |
+44 |   n
+   |   ^
+
+src/LoopEnd.curly:48:1: error: [GHC-83865]
+    • Couldn't match type ‘IO b3’ with ‘Int’
+      Expected: Count
+        Actual: IO b3
+    • In a stmt of a 'do' block: curly'b3 <- val x
+      In the expression:
+        do curly'b3 <- val x
+           if (curly'b3 > 0) then 1 else 0
+      In an equation for ‘chosen’:
+          chosen x
+            = (do curly'b3 <- val x
+                  if (curly'b3 > 0) then 1 else 0)
+   |
+48 |   if (val(x)? > 0) {
+   | ^^^^^^^^^^^
+
+src/LoopEnd.curly:57:2: error: [GHC-83865]
+    • Couldn't match type ‘IO b2’ with ‘Int’
+      Expected: Count
+        Actual: IO b2
+    • In a stmt of a 'do' block: curly'b4 <- val i
+      In the expression:
+        do curly'b4 <- val i
+           case curly'set n (n + curly'b4) of !n -> curly'next1 n
+      In the second argument of ‘curly'var’, namely
+        ‘(\ !n
+            -> do curly'b4 <- val i
+                  case curly'set n (n + curly'b4) of !n -> curly'next1 n)’
+   |
+57 |     n = n + val(i)?
+   |  ^^^^^^^^^^^^^^^^
+
+src/LoopEnd.curly:57:10: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘IO b2’
+      Expected: IO b2
+        Actual: Count
+    • In the expression: curly'next1 n
+      In a case alternative: !n -> curly'next1 n
+      In a stmt of a 'do' block:
+        case curly'set n (n + curly'b4) of !n -> curly'next1 n
+   |
+57 |     n = n + val(i)?
+   |          ^^^^^^^^^^^^^
+

@@ -1,0 +1,1 @@
+src/LoopWarn.curly:10:7-10:16... warning -Woverlapping-patterns | Pattern match is redundant

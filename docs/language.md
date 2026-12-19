@@ -628,7 +628,16 @@ and `?` uses a result inside a larger expression.
   local `fn` start anew: a `?` in them runs when they run.
 - The function has to be one that can run the action: a `?` makes its block a
   `do` block of the kind of the action. In a function that is not an action
-  GHC reports the type, and `curly diag` says which `?` it is about.
+  GHC reports the type, and `curly diag` says which `?` it is about. Where
+  the declared result of a `fn` says so by itself, curly reports the `?`
+  before GHC sees the file (`syntax/bind-mark-pure`): the result is `()` or
+  one of `Int`, `Integer`, `Word`, `Double`, `Float`, `Bool`, `Char` and
+  `Ordering`, written as that one word, and the file neither defines or
+  imports a type of that name nor imports `Prelude`. Every other result
+  type, a synonym such as `type Parser = StateT<…>` among them, can be an
+  action and is left to GHC, and so is a function without a declared
+  result. The rule looks at the statements of the function itself: a block
+  of its own, a lambda and a local `fn` in it start anew.
 
 | Where the `?` stands | Its action runs |
 |---|---|
@@ -770,7 +779,26 @@ describe m = case m of
   which GHC rejects, and `curly diag` says why (`hint/trailing-return`).
   Leaving the function from a loop is what `for` is for.
 - `return`, `break` and `continue` are statements of a block, or a branch of
-  an `if` or `match` that is a statement or the right side of a `let`.
+  an `if` or `match` that is a statement or the right side of a `let`. They
+  give no value, so `continue` anywhere else in the body of a loop, as a
+  branch of an `if` inside a call or on the right side of an assignment, is
+  an error (`syntax/misplaced-jump`). `break` is also a function of the
+  Prelude, `break(p, xs)`, and stays that function wherever it is applied or
+  passed on, inside a loop too; alone as a branch that is a value, as the
+  right side of an assignment or a `var`, as the value of a `yield` or as
+  the body of a lambda it is reported like `continue`. A file that defines
+  or imports a name `continue` or `break` uses that name. Outside of a loop
+  both words are ordinary names.
+- A branch that leaves and a branch that goes on can end with actions of
+  different types where statements follow the `if` or `match`: the value of
+  a branch that goes on is dropped. GHC's `-Wunused-do-bind` asks for
+  `let _ <- e` where such a branch ends with an action that gives something
+  other than `()`. A branch that ends with a call of a function that never
+  comes back needs none: `throwIO`, `throw`, `throwM`, `throwError`,
+  `throwSTM`, `throwE`, `ioError`, `error`, `errorWithoutStackTrace`,
+  `exitWith`, `exitFailure`, `exitSuccess`, `die` and `fail`, under any
+  qualifier, so `if (ok) { return pure(v) } else { throwIO(e) }` in front of
+  other statements compiles without a warning.
 - A `match`, or an `if` with its `else`, that is the whole body of a function
   is a statement as well, as `describe` shows: `fn f(x) = match (x) { … }` is
   the same function as `fn f(x) { match (x) { … } }`, and its branches can
@@ -1193,7 +1221,10 @@ runs xs limit =
   last statement of a block and a branch of an `if` or a `match` that is a
   statement, also where that `match` is the whole body of a function. To use
   the list of a loop in such a branch, put the loop in parentheses or give it
-  a name with `let`.
+  a name with `let`. A function with a result that ends with a loop of
+  either kind as a statement has no value to give: GHC reports the type at
+  the `}` of the loop, or at a `break` in it, and `curly diag` says that the
+  result goes behind the loop (`hint/loop-end`).
 - `yield e` belongs to the nearest loop around it that gives a list. Between
   the two there can be loops that are statements, as the `while` of `runs`
   shows, and the branches of `if`, `match` and `let … else`. A lambda, a
@@ -1213,6 +1244,13 @@ runs xs limit =
   `C.yield(x)`. `yield e` where no loop takes the value is an error that says
   so (`syntax/yield-outside-loop`), and so is `yield()`, which yields nothing
   (`syntax/yield-unit`): the unit value is `yield (())`.
+- The value begins directly behind the word. `yield -x` yields the negated
+  `x`, as `return -x` returns it; with a space on both sides, `yield - x`,
+  the `-` is the operator between two names, as it is in `a - x`, and a file
+  with a variable named `yield` can mean that. Where the file has no such
+  name, an operator behind a `yield` that starts a statement of the loop is
+  an error (`syntax/yield-operator`) that asks for `yield -x` or
+  `yield (-x)`.
 - Whether the loop is an action is read from its body. If a statement of the
   body is an expression or a `let p <- e`, or has a `?` in it, the loop runs
   these actions and is an action that gives the list: `let ys <- for …`, or a function of type
@@ -1239,11 +1277,16 @@ runs xs limit =
   the beginning of an endless one. The values themselves are not evaluated by
   the loop.
 
-A [list comprehension](#conditions) says the same as a loop whose body is one
-`yield`, `[x * x | let x <- xs, x > 0]`, and is the better choice there (the
-lint rule `loop-as-comprehension` says so): it is shorter, and it gives its
-elements as they are asked for. The loop is for a body with statements: with
-several values in a turn, variables, `break`, or actions.
+A [list comprehension](#conditions) says the same as a loop over lists whose
+body is one `yield`, `[x * x | let x <- xs, x > 0]`, and is the better choice
+there: it is shorter, and it gives its elements as they are asked for. It
+takes its elements from lists only, while a `for` runs over any `Foldable`,
+a `Set` or a `Maybe` as well, so the lint rule `loop-as-comprehension` says
+so only where every source of the loop is a list by its looks: a list
+literal, a range, a comprehension, a string, a value annotated with a list
+type, or a name that the function declares with one, `xs: [Int]`. The loop
+is for a body with statements: with several values in a turn, variables,
+`break`, or actions.
 
 ## Pattern matching
 
@@ -1828,7 +1871,9 @@ fn check(x: Int): String =
 
 - An opening bracket at the start of a line does not continue the line
   before: the `(` of a call and the `{` of a body stay on its line
-  (`syntax/brace-on-new-line`, lint rule `newline-open-paren`).
+  (`syntax/brace-on-new-line`, lint rule `newline-open-paren`). That holds
+  for the block of a `try`: a `try` alone at the end of a line is the name,
+  and the message says to write `try {`.
 - `- b` at the start of a line continues a subtraction, `-b` is a new
   statement (lint rule `newline-prefix-operator`).
 - `i++` at the end of a line is the one case of an operator there that ends

@@ -1,0 +1,8 @@
+[1 of 1] Compiling LoopWarn         ( gen/LoopWarn.hs, nothing )
+src/LoopWarn.curly:10:7: warning: [GHC-53633] [-Woverlapping-patterns]
+    Pattern match is redundant
+    In a case alternative: True -> ...
+   |
+10 |       True -> {
+   |       ^^^^^^^^^...
+

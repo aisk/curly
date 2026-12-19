@@ -19,11 +19,15 @@ src/Marks.curly:23:11: error:
         Actual: Maybe<String>
     • In a stmt of a 'do' block: x <- lookup s [("a", "b")]
 
-src/Marks.curly:27:25: error:
-    • Couldn't match expected type ‘Int’ with actual type ‘IO<b0>’
+src/Marks.curly:27:27: error:
+    • Couldn't match type ‘IO<b0>’ with ‘Int’
+      Expected: Size
+        Actual: IO<b0>
 
-src/Marks.curly:27:36: error:
-    • Couldn't match expected type ‘IO<b0>’ with actual type ‘Int’
+src/Marks.curly:27:38: error:
+    • Couldn't match type ‘Int’ with ‘IO<b0>’
+      Expected: IO<b0>
+        Actual: Size
     • In the second argument of ‘(+)’, namely ‘x’
 
 src/Marks.curly:30:12: error:

@@ -1,0 +1,33 @@
+export module LoopWarn
+
+import Control.Exception { ErrorCall(..), throwIO }
+
+fn picked(xs: [Int]): [Int] {
+  let ys = for (let x <- xs) {
+    match (x > 2) {
+      True -> { yield x }
+      False -> { continue }
+      True -> {
+        yield 0
+        break
+      }
+    }
+  }
+  ys
+}
+
+fn checked(c: Bool): IO<Int> {
+  if (c) { return pure(1) } else { throwIO(ErrorCall("no")) }
+  putStrLn("after")
+  pure(2)
+}
+
+fn sorted(x: Int): IO<Int> {
+  match (x) {
+    0 -> { return pure(1) }
+    1 -> { throwIO(ErrorCall("no")) }
+    _ -> { putStrLn("other") }
+  }
+  putStrLn("after")
+  pure(2)
+}

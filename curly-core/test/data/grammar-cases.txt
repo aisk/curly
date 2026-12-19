@@ -446,7 +446,7 @@ ok E g ( for ( let x <- xs ) { h ( x ) } )                      // a loop that y
 no E g ( for ( let x <- xs ) { } )                              // the body of a loop
 ok D fn f ( xs ) = for ( let x <- xs ) { for ( let y <- x ) { if ( y ) { yield y } else { yield 0 } } }
 ok D fn f ( xs ) = for ( let x <- xs ) { match ( x ) { A -> yield 1 ; _ -> { } } }
-ok D fn f ( xs ) = for ( let x <- xs ) { yield ( x , 1 ) ; yield - x ; yield [ x ] ; yield ( ( ) ) }
+ok D fn f ( xs ) = for ( let x <- xs ) { yield ( x , 1 ) ; yield -x ; yield [ x ] ; yield ( ( ) ) }
 ok D fn f ( xs ) = for ( let x <- xs ) { if ( x ) { return [ ] } ; if ( x ) { break } ; yield x }
 ok D fn f ( xs ) { for ( let x <- xs ) { yield ( x ) } ; yield ( xs ) }   // a function called `yield`
 ok D fn f ( xs ) = for ( let x <- xs ) { `yield` ( x ) }
@@ -454,6 +454,8 @@ ok D fn yield ( x ) = x
 no D fn f ( xs ) { for ( let x <- xs ) { yield x } ; g ( xs ) }   // the loop is a statement
 no D fn f ( xs ) { yield xs }
 no D fn f ( xs ) = for ( let x <- xs ) { yield ( ) }
+no D fn f ( xs ) = for ( let x <- xs ) { yield - x }          // an operator behind the word: `yield -x`
+ok D fn f ( yield , xs ) = for ( let x <- xs ) { yield - x ; yield x }   // a name of the file
 no D fn f ( xs ) = for ( let x <- xs ) { g ( y => { yield y } ) }
 no D fn f ( xs ) = for ( let x <- xs ) { g ( x ) { yield x } }
 no D fn f ( xs ) = for ( let x <- xs ) { fn h ( y ) { yield y } ; yield h }

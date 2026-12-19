@@ -1,0 +1,22 @@
+src/LoopEnd.curly:10:3-10:5 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘()’
+    hint/loop-end: the block ends with this `for`, and a loop that is a statement gives no value: it is run for what it does. Add the result of the block after the loop.
+src/LoopEnd.curly:18:3-18:13 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘f0 ()’
+    hint/loop-end: the block ends with this `while`, and a loop that is a statement gives no value: it is run for what it does. Add the result of the block after the loop.
+src/LoopEnd.curly:24:3-24:13 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘f1 ()’
+    hint/loop-end: the block ends with this `for`, and a loop that is a statement gives no value: it is run for what it does. Add the result of the block after the loop.
+src/LoopEnd.curly:29:18-29:20 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘()’
+    hint/loop-end: the block ends with this `for`, and a loop that is a statement gives no value: it is run for what it does. Add the result of the block after the loop.
+src/LoopEnd.curly:31:3-31:5 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘()’
+    hint/loop-end: the block ends with this `for`, and a loop that is a statement gives no value: it is run for what it does. Add the result of the block after the loop.
+src/LoopEnd.curly:35:1-35:16 error GHC-83865 | • Couldn't match type ‘IO b0’ with ‘Int’
+    hint/pure-block: `val(x)?` takes the result of an action, which makes the code around it an action; the type `Count` expected here is not one. A function that is not an action cannot run one: give it the type of an action, or let the caller run `val(x)` and pass the result.
+src/LoopEnd.curly:36:3-36:4 error GHC-83865 | • Couldn't match type ‘Int’ with ‘IO b0’
+src/LoopEnd.curly:41:1-41:15 error GHC-83865 | • Couldn't match type ‘IO b1’ with ‘Int’
+    hint/pure-block: `val(n)?` takes the result of an action, which makes the code around it an action; the type `Count` expected here is not one. A function that is not an action cannot run one: give it the type of an action, or let the caller run `val(n)` and pass the result.
+src/LoopEnd.curly:42:10-42:23 error GHC-83865 | • Couldn't match type ‘Int’ with ‘IO b1’
+src/LoopEnd.curly:44:3-44:4 error GHC-83865 | • Couldn't match expected type ‘IO b1’ with actual type ‘Int’
+src/LoopEnd.curly:48:1-48:12 error GHC-83865 | • Couldn't match type ‘IO b3’ with ‘Int’
+    hint/pure-block: `val(x)?` takes the result of an action, which makes the code around it an action; the type `Count` expected here is not one. A function that is not an action cannot run one: give it the type of an action, or let the caller run `val(x)` and pass the result.
+src/LoopEnd.curly:57:2-57:18 error GHC-83865 | • Couldn't match type ‘IO b2’ with ‘Int’
+    hint/pure-block: `val(i)?` takes the result of an action, which makes the code around it an action; the type `Count` expected here is not one. A function that is not an action cannot run one: give it the type of an action, or let the caller run `val(i)` and pass the result.
+src/LoopEnd.curly:57:10-57:23 error GHC-83865 | • Couldn't match type ‘Int’ with ‘IO b2’

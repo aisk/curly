@@ -91,8 +91,8 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
   if (s > 3) then     pure "big" else do { curly'for
                 [1, 2, 3] (\i curly'next1 ->
     if (i == 3) then Curly.pure () else do { _ <-
-    modify (\x -> x + i); curly'next1 }) (Curly.pure ());
-
+    modify (\x -> x + i); curly'next1 })
+ (Curly.pure ());
   put 99;
   pure "small" } }
 ); guess :: Int;
@@ -130,8 +130,8 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
     case  (withdraw bank  who  n) of {
       Left e  -> putStrLn("failed: " ++ show e);
       Right b  -> putStrLn("left: " ++ show(total b))
-    }; curly'next1 }) (Curly.pure ());
-
+    }; curly'next1 })
+ (Curly.pure ());
   print(collatz 27);
   print(find2 [2, 3, 5]  [4, 6, 8]  11);
   print(sumPoints [Point 1  2 , Point 3  4 ]);
@@ -150,11 +150,11 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
     if (x == 2) then curly'next1 else do { curly'for
                   "ab" (\y curly'next3 ->
       if (y == 'b') then Curly.pure () else do { _ <-
-      print (x, y); curly'next3 }) (Curly.pure ());
-
+      print (x, y); curly'next3 })
+   (Curly.pure ());
     if (x == 3) then Curly.pure () else do { _ <-
-    pure x; curly'next1 } }) (Curly.pure ());
-
+    pure x; curly'next1 } })
+ (Curly.pure ());
   if (a > 100) then do { putStrLn "never" } else Curly.pure (); case
           0 of { !i -> curly'while (\curly'next1 -> curly'var i (\ !i -> if
         (i < 3) then do {

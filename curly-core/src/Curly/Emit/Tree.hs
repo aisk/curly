@@ -21,6 +21,7 @@ module Curly.Emit.Tree
   , emitExpr
   ) where
 
+import Control.Applicative ((<|>))
 import Control.Monad (forM_, unless, void, when)
 import qualified Data.IntMap.Strict as IM
 import Data.Maybe (isJust, listToMaybe, mapMaybe)
@@ -708,7 +709,7 @@ block n = local ownStatements $ do
 -- The statements of a function, a lambda or a block of its own: no loop and
 -- no `try` of the outside is around them.
 ownStatements :: EmitEnv -> EmitEnv
-ownStatements env = env { envBreak = Nothing, envContinue = Nothing, envAcc = Nothing, envRegion = 0, envProtected = False }
+ownStatements env = env { envBreak = Nothing, envContinue = Nothing, envAcc = Nothing, envJumpAt = Nothing, envRegion = 0, envProtected = False }
 
 -- The statements of a @do@ block; adjacent definitions form one group.
 groups :: [Node] -> [E ()]
@@ -882,8 +883,13 @@ chain end ss = case break (not . isPlain) ss of
   (plain, []) -> case end of
     Result | null plain -> pureUnit
            | otherwise -> afterWith (init plain) (statementMarks (last plain)) (statement (last plain))
+    -- A branch that ends with `throwIO(e)` is followed by the rest of the
+    -- block like every other, and GHC would report the result of the call,
+    -- which is of any type, as one that is dropped; in the `if` or the
+    -- `match` as the source has it, that type is the one of the other
+    -- branches.
     Then _ quiet j
-      | quiet, not (null plain), l <- last plain, isExprKind (nodeKind l) ->
+      | not (null plain), l <- last plain, isExprKind (nodeKind l), quiet || neverComesBack l ->
           braces (groups (init plain) ++ [flat (marksOf l) (trail "_ <-" >> expr l), jumpCode j])
       | otherwise -> after plain (jumpCode j)
     Value _ strict f
@@ -916,7 +922,7 @@ special' end s rest = case nodeKind s of
   KEVar -> do
     dropTokens s
     target <- asks (if jumpName s == Just "break" then envBreak else envContinue)
-    mapM_ jumpCode target
+    local (\env -> env { envJumpAt = tokenPos <$> firstToken s }) (mapM_ jumpCode target)
   KSVar | Just l <- collected s, effects [l] /= mempty -> valueOf end s rest
   KSVar -> do
     dropTokens s
@@ -1210,7 +1216,7 @@ tryStatement end taking t
       needHelper "pure"
       let depth = envDepth outside
           -- written inside the region, for the outside of it
-          out code = trail "Curly.pure" >> parens (local (\env -> outside { envDepth = envDepth env, envMarks = envMarks env, envGuards = envGuards env }) code)
+          out code = trail "Curly.pure" >> parens (local (\env -> outside { envDepth = envDepth env, envMarks = envMarks env, envGuards = envGuards env, envJumpAt = envJumpAt env }) code)
           wrap j = Jump (out (jumpCode j)) (jumpLive j)
           value = "curly'v" <> T.pack (show depth)
           bindTo name k x = trail ("do { " <> name <> " <-") >> x >> trail ";" >> out (k (trail name)) >> trail "}"
@@ -1294,7 +1300,16 @@ loop :: End -> Node -> [Node] -> E ()
 loop end0 s rest = do
   vars <- S.toList <$> assignedIn s
   withRest end0 s rest (not (efBreaks (effects (loopStatements s)))) $ \end ->
-    loopTo vars (case end of { Then _ _ j -> j; Value j _ f -> Jump (f pureUnit) (jumpLive j); Result -> Jump pureUnit S.empty }) s
+    loopTo vars (case end of { Then _ _ j -> j; Value j _ f -> Jump (f pureUnit) (jumpLive j); Result -> Jump noValue S.empty }) s
+  where
+    -- A loop that is the last statement gives nothing.  The unit stands where
+    -- the loop ends, and at a `break` where the `break` is: there GHC reports
+    -- a function that has to give a value.
+    noValue = do
+      jump <- asks envJumpAt
+      case jump <|> (tokenPos <$> lastToken s) of
+        Just at -> needHelper "pure" >> anchoredAt at "Curly.pure" >> anchoredAt at "()"
+        Nothing -> pureUnit
 
 loopStatements :: Node -> [Node]
 loopStatements s = concat [blockStatements b | b <- drop 1 (childNodes s)]
@@ -1318,8 +1333,12 @@ collect to c = forM_ (take 1 (childNodes c)) $ \s -> do
   -- the variables of the statements around it that the loop assigns to
   let outer = efAssigns (effects [c])
       acc = "curly'acc" <> T.pack (show number)
-      -- every part of it stands where the `for` is
-      here text = mapM_ (\t -> anchoredAt (tokenPos t) text) (take 1 (childTokens s))
+      -- every part of it stands where the `for` is; at a `break` it stands
+      -- where the `break` is, which is inside the statement that is being
+      -- written (the span of an alternative must not end in front of it)
+      here text = do
+        jump <- asks envJumpAt
+        mapM_ (\t -> anchoredAt (maybe (tokenPos t) id jump) text) (take 1 (childTokens s))
       list = here "curly'collect" >> here acc
       exit = case to of
         Just (live, k) -> Jump (k list) (S.insert acc live)
@@ -1327,7 +1346,7 @@ collect to c = forM_ (take 1 (childNodes c)) $ \s -> do
                 | otherwise -> Jump list (S.singleton acc)
   needHelper "collect"
   trail "case [] of {" >> bang >> trail acc >> trail "->"
-  local (\env -> env { envAcc = Just acc }) $
+  local (\env -> env { envAcc = Just acc, envJumpAt = Nothing }) $
     loopTo (S.toList (S.insert acc outer)) exit s
   trail "}"
 

@@ -10,7 +10,7 @@ src/Marks.curly:22:12-22:18 error | • Couldn't match type ‘Maybe’ with ‘
     hint/bind-mark-monad: `find(s)` is a value of type `Maybe<User>`, and the block is an action of another kind (`IO<User>` is expected here). `?` takes the result of an action of the block's own kind; it does not look into a `Maybe` and leave the function. Take the value apart with `match`. `find(s)?.name` is no optional chaining either.
 src/Marks.curly:23:11-23:33 error | • Couldn't match type ‘Maybe’ with ‘IO’
     hint/bind-mark-monad: `lookup(s, [("a", "b")])` is a value of type `Maybe<String>`, and the block is an action of another kind (`IO<String>` is expected here). `?` takes the result of an action of the block's own kind; it does not look into a `Maybe` and leave the function. Take the value apart with `match`.
-src/Marks.curly:27:25-27:38 error | • Couldn't match expected type ‘Int’ with actual type ‘IO b0’
-    hint/pure-block: `count()?` takes the result of an action, which makes the code around it an action; the type `Int` expected here is not one. A function that is not an action cannot run one: give it the type of an action, or let the caller run `count()` and pass the result.
-src/Marks.curly:27:36-27:37 error | • Couldn't match expected type ‘IO b0’ with actual type ‘Int’
+src/Marks.curly:27:27-27:40 error | • Couldn't match type ‘IO b0’ with ‘Int’
+    hint/pure-block: `count()?` takes the result of an action, which makes the code around it an action; the type `Size` expected here is not one. A function that is not an action cannot run one: give it the type of an action, or let the caller run `count()` and pass the result.
+src/Marks.curly:27:38-27:39 error | • Couldn't match type ‘Int’ with ‘IO b0’
 src/Marks.curly:30:12-30:20 error | • Couldn't match type ‘Int’ with ‘[Char]’

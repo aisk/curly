@@ -950,6 +950,12 @@ write. curly cannot recognise every such place, though: where an operator of
 a library looks at its right side only sometimes, a `?` on that side runs
 all the same.
 
+A `?` also needs a function that is an action around it. In a function
+whose declared result is a plain value, such as `Int` or `Bool`, curly
+reports the `?` itself and says what to do: give the function the type of an
+action, `IO<Int>`, or let the caller run the action and pass the result. For
+other result types GHC reports the type, and `curly diag` names the `?`.
+
 > *In Haskell:* `f(g()?)` as a statement is `do { x <- g; f x }`, with a name
 > the translator makes up.
 
@@ -1265,6 +1271,12 @@ generators.
 
 `continue` goes on with the next element, `break` ends the loop, and `return`
 leaves the function. `firstLong` does that, and it is a pure function.
+
+The three are statements and give no value, and neither does the loop: it
+is run for what it does. A function with a result therefore does not end
+with a loop. The result stands behind it, as the `Nothing` of `firstLong`
+does; where it is missing, GHC reports the type at the `}` of the loop and
+`curly diag` says that the result goes behind the loop.
 
 A loop with two generators, like the last one, is still one loop. `break`
 ends all of it, not only the inner turns. Where `break` should leave the

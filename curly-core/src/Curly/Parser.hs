@@ -439,10 +439,12 @@ pTopItem st = do
         ("`" <> tokText t <> "` cannot be preceded by a line break: put it on the same line as `import M`")
       pure st
     TkOpenBrace | tokFirstOnLine t -> do
+      behindTry <- afterTry
       if isSym "-" t1 && not (tokWsBefore t1)
         then syntaxErrorAt "syntax/haskell-syntax" (spanUnion (tokSpan t) (tokSpan t1)) haskellComment
         else syntaxError "syntax/brace-on-new-line"
-               "`{` cannot start a new line: the `{` of a list or a body must be on the same line as what precedes it"
+               (if behindTry then tryBraceOnNewLine
+                else "`{` cannot start a new line: the `{` of a list or a body must be on the same line as what precedes it")
       pure st
     _ -> do
       handled <- pCommonDecl AtTop m mods
@@ -1417,8 +1419,10 @@ stmtItem :: BlockCtx -> (Int, StmtTag) -> P (Int, StmtTag)
 stmtItem ctx (i, prevTag) = do
   t <- cur
   before <- prevToken
-  when (isK TkOpenBrace t && tokFirstOnLine t && prevTag == StExpr && maybe False tokAuto before) $
-    syntaxError "syntax/brace-on-new-line"
+  behindTry <- afterTry
+  when (isK TkOpenBrace t && tokFirstOnLine t && maybe False tokAuto before) $
+    if behindTry then syntaxError "syntax/brace-on-new-line" tryBraceOnNewLine
+    else when (prevTag == StExpr) $ syntaxError "syntax/brace-on-new-line"
       "a `{` at the start of a line does not become the trailing block of the call on the previous line: move the `{` up to the previous line; if a standalone block is really intended, put an explicit `;` between the two"
   -- a clause of the `try` that ends the statement before
   previous <- lastNodeBefore
@@ -1691,6 +1695,8 @@ checkAfterExpr = do
       | isEscapedName t, startsOperand t1 || isK TkOpenParen t1 -> syntaxError "syntax/backtick-infix"
           ("a function is not used between its arguments: write `" <> backtickBody t <> "(a, b)`; backticks only escape a name that is a keyword")
       | lineStartInBrackets, isClause t t1, maybe False (endsWithTry True) previous -> clauseOnNewLine t
+      | isK TkOpenBrace t, lineStartInBrackets, maybe False (isCtxKw "try") before ->
+          syntaxError "syntax/brace-on-new-line" tryBraceOnNewLine
       | (isK TkOpenParen t || isK TkOpenBrace t) && lineStartInBrackets ->
           syntaxError "syntax/missing-comma-or-operator"
             "a comma or operator is missing here: an opening bracket at the start of a line is not a call or trailing block of the previous line"
@@ -1851,6 +1857,18 @@ pTry = node KETry $ do
     body what = do
       b <- cur
       if opensHere TkOpenBrace b then pBlock BlockPlain else unexpected ("`{`: " <> what)
+
+-- Is the last word in front of the cursor a @try@ at the end of its line?
+-- Then a @{@ that begins the next line was meant as its block.
+afterTry :: P Bool
+afterTry = do
+  before <- tokensBefore 2
+  pure (case filter (not . tokAuto) before of
+    w : _ -> isCtxKw "try" w
+    [] -> False)
+
+tryBraceOnNewLine :: Text
+tryBraceOnNewLine = "the block of a `try` begins on the line of the `try`: write `try {`; a `try` alone at the end of a line is a name"
 
 -- A clause of a @try@ at the start of a line, where it is no part of the
 -- @try@ in front of it.

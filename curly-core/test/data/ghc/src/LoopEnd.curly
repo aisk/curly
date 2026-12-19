@@ -1,0 +1,60 @@
+export module LoopEnd
+
+type Count = Int
+
+fn val(n: Int): IO<Count> = pure(n)
+
+fn firstBig(xs: [Int]): IO<Int> {
+  for (let x <- xs) {
+    if (x > 1) { return pure(x) }
+  }
+}
+
+fn countdown(x: Int): Int {
+  var n = x
+  while (n > 0) {
+    n = n - 1
+    if (n == 3) { return n }
+  }
+}
+
+fn search(xs: [Int]): Int {
+  for (let x <- xs) {
+    if (x > 1) { return x }
+  }
+}
+
+fn stops(xs: [Int]): IO<Int> {
+  for (let x <- xs) {
+    if (x > 1) { break }
+    print(x)
+  }
+}
+
+fn plain(x: Int): Count {
+  let a = val(x)? + 1
+  a
+}
+
+fn turns(x: Int): Count {
+  var n = 0
+  while (val(n)? < x) {
+    n = n + 1
+  }
+  n
+}
+
+fn chosen(x: Int): Count {
+  if (val(x)? > 0) {
+    return 1
+  }
+  0
+}
+
+fn summed(xs: [Int]): Count {
+  var n = 0
+  for (let i <- xs) {
+    n = n + val(i)?
+  }
+  n
+}

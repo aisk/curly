@@ -371,7 +371,7 @@ instance Describe Op where {
   print(map(clamp 0  10)  [-5, 5, 13, 50]);
   print(total [Add 3 , Skip, Add(-7), Reset, Skip, Double, Add 4 ]);
   print(same True  4); curly'for
-                 [Add 1 , Skip, Reset, Double] (\{-# COLUMN 12 #-}op curly'next1 -> do { _ <-            report op; curly'next1 }) (Curly.pure ());
+                 [Add 1 , Skip, Reset, Double] (\{-# COLUMN 12 #-}op curly'next1 -> do { _ <-            report op; curly'next1 }) ({-# COLUMN 62 #-}Curly.pure{-# COLUMN 62 #-}());
   print(map (\{-# COLUMN 13 #-}op -> step op  40)  [Add 2 , Add 200 , Add 60 , Skip, Reset, Double]);
   print(step Double  3);
   print(map sign  [0, -4, 1, 2, 7]);

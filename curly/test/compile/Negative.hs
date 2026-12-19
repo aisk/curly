@@ -140,6 +140,11 @@ negativeCases =
       "    pure(\"the clause for Other\")" "    say(\"the clause for Other\")" 4
   , Negative "n57" "a block whose value is of another type than that of the `try`" "Tries"
       "      _ -> pure(\"no exception\")" "      _ -> pure(n)" 16
+  , Negative "n58" "a loop as the last statement of a function that gives a value: the `}` of the loop" "Leaves"
+      "fn each(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    if (x > 2) { break }\n    putStrLn(\"  turn \" ++ show(x))\n  }"
+      "fn each(xs: [Int]): IO<Int> {\n  for (let x <- xs) {\n    putStrLn(\"  turn \" ++ show(x))\n  }" 89
+  , Negative "n59" "the same with a `break` in the loop: the `break`" "Leaves"
+      "IO<()> {\n  for (let x <- xs) {\n    if (x > 2) { break }" "IO<Int> {\n  for (let x <- xs) {\n    if (x > 2) { break }" 49
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

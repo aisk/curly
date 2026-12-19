@@ -71,6 +71,10 @@ data EmitEnv = EmitEnv
     -- ^ in the body of a loop: what @break@ and @continue@ do
   , envAcc      :: Maybe Text
     -- ^ in the body of a collecting loop: the name of the list so far
+  , envJumpAt   :: Maybe (Int, Int)
+    -- ^ while the code of a @break@ or a @continue@ is written: where the
+    -- word stands.  What the jump synthesizes is written there, and not at a
+    -- place in front of the statement.
   , envRegion   :: !Int
     -- ^ how many @try@ the statements that are being written stand in, up to
     -- the function: what leaves them goes through that many

@@ -192,3 +192,12 @@ fn t() { let ys <- for (let x <- xs) { let v <- try { f(x) } catch (_: IOExcepti
 fn t() { try { f(x) } catch (e: IOException) { g(e); throwIO(e) }; k }
 fn t() { try { f(x) } catch (Boom(k)) { for (let Just(y) <- k) { try { f(y) } catch (Boom(j)) { g(j) }; h(y) } } }
 fn t() { try(f(x)); try { f(x) }; catch(f(x)) { e => g(e) }; finally(f(x)) { g(x) } }
+fn t() { if (c) { return pure(1) } else { throwIO(e) }; g(x); pure(2) }
+fn t() { match (x) { 0 -> { return pure(1) }; 1 -> { g(x); E.throwIO(e) }; _ -> { h(x) } }; k }
+fn t() { if (c) { return pure(1) } else { pure(2) }; g(x); if (d) { return pure(3) } else { raise(e) }; k }
+fn t() { for (let x <- xs) { if (c) { continue } else { fail("no") }; g(x) }; k }
+fn t(): [Int] { let ys = for (let x <- xs) { match (x) { 0 -> { yield x }; _ -> { yield 1; break } } }; ys }
+fn t() { for (let x <- xs) { let v = match (x) { 0 -> continue; 1 -> break; _ -> x }; g(v) } }
+fn t() { for (let x <- xs) { let (a, b) = break(p, x); uncurry(break)(q); g(a, b) } }
+fn t(xs) { for (let x <- xs) { if (x > 1) { break }; print(x) } }
+fn t(x) { var n = x; while (n > 0) { n = n - 1; if (n == 3) { return n } } }

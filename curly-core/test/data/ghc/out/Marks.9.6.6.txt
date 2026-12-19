@@ -51,7 +51,7 @@ src/Marks.curly:21:9: error: [GHC-83865]
         do curly'b2 <- parseInt s
            print (curly'b2 + 1)
            curly'b3 <- find s
-           putStrLn curly'b3.name
+           putStrLn (curly'b3).name
            ....
       In an equation for ‘other’:
           other s
@@ -72,7 +72,7 @@ src/Marks.curly:22:12: error: [GHC-83865]
         do curly'b2 <- parseInt s
            print (curly'b2 + 1)
            curly'b3 <- find s
-           putStrLn curly'b3.name
+           putStrLn (curly'b3).name
            ....
       In an equation for ‘other’:
           other s
@@ -93,7 +93,7 @@ src/Marks.curly:23:11: error: [GHC-83865]
         do curly'b2 <- parseInt s
            print (curly'b2 + 1)
            curly'b3 <- find s
-           putStrLn curly'b3.name
+           putStrLn (curly'b3).name
            ....
       In an equation for ‘other’:
           other s
@@ -105,8 +105,10 @@ src/Marks.curly:23:11: error: [GHC-83865]
 23 |   let x = lookup(s, [("a", "b")])?
    |           ^^^^^^^^^^^^^^^^^^^^^^
 
-src/Marks.curly:27:25: error: [GHC-83865]
-    • Couldn't match expected type ‘Int’ with actual type ‘IO b0’
+src/Marks.curly:27:27: error: [GHC-83865]
+    • Couldn't match type ‘IO b0’ with ‘Int’
+      Expected: Size
+        Actual: IO b0
     • In a stmt of a 'do' block: curly'b4 <- count
       In the expression:
         do curly'b4 <- count
@@ -116,19 +118,21 @@ src/Marks.curly:27:25: error: [GHC-83865]
             = do curly'b4 <- count
                  curly'b4 + x
    |
-27 | fn plain(x: Int): Int = count()? + x
-   |                         ^^^^^^^^^^^^^
+27 | fn plain(x: Size): Size = count()? + x
+   |                           ^^^^^^^^^^^^^
 
-src/Marks.curly:27:36: error: [GHC-83865]
-    • Couldn't match expected type ‘IO b0’ with actual type ‘Int’
+src/Marks.curly:27:38: error: [GHC-83865]
+    • Couldn't match type ‘Int’ with ‘IO b0’
+      Expected: IO b0
+        Actual: Size
     • In the second argument of ‘(+)’, namely ‘x’
       In a stmt of a 'do' block: curly'b4 + x
       In the expression:
         do curly'b4 <- count
            curly'b4 + x
    |
-27 | fn plain(x: Int): Int = count()? + x
-   |                                    ^
+27 | fn plain(x: Size): Size = count()? + x
+   |                                      ^
 
 src/Marks.curly:30:12: error: [GHC-83865]
     • Couldn't match type ‘Int’ with ‘[Char]’

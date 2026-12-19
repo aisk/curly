@@ -123,9 +123,9 @@ data Point = Point Int  Int;
       s <- get;
   if (s > 3) then     pure "big" else do { curly'for
                 [1, 2, 3] (\{-# COLUMN 12 #-}i curly'next1 ->
-    if (i == 3) then Curly.pure () else do { _ <-
-    modify (\{-# COLUMN 12 #-}x -> x + i); curly'next1 }) (Curly.pure ());
-
+    if (i == 3) then{-# COLUMN 19 #-}Curly.pure{-# COLUMN 19 #-}() else do { _ <-
+    modify (\{-# COLUMN 12 #-}x -> x + i); curly'next1 })
+ (Curly.pure{-# COLUMN 3 #-}());
   put 99;
   pure "small" } }
 );
@@ -170,8 +170,8 @@ data Point = Point Int  Int;
     case  (withdraw bank  who  n) of {
       Left e  -> putStrLn("failed: " ++ show e);
       Right b  -> putStrLn("left: " ++ show(total b))
-    }; curly'next1 }) (Curly.pure ());
-
+    }; curly'next1 })
+ (Curly.pure{-# COLUMN 3 #-}());
   print(collatz 27);
   print(find2 [2, 3, 5]  [4, 6, 8]  11);
   print(sumPoints [Point 1  2 , Point 3  4 ]);
@@ -189,12 +189,12 @@ data Point = Point Int  Int;
                 [1, 2, 3, 4] (\{-# COLUMN 12 #-}x curly'next1 ->
     if (x == 2) then curly'next1 else do { curly'for
                   "ab" (\{-# COLUMN 14 #-}y curly'next3 ->
-      if (y == 'b') then Curly.pure () else do { _ <-
-      print (x, y); curly'next3 }) (Curly.pure ());
-
-    if (x == 3) then Curly.pure () else do { _ <-
-    pure x; curly'next1 } }) (Curly.pure ());
-
+      if (y == 'b') then{-# COLUMN 23 #-}Curly.pure{-# COLUMN 23 #-}() else do { _ <-
+      print (x, y); curly'next3 })
+   (Curly.pure{-# COLUMN 5 #-}());
+    if (x == 3) then{-# COLUMN 19 #-}Curly.pure{-# COLUMN 19 #-}() else do { _ <-
+    pure x; curly'next1 } })
+ (Curly.pure{-# COLUMN 3 #-}());
   if (a > 100) then do {{-# COLUMN 18 #-}putStrLn "never"  } else Curly.pure (); case
           0 of {{-# COLUMN 6 #-}!i -> curly'while (\curly'next1 -> curly'var i (\ !i -> if
         (i < 3) then do {

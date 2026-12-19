@@ -32,7 +32,7 @@
 -- [@L24 lowercase-type@]         @x: int@: a type variable with the name of a well-known type
 -- [@L25 literal-guard@]          @0 | 1 -> e@: a guard that is a literal
 -- [@L26 loop-without-yield@]     a loop whose list is used and whose body has no @yield@
--- [@L27 loop-as-comprehension@]  (info) a @for@ whose body is one @yield@
+-- [@L27 loop-as-comprehension@]  (info) a @for@ over a list whose body is one @yield@
 -- [@L28 bind-mark-let@]         (info) @let x = e?@, which is @let x <- e@
 -- [@L29 bind-mark-pattern@]     @let Just(x) = e?@: the pattern is not checked where the @let@ stands
 -- [@L30 show-insert-string@]   @#{name}@ with a string, a character or a call of @show@
@@ -124,7 +124,7 @@ lintRules =
   , LintRule "L24" "lowercase-type" SevWarning "x: int has a type variable, the type is Int"
   , LintRule "L25" "literal-guard" SevWarning "0 | 1 -> e has the guard 1; several patterns are 0, 1 -> e"
   , LintRule "L26" "loop-without-yield" SevWarning "a loop whose list is used yields nothing: the list is empty"
-  , LintRule "L27" "loop-as-comprehension" SevInfo "a for whose body is one yield is a list comprehension"
+  , LintRule "L27" "loop-as-comprehension" SevInfo "a for over a list whose body is one yield is a list comprehension"
   , LintRule "L28" "bind-mark-let" SevInfo "let x = e? is let x <- e"
   , LintRule "L29" "bind-mark-pattern" SevWarning "let Just(x) = e? does not stop the block when the pattern fails"
   , LintRule "L30" "show-insert-string" SevWarning "#{name} shows a string with its quotes; a string is inserted with ${name}"
@@ -349,7 +349,7 @@ localRules ctx n = case nodeKind n of
   KEOpRef -> jsOperators ctx n
   KETrailing -> punInTrailingBlock n ++ returnLast n
   KEReturn -> returnNothing n
-  KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n ++ shownNames n
+  KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n ++ shownNames n ++ loopsOverDeclaredLists n
   KEInterp -> shownStrings n
   KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n ++ markedLets n ++ clauseOnNewLine n ++ yieldBeforeReturn n
   KETry -> unreachableCatch n ++ catchAll n
@@ -357,7 +357,7 @@ localRules ctx n = case nodeKind n of
   KTVar -> lowercaseType n
   KGuardAlt -> literalGuard n
   KDeclBody -> newlineStatements n
-  KECollect -> loopWithoutYield n ++ loopAsComprehension n
+  KECollect -> loopWithoutYield n ++ loopAsComprehension (const False) n
   _ -> []
 
 -- L31: @try { … }@ and, on the next line, @catch(h) { … }@ or
@@ -479,11 +479,15 @@ yieldBeforeReturn block =
   , leavesAfter rest ]
   where statements = blockStatements block
 
--- L27: @for (quals) { yield e }@ is @[e | quals]@.
-loopAsComprehension :: Node -> [Finding]
-loopAsComprehension c =
+-- L27: @for (quals) { yield e }@ is @[e | quals]@, if what the loop goes
+-- through are lists.  A `for` takes every `Foldable` and a comprehension
+-- takes lists only, so the rule speaks where the source says that it is a
+-- list ('listSource') and is silent everywhere else: for a name without a
+-- declared type, a call, a field.
+loopAsComprehension :: (Text -> Bool) -> Node -> [Finding]
+loopAsComprehension declared c =
   [ Finding "loop-as-comprehension" (tokSpan t)
-      ("a `for` whose body is one `yield` is a list comprehension, "
+      ("a `for` over a list whose body is one `yield` is a list comprehension, "
         <> (if T.length comprehension <= 72 then "`" <> comprehension <> "`" else "`[e | let x <- xs, …]`")
         <> ": a loop is for a body with statements, and builds its whole list before it gives it")
   | [l] <- [childNodes c], nodeKind l == KEFor
@@ -493,8 +497,48 @@ loopAsComprehension c =
   , Just cond <- [firstOfKind KECond l]
     -- a comprehension runs no actions
   , not (any ((== KEBind) . nodeKind) (universe c))
+  , all (listSource declared) (generatorSources cond)
   , let comprehension = "[" <> nodeText e <> " | " <> T.intercalate ", " (map nodeText (childNodes cond)) <> "]"
   , Just t <- [firstToken c] ]
+
+-- What the generators of a condition go through.
+generatorSources :: Node -> [Node]
+generatorSources cond = [e | q <- childNodes cond, nodeKind q == KQBind, e <- take 1 (reverse (exprChildren q))]
+
+-- Is an expression a list by the way it is written?  A list in brackets, a
+-- range, a comprehension, a string, `(e : [T])`, or a name for which
+-- @declared@ holds.
+listSource :: (Text -> Bool) -> Node -> Bool
+listSource declared e0 = case nodeKind e of
+  KEList -> True
+  KERange -> True
+  KEListComp -> True
+  KELit -> any ((== TkString) . tokKind) (childTokens e)
+  KETyped -> any listType (childNodes e)
+  KEVar -> maybe False (declared . tokText) (plainVar e)
+  _ -> False
+  where e = bare e0
+
+-- `[T]` and `String`.
+listType :: Node -> Bool
+listType ty = nodeKind ty == KTList || nodeKind ty == KTCon && map tokText (nodeTokens ty) == ["String"]
+
+-- L27 for the loops of a function that go through a name the function
+-- declares as a list: a parameter, a @let@ or a @var@ with its type.  A
+-- name that the function declares a second time is left alone.
+loopsOverDeclaredLists :: Node -> [Finding]
+loopsOverDeclaredLists fn =
+  [ f
+  | c <- inside fn, nodeKind c == KECollect
+  , null (loopAsComprehension (const False) c)
+  , f <- loopAsComprehension declared c ]
+  where
+    inside n = n : concat [inside c | c <- childNodes n, nodeKind c /= KDFn]
+    binders = [(T.concat (map tokText (childTokens v)), d) | d <- inside fn, v <- childNodes d, nodeKind v == KPVar]
+    declared name = case [d | (n, d) <- binders, n == name] of
+      [d] -> nodeKind d `elem` [KParam, KDLet, KSVar]
+               && any (any listType . childNodes) [a | a <- childNodes d, nodeKind a == KTypeAnn]
+      _ -> False
 
 -- L2: a statement @let x = ident()@.
 letCallUnit :: Node -> [Finding]

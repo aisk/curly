@@ -91,6 +91,10 @@ cases =
   , only "syntax/partial-annotation" 1 4 "fn f<a>(x: a) = x\n"
   , only "syntax/newline-before-context-keyword" 2 3 "import Data.Map\n  as M\n"
   , only "syntax/brace-on-new-line" 2 3 "import Data.Map\n  { lookup }\n"
+  , among "syntax/brace-on-new-line" 3 3 "fn f() {\n  try\n  {\n    g()\n  } catch (e: T) { h() }\n}\n"
+  , among "syntax/brace-on-new-line" 3 3 "fn f() {\n  let x <- try\n  {\n    g()\n  } catch (e: T) { h() }\n  pure(x)\n}\n"
+  , only "syntax/brace-on-new-line" 2 1 "fn f() = try\n{\n  g()\n} catch (e: T) { h() }\n"
+  , only "syntax/brace-on-new-line" 3 3 "fn f() {\n  k(try\n  {\n    g()\n  } catch (e: T) { h() })\n}\n"
   , only "syntax/standalone-deriving" 1 1 "deriving instance Show<T>\n"
   , only "syntax/duplicate-definition" 3 7 "fn f() {\n  let x = 1\n  let x = 2\n  x\n}\n"
   , only "syntax/duplicate-definition" 2 10 "let (a, b) = p\nlet Just(a) = q\n"
@@ -198,6 +202,19 @@ cases =
   , only "syntax/break-outside-loop" 2 3 "fn f(x) {\n  break\n}\n"
   , only "syntax/break-outside-loop" 2 32 "fn f(x) {\n  for (let y <- x) { g(() => { continue }) }\n  y\n}\n"
   , only "syntax/break-outside-loop" 2 38 "fn f(x) {\n  for (let y <- x) { forM_(y) { z => break } }\n  y\n}\n"
+  , only "syntax/break-outside-loop" 2 33 "fn f(x) {\n  for (let y <- x) { mapM_(z => continue, y) }\n}\n"
+  , only "syntax/break-outside-loop" 2 33 "fn f(x) {\n  for (let y <- x) { mapM_(z => break, y) }\n}\n"
+  -- `break` and `continue` where a value is expected, in a loop
+  , only "syntax/misplaced-jump" 4 16 "fn f(xs) {\n  var d = 0\n  for (let x <- xs) {\n    d = if (x) continue else x\n  }\n  d\n}\n"
+  , only "syntax/misplaced-jump" 4 21 "fn f(xs) {\n  var d = 0\n  for (let x <- xs) {\n    d = if (x == 9) break else x\n  }\n  d\n}\n"
+  , only "syntax/misplaced-jump" 5 12 "fn f(xs) {\n  var d = 0\n  for (let x <- xs) {\n    d = match (x) {\n      9 -> break\n      _ -> x * 2\n    }\n  }\n  d\n}\n"
+  , only "syntax/misplaced-jump" 3 30 "fn f(xs) {\n  for (let x <- xs) {\n    var d = match (x) { 0 -> continue; _ -> x }\n    print(d)\n  }\n}\n"
+  , only "syntax/misplaced-jump" 2 55 "fn f(xs) {\n  let ys = for (let x <- xs) { yield match (x) { 0 -> continue; _ -> x } }\n  ys\n}\n"
+  , only "syntax/misplaced-jump" 2 38 "fn f(xs) {\n  let ys = for (let x <- xs) { yield break }\n  ys\n}\n"
+  , only "syntax/misplaced-jump" 4 9 "fn f(xs) {\n  var d = 0\n  while (d < 3) {\n    d = break\n  }\n  d\n}\n"
+  , only "syntax/misplaced-jump" 2 31 "fn f(xs) {\n  for (let x <- xs) { print(g(continue) + 1) }\n}\n"
+  , only "syntax/misplaced-jump" 2 45 "fn f(xs) {\n  for (let x <- xs) { print(x + (if (x > 1) break else 1)) }\n}\n"
+  , only "syntax/misplaced-jump" 2 32 "fn f(xs) {\n  for (let x <- xs) { let n = [continue, 1]; print(n) }\n}\n"
   , only "syntax/unreachable" 3 3 "fn f(x) {\n  return x\n  g(x)\n}\n"
   , only "syntax/unreachable" 3 3 "fn f(x) {\n  if (x) { return 1 } else { return 2 }\n  g(x)\n}\n"
   , only "syntax/unreachable" 3 3 "fn f(x) {\n  while (True) { g(x) }\n  g(x)\n}\n"
@@ -224,11 +241,15 @@ cases =
   , only "syntax/yield-in-function" 3 15 "fn f(xs) {\n  let ys = for (let x <- xs) {\n    let z = { yield x; 1 }\n    yield z\n  }\n  ys\n}\n"
   , only "syntax/yield-unit" 2 32 "fn f(xs) {\n  let ys = for (let x <- xs) { yield() }\n  ys\n}\n"
   , only "syntax/yield-unit" 2 32 "fn f(xs) {\n  let ys = for (let x <- xs) { yield () }\n  ys\n}\n"
-  -- `yield` on a line of its own, `yield - 1` and `yield.field` are the name: expression statements
+  -- `yield` on a line of its own and `yield.field` are the name: expression statements
   , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield\n    x\n  }\n  ys\n}\n"
-  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { yield - 1 }\n  ys\n}\n"
   , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { yield.field }\n  ys\n}\n"
   , only "syntax/missing-let" 2 32 "fn f(xs) {\n  let ys = for (let x <- xs) { yield = 3 }\n  ys\n}\n"
+  -- an operator behind the word makes it a name, and the file has none of that name
+  , only "syntax/yield-operator" 2 38 "fn f(xs) {\n  let ys = for (let x <- xs) { yield - 1 }\n  ys\n}\n"
+  , only "syntax/yield-operator" 3 9 "fn f(x: Int): [Int] = for (let i <- [x]) {\n  yield -i\n  yield - i\n}\n"
+  , only "syntax/yield-operator" 2 51 "fn f(xs) {\n  let ys = for (let x <- xs) { if (x > 0) { yield + x } }\n  ys\n}\n"
+  , only "syntax/yield-operator" 2 61 "fn f(xs) {\n  let ys <- for (let x <- xs) { print(x); while (c) { yield + x } }\n  pure(ys)\n}\n"
   -- `=` and `<-` of a loop whose list is used
   , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { print(x); yield x }\n  ys\n}\n"
   , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { let y <- g(x); yield y }\n  ys\n}\n"
@@ -442,6 +463,16 @@ cases =
   , only "syntax/bind-mark-condition" 2 19 "fn f(x) {\n  print(if (x, g()?) 1 else 2)\n}\n"
   , only "syntax/bind-mark-comprehension" 2 14 "fn f(xs) {\n  print([g(x)? | let x <- xs])\n}\n"
   , only "syntax/bind-mark-comprehension" 2 26 "fn f(xs) {\n  print([x | let x <- g()?])\n}\n"
+  -- a `?` in a function whose declared result is no action
+  , only "syntax/bind-mark-pure" 2 17 "fn f(x: Int): Int {\n  let a = val(x)? + 1\n  a\n}\n"
+  , only "syntax/bind-mark-pure" 3 16 "fn f(x: Int): Int {\n  var n = 0\n  while (val(n)? < x) {\n    n = n + 1\n  }\n  n\n}\n"
+  , only "syntax/bind-mark-pure" 2 13 "fn f(x: Int): Bool {\n  if (val(x)? > 0) {\n    return True\n  }\n  False\n}\n"
+  , only "syntax/bind-mark-pure" 4 19 "fn f(xs: [Int]): Integer {\n  var n = 0\n  for (let i <- xs) {\n    n = n + val(i)?\n  }\n  n\n}\n"
+  , only "syntax/bind-mark-pure" 1 27 "fn f(x: Int): Int = val(x)? + 1\n"
+  , only "syntax/bind-mark-pure" 1 24 "fn f(x: Int): () = g(x)?\n"
+  , only "syntax/bind-mark-pure" 1 29 "fn f(x: Int): Double = h(g()?, x)\n"
+  , only "syntax/bind-mark-pure" 3 25 "fn f(xs: [Int]): Char {\n  var n = 'a'\n  for (let x <- xs, g(x)?) { n = x }\n  n\n}\n"
+  , only "syntax/bind-mark-pure" 3 23 "instance C<T> {\n  fn m(x: T): Ordering {\n    return compare(g()?, x)\n  }\n}\n"
   , only "syntax/bind-mark-whole" 2 6 "fn f() {\n  g()?\n}\n"
   , only "syntax/bind-mark-whole" 2 6 "fn f() {\n  g()?\n  h()\n}\n"
   , only "syntax/bind-mark-whole" 2 13 "fn f() {\n  return g()?\n}\n"
@@ -547,6 +578,16 @@ wording =
   , ("fn f(n) {\n  var i = 0\n  while (i < n) { i++ }\n  i\n}\n", "syntax/expected-expression", "`i = i + 1`")
   , ("fn f(n) {\n  var i = n\n  i++\n  i\n}\n", "syntax/expected-expression", "found line break (the statement ends here): `++` joins two lists; to add one to a variable write `i = i + 1`")
   , ("fn f(x) {\n  break\n}\n", "syntax/break-outside-loop", "there is no loop around it")
+  , ("fn f(xs) {\n  var d = 0\n  for (let x <- xs) {\n    d = if (x) continue else x\n  }\n  d\n}\n", "syntax/misplaced-jump", "`continue` is a statement and gives no value: it cannot stand inside an expression. A branch can leave where its `match` or `if` is a statement of the loop, with blocks that assign, or the whole right side of a `let`: `let v = match (x) { 0 -> continue; _ -> … }`")
+  , ("fn f(xs) {\n  var d = 0\n  for (let x <- xs) {\n    d = if (x == 9) break else x\n  }\n  d\n}\n", "syntax/misplaced-jump", "the function `break` of the Prelude is applied, `break(p, xs)`")
+  , ("fn f(x) {\n  for (let y <- x) { mapM_(z => break, y) }\n}\n", "syntax/break-outside-loop", "another function")
+  , ("fn f(x: Int): Int {\n  let a = val(x)? + 1\n  a\n}\n", "syntax/bind-mark-pure", "this function gives `Int`, which is no action: a function that is not an action cannot run one. Give it the type of an action, `IO<Int>`")
+  , ("fn f(x: Int): () = g(x)?\n", "syntax/bind-mark-pure", "this function gives `()`")
+  , ("fn f(xs) {\n  let ys = for (let x <- xs) { yield - 1 }\n  ys\n}\n", "syntax/yield-operator", "the operator `-` follows it, which makes `yield` a name that nothing defines: write `yield -x` or `yield (-x)`")
+  , ("fn f(xs) {\n  let ys = for (let x <- xs) { yield + 1 }\n  ys\n}\n", "syntax/yield-operator", "write `yield e`, with the whole value behind it")
+  , ("fn f() {\n  try\n  {\n    g()\n  } catch (e: T) { h() }\n}\n", "syntax/brace-on-new-line", "the block of a `try` begins on the line of the `try`: write `try {`")
+  , ("fn f() = try\n{\n  g()\n} catch (e: T) { h() }\n", "syntax/brace-on-new-line", "the block of a `try` begins on the line of the `try`")
+  , ("fn f() {\n  k(try\n  {\n    g()\n  } catch (e: T) { h() })\n}\n", "syntax/brace-on-new-line", "the block of a `try` begins on the line of the `try`")
   , ("fn f(x) {\n  for (let y <- x) { g(() => { continue }) }\n  y\n}\n", "syntax/break-outside-loop", "another function")
   , ("fn f(x) {\n  while (True) { g(x) }\n  g(x)\n}\n", "syntax/unreachable", "no `break`")
   , ("fn f(x) {\n  return x\n  g(x)\n}\n", "syntax/unreachable", "every path")
@@ -573,6 +614,24 @@ wording =
 -- Inputs that look like the cases above and are accepted.
 accepted :: [(String, Text)]
 accepted =
+  [ ("`break` as the function of the Prelude in a loop: applied, passed on, and in a file that has the name"
+    , "fn f(ls) {\n  var out = []\n  for (let l <- ls) {\n    let (a, b) = break(isSpace, l)\n    let h = uncurry(break)\n    let k = break<Char>(isSpace)\n    out = out ++ [a, snd(h((isSpace, b))), fst(k(l))]\n  }\n  out\n}\nfn g(break, xs) {\n  var d = 0\n  for (let x <- xs) { d = if (x) break else x }\n  d\n}\n")
+  , ("`continue` as a name of the file in a loop"
+    , "import Brick { continue }\nfn f(xs) {\n  var d = 0\n  for (let x <- xs) { d = g(continue, x) }\n  d\n}\n")
+  , ("both words in an expression where no loop is around", "fn f(xs) = map(continue, xs)\nlet g = if (c) break else span\n")
+  , ("a branch that leaves, where the `match` or the `if` is the whole right side of a `let`"
+    , "fn f(xs) {\n  var d = 0\n  for (let x <- xs) {\n    let e = match (x) {\n      0 -> continue\n      9 -> break\n      _ -> x * 2\n    }\n    let g = if (x == 3) break else x\n    d = d + e + g\n  }\n  d\n}\n")
+  , ("a `?` in a function whose result can be an action: a list, a string, a pair, a function, an applied type, a type of the program, no type"
+    , "fn a(xs: [Int]): [Int] {\n  let x = xs?\n  pure(x + 1)\n}\nfn b(s: String): String = [toUpper(s?)]\nfn c(x: Int): (String, Int) = pure(snd(g(x)?))\nfn d(x: Int): Int -> Int = h(x)? + 1\nfn e(x: Int): Maybe<Int> = Just(g(x)? + 1)\nfn i(x: Int): Parser = p(x)? + 1\nfn j(x) = p(x)? + 1\n")
+  , ("a `?` in a block, a lambda and a loop of their own inside a function that is no action"
+    , "fn f(x: Int): Int {\n  let g = y => h(y)? + 1\n  let m = runIdentity({ let v = k(x)?; pure(v) })\n  let n = forM_(xs) { y => print(h(y)?) }\n  length(for (let y <- ys, p(y)?) { yield q(y)? })\n}\n")
+  , ("a `?` in a function that gives `Int`, where the file has a type of that name, imports it by name, or imports the Prelude itself"
+    , "type Int = IO<Integer>\nfn f(x: Integer): Int = pure(g(x)? + 1)\n")
+  , ("the same with an import", "import M { Int }\nfn f(x: Integer): Int = pure(g(x)? + 1)\n")
+  , ("the same with the Prelude imported", "import Prelude\nimport M\nfn f(x: Integer): Int = pure(g(x)? + 1)\n")
+  , ("`yield` with an operator behind it, in a file that has the name", "fn f(yield, xs) {\n  let ys <- for (let x <- xs) { yield - x }\n  pure(ys)\n}\n")
+  , ("`yield -x` and `yield (-x)`", "fn f(xs) = for (let x <- xs) { yield -x; yield (-x) }\n")
+  ] ++
   [ ("statements that run no action in a loop that is the right side of `=`: a loop with a `break`, an `if` with a variable of its own, a `match`, a `while`"
     , "fn f(n) {\n  let ys = for (let i <- [1 .. n]) {\n    for (let j <- [1 .. 3]) {\n      if (j == 2) { break }\n    }\n    if (i > 1) {\n      var t = i\n      t = t + 1\n    }\n    match (i) {\n      1 -> { continue }\n      _ -> { var u = i; u = u + 1 }\n    }\n    while (c) { if (i) { break } }\n    yield i\n  }\n  ys\n}\n")
   , ("the same statements in a branch that gives the value of a `let`", "fn f(c, xs) {\n  let v = if (c) {\n    for (let x <- xs) { if (x) { break } }\n    1\n  } else {\n    2\n  }\n  v\n}\n")

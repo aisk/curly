@@ -356,6 +356,9 @@ capturedHints sources diagnostics versions =
       , ("LoopFor", [(6, "for-collection"), (34, "for-collection"), (42, "return-value"), (83, "block-value")])
       , ("LoopWhile", [])
       , ("LoopYield", [(21, "loop-list"), (24, "loop-action")])
+      , ("LoopEnd", [(10, "loop-end"), (18, "loop-end"), (24, "loop-end"), (29, "loop-end"), (31, "loop-end"), (35, "pure-block"), (41, "pure-block"), (48, "pure-block"), (57, "pure-block")])
+        -- a branch that ends with `throwIO` in front of other statements is not reported
+      , ("LoopWarn", [])
       , ("LoopYieldName", [(7, "yield-name"), (13, "yield-name"), (20, "yield-name"), (25, "yield-name")])
       , ("SameField", [(6, "ambiguous-field")])
       , ("SameField2", [(6, "ambiguous-field")])
@@ -416,7 +419,7 @@ hintCases =
         , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return"
         , "tuple-pattern", "where-constraint", "import-constructors", "unused-result"
         , "yield-name", "loop-list", "loop-action", "bind-mark-missing", "bind-mark-value", "bind-mark-monad"
-        , "show-insertion", "try-monad", "catch-exception", "try-value" ])
+        , "show-insertion", "try-monad", "catch-exception", "try-value", "loop-end" ])
   , testCase "try-monad" $ do
       let src = "fn f(): StateT<Int, IO, ()> {\n  try {\n    modify(n => n + 1)\n    lift(putStrLn(\"x\"))\n  } catch (e: IOException) {\n    lift(print(e))\n  }\n  lift(putStrLn(\"bye\"))\n}\nfn g(x: Int): Maybe<Int> = try { Just(x) } finally { Nothing }\n"
           atTry = "• Couldn't match type ‘IO’ with ‘StateT Int IO’\n  Expected: StateT Int IO (StateT Int IO ())\n    Actual: IO (StateT Int IO ())"
@@ -517,10 +520,35 @@ hintCases =
       fired src (diag 2 9 (Just 83865) list) @?= []
       fired src (diag 6 9 (Just 83865) "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: String\n    Actual: Int\n• In the first argument of ‘putStrLn’, namely ‘curly'b4’") @?= []
   , testCase "pure-block: a `?` in a function that is no action" $ do
-      let src = "fn plain(x: Int): Int = count()? + x\n"
-          msg = mismatchMsg "Int" "IO b0" <> "\n• In a stmt of a 'do' block: curly'b1 <- count"
-      fired src (diag 1 25 (Just 83865) msg) @?= ["pure-block"]
+      let src = "fn plain(x: Size): Size = count()? + x\n"
+          msg = mismatchMsg "Size" "IO b0" <> "\n• In a stmt of a 'do' block: curly'b1 <- count"
+      fired src (diag 1 27 (Just 83865) msg) @?= ["pure-block"]
       assertBool "the text" ("`count()?` takes the result of an action" `T.isInfixOf` hintText' src (diag 1 25 Nothing msg))
+  , testCase "pure-block: the `?` of the statement GHC is at, which begins in the blank in front of the statement" $ do
+      let src = "fn f(x: Int): Count {\n  let a = one(x)? + 1\n  var n = a\n  while (two(n)? < x) {\n    n = n + three(n)?\n  }\n  if (four(x)? > 0) {\n    return 1\n  }\n  n\n}\n"
+          msg = "• Couldn't match type ‘IO b0’ with ‘Int’\n  Expected: Count\n    Actual: IO b0\n• In a stmt of a 'do' block: curly'b1 <- one x"
+          at line col = hintText' src (diag line col (Just 83865) msg)
+      fired src (diag 2 1 (Just 83865) msg) @?= ["pure-block"]
+      assertBool "a `let`" ("`one(x)?` takes the result of an action" `T.isInfixOf` at 2 1)
+      assertBool "the type" ("the type `Count` expected here is not one" `T.isInfixOf` at 2 1)
+      assertBool "the condition of a `while`" ("`two(n)?` takes the result of an action" `T.isInfixOf` at 4 1)
+      assertBool "an assignment" ("`three(n)?` takes the result of an action" `T.isInfixOf` at 5 2)
+      assertBool "the condition of an `if`" ("`four(x)?` takes the result of an action" `T.isInfixOf` at 7 1)
+  , testCase "loop-end" $ do
+      let src = "fn f(xs: [Int]): IO<Int> {\n  for (let x <- xs) {\n    if (x > 1) { return pure(x) }\n    if (x < 0) { break }\n  }\n}\nfn g(x: Int): Int {\n  var n = x\n  while (n > 0) {\n    n = n - 1\n  }\n}\nfn h(xs: [Int]): [Int] {\n  let ys = for (let x <- xs) {\n    if (x > 1) { break }\n    yield x\n  }\n  ys\n}\nfn k(xs: [Int]): Int {\n  for (let x <- xs) {\n    if (x > 1) { return x }\n  }\n  0\n}\n"
+          unit = mismatchMsg "Int" "()" <> "\n• In the first argument of ‘pure’, namely ‘()’"
+      fired src (diag 5 3 (Just 83865) unit) @?= ["loop-end"]
+      fired src (diag 4 18 (Just 83865) unit) @?= ["loop-end"]
+      fired src (diag 11 3 (Just 83865) (mismatchMsg "Int" "f0 ()" <> "\n• In the expression: pure ()")) @?= ["loop-end"]
+      assertBool "the text" ("the block ends with this `while`, and a loop that is a statement gives no value" `T.isInfixOf` hintText' src (diag 11 3 Nothing (mismatchMsg "Int" "f0 ()")))
+      assertBool "what to do" ("Add the result of the block after the loop" `T.isInfixOf` hintText' src (diag 5 3 Nothing unit))
+      -- the `}` of the function and of an `if`; a `break` and the `}` of a loop whose list is used
+      fired src (diag 6 1 (Just 83865) unit) @?= []
+      fired src (diag 3 33 (Just 83865) unit) @?= []
+      fired src (diag 15 18 (Just 83865) (mismatchMsg "Int" "[Int]")) @?= []
+      fired src (diag 17 3 (Just 83865) (mismatchMsg "Int" "[Int]")) @?= []
+      -- another message than a mismatch
+      fired src (diag 23 3 (Just 88464) "Variable not in scope: z") @?= []
   , testCase "yield-name" $ do
       let src = "fn f(xs: [Int]): IO<[Int]> {\n  for (let x <- xs) { yield(x) }\n  let ys <- for (let x <- xs) {\n    forM_(xs, y => yield(y))\n    yield\n    yield x\n  }\n  yield(ys)\n}\n"
           scope = "Variable not in scope: yield :: Int -> IO a0"

@@ -52,6 +52,7 @@ module Curly.Control
   , ends
   , isForever
   , leavesAfter
+  , neverComesBack
   , collected
   , tryBlock
   , tryClauses
@@ -357,6 +358,22 @@ leavesAfter :: [Node] -> Bool
 leavesAfter rest = not (null rest) && ends rest == 0 && not (efBreaks does || efContinues does || efYields does)
   where does = effects rest
 
+-- | A statement that is a call of one of the functions that are known not
+-- to come back, @throwIO(e)@ or @exitFailure@: its result is of any type,
+-- and nothing is lost where it is not used.  The functions are known by
+-- their names, with or without a qualifier.
+neverComesBack :: Node -> Bool
+neverComesBack s = case nodeKind s of
+  KEVar -> case childTokens s of
+    [t] -> tokKind t `elem` [TkVarId, TkQVarId] && T.takeWhileEnd (/= '.') (tokText t) `elem` names
+    _ -> False
+  KECall -> any neverComesBack (take 1 (childNodes s))
+  _ -> False
+  where
+    names =
+      [ "throwIO", "throw", "throwM", "throwError", "throwSTM", "throwE", "ioError", "error", "errorWithoutStackTrace"
+      , "exitWith", "exitFailure", "exitSuccess", "die", "fail" ]
+
 -- | @while (True)@: it ends only with @break@.
 isForever :: Node -> Bool
 isForever s = nodeKind s == KEWhile && map tokText (concatMap nodeTokens (take 1 (childNodes s))) == ["(", "True", ")"]
@@ -370,6 +387,10 @@ data Ctx = Ctx
   , cxVars   :: M.Map Text (Maybe Text)     -- ^ the variables in scope, and why they cannot be assigned to
   , cxYield  :: Maybe (Text, Text)          -- ^ why @yield@ is wrong here: the rule and the text
   , cxMark   :: Maybe (Text, Text)          -- ^ why @e?@ is wrong here: the rule and the text
+  , cxPure   :: Maybe (Text, Text)
+    -- ^ why @e?@ is wrong in every statement of the function: its declared
+    -- result is no action ('plainResult')
+  , cxNames  :: S.Set Text                  -- ^ the names the file defines or imports by name
   }
 
 -- What the last statement of a sequence is for.
@@ -381,7 +402,46 @@ data Need
 
 -- | The misuses of the statements of this module in a file.
 controlChecks :: Node -> [Diagnostic]
-controlChecks = expression (Ctx (Just inExpression) (Just noLoop) M.empty (Just noCollecting) (Just outsideBlock))
+controlChecks root = expression (Ctx (Just inExpression) (Just noLoop) M.empty (Just noCollecting) (Just outsideBlock) Nothing (definedNames root)) root
+
+-- The names a file gives a meaning of its own: what its patterns and
+-- parameters bind, its functions, and what its import lists name.
+definedNames :: Node -> S.Set Text
+definedNames root = S.fromList (concatMap names (universe root))
+  where
+    names n = case nodeKind n of
+      KPVar -> map tokText (childTokens n)
+      KFieldPat -> [tokText t | f <- childNodes n, nodeKind f == KName, t <- childTokens f]
+      KDFn -> [tokText t | Just t <- [declName n]]
+      KImport -> [tokText t | e <- universe n, nodeKind e `elem` [KEntity, KName], t <- nodeTokens e]
+      k | isDeclKind k, k /= KDLet -> [tokText t | Just t <- [declName n]]
+      _ -> []
+
+-- | The declared result of a function, if it is one of the types of the
+-- Prelude that are no actions: a block of such a function runs none, and a
+-- `?` in its statements cannot be right.
+--
+-- Only a type that is written as one of these names counts, and only in a
+-- file that neither defines or imports the name itself nor imports the
+-- Prelude by hand.  Every other type may be an action: a list, a function
+-- and a pair are monads, `String` is a list, and a type of the program can
+-- be a synonym of one.
+plainResult :: S.Set Text -> Node -> Maybe Text
+plainResult defined f = case [t | a <- childNodes f, nodeKind a == KTypeAnn, t <- childNodes a] of
+  [t] | nodeKind f == KDFn, not (S.member "Prelude" defined) -> case (nodeKind t, nodeTokens t) of
+    (KTUnit, _) -> Just "()"
+    (KTCon, [c]) | tokKind c == TkConId, tokText c `elem` plain, not (S.member (tokText c) defined) -> Just (tokText c)
+    _ -> Nothing
+  _ -> Nothing
+  where plain = ["Int", "Integer", "Word", "Double", "Float", "Bool", "Char", "Ordering"]
+
+inPlainFunction :: Text -> (Text, Text)
+inPlainFunction ty = ("syntax/bind-mark-pure", "`?` takes the result of an action, and this function gives `" <> ty <> "`, which is no action: a function that is not an action cannot run one. Give it the type of an action, `IO<" <> ty <> ">`, or let the caller run the action and pass the result")
+
+-- A place whose marks are the function's own: allowed, unless the function
+-- is no action.
+ownMarks :: Ctx -> Ctx
+ownMarks cx = cx { cxMark = cxPure cx }
 
 inExpression, noLoop :: Text
 inExpression = "`return` is a statement of a block: it cannot stand inside an expression"
@@ -439,15 +499,62 @@ loopConditions cx l = concat
   | c <- take 1 (childNodes l), (q, first) <- zip (childNodes c) (True : repeat False) ]
   where
     place first
-      | nodeKind l == KEFor = if first then cx else cx { cxMark = Nothing }
-      | first = cx { cxMark = Nothing }
+      | nodeKind l == KEFor = if first then cx else ownMarks cx
+      | first = ownMarks cx
       | otherwise = cx { cxMark = Just laterCondition }
 
 -- A branch of an `if` or a `match` that is part of an expression.
 branchInside :: Text -> Ctx -> Node -> [Diagnostic]
 branchInside kw cx b
   | nodeKind b == KEBlock = expression cx b
-  | otherwise = expression cx { cxMark = Just (inBranch kw) } b
+  | otherwise = breakValue cx b ++ expression cx { cxMark = Just (inBranch kw) } b
+
+-- `break` or `continue` where a value is expected, in a loop.  They are
+-- statements; in an expression the words are names, of the function `break`
+-- of the Prelude and of nothing.
+--
+-- `continue` is reported wherever it stands alone ('expression').  `break`
+-- alone can be meant as the function, as in `uncurry(break)`, so it is
+-- reported only where it is all of a value that a jump is often taken for: a
+-- branch of an `if` or a `match`, and the right side of an assignment, a
+-- `var` and a `yield`.  Outside of a loop, where it is applied, and in a
+-- file that defines or imports the name, the word is left alone.
+jumpValue :: Ctx -> Node -> [Diagnostic]
+jumpValue cx n = case (jumpName n, cxLoop cx) of
+  (Just j, _) | S.member j (cxNames cx) -> []
+  (Just j, Nothing) -> at n "syntax/misplaced-jump"
+    ("`" <> j <> "` is a statement and gives no value: it cannot stand inside an expression. A branch can leave where its `match` or `if` is a statement of the loop, with blocks that assign, or the whole right side of a `let`: `let v = match (x) { 0 -> " <> j <> "; _ -> … }`"
+      <> (if j == "break" then "; the function `break` of the Prelude is applied, `break(p, xs)`" else ""))
+  (Just j, Just why) | why /= noLoop, why /= leavesFinally -> at n "syntax/break-outside-loop" ("`" <> j <> "`: " <> why)
+  _ -> []
+
+breakValue :: Ctx -> Node -> [Diagnostic]
+breakValue cx n = [d | jumpName n == Just "break", d <- jumpValue cx n]
+
+-- `yield - x` and `yield + 1` at the start of a statement of a loop whose
+-- list is used: an operator follows the word, so it is a name there, and
+-- the statement an expression.  In a file that has nothing of that name the
+-- statement was meant.  Gives the operator.
+yieldOperator :: Ctx -> Node -> Maybe Token
+yieldOperator cx s = case nodeChildren s of
+  CNode v : CTok op : _
+    | nodeKind s == KEOpSeq, nodeKind v == KEVar, [t] <- childTokens v, tokKind t == TkVarId, tokText t == "yield"
+    , cxYield cx == Nothing, not (S.member "yield" (cxNames cx)) -> Just op
+  _ -> Nothing
+
+-- Is a statement of the loop such a `yield`?  Then the loop is not taken
+-- for one that runs actions because of it.
+misreadYield :: Ctx -> Node -> Bool
+misreadYield cx l = or
+  [ True
+  | nodeKind l == KECollect, loop <- childNodes l, b <- drop 1 (childNodes loop), s <- universe b
+  , Just _ <- [yieldOperator cx { cxYield = Nothing } s] ]
+
+-- The function of a call: a name that is applied is no jump.
+callee :: Ctx -> Node -> [Diagnostic]
+callee cx f = case jumpName f of
+  Just _ -> []
+  Nothing -> expression cx f
 
 -- The alternatives of a `match`: the guards, and the branches with @branch@.
 alternatives :: Ctx -> (Node -> [Diagnostic]) -> Node -> [Diagnostic]
@@ -471,17 +578,20 @@ expression cx n = case nodeKind n of
   KEOpSeq -> operands cx (nodeChildren n)
   KEMatch -> concat [if nodeKind c == KAlt then alternatives cx (branchInside "match" cx) c else expression cx c | c <- childNodes n]
   KEMatchLambda -> concat
-    [ if nodeKind c == KAlt then alternatives cx (\b -> wholeMark wholeBody b ++ expression cx { cxMark = Nothing } b) c else expression cx c
+    [ if nodeKind c == KAlt then alternatives cx (\b -> wholeMark wholeBody b ++ expression cx { cxMark = Nothing, cxPure = Nothing } b) c else expression cx c
     | c <- childNodes n ]
   KEListComp -> concatMap (expression cx { cxMark = Just inComprehension }) (childNodes n)
   KEQuote -> concatMap (expression cx { cxMark = Just inQuotation }) (childNodes n)
   KESplice -> concatMap (expression cx { cxMark = Just inQuotation }) (childNodes n)
   KDSplice -> concatMap (expression cx { cxMark = Just inQuotation }) (childNodes n)
-  KDFn -> concatMap (functionBody True) (childNodes n)
-  KELambda -> concatMap (functionBody False) (childNodes n)
+  KDFn -> concatMap (functionBody True (inPlainFunction <$> plainResult (cxNames cx) n)) (childNodes n)
+  KELambda -> concatMap (functionBody False Nothing) (childNodes n)
   KETrailing -> case childNodes n of
-    [f, b] -> expression cx f ++ block (trailingCtx f) Result b
+    [f, b] -> callee cx f ++ block (trailingCtx f) Result b
     cs -> concatMap (expression cx) cs
+  KECall -> concatMap (callee cx) (take 1 (childNodes n)) ++ concatMap (expression cx) (drop 1 (childNodes n))
+  KETypeApp -> concatMap (callee cx) (take 1 (childNodes n)) ++ concatMap (expression cx) (drop 1 (childNodes n))
+  KEVar | jumpName n == Just "continue" -> jumpValue cx n
   KEBlock -> block (inner cx { cxReturn = Just blockInExpression }) Result n
   KETry -> try_ False cx Result n
   KEReturn -> at n "syntax/misplaced-return" inExpression ++ below
@@ -508,13 +618,14 @@ expression cx n = case nodeKind n of
             operands c { cxMark = Just (maybe (afterOperator op) id (cxMark c)) } more
         | otherwise -> operands c more
     loopError = at n "syntax/misplaced-loop" "a loop is a statement of a block and has no value that could be used here: to use the list of what it yields, give the loop a name, `let ys = for (…) { … }`"
-    functionBody named c
-      | nodeKind c == KEBlock = block (inner cx { cxReturn = Nothing }) Result c
-      | named, Just e <- bodyStatement c = statements (inner cx { cxReturn = Nothing }) Result [e]
-      | named, nodeKind c == KEqRhs, [e] <- childNodes c, nodeKind e == KECollect = collecting True (inner cx { cxReturn = Nothing }) e
-      | nodeKind c == KEqRhs = concatMap (wholeMark wholeBody) (childNodes c) ++ expression (inner cx { cxReturn = Just inExpression }) c
-      | isExprKind (nodeKind c) = wholeMark wholeBody c ++ expression (inner cx { cxReturn = Just inExpression }) c
-      | otherwise = expression (inner cx { cxReturn = Just inExpression }) c
+    functionBody named plain c
+      | nodeKind c == KEBlock = block (own Nothing) Result c
+      | named, Just e <- bodyStatement c = statements (own Nothing) Result [e]
+      | named, nodeKind c == KEqRhs, [e] <- childNodes c, nodeKind e == KECollect = collecting True (own Nothing) e
+      | nodeKind c == KEqRhs = concat [wholeMark wholeBody e | plain == Nothing, e <- childNodes c] ++ expression (own (Just inExpression)) c
+      | isExprKind (nodeKind c) = wholeMark wholeBody c ++ breakValue (own (Just inExpression)) c ++ expression (own (Just inExpression)) c
+      | otherwise = expression (own (Just inExpression)) c
+      where own back = ownMarks (inner cx { cxReturn = back }) { cxPure = plain }
     trailingCtx f = case callName f of
       Just w | w `elem` ["when", "unless"] ->
         (inner cx) { cxReturn = Just ("`return` here would only end this block, and the statements after it would still run: write `if (c) { return … }` instead of `" <> w <> "`") }
@@ -531,6 +642,7 @@ inner cx = cx
                    else "`break` and `continue` belong to a loop in the same block, and this is another function or a block of its own")
   , cxYield = Just (if cxYield cx == Just noCollecting then noCollecting else otherFunction)
   , cxMark = Nothing
+  , cxPure = Nothing
   , cxVars = M.map (const (Just "it is a variable of the code around this block, which gets its own copy: it can be read here but not changed. Let the block return the new value, or use `for` and `if`, which can assign to it, in the place of `forM_` and `when`")) (cxVars cx) }
 
 at :: Node -> Text -> Text -> [Diagnostic]
@@ -563,7 +675,7 @@ try_ open cx0 need0 t = concat
   , concat [concat [expression cx c | c <- childNodes clause, c /= b] ++ untyped clause ++ block cx need b | (clause, b) <- tryClauses t]
   , concat [block final Nothing_ f ++ stale f | f <- tryFinally t] ]
   where
-    cx = if open then cx0 { cxMark = Nothing } else inner cx0 { cxReturn = Just blockInExpression }
+    cx = if open then ownMarks cx0 else inner cx0 { cxReturn = Just blockInExpression }
     need = case need0 of
       Value _ -> Value True
       _ | open -> need0
@@ -598,13 +710,15 @@ collecting :: Bool -> Ctx -> Node -> [Diagnostic]
 collecting open cx0 c = concat
   [ concat [at q "syntax/for-generator" "a `for` starts with what it goes through: `for (let x <- xs) { … }`"
            | nodeKind l == KEFor, q <- take 1 (concatMap childNodes (take 1 (childNodes l))), nodeKind q /= KQBind]
-    ++ loopConditions cx0 l
+    ++ loopConditions (if open then cx0 else cx0 { cxPure = Nothing }) l
     ++ concat [loopBody cx b | b <- drop 1 (childNodes l)]
   | l <- childNodes c ]
   where
     cx = (if open then cx0 else closed) { cxLoop = Nothing, cxYield = Nothing }
+    -- its turns are an action of their own, whatever the function is
     closed = cx0
-      { cxReturn = Just (maybe "this loop is part of an expression, and `return` leaves a function: a loop that is the whole right side of a `let`, `let ys = for (…) { … }`, can use it" id (cxReturn cx0))
+      { cxPure = Nothing
+      , cxReturn = Just (maybe "this loop is part of an expression, and `return` leaves a function: a loop that is the whole right side of a `let`, `let ys = for (…) { … }`, can use it" id (cxReturn cx0))
       , cxVars = M.map (const (Just "it is a variable of the code around this loop, and only the list gets out of a loop that is part of an expression: a loop that is the whole right side of a `let`, `let ys = for (…) { … }`, can assign to it")) (cxVars cx0) }
 
 -- The body of a loop.
@@ -618,7 +732,7 @@ loopBody cx b = case blockStatements b of
 statements :: Ctx -> Need -> [Node] -> [Diagnostic]
 statements cx1 need ss0 = earlier ss0 ++ go cx0 ss0
   where
-    cx0 = cx1 { cxMark = Nothing }
+    cx0 = ownMarks cx1
     go _ [] = []
     go cx (s : rest) =
       statement cx (if null rest then need else Nothing_) s
@@ -685,7 +799,7 @@ statement cx0 need s = case nodeKind s of
         , d <- if why == leavesFinally then at s "syntax/finally-leaves" ("`" <> j <> "` " <> why)
                else at s "syntax/break-outside-loop" ("`" <> j <> "`: " <> why) ]
   KSAssign -> case childNodes s of
-    (v : e) -> expression' e ++ concat
+    (v : e) -> expression' e ++ concatMap (breakValue cx) e ++ concat
         [ atStart r "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: take it with `let v <- try …` and assign `x = v`"
         | r <- e, nodeKind r == KETry ]
       ++ case assignment v of
@@ -696,7 +810,7 @@ statement cx0 need s = case nodeKind s of
   KSVar -> case childNodes s of
     (p : e) | not (isVarPat p) -> at p "syntax/variable-pattern" "`var` declares one variable: `var x = …`" ++ expression' e
             | Just l <- collected s -> collecting True cx l ++ listOfAction l ++ selfReference l
-            | otherwise -> expression' e ++ concat
+            | otherwise -> expression' e ++ concatMap (breakValue cx) e ++ concat
                 [ atStart r "syntax/variable-bind"
                     ("a variable is declared with a value: take the result of the `try` with a `let` first, `let first <- try …`, and write `var " <> T.concat (map tokText (take 1 (nodeTokens p))) <> " = first`")
                 | r <- e, nodeKind r == KETry ]
@@ -705,7 +819,7 @@ statement cx0 need s = case nodeKind s of
   KSYield -> [d | Just (rule, why) <- [cxYield cx], d <- at s rule why]
     ++ [d | need /= Nothing_, d <- at s "syntax/block-must-end-with-expression"
                                      "this block ends with a `yield`, which is no value: the last statement of the block must be an expression"]
-    ++ below
+    ++ below ++ concatMap (breakValue cx) (childNodes s)
   KECollect -> collecting False cx s
   KETry -> try_ True cx need s
   KEIf -> [ d | isValue need, length (childNodes s) < 3
@@ -718,17 +832,22 @@ statement cx0 need s = case nodeKind s of
   k | Just e <- tryOf s ->
     concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs, c /= e] ++ try_ True cx (Value True) e ++ selfReference e
     ++ [d | k == KDLet, d <- atStart e "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: use `let x <- try …`"]
+  KEOpSeq | Just op <- yieldOperator cx s ->
+    [ mkError "syntax/yield-operator" (tokSpan op)
+        ("the value of a `yield` begins directly behind the word, and here the operator `" <> tokText op <> "` follows it, which makes `yield` a name that nothing defines: write "
+          <> (if tokText op == "-" then "`yield -x` or `yield (-x)`" else "`yield e`, with the whole value behind it")) ]
+    ++ expression cx s
   -- GHC cannot check `=` against `<-` here: where the loop leaves or
   -- assigns, what follows the statement is a function of the list
   KDLet | Just l <- collected s ->
     concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs] ++ collecting True cx l ++ selfReference l
-    ++ [d | loopRunsActions l, d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: use `<-`"]
+    ++ [d | loopRunsActions l, not (misreadYield cx l), d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: use `<-`"]
   KSBind | Just l <- collected s ->
     concatMap (expression cx) [c | c <- childNodes s, c /= l] ++ collecting True cx l ++ selfReference l
     ++ [d | not (loopRunsActions l), d <- atStart l "syntax/pure-loop-bind" "this loop runs no action and its value is the list itself: use `=`"]
   _ -> expression cx s
   where
-    cx = cx0 { cxMark = Nothing }
+    cx = ownMarks cx0
     below = expression' (childNodes s)
     isValue v = case v of { Value _ -> True; _ -> False }
     selfReference e =
@@ -754,7 +873,7 @@ statement cx0 need s = case nodeKind s of
       [] -> []
     -- a list that is needed as a value, where the loop gives an action
     listOfAction l =
-      [d | loopRunsActions l, d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: take the list first, `let ys <- for (…) { … }`"]
+      [d | loopRunsActions l, not (misreadYield cx l), d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: take the list first, `let ys <- for (…) { … }`"]
     letElse =
       let pat = take 1 (childNodes s)
           blocks = [b | b <- drop 1 (childNodes s), nodeKind b == KEBlock]

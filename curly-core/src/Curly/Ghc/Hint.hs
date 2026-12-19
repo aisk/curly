@@ -147,6 +147,7 @@ rules =
   , ("hint/try-value", tryValue)
   , ("hint/tuple-argument", tupleArgument)
   , ("hint/trailing-return", trailingReturn)
+  , ("hint/loop-end", loopEnd)
   , ("hint/if-without-else", ifWithoutElse)
   , ("hint/ambiguous-field", ambiguousField)
   , ("hint/block-value", blockValue)
@@ -816,6 +817,18 @@ loopAction s = do
     , "So the loop is an action that gives its list, and no action is expected here. "
     , "In a loop whose value is the list itself the body consists of definitions (`let`), assignments, jumps and `yield`." ])
 
+-- A loop that is a statement, as the last one of a block that has to give
+-- a value.  GHC is at the `}` of the loop or at a `break` in it, where the
+-- translation has the nothing that the loop gives.
+loopEnd :: Site -> Maybe Text
+loopEnd s = do
+  _ <- mismatch s
+  tok <- siteToken s
+  loop <- loopEndAt (sitePath s) tok
+  pure (T.concat
+    [ "the block ends with this `", T.takeWhile (/= ' ') (text loop)
+    , "`, and a loop that is a statement gives no value: it is run for what it does. Add the result of the block after the loop." ])
+
 -- | A type GHC does not know the head of: @t0 Int@, @m0 ()@.
 unknownHead :: Text -> Bool
 unknownHead t = case topWords t of
@@ -1177,7 +1190,15 @@ pureMark s = do
         [ if nodeKind c == KEBlock then blockStatements c else childNodes c
         | c <- if nodeKind scope == KEBlock then [scope] else childNodes scope, nodeKind c `elem` [KEBlock, KEqRhs] ]
           ++ [c | nodeKind scope == KELambda, c <- drop 1 (childNodes scope), nodeKind c /= KEBlock]
-  m <- listToMaybe (concatMap marksOf statements)
+  -- the mark of the line GHC is at, in whatever part of a statement it
+  -- stands; without one, the first mark of the statements
+  let line = fst (ghcStart (siteDiag s))
+      own n
+        | nodeKind n `elem` [KELambda, KDFn, KEMatchLambda] = []
+        | otherwise = n : concatMap own (childNodes n)
+      startLine n = fmap (\t -> let Span a _ = tokSpan t in posLine a) (firstToken n)
+      here = [n | st <- statements, n <- own st, nodeKind n == KEBind, startLine n == Just line]
+  m <- listToMaybe (here ++ concatMap marksOf statements)
   e <- markOperand m
   pure (T.concat
     [ "`", text e, "?` takes the result of an action, which makes the code around it an action; the type `"

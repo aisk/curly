@@ -24,8 +24,10 @@ fn other(s: String): IO<()> {
   putStrLn(x)
 }
 
-fn plain(x: Int): Int = count()? + x
+fn plain(x: Size): Size = count()? + x
 
 fn number(): IO<()> {
   putStrLn(count()?)
 }
+
+type Size = Int

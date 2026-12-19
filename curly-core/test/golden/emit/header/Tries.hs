@@ -54,8 +54,8 @@ instance Exception Other; say :: String -> IO ();
     case  (r) of {
       Right s  -> say s;
       Left (e ::SomeException)  -> say("thrown: " Curly.<> curly'show e)
-    }; curly'next1 }) (Curly.pure ())
-
+    }; curly'next1 })
+ (Curly.pure ())
 }; second :: IO ();
 
 
@@ -157,8 +157,8 @@ instance Exception Other; say :: String -> IO ();
     case  (r) of {
       Right s  -> say s;
       Left (e ::SomeException)  -> say("passed on: " Curly.<> curly'show e)
-    }; curly'next1 }) (Curly.pure ());
-
+    }; curly'next1 })
+ (Curly.pure ());
       r <- try(only 8);
   case  (r) of {
     Left(Boom k)  -> say("Boom " Curly.<> curly'show k Curly.<> " passed");
@@ -193,8 +193,8 @@ instance Exception Other; say :: String -> IO ();
 
    fifth = (do { curly'for
                 [0 .. 3] (\n curly'next1 -> do {
-curly'b3 <- nested n; _ <- say curly'b3; curly'next1 }) (Curly.pure ()); case
-
+curly'b3 <- nested n; _ <- say curly'b3; curly'next1 })
+ (Curly.pure ()); case
               0 of { !count -> curly'join (curly'var count (\ !count ->
 
 
@@ -511,8 +511,8 @@ curly'b21 <- total ["1", "2", "3"]; print curly'b21;
 curly'b22 <- total ["1", "x", "3"]; print curly'b22;
   putStrLn "12"; curly'for
                 [0 .. 3] (\n curly'next1 -> do {
-curly'b23 <- choose n; _ <- say curly'b23; curly'next1 }) (Curly.pure ());
-
+curly'b23 <- choose n; _ <- say curly'b23; curly'next1 })
+ (Curly.pure ());
   putStrLn "13";
 curly'b24 <- inner 0; print curly'b24;
 curly'b25 <- inner 1; print curly'b25;

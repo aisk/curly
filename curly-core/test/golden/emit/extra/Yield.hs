@@ -73,11 +73,7 @@ import Data.IORef ( modifyIORef, newIORef, readIORef);
 {-# LINE 45 "Yield.curly" #-}
                           ws (\{-# COLUMN 22 #-}w curly'next2 -> curly'var count (\ !count -> curly'var curly'acc5 (\ !curly'acc5 ->
     if (null w ) then curly'next2 count curly'acc5 else
-    if (count == limit) then curly'k1
-{-# LINE 45 "Yield.curly" #-}
-           (curly'collect{-# COLUMN 13 #-}curly'acc5) count else case curly'set count
-
-
+    if (count == limit) then curly'k1 ({-# COLUMN 27 #-}curly'collect{-# COLUMN 27 #-}curly'acc5) count else case curly'set count
            (count + 1) of {{-# COLUMN 4 #-}!count -> case
     curly'yield curly'acc5 ({-# COLUMN 11 #-}map toUpper  w) of { !curly'acc5 -> curly'next2 count curly'acc5 } }))) (\ !count !curly'acc5 -> curly'k1
 {-# LINE 45 "Yield.curly" #-}
@@ -126,11 +122,7 @@ import Data.IORef ( modifyIORef, newIORef, readIORef);
 {-# LINE 67 "Yield.curly" #-}
                           xs (\{-# COLUMN 22 #-}x curly'next2 -> curly'var count (\ !count -> curly'var curly'acc7 (\ !curly'acc7 ->
     if (x < 0) then     Left "negative" else
-    if (count >= limit) then curly'k1
-{-# LINE 67 "Yield.curly" #-}
-           (curly'collect{-# COLUMN 13 #-}curly'acc7) count else case
-
-
+    if (count >= limit) then curly'k1 ({-# COLUMN 27 #-}curly'collect{-# COLUMN 27 #-}curly'acc7) count else case
             x of {{-# COLUMN 8 #-}!n -> curly'while (\curly'next4 -> curly'var curly'acc7 (\ !curly'acc7 -> curly'var n (\ !n -> if
           (n > 0) then case{-# COLUMN 21 #-}curly'yield curly'acc7{-# COLUMN 27 #-}n of { !curly'acc7 -> case curly'set n ({-# COLUMN 34 #-}n - 1) of {{-# COLUMN 29 #-}!n -> curly'next4 curly'acc7 n } } else case curly'set count
            (count + 1) of {{-# COLUMN 4 #-}!count -> curly'next2 count curly'acc7 }))) curly'acc7 n }))) (\ !count !curly'acc7 -> curly'k1
@@ -244,11 +236,7 @@ data Shape = Dot |Line Int | Box Int  Int;
 {-# LINE 135 "Yield.curly" #-}
                              xs (\{-# COLUMN 25 #-}x curly'next2 -> curly'var curly'acc17 (\ !curly'acc17 -> curly'var seen (\ !seen -> case curly'set seen
           (seen + 1) of {{-# COLUMN 4 #-}!seen ->
-    if (x == stop) then curly'k1
-{-# LINE 135 "Yield.curly" #-}
-              (curly'collect{-# COLUMN 16 #-}curly'acc17) seen else
-
-
+    if (x == stop) then curly'k1 ({-# COLUMN 22 #-}curly'collect{-# COLUMN 22 #-}curly'acc17) seen else
     if (x < 0) then     pure ([], -1) else do {
     modifyIORef ref(\r -> r + x); case
     curly'yield curly'acc17{-# COLUMN 11 #-}x of { !curly'acc17 -> curly'next2 curly'acc17 seen } } }))) (\ !curly'acc17 !seen -> curly'k1
@@ -298,7 +286,7 @@ data Shape = Dot |Line Int | Box Int  Int;
    yield :: Int ->IO ();{-# COLUMN 4 #-}yield x               = putStrLn("yield " ++ show x);
 
    library ::  [Int] ->IO [Int];{-# COLUMN 4 #-}library xs = do { curly'for
-                xs (\{-# COLUMN 12 #-}x curly'next1 -> do { _ <-{-# COLUMN 23 #-}yield x; curly'next1 }) (Curly.pure ());
+                xs (\{-# COLUMN 12 #-}x curly'next1 -> do { _ <-{-# COLUMN 23 #-}yield x; curly'next1 }) ({-# COLUMN 32 #-}Curly.pure{-# COLUMN 32 #-}());
       out <- case [] of { !curly'acc20 -> curly'for{-# COLUMN 28 #-}xs (\{-# COLUMN 23 #-}x curly'next1 -> curly'var curly'acc20 (\ !curly'acc20 -> do {
     yield  (x + 1); case
     curly'yield curly'acc20 ({-# COLUMN 11 #-}x + 2) of { !curly'acc20 -> curly'next1 curly'acc20 } })) (\ !curly'acc20 ->

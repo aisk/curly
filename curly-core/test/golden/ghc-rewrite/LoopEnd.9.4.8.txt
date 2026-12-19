@@ -1,0 +1,55 @@
+src/LoopEnd.curly:10:3: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+
+src/LoopEnd.curly:18:3: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘f0<()>’
+
+src/LoopEnd.curly:24:3: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘f1<()>’
+
+src/LoopEnd.curly:29:18: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+
+src/LoopEnd.curly:31:3: error:
+    • Couldn't match expected type ‘Int’ with actual type ‘()’
+
+src/LoopEnd.curly:35:1: error:
+    • Couldn't match type ‘IO<b0>’ with ‘Int’
+      Expected: Count
+        Actual: IO<b0>
+
+src/LoopEnd.curly:36:3: error:
+    • Couldn't match type ‘Int’ with ‘IO<b0>’
+      Expected: IO<b0>
+        Actual: Count
+    • In a stmt of a 'do' block: a
+
+src/LoopEnd.curly:41:1: error:
+    • Couldn't match type ‘IO<b1>’ with ‘Int’
+      Expected: Count
+        Actual: IO<b1>
+
+src/LoopEnd.curly:42:10: error:
+    • Couldn't match type ‘Int’ with ‘IO<b1>’
+      Expected: IO<b1>
+        Actual: Count
+
+src/LoopEnd.curly:44:3: error:
+    • Couldn't match expected type ‘IO<b1>’ with actual type ‘Int’
+    • In the expression: n
+
+src/LoopEnd.curly:48:1: error:
+    • Couldn't match type ‘IO<b3>’ with ‘Int’
+      Expected: Count
+        Actual: IO<b3>
+
+src/LoopEnd.curly:57:2: error:
+    • Couldn't match type ‘IO<b2>’ with ‘Int’
+      Expected: Count
+        Actual: IO<b2>
+
+src/LoopEnd.curly:57:10: error:
+    • Couldn't match type ‘Int’ with ‘IO<b2>’
+      Expected: IO<b2>
+        Actual: Count
+

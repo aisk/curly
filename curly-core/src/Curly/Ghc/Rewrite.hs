@@ -78,7 +78,7 @@ module Curly.Ghc.Rewrite
 import Control.Applicative ((<|>))
 import Data.Char (isAlphaNum, isSpace)
 import Data.List (find)
-import Data.Maybe (fromMaybe, isNothing, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -128,6 +128,10 @@ data Place = Place
     -- ^ the source has no token there: the diagnostic is about something
     -- the translation added behind the tokens of the line
   , placeTry      :: Bool   -- ^ in a @try@ with clauses or @finally@
+  , placeLoopEnd  :: Bool
+    -- ^ at the @}@ of a loop that is a statement or at a @break@ in it: the
+    -- diagnostic is about the nothing that the loop gives, which the
+    -- translation writes there
   }
 
 placeAt :: ParseResult -> (Int, Int) -> Place
@@ -143,6 +147,7 @@ placeAt parsed at = Place
       [] -> False
   , placeAdded = isNothing (siteAt parsed at)
   , placeTry = any ((== KETry) . nodeKind) path
+  , placeLoopEnd = isJust (siteAt parsed at >>= loopEndAt path)
   }
   where
     path = maybe [] (pathTo (parseTree parsed)) (siteAt parsed at <|> siteBefore parsed at)
@@ -162,8 +167,8 @@ unqualifiedName = T.takeWhileEnd (/= '.')
 --   quotes a name of the translation, a @case@ that no @match@ stands
 --   behind (the value of a @match@ is in parentheses, that of the others is
 --   not), an alternative or a guard of such a @case@, the @else pure ()@
---   of an @if@ without @else@, or what stands around the blocks of a
---   @try@.  The last four need the source.
+--   of an @if@ without @else@, the @pure ()@ at the end of a loop, or what
+--   stands around the blocks of a @try@.  The last five need the source.
 -- * A binding with such a name is left out of a list of bindings, and a
 --   suggestion to use a name that only the translation can see out of a
 --   list of suggestions.
@@ -219,6 +224,7 @@ withoutTranslation place ls
                          [ "the second argument of ‘(=<<)’", "the second argument of ‘fmap’", "the first argument of ‘Just’"
                          , "the expression: Just ", "the expression: fmap Right " ]
                     || placeBareIf p && (unitElse code || placeAdded p && unitOnly code)
+                    || placeLoopEnd p && unitOnly code
 
     -- `case` without a value in parentheses: not that of a `match`
     generatedCase = \case

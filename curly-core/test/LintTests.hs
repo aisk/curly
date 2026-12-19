@@ -314,11 +314,24 @@ ruleCases =
       , "fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { g(x) }\n  _ -> g(xs)\n}\n"
       ]
   , RuleCase "loop-as-comprehension"
-      [ ("fn f(xs) = for (let x <- xs, x > 0) { yield x * x }\n", [(1, 12)])
-      , (block ["let ys = for (let x <- xs) { yield x }", "pure(ys)"], [(2, 12)])
-      , ("fn f(xs) = g(for (let (a, b) <- xs, let c = a + b) { yield c })\n", [(1, 14)])
+      [ ("fn f(xs: [Int]) = for (let x <- xs, x > 0) { yield x * x }\n", [(1, 19)])
+      , (block ["let ys = for (let x <- [1 .. 9]) { yield x }", "pure(ys)"], [(2, 12)])
+      , ("fn f(xs: [(Int, Int)]) = g(for (let (a, b) <- xs, let c = a + b) { yield c })\n", [(1, 28)])
+        -- what the loop goes through is a list by the way it is written
+      , ("let v = for (let x <- [a, b], let y <- [z | let z <- x], let c <- \"ab\", let d <- (e : [Int])) { yield (y, c, d) }\n", [(1, 9)])
+      , ("fn f(s: String, n: Int) {\n  let xs: [Int] = g(n)\n  h(for (let c <- s, let x <- xs) { yield (c, x) })\n}\n", [(3, 5)])
       ]
       [ "fn f(xs) = [x * x | let x <- xs, x > 0]\n"
+        -- a `for` goes through everything `Foldable`, a comprehension through
+        -- lists: a name without a type, a call, a field, a `Set`, a `Maybe`
+      , "fn f(xs) = for (let x <- xs, x > 0) { yield x * x }\n"
+      , "fn f() = for (let x <- Set.fromList([3, 1, 2])) { yield x * 10 }\n"
+      , "fn f(s: Set<Int>, m: Maybe<Int>) = g(for (let x <- s) { yield x }, for (let x <- m) { yield x })\n"
+      , "fn f(p: P) = for (let x <- p.items) { yield x }\n"
+        -- one of several generators is none
+      , "fn f(xs: [Int], m) = for (let x <- xs, let y <- m) { yield x + y }\n"
+        -- a name that the function declares twice
+      , "fn f(xs: [Int]) {\n  let g = xs => for (let x <- xs) { yield x }\n  g(xs)\n}\n"
         -- a body with statements
       , "fn f(xs) = for (let x <- xs) { if (x > 0) { yield x * x } }\n"
       , "fn f(xs) = for (let x <- xs) { yield x; yield x }\n"

@@ -11,6 +11,8 @@ module Curly.Ghc.Site
   , siteOf
   , siteAt
   , siteBefore
+  , siteAfter
+  , loopEndAt
   , pathTo
   ) where
 
@@ -29,11 +31,11 @@ data Site = Site
   , sitePath  :: [Node]
     -- ^ the nodes around it, innermost first; the last is the root.  Without
     -- a token at the start of the span, those around the token in front of
-    -- it on the line.
+    -- it on the line, or around the first token of the line.
   }
 
 siteOf :: ParseResult -> GhcDiagnostic -> Site
-siteOf parsed d = Site d token (maybe [] (pathTo (parseTree parsed)) (token <|> siteBefore parsed (ghcStart d)))
+siteOf parsed d = Site d token (maybe [] (pathTo (parseTree parsed)) (token <|> siteBefore parsed (ghcStart d) <|> siteAfter parsed (ghcStart d)))
   where token = siteAt parsed (ghcStart d)
 
 -- | The token at a line and a column.
@@ -62,6 +64,31 @@ siteBefore parsed (line, col) =
            , let Span s _ = tokSpan t, posLine s == line, posCol s < col ] of
     [] -> Nothing
     ts -> Just (last ts)
+
+-- | The first token of a line, for a column in front of it.  What the
+-- translation writes in front of a statement can begin left of the
+-- statement, in the blank the line starts with.
+siteAfter :: ParseResult -> (Int, Int) -> Maybe Token
+siteAfter parsed (line, col) =
+  case [ t | t <- nodeTokens (parseTree parsed), tokKind t /= TkEOF, not (tokAuto t)
+           , let Span s _ = tokSpan t, posLine s == line ] of
+    t : _ | let Span s _ = tokSpan t, col < posCol s -> Just t
+    _ -> Nothing
+
+-- | The loop whose end a token stands for: a loop that is a statement, at
+-- its @}@ or at a @break@ of its body.  The translation writes the nothing
+-- that such a loop gives there.  The nodes are those around the token,
+-- innermost first.
+loopEndAt :: [Node] -> Token -> Maybe Node
+loopEndAt path t = case [(l, parent) | (l, parent) <- around, nodeKind l `elem` [KEFor, KEWhile]] of
+  (l, parent) : _ | parent /= Just KECollect, closes l || leaves -> Just l
+  _ -> Nothing
+  where
+    around = zip path (map (Just . nodeKind) (drop 1 path) ++ [Nothing])
+    closes l = fmap tokIndex (lastToken l) == Just (tokIndex t)
+    leaves = tokKind t == TkVarId && tokText t == "break" && case path of
+      v : _ -> nodeKind v == KEVar && map tokIndex (nodeTokens v) == [tokIndex t]
+      [] -> False
 
 pathTo :: Node -> Token -> [Node]
 pathTo root t = go root []

@@ -1,0 +1,109 @@
+// Branches that leave, and what stands behind them: every function has a
+// number in the output of `main`.
+import Control.Exception { ErrorCall(..), catch, throwIO }
+import Data.Char { isDigit }
+
+// 1: a `break` and a `continue` in the alternatives of a `match` whose loop
+// gives a list
+fn untilZero(xs: [Int]): [Int] {
+  let ys = for (let x <- xs) {
+    match (compare(x, 0)) {
+      GT -> { yield x }
+      LT -> { continue }
+      EQ -> {
+        yield 0
+        break
+      }
+    }
+    yield x * 10
+  }
+  ys
+}
+
+// 2: branches of a `match` on the right side of a `let` that leave the turn
+// or the loop
+fn positives(xs: [Int]): Int {
+  var total = 0
+  for (let x <- xs) {
+    let v = match (compare(x, 0)) {
+      LT -> continue
+      EQ -> break
+      GT -> x * 2
+    }
+    total = total + v
+  }
+  total
+}
+
+// 3: `break` of the Prelude, applied and passed on, inside a loop
+fn numbers(ws: [String]): [(String, String)] {
+  let ps = for (let w <- ws) {
+    if (null(w)) { break }
+    let (digits, rest) = break(c => not(isDigit(c)), w)
+    yield (digits, rest)
+  }
+  ps ++ map(w => uncurry(break, ((c: Char) => c == '-', w)), take(1, ws))
+}
+
+// 4: a branch that returns and one that ends with `throwIO`, with
+// statements behind the `if`
+fn checked(n: Int): IO<Int> {
+  if (n > 9) { return pure(-1) } else if (n < 0) { throwIO(ErrorCall("negative")) }
+  if (n == 0) { return pure(0) } else { throwIO(ErrorCall("positive: " ++ show(n))) }
+  putStrLn("not reached")
+  pure(1)
+}
+
+// 5: the same in the alternatives of a `match`
+fn sorted(n: Int): IO<String> {
+  match (n) {
+    0 -> { return pure("zero") }
+    1 -> { ioError(userError("one")) }
+    2 -> { fail("two") }
+    _ -> { putStrLn("  other: " ++ show(n)) }
+  }
+  putStrLn("  behind the match")
+  pure("many")
+}
+
+// 6: a loop as the last statement of an action
+fn each(xs: [Int]): IO<()> {
+  for (let x <- xs) {
+    if (x > 2) { break }
+    putStrLn("  turn " ++ show(x))
+  }
+}
+
+// 7: the same with a `while`, and a `return` in it
+fn countdown(n: Int): IO<()> {
+  var k = n
+  while (k > 0) {
+    if (k == 2) { return putStrLn("  two left") }
+    k = k - 1
+  }
+}
+
+fn caught<a>(act: IO<a>, shown: a -> String): IO<String> =
+  catch(fmap(shown, act), (e: ErrorCall) => pure("error: " ++ show(e)))
+
+fn main(): IO<()> {
+  putStrLn("1: " ++ show(untilZero([3, -1, 4, 0, 5])))
+  putStrLn("2: " ++ show((positives([1, -2, 3, 0, 100]), positives([]))))
+  putStrLn("3: " ++ show(numbers(["12ab", "x-y", "", "34"])))
+  let a <- caught(checked(10), show)
+  let b <- caught(checked(-1), show)
+  let c <- caught(checked(0), show)
+  let d <- caught(checked(5), show)
+  putStrLn("4: " ++ show([a, b, c, d]))
+  putStrLn("5:")
+  let e <- sorted(0)
+  let f <- catch(sorted(1), (err: IOError) => pure("caught " ++ show(err)))
+  let g <- catch(sorted(2), (err: IOError) => pure("caught " ++ show(err)))
+  let h <- sorted(3)
+  putStrLn("  " ++ show([e, f, g, h]))
+  putStrLn("6:")
+  each([1, 2, 3, 4])
+  putStrLn("7:")
+  countdown(4)
+  countdown(1)
+}
