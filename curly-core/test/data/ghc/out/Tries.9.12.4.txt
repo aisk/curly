@@ -8,12 +8,12 @@ src/Tries.curly:7:3: error: [GHC-83865]
             (fmap
                Right
                (do modify (\ n -> n + 1)
-                   lift (putStrLn "x")
+                   _ <- lift (putStrLn "x")
                    pure (curly'k1))
                `curly'catch`
                  (\ (e :: IOException)
                     -> Just
-                         (do lift (print e)
+                         (do _ <- lift (print e)
                              pure (curly'k1)))))’
       In the expression:
         Curly.join
@@ -21,12 +21,12 @@ src/Tries.curly:7:3: error: [GHC-83865]
              (fmap
                 Right
                 (do modify (\ n -> n + 1)
-                    lift (putStrLn "x")
+                    _ <- lift (putStrLn "x")
                     pure (curly'k1))
                 `curly'catch`
                   (\ (e :: IOException)
                      -> Just
-                          (do lift (print e)
+                          (do _ <- lift (print e)
                               pure (curly'k1)))))
       In the second argument of ‘curly'join’, namely
         ‘(\ curly'k1
@@ -35,12 +35,12 @@ src/Tries.curly:7:3: error: [GHC-83865]
                     (fmap
                        Right
                        (do modify (\ n -> n + 1)
-                           lift (putStrLn "x")
+                           _ <- lift (putStrLn "x")
                            pure (curly'k1))
                        `curly'catch`
                          (\ (e :: IOException)
                             -> Just
-                                 (do lift (print e)
+                                 (do _ <- lift (print e)
                                      pure (curly'k1))))))’
   |
 7 |   try {
@@ -50,16 +50,16 @@ src/Tries.curly:9:5: error: [GHC-83865]
     • Couldn't match type ‘t0 IO’ with ‘IO’
       Expected: IO ()
         Actual: t0 IO ()
-    • In a stmt of a 'do' block: lift (putStrLn "x")
+    • In a stmt of a 'do' block: _ <- lift (putStrLn "x")
       In the second argument of ‘fmap’, namely
         ‘(do modify (\ n -> n + 1)
-             lift (putStrLn "x")
+             _ <- lift (putStrLn "x")
              pure (curly'k1))’
       In the first argument of ‘curly'catch’, namely
         ‘fmap
            Right
            (do modify (\ n -> n + 1)
-               lift (putStrLn "x")
+               _ <- lift (putStrLn "x")
                pure (curly'k1))’
   |
 9 |     lift(putStrLn("x"))
@@ -69,13 +69,13 @@ src/Tries.curly:11:5: error: [GHC-83865]
     • Couldn't match type ‘t1 IO’ with ‘IO’
       Expected: IO ()
         Actual: t1 IO ()
-    • In a stmt of a 'do' block: lift (print e)
+    • In a stmt of a 'do' block: _ <- lift (print e)
       In the first argument of ‘Just’, namely
-        ‘(do lift (print e)
+        ‘(do _ <- lift (print e)
              pure (curly'k1))’
       In the expression:
         Just
-          (do lift (print e)
+          (do _ <- lift (print e)
               pure (curly'k1))
    |
 11 |     lift(print(e))

@@ -294,7 +294,9 @@ prop_lineBreak programs =
            expectSemi = semicolonBefore pl t
            -- an opening bracket or a dot at the start of a line is read differently
            -- by the parser although no semicolon is inserted
-           neutral = tokKind t `notElem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkThOpen] && tokText t /= "."
+           -- and so are `catch` and `finally`, which are clauses of a `try` only
+           -- on the line of its `}`
+           neutral = tokKind t `notElem` [TkOpenParen, TkOpenBracket, TkOpenBrace, TkThOpen] && tokText t `notElem` [".", "catch", "finally"]
            here = name ++ ":" ++ show (posLine (spanStart (tokSpan t))) ++ ":" ++ show (posCol (spanStart (tokSpan t)))
        in label (if expectSemi then "semicolon predicted" else "no semicolon predicted") $
           counterexample here $

@@ -46,10 +46,12 @@ module Curly.Control
   , Effects (..)
   , effects
   , isPlain
+  , inert
   , hasEmptyBranch
   , bodyStatement
   , ends
   , isForever
+  , leavesAfter
   , collected
   , tryBlock
   , tryClauses
@@ -268,10 +270,11 @@ turnConditions l = case concatMap childNodes (take 1 (childNodes l)) of
   (q : more) | nodeKind l == KEFor, nodeKind q == KQBind -> more
   qs -> qs
 
--- | Does a statement of the body of a loop run an action?  A bind does, and
--- an expression that stands as a statement; definitions, assignments, jumps
--- and @yield@ do not, unless they take the result of an action with @?@.
--- A statement that contains such statements runs what they run.
+-- | Does a statement run an action?  A bind does, and an expression that
+-- stands as a statement; definitions, assignments, jumps and @yield@ do
+-- not, unless they take the result of an action with @?@.  A statement
+-- that contains statements (a loop, an @if@ with blocks, a @match@) runs
+-- what they run.
 statementActs :: Node -> Bool
 statementActs s = case nodeKind s of
   _ | hasMarks s -> True
@@ -280,18 +283,36 @@ statementActs s = case nodeKind s of
   KEVar | Just _ <- jumpName s -> False
   KEReturn -> False
   KETry -> True
-  k | isPlain s -> isExprKind k
+  -- what these do is what the statements in them do, also where nothing of
+  -- it gets out of them: a loop whose `break` is its own, a branch that
+  -- assigns to its own variable
   KEIf -> any (any statementActs . branchStatements) (drop 1 (childNodes s))
   KEMatch -> any (any statementActs . branchStatements) (concatMap altBranches [a | a <- childNodes s, nodeKind a == KAlt])
   KEFor -> loopRunsActions s
   KEWhile -> loopRunsActions s
+  k | isPlain s -> isExprKind k
   _ -> False
 
 -- | A statement the rest of the block simply follows: nothing in it leaves,
 -- and it introduces no variable and no early exit.  A @try@ is none: the
--- ways out of it meet behind its @finally@ block.
+-- ways out of it meet behind its @finally@ block.  Nor is a statement that
+-- is 'inert': it is no action that the rest could follow.
 isPlain :: Node -> Bool
 isPlain s = nodeKind s `notElem` [KSVar, KSLetElse, KETry] && effects [s] == mempty && not (hasEmptyBranch s) && not (markedBranch s)
+  && not (inert s)
+
+-- | A loop, an @if@ or a @match@ that is a statement and runs no action:
+-- what is in it are jumps, definitions, variables of its own and
+-- assignments to them, and statements like itself.
+--
+-- > for (let j <- row) { if (j == 0) { break } }
+--
+-- Nothing it does is seen from outside, but it is no action either, and in
+-- a function that is not one it cannot be written as a statement of a @do@.
+-- It is translated as the statements that leave or assign are: with the
+-- rest of the block as what its end goes on with.
+inert :: Node -> Bool
+inert s = nodeKind s `elem` [KEFor, KEWhile, KEIf, KEMatch] && not (statementActs s)
 
 -- | Has an @if@ or a @match@ a branch that does nothing, @{ }@?  The rest
 -- of the block follows such a branch directly, so the statement is not an
@@ -328,6 +349,13 @@ ends ss = case reverse ss of
     KEMatch -> sum [ends (branchStatements b) * length (filter (isPatKind . nodeKind) (childNodes a)) | a <- childNodes s, nodeKind a == KAlt, b <- altBranches a]
     KETry -> sum (map (ends . blockStatements) (tryBlock s ++ map snd (tryClauses s)))
     _ -> 1
+
+-- | Do the statements that follow a statement of the body of a loop leave
+-- the function on every path, with @return@?  Then nothing after that
+-- statement goes on with the loop, or with what follows it.
+leavesAfter :: [Node] -> Bool
+leavesAfter rest = not (null rest) && ends rest == 0 && not (efBreaks does || efContinues does || efYields does)
+  where does = effects rest
 
 -- | @while (True)@: it ends only with @break@.
 isForever :: Node -> Bool

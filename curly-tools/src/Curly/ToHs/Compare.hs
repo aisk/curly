@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE TypeOperators #-}
@@ -9,7 +10,8 @@
 --
 -- Both texts are parsed with GHC's parser and the two trees are compared
 -- after the normalization below, with source positions and exact-print
--- annotations blanked ('showAstData').
+-- annotations blanked.  What is compared is the text of the two trees
+-- ('astLines'), line by line as it is made ('firstDifference').
 --
 -- The normalization follows the shape of what the emitter writes:
 --
@@ -30,8 +32,8 @@ module Curly.ToHs.Compare
   , normalizedAst
   ) where
 
-import Data.Data (Data, dataTypeOf, fromConstr, gmapT, indexConstr, typeOf)
-import Data.Typeable (Typeable, eqT, tyConName, typeRepTyCon, (:~:) (..))
+import Data.Data (Data, cast, dataTypeOf, fromConstr, gmapQ, gmapQi, gmapT, indexConstr, isAlgType, showConstr, toConstr, typeOf)
+import Data.Typeable (Proxy (..), TyCon, TypeRep, Typeable, eqT, typeRep, typeRepTyCon, (:~:) (..))
 
 import GHC.Data.Bag (unionBags)
 import GHC.Hs
@@ -40,7 +42,9 @@ import GHC.Types.Basic (Boxity (..))
 import GHC.Types.Fixity (LexicalFixity (..))
 import GHC.Types.SourceText
 import GHC.Types.SrcLoc
-import GHC.Utils.Outputable (showSDocUnsafe)
+import GHC.Data.FastString (FastString)
+import GHC.Types.Name.Occurrence (OccName, occNameString)
+import GHC.Utils.Outputable (defaultSDocContext, showSDocOneLine)
 
 -- ---------------------------------------------------------------------------
 -- Generic traversals
@@ -50,18 +54,34 @@ mkT f = case eqT :: Maybe (a :~: b) of
   Just Refl -> f
   Nothing -> id
 
--- | Bottom-up.
-everywhere :: (forall d. Data d => d -> d) -> (forall d. Data d => d -> d)
-everywhere f = go
+-- | One walk over a tree that does three things.  On the way down every
+-- exact-print annotation is dropped ('showAstData' blanks only some of
+-- them) and a node is rewritten by the first function, which sees its
+-- children as the parser made them; on the way up it is rewritten by the
+-- second, which sees them as the walk left them.  Source positions and
+-- strings are left alone: there is nothing to rewrite in them, and a tree
+-- has more nodes in its positions than anywhere else.
+rewrite :: (forall d. Data d => d -> d) -> (forall d. Data d => d -> d) -> (forall d. Data d => d -> d)
+rewrite down up = go
   where
     go :: forall d. Data d => d -> d
-    go = f . gmapT go
+    go x
+      | typeRepTyCon (typeOf x) == epAnnTyCon = fromConstr (indexConstr (dataTypeOf x) 2)
+      | opaque x = x
+      | otherwise = up (gmapT go (down x))
 
--- | Drop every exact-print annotation ('showAstData' blanks only some of them).
-blankAnns :: forall d. Data d => d -> d
-blankAnns x
-  | tyConName (typeRepTyCon (typeOf x)) == "EpAnn" = fromConstr (indexConstr (dataTypeOf x) 2)
-  | otherwise = gmapT blankAnns x
+epAnnTyCon :: TyCon
+epAnnTyCon = typeRepTyCon (typeRep (Proxy :: Proxy (EpAnn ())))
+
+-- | Is this a source position, or a text?
+opaque :: Data d => d -> Bool
+opaque x = typeOf x `elem` opaqueTypes
+
+opaqueTypes :: [TypeRep]
+opaqueTypes =
+  [ typeRep (Proxy :: Proxy SrcSpan), typeRep (Proxy :: Proxy RealSrcSpan), typeRep (Proxy :: Proxy FastString)
+  , typeRep (Proxy :: Proxy String), typeRep (Proxy :: Proxy SourceText), typeRep (Proxy :: Proxy OccName)
+  , typeRep (Proxy :: Proxy ModuleName) ]
 
 -- ---------------------------------------------------------------------------
 -- Normalization
@@ -71,7 +91,7 @@ stripParE e = case unLoc e of
   HsPar _ _ inner _ -> stripParE inner
   _ -> e
 
--- Pass 1: remember the parentheses that carry structure, as one-tuples
+-- On the way down: remember the parentheses that carry structure, as one-tuples
 -- (which no source can contain).
 markE :: HsExpr GhcPs -> HsExpr GhcPs
 markE e = case e of
@@ -101,7 +121,7 @@ stripParT t = case unLoc t of
   HsParTy _ inner -> stripParT inner
   _ -> t
 
--- Pass 2.
+-- On the way up.
 normE :: LHsExpr GhcPs -> LHsExpr GhcPs
 normE le@(L l e) = case e of
   HsPar _ _ inner _ -> inner
@@ -187,30 +207,97 @@ normArrow :: HsUniToken "->" "\8594" -> HsUniToken "->" "\8594"
 normArrow _ = HsNormalTok
 
 normalize :: HsModule GhcPs -> HsModule GhcPs
-normalize = pass2 . pass1 . blankAnns
+normalize = rewrite mark norm
   where
-    pass1 :: HsModule GhcPs -> HsModule GhcPs
-    pass1 = everywhere (mkT markE . mkT markP . mkT markT)
-    pass2 :: HsModule GhcPs -> HsModule GhcPs
-    pass2 = everywhere (mkT normE . mkT normP . mkT normT . mkT normCtxt . mkT normPatSyn . mkT normImport
-                        . mkT normSpliceDecl . mkT normLayout . mkT normSortKey . mkT normToken . mkT normArrow . mkT normComments)
+    -- the first pass: what it looks for are the parentheses the second removes
+    mark :: forall d. Data d => d -> d
+    mark = mkT markE . mkT markP . mkT markT
+    norm :: forall d. Data d => d -> d
+    norm = mkT normE . mkT normP . mkT normT . mkT normCtxt . mkT normPatSyn . mkT normImport
+      . mkT normSpliceDecl . mkT normLayout . mkT normSortKey . mkT normToken . mkT normArrow . mkT normComments
 
--- | The text that is compared.
+-- ---------------------------------------------------------------------------
+-- The text of a tree
+
+-- | A line of the text of a tree: how deep its node is, and a constructor
+-- with its opening parenthesis, a closing parenthesis, or a leaf.
+type Line = (Int, String)
+
+-- | The lines that are compared.  They say what 'showAstData' says, with
+-- source positions and exact-print annotations blanked, but they are made
+-- one after the other in time and space that do not depend on how deep
+-- the tree is.  ('showAstData' gives a document for the pretty printer,
+-- which carries every line through every node around it, and indents it:
+-- for a module with long, deeply nested functions that is minutes, and a
+-- text of hundreds of megabytes.)
+--
+-- A leaf is what 'showAstData' has a form of its own for (a name, a source
+-- position, the text of a literal, which it blanks), and so is a value of
+-- a type without constructors; a leaf is written by 'showAstData' itself.
+astLines :: Data d => d -> [Line]
+astLines d = node 0 d []
+  where
+    node :: forall a. Data a => Int -> a -> [Line] -> [Line]
+    node n x
+      | Just str <- cast x = ((n, newlines (show (str :: String))) :)
+      | Just fs <- cast x = ((n, "{FastString: " ++ newlines (show (fs :: FastString)) ++ "}") :)
+      | Just name <- cast x = ((n, "{OccName: " ++ occNameString name ++ "}") :)
+      | ty == srcSpanType || ty == realSrcSpanType = ((n, "{ ss }") :)
+      | typeRepTyCon ty == listTyCon = ((n, "[") :) . items (n + 1) x . ((n, "]") :)
+      | leaf = ((n, showSDocOneLine defaultSDocContext (showAstData BlankSrcSpan BlankEpAnnotations x)) :)
+      | otherwise = ((n, '(' : showConstr (toConstr x)) :) . foldr (.) id (gmapQ (node (n + 1)) x) . ((n, ")") :)
+      where
+        ty = typeOf x
+        leaf = ty `elem` leafTypes || (not (isAlgType (dataTypeOf x)) && null (gmapQ (const ()) x))
+    -- as 'showAstData' has it: the two ways to end a line are one
+    newlines ('\\' : 'r' : '\\' : 'n' : rest) = '\\' : 'n' : newlines rest
+    newlines (c : rest) = c : newlines rest
+    newlines [] = []
+    -- the elements of a list, which is a chain of its two constructors
+    items :: forall a. Data a => Int -> a -> [Line] -> [Line]
+    items n x = case gmapQ (const ()) x of
+      [_, _] -> gmapQi 0 (node n) x . gmapQi 1 (items n) x
+      _ -> id
+
+srcSpanType, realSrcSpanType :: TypeRep
+srcSpanType = typeRep (Proxy :: Proxy SrcSpan)
+realSrcSpanType = typeRep (Proxy :: Proxy RealSrcSpan)
+
+listTyCon :: TyCon
+listTyCon = typeRepTyCon (typeRep (Proxy :: Proxy [()]))
+
+-- | The types 'showAstData' does not write as a constructor with its fields.
+leafTypes :: [TypeRep]
+leafTypes =
+  [ typeRep (Proxy :: Proxy SourceText), typeRep (Proxy :: Proxy AddEpAnn), typeRep (Proxy :: Proxy EpaLocation)
+  , typeRep (Proxy :: Proxy DeltaPos), typeRep (Proxy :: Proxy (HsLit GhcPs)), typeRep (Proxy :: Proxy Fixity)
+  , typeRep (Proxy :: Proxy ModuleName) ]
+
+-- | The text that is compared, a node to a line.
 normalizedAst :: HsModule GhcPs -> String
-normalizedAst m = showSDocUnsafe (showAstData BlankSrcSpan BlankEpAnnotations (normalize m))
+normalizedAst = unlines . map snd . astLines . normalize
 
 -- | 'Nothing' if the two modules are equivalent, otherwise an excerpt of
 -- the two normalized trees around the first difference.
 compareModules :: HsModule GhcPs -> HsModule GhcPs -> Maybe String
-compareModules original generated
-  | a == b = Nothing
-  | otherwise = Just (excerpt (lines a) (lines b))
+compareModules original generated =
+  firstDifference (astLines (normalize original)) (astLines (normalize generated))
+
+-- | The first place where two texts differ, with the lines around it.  The
+-- texts are read side by side and only the last lines are kept, so that a
+-- text that is made as it is read never has to be in memory as a whole.
+firstDifference :: [Line] -> [Line] -> Maybe String
+firstDifference = go (1 :: Int) []
   where
-    a = normalizedAst original
-    b = normalizedAst generated
-    excerpt as bs =
-      let common = length (takeWhile id (zipWith (==) as bs))
-          from = max 0 (common - 6)
-          side name ls = (name ++ ":") : map ("  " ++) (take 14 (drop from ls))
-      in unlines (("first difference at line " ++ show (common + 1) ++ " of the normalized tree")
-                  : side "first" as ++ side "second" bs)
+    go !n recent (a : as) (b : bs)
+      | a == b = go (n + 1) (take before (a : recent)) as bs
+    go _ _ [] [] = Nothing
+    go n recent as bs =
+      let side name ls =
+            let part = reverse recent ++ take (shown - length recent) ls
+                left = minimum (maxBound : map fst part)
+            in (name ++ ":") : [replicate (2 + depth - left) ' ' ++ text | (depth, text) <- part]
+      in Just (unlines (("first difference at line " ++ show n ++ " of the normalized tree")
+                        : side "first" as ++ side "second" bs))
+    before = 6
+    shown = 14 :: Int

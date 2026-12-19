@@ -99,7 +99,10 @@ prettyTests work ghc = testGroup "to-hs --pretty"
       let changed = T.replace "print total" "print env" (prText p)
       assertBool "the sample text is not there" (changed /= prText p)
       haskellDifference "S.hs" (prText p) (prText p) @?= Nothing
-      assertBool "a different program compares equal" (haskellDifference "S.hs" (prText p) changed /= Nothing)
+      case haskellDifference "S.hs" (prText p) changed of
+        Nothing -> assertFailure "a different program compares equal"
+        -- the two trees around the first difference, the names in them
+        Just d -> assertBool d (all (`isInfixOf` d) ["first difference at line ", "first:\n", "{OccName: total}", "second:\n", "{OccName: env}"])
   , testGroup "compiled and run: the output of the program"
       [ testCase name $ do
           p <- pretty name
@@ -264,6 +267,19 @@ prettyTests work ghc = testGroup "to-hs --pretty"
       T.pack out @?= prText p
       (plainCode, plain, _) <- tool ["to-hs", file]
       assertBool plain (plainCode == ExitSuccess && "{-# LINE 1 " `isPrefixOf` plain)
+  , testCase "long functions with deep statements: in little memory and time" $ do
+      -- The translation of a statement is nested in that of the statement
+      -- before it, so the tree of these functions is hundreds of nodes deep.
+      -- The text of such a tree, written with indentation, once took the
+      -- comparison 700 MB for one of the functions.  The limits are far above
+      -- what is needed (50 MB, a second) and far below that; the heap limit
+      -- is the tool's own, so a failure cannot take the machine's memory.
+      let file = work </> "Deep.curly"
+      writeUtf8 file (deepProgram 3 20)
+      (code, out, err) <- runTimed 60 (proc "curly-tools" ["to-hs", "--pretty", file, "+RTS", "-M200m", "-RTS"]) ""
+      (code, err) @?= (ExitSuccess, "")
+      assertBool "the functions are not there" (all (`isInfixOf` out) ["f0 :: Int -> IO Int", "f2 :: Int -> IO Int"])
+      assertBool "a semicolon is left" (not (hasSemicolon (T.pack out)))
   , testCase "the command line: curly.toml of the directory counts, and a mistake in it is an error" $ do
       (_, on, _) <- tool ["to-hs", samplesDir </> "text" </> "Texts.curly"]
       assertBool on ("as Curly" `isInfixOf` on && not ("NoOverloadedStrings" `isInfixOf` on))
@@ -303,6 +319,38 @@ prettyTests work ghc = testGroup "to-hs --pretty"
       either (assertFailure . concatMap (T.unpack . snd) . take 2) pure (toHsPretty opts src)
     -- a semicolon that is a token: not one in a string, a comment or a pragma
     hasSemicolon text = any (\t -> hsKind t == HsSpecial && hsText t == ";") (hsLex defaultHsLexOptions text)
+
+-- | A program of functions with a number of steps each: a loop with a
+-- `break`, a `try` with a `return` in its clause and an assignment, and a
+-- `return` behind the loop.
+deepProgram :: Int -> Int -> Text
+deepProgram functions steps = T.unlines $
+  [ "import Control.Exception { Exception, throwIO }"
+  , ""
+  , "data Boom deriving Show { Boom(Int) }"
+  , ""
+  , "instance Exception<Boom>"
+  , "" ]
+  ++ concat
+       [ ["fn f" <> n <> "(x: Int): IO<Int> {", "  var v = x"] ++ concatMap step [0 .. steps - 1] ++ ["  pure(v)", "}", ""]
+       | n <- numbers ]
+  ++ ["fn main(): IO<()> {"] ++ ["  print(f" <> n <> "(" <> n <> ")?)" | n <- numbers] ++ ["}"]
+  where
+    numbers = map (T.pack . show) [0 .. functions - 1]
+    step :: Int -> [Text]
+    step k =
+      let i = T.pack (show k)
+      in [ "  for (let i" <> i <> " <- [1 .. 3]) {"
+         , "    if (v > " <> i <> " + i" <> i <> ") { break }"
+         , "    let t" <> i <> " <- try {"
+         , "      if (v == " <> i <> ") { throwIO(Boom(v)) }"
+         , "      pure(v + i" <> i <> ")"
+         , "    } catch (Boom(k)) {"
+         , "      return pure(k)"
+         , "    }"
+         , "    v = v + t" <> i
+         , "  }"
+         , "  if (v == " <> T.pack (show (k + 7)) <> ") { return pure(v) }" ]
 
 expectedLook :: [Text]
 expectedLook =

@@ -411,12 +411,29 @@ ruleCases =
       [ ("fn f() {\n  try { g() } catch (e: SomeException) { throwIO(e) } catch (e: T) { k() }\n}\n", [(2, 55)])
       , ("fn f() {\n  try { g() } catch (e: T) { h() } catch (_: T) { k() } catch (e: U) { k() }\n}\n", [(2, 36)])
       , ("fn f() {\n  try { g() } catch (e: E.SomeException) { throwIO(e) } catch (e: T) { k() } catch (U(x)) { k() }\n}\n", [(2, 57), (2, 78)])
+        -- the same constructor again, behind a clause that takes every value of it
+      , ("fn f() {\n  try { g() } catch (T(n)) { h() } catch (T(m)) { k() }\n}\n", [(2, 36)])
+      , ("fn f() {\n  try { g() } catch (T(_, (a, b))) { h() } catch (U) { k() } catch (U) { k() } catch (T(1, c)) { k() }\n}\n", [(2, 62), (2, 80)])
       ]
       [ "fn f() {\n  try { g() } catch (e: T) { h() } catch (e: SomeException) { throwIO(e) }\n}\n"
         -- a pattern with a constructor can fail
       , "fn f() {\n  try { g() } catch (T(1)) { h() } catch (T(n)) { k() } catch (e: T) { k() }\n}\n"
       , "fn f() {\n  try { g() } catch (e: M.T) { h() } catch (e: N.T) { k() }\n}\n"
       , "fn f() {\n  try { g() } catch (e: T) { h() } finally { k() }\n}\n"
+        -- another constructor, and one whose fields were not all taken
+      , "fn f() {\n  try { g() } catch (T(n)) { h() } catch (U(n)) { k() } catch (M.T(n)) { k() }\n}\n"
+      , "fn f() {\n  try { g() } catch (T(Just(n))) { h() } catch (T(m)) { k() } catch (R { x }) { k() } catch (R { x }) { k() }\n}\n"
+      ]
+  , RuleCase "yield-before-return"
+      [ ("fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x < 0) {\n      yield x\n      return Left(x)\n    }\n    yield x\n  }\n  Right(ys)\n}\n", [(4, 7)])
+      , ("fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    if (x < 0) { return 1 } else { return 2 }\n  }\n  0\n}\n", [(3, 5)])
+      ]
+      [ "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    if (x < 0) { return Left(x) }\n  }\n  Right(ys)\n}\n"
+      , "fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x < 0) { return Left(x) }\n    yield x\n  }\n  Right(ys)\n}\n"
+        -- the loop goes on, or ends with its list
+      , "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    if (x < 0) { break } else { continue }\n  }\n  ys\n}\n"
+        -- the `return` stands behind the block of the `yield`
+      , "fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x < 0) { yield x } else { return 1 }\n    return 2\n  }\n  0\n}\n"
       ]
   , RuleCase "catch-all"
       [ ("fn f() {\n  try { g() } catch (e: SomeException) { print(e) }\n}\n", [(2, 25)])
@@ -476,7 +493,8 @@ lintTests examples programs = testGroup "lint"
         , ("L26", "loop-without-yield", SevWarning), ("L27", "loop-as-comprehension", SevInfo)
         , ("L28", "bind-mark-let", SevInfo), ("L29", "bind-mark-pattern", SevWarning)
         , ("L30", "show-insert-string", SevWarning), ("L31", "clause-on-new-line", SevWarning)
-        , ("L32", "unreachable-catch", SevWarning), ("L33", "catch-all", SevInfo) ]
+        , ("L32", "unreachable-catch", SevWarning), ("L33", "catch-all", SevInfo)
+        , ("L34", "yield-before-return", SevWarning) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

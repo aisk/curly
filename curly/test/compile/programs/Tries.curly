@@ -421,6 +421,68 @@ fn inner(n: Int): IO<Int> {
   }
 }
 
+// 14: a clause, and a block, whose last statement throws, with statements
+// behind the `try`: what the `try` gives is dropped, of whatever type
+fn logged(act: IO<()>): IO<()> {
+  try {
+    act
+  } catch (e: Boom) {
+    say("failed: #{e}")
+    throwIO(e)
+  }
+  say("done")
+}
+
+fn thrower(xs: [Int]): IO<Int> {
+  var seen = 0
+  for (let x <- xs) {
+    try {
+      if (x == 0) { continue }
+      say("at #{x}")
+      throwIO(Boom(x))
+    } catch (Boom(k)) {
+      if (k > 3) { break }
+      seen = seen + k
+    } catch (e: Other) {
+      say("another")
+      throwIO(e)
+    }
+    say("behind the try")
+  }
+  pure(seen)
+}
+
+// 15: a `try` in a clause with a pattern, and loops with patterns in it;
+// what follows the inner `try` is written inside the clause
+data Pair { Pair(Int, Int) }
+
+fn risky(n: Int): IO<()> = if (n > 0) throwIO(Boom(n)) else pure(())
+
+fn deep(n: Int): IO<()> {
+  try {
+    risky(n)
+    say("nothing thrown")
+  } catch (Boom(a)) {
+    for (let Pair(p, q) <- [Pair(a, 0), Pair(a, 1)]) {
+      for (let Pair(r, s) <- [Pair(p, q)], let Pair(t, u) = Pair(r + s, 0)) {
+        try {
+          risky(t + u - 1)
+          say("inner: nothing thrown")
+        } catch (Boom(b)) {
+          try {
+            risky(b + 1)
+          } catch (Boom(c)) {
+            say("deep #{c}")
+          }
+          say("behind the deep one: #{b}")
+        }
+        say("turn #{r} #{s}")
+      }
+    }
+  }
+  say("end")
+}
+
 fn main(): IO<()> {
   putStrLn("1")
   first()
@@ -454,4 +516,15 @@ fn main(): IO<()> {
   print(inner(0)?)
   print(inner(1)?)
   print(inner(2)?)
+  putStrLn("14")
+  logged(say("fine"))
+  let r <- try(logged(throwIO(Boom(7))))
+  match (r) {
+    Right(()) -> say("not thrown")
+    Left(Boom(k)) -> say("thrown again: #{k}")
+  }
+  print(thrower([1, 0, 2, 5, 1])?)
+  putStrLn("15")
+  deep(0)
+  deep(1)
 }

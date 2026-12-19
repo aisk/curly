@@ -44,7 +44,7 @@ instance Exception Other; say :: String -> IO ();
 
 
   say "after";
-  pure "reached the end" }) (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (do { say "block"; if (n == 1) then Curly.fmap Curly.pure (Curly.evaluate Curly.=<< pure "returned from the block") else do { if (n == 2 || n == 4) then do { throwIO (Boom n) } else Curly.pure (); if (n == 3) then do { throwIO Other } else Curly.pure (); say "end of the block"; Curly.pure (curly'k1) } }) `curly'catch` (\curly'e2 -> case curly'e2 of { Boom k | Curly.null [] -> Curly.Just (do { say ("caught Boom " Curly.<> curly'show k); if (k == 4) then do { throwIO Other } else Curly.pure (); Curly.pure (curly'k1) }); _ -> Curly.Nothing })) `Curly.finally` (do { say "finally" })))
+  pure "reached the end" }) (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (do { say "block"; if (n == 1) then Curly.fmap Curly.pure (Curly.evaluate Curly.=<< pure "returned from the block") else do { if (n == 2 || n == 4) then do { throwIO (Boom n) } else Curly.pure (); if (n == 3) then do { throwIO Other } else Curly.pure (); _ <- say "end of the block"; Curly.pure (curly'k1) } }) `curly'catch` (\curly'e2 -> case curly'e2 of { Boom k | Curly.null [] -> Curly.Just (do { say ("caught Boom " Curly.<> curly'show k); _ <- if (k == 4) then do { throwIO Other } else Curly.pure (); Curly.pure (curly'k1) }); _ -> Curly.Nothing })) `Curly.finally` (do { say "finally" })))
 ); first :: IO ();
 
    first = do { curly'for
@@ -97,7 +97,7 @@ instance Exception Other; say :: String -> IO ();
 
 
 
-         curly'b2 <-readIORef closed; print (n, caught, curly'b2) }))) (\curly'k1 -> curly'while (\curly'next2 -> curly'var caught (\ !caught -> curly'var n (\ !n -> case curly'set n (n + 1) of { !n -> Curly.join (curly'try (Curly.fmap Curly.Right (do { if (n == 2) then do { throwIO (Boom n) } else Curly.pure (); if (n == 4) then do { throwIO Other } else Curly.pure (); _ <- say ("while " Curly.<> curly'show n); Curly.pure (curly'next2 caught n) }) `curly'catch` (\curly'e3 -> case curly'e3 of { Boom k | Curly.null [] -> Curly.Just (case curly'set caught (caught + k) of { !caught -> Curly.pure (curly'next2 caught n) }); _ -> Curly.Nothing }) `curly'catch` (\(e :: Other) -> Curly.Just (do { say ("leaving at " Curly.<> curly'show n Curly.<> ": " Curly.<> curly'show e); Curly.pure (curly'k1 caught n) }))) `Curly.finally` (do { modifyIORef closed (\c -> c + 1) })) }))) caught n) } } }))) (\curly'k1 -> curly'for [1 .. 6] (\n curly'next2 -> curly'var done (\ !done -> curly'var turns (\ !turns -> case curly'set turns (turns + 1) of { !turns -> Curly.join (curly'try (Curly.fmap Curly.Right (if (n == 2) then Curly.pure (curly'next2 done turns) else do { if (n == 3) then do { throwIO (Boom n) } else Curly.pure (); if (n == 5) then Curly.pure (curly'k1 done turns) else do { say ("turn " Curly.<> curly'show n); Curly.pure (case curly'set done (done + 1) of { !done -> curly'next2 done turns }) } }) `curly'catch` (\curly'e4 -> case curly'e4 of { Boom k | Curly.null [] -> Curly.Just (do { say ("caught " Curly.<> curly'show k); Curly.pure (curly'next2 done turns) }); _ -> Curly.Nothing })) `Curly.finally` (do { modifyIORef closed (\c -> c + 1) })) }))) (\ !done !turns -> curly'k1 done turns) done turns) } } }
+         curly'b2 <-readIORef closed; print (n, caught, curly'b2) }))) (\curly'k1 -> curly'while (\curly'next2 -> curly'var caught (\ !caught -> curly'var n (\ !n -> case curly'set n (n + 1) of { !n -> Curly.join (curly'try (Curly.fmap Curly.Right (do { if (n == 2) then do { throwIO (Boom n) } else Curly.pure (); if (n == 4) then do { throwIO Other } else Curly.pure (); _ <- say ("while " Curly.<> curly'show n); Curly.pure (curly'next2 caught n) }) `curly'catch` (\curly'e3 -> case curly'e3 of { Boom k | Curly.null [] -> Curly.Just (case curly'set caught (caught + k) of { !caught -> Curly.pure (curly'next2 caught n) }); _ -> Curly.Nothing }) `curly'catch` (\(e :: Other) -> Curly.Just (do { say ("leaving at " Curly.<> curly'show n Curly.<> ": " Curly.<> curly'show e); Curly.pure (curly'k1 caught n) }))) `Curly.finally` (do { modifyIORef closed (\c -> c + 1) })) }))) caught n) } } }))) (\curly'k1 -> curly'for [1 .. 6] (\n curly'next2 -> curly'var done (\ !done -> curly'var turns (\ !turns -> case curly'set turns (turns + 1) of { !turns -> Curly.join (curly'try (Curly.fmap Curly.Right (if (n == 2) then Curly.pure (curly'next2 done turns) else do { if (n == 3) then do { throwIO (Boom n) } else Curly.pure (); if (n == 5) then Curly.pure (curly'k1 done turns) else do { _ <- say ("turn " Curly.<> curly'show n); Curly.pure (case curly'set done (done + 1) of { !done -> curly'next2 done turns }) } }) `curly'catch` (\curly'e4 -> case curly'e4 of { Boom k | Curly.null [] -> Curly.Just (do { say ("caught " Curly.<> curly'show k); Curly.pure (curly'next2 done turns) }); _ -> Curly.Nothing })) `Curly.finally` (do { modifyIORef closed (\c -> c + 1) })) }))) (\ !done !turns -> curly'k1 done turns) done turns) } } }
 ); third :: IO ();
 
 
@@ -188,7 +188,7 @@ instance Exception Other; say :: String -> IO ();
 
 
 
- (pure "from the end") (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (Curly.join (curly'try (Curly.fmap Curly.Right (if (n == 1) then Curly.fmap (\curly'r -> Curly.pure (Curly.pure (curly'r))) (Curly.evaluate Curly.=<< pure "from the inner block") else do { if (n == 2) then do { throwIO (Boom 2) } else Curly.pure (); if (n == 3) then do { throwIO Other } else Curly.pure (); say "inner block"; Curly.pure (do { say "between"; Curly.pure (curly'k1) }) }) `curly'catch` (\curly'e3 -> case curly'e3 of { Boom k | Curly.null [] -> Curly.Just (do { say ("inner clause " Curly.<> curly'show k); Curly.fmap (\curly'r -> Curly.pure (Curly.pure (curly'r))) (Curly.evaluate Curly.=<< pure "from the inner clause") }); _ -> Curly.Nothing })) `Curly.finally` (do { say "inner finally" }))) `curly'catch` (\(_ :: Other) -> Curly.Just (do { say "outer clause"; Curly.pure (curly'k1) }))) `Curly.finally` (do { say "outer finally" })))
+ (pure "from the end") (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (Curly.join (curly'try (Curly.fmap Curly.Right (if (n == 1) then Curly.fmap (\curly'r -> Curly.pure (Curly.pure (curly'r))) (Curly.evaluate Curly.=<< pure "from the inner block") else do { if (n == 2) then do { throwIO (Boom 2) } else Curly.pure (); if (n == 3) then do { throwIO Other } else Curly.pure (); _ <- say "inner block"; Curly.pure (do { _ <- say "between"; Curly.pure (curly'k1) }) }) `curly'catch` (\curly'e3 -> case curly'e3 of { Boom k | Curly.null [] -> Curly.Just (do { say ("inner clause " Curly.<> curly'show k); Curly.fmap (\curly'r -> Curly.pure (Curly.pure (curly'r))) (Curly.evaluate Curly.=<< pure "from the inner clause") }); _ -> Curly.Nothing })) `Curly.finally` (do { say "inner finally" }))) `curly'catch` (\(_ :: Other) -> Curly.Just (do { _ <- say "outer clause"; Curly.pure (curly'k1) }))) `Curly.finally` (do { say "outer finally" })))
 ); fifth :: IO ();
 
    fifth = (do { curly'for
@@ -210,7 +210,7 @@ curly'b3 <- nested n; _ <- say curly'b3; curly'next1 }) (Curly.pure ()); case
 
 
 
-  print count)) (\curly'k1 -> curly'for [1 .. 4] (\n curly'next2 -> curly'var count (\ !count -> Curly.join (((Curly.join (((if (n == 2) then Curly.pure (Curly.pure (curly'next2 count)) else if (n == 4) then Curly.pure (Curly.pure (curly'k1 count)) else do { say ("turn " Curly.<> curly'show n); Curly.pure (Curly.pure (case curly'set count (count + 1) of { !count -> curly'next2 count })) })) `Curly.finally` (do { say ("inner finally " Curly.<> curly'show n) })))) `Curly.finally` (do { say ("outer finally " Curly.<> curly'show n) })))) (\ !count -> curly'k1 count) count) } }
+  print count)) (\curly'k1 -> curly'for [1 .. 4] (\n curly'next2 -> curly'var count (\ !count -> Curly.join (((Curly.join (((if (n == 2) then Curly.pure (Curly.pure (curly'next2 count)) else if (n == 4) then Curly.pure (Curly.pure (curly'k1 count)) else do { _ <- say ("turn " Curly.<> curly'show n); Curly.pure (Curly.pure (case curly'set count (count + 1) of { !count -> curly'next2 count })) })) `Curly.finally` (do { say ("inner finally " Curly.<> curly'show n) })))) `Curly.finally` (do { say ("outer finally " Curly.<> curly'show n) })))) (\ !count -> curly'k1 count) count) } }
 ); parseAll :: [String] -> IO ([Int], Int);
 
 
@@ -341,7 +341,7 @@ curly'b12 <- (curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<< evalua
 
 
 
- (pure(-2)) (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (case m of { Just k -> do { say ("has " Curly.<> curly'show k); Curly.fmap Curly.pure (Curly.evaluate Curly.=<< pure (div k n)) }; _ -> Curly.fmap Curly.pure (Curly.evaluate Curly.=<< compute n) }) `curly'catch` (\curly'e2 -> case curly'e2 of { Boom _ | Curly.null [] -> Curly.Just (do { say "caught Boom"; Curly.pure (curly'k1) }); _ -> Curly.Nothing }) `curly'catch` (\(e :: ArithException) -> Curly.Just (do { say ("caught " Curly.<> curly'show e); Curly.pure (curly'k1) }))) `Curly.finally` (do { say "finally" })))
+ (pure(-2)) (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (case m of { Just k -> do { say ("has " Curly.<> curly'show k); Curly.fmap Curly.pure (Curly.evaluate Curly.=<< pure (div k n)) }; _ -> Curly.fmap Curly.pure (Curly.evaluate Curly.=<< compute n) }) `curly'catch` (\curly'e2 -> case curly'e2 of { Boom _ | Curly.null [] -> Curly.Just (do { _ <- say "caught Boom"; Curly.pure (curly'k1) }); _ -> Curly.Nothing }) `curly'catch` (\(e :: ArithException) -> Curly.Just (do { _ <- say ("caught " Curly.<> curly'show e); Curly.pure (curly'k1) }))) `Curly.finally` (do { say "finally" })))
 ); ninth :: IO ();
 
    ninth = do {
@@ -420,6 +420,68 @@ curly'b16 <- guarded 0 (Just 50); print curly'b16
     `Curly.finally` (do {
     say "outer finally" }))
 
+); logged :: IO () -> IO ();
+
+
+
+   logged act = (curly'join
+
+
+
+
+
+
+ (say "done") (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (do { _ <- act; Curly.pure (curly'k1) }) `curly'catch` (\(e :: Boom) -> Curly.Just (do { say ("failed: " Curly.<> curly'show e); _ <- throwIO e; Curly.pure (curly'k1) })))))
+); thrower :: [Int] -> IO Int;
+
+   thrower xs = (case
+             0 of { !seen -> curly'join (curly'var seen (\ !seen ->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  pure seen)) (\curly'k1 -> curly'for xs (\x curly'next2 -> curly'var seen (\ !seen -> curly'join (curly'var seen (\ !seen -> do { _ <- say "behind the try"; curly'next2 seen })) (\curly'k4 -> Curly.join (curly'try (Curly.fmap Curly.Right (if (x == 0) then Curly.pure (curly'next2 seen) else do { say ("at " Curly.<> curly'show x); _ <- throwIO (Boom x); Curly.pure (curly'k4 seen) }) `curly'catch` (\curly'e5 -> case curly'e5 of { Boom k | Curly.null [] -> Curly.Just (if (k > 3) then Curly.pure (curly'k1 seen) else case curly'set seen (seen + k) of { !seen -> Curly.pure (curly'k4 seen) }); _ -> Curly.Nothing }) `curly'catch` (\(e :: Other) -> Curly.Just (do { say "another"; _ <- throwIO e; Curly.pure (curly'k4 seen) }))))))) (\ !seen -> curly'k1 seen) seen) }
+);
+
+
+
+data Pair = Pair Int  Int; risky :: Int -> IO ();
+
+   risky n               = if (n > 0) then throwIO (Boom n) else pure (); deep :: Int -> IO ();
+
+   deep n = (curly'join
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ (say "end") (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (do { risky n; _ <- say "nothing thrown"; Curly.pure (curly'k1) }) `curly'catch` (\curly'e2 -> case curly'e2 of { Boom a | Curly.null [] -> Curly.Just (do { _ <- curly'for [Pair a 0, Pair a 1] (\curly'x3 curly'next3 -> case curly'x3 of { Pair p q | Curly.null (Curly.concat [[]]) -> do { _ <- curly'for [Pair p q] (\curly'x5 curly'next5 -> case curly'x5 of { Pair r s | Curly.null (Curly.concat [[], []]) -> case Pair (r + s) 0 of { Pair t u | Curly.null (Curly.concat [[], [], []]) -> curly'join (do { _ <- say ("turn " Curly.<> curly'show r Curly.<> " " Curly.<> curly'show s); curly'next5 }) (\curly'k7 -> Curly.join (curly'try (Curly.fmap Curly.Right (do { risky (t + u - 1); _ <- say "inner: nothing thrown"; Curly.pure (curly'k7) }) `curly'catch` (\curly'e8 -> case curly'e8 of { Boom b | Curly.null (Curly.concat [[], [], [], []]) -> Curly.Just (curly'join (do { _ <- say ("behind the deep one: " Curly.<> curly'show b); Curly.pure (curly'k7) }) (\curly'k9 -> Curly.join (curly'try (Curly.fmap Curly.Right (do { _ <- risky (b + 1); Curly.pure (curly'k9) }) `curly'catch` (\curly'e10 -> case curly'e10 of { Boom c | Curly.null (Curly.concat [[], [], [], [], []]) -> Curly.Just (do { _ <- say ("deep " Curly.<> curly'show c); Curly.pure (curly'k9) }); _ -> Curly.Nothing }))))); _ -> Curly.Nothing })))); _ -> curly'next5 }; _ -> curly'next5 }) (Curly.pure ()); curly'next3 }; _ -> curly'next3 }) (Curly.pure ()); Curly.pure (curly'k1) }); _ -> Curly.Nothing }))))
 ); main :: IO ();
 
    main = do {
@@ -454,6 +516,17 @@ curly'b23 <- choose n; _ <- say curly'b23; curly'next1 }) (Curly.pure ());
   putStrLn "13";
 curly'b24 <- inner 0; print curly'b24;
 curly'b25 <- inner 1; print curly'b25;
-curly'b26 <- inner 2; print curly'b26
+curly'b26 <- inner 2; print curly'b26;
+  putStrLn "14";
+  logged(say "fine");
+      r <- try(logged(throwIO(Boom 7)));
+  case  (r) of {
+    Right ()  -> say "not thrown";
+    Left(Boom k)  -> say("thrown again: " Curly.<> curly'show k)
+  };
+curly'b27 <- thrower [1, 0, 2, 5, 1]; print curly'b27;
+  putStrLn "15";
+  deep 0;
+  deep 1
 }; curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}; curly'var :: a -> (a -> r) -> a -> r; curly'var _ curly'f = curly'f; {-# INLINE curly'var #-}; curly'yield :: [a] -> a -> [a]; curly'yield curly's curly'x = curly'x : curly's; {-# INLINE curly'yield #-}; curly'collect :: [a] -> [a]; curly'collect curly's = Curly.reverse curly's; {-# INLINE curly'collect #-}; curly'show :: (Curly'Shown a, Curly.Show a, Curly.IsString s) => a -> s; curly'show curly'x = Curly.fromString (Curly.show (curly'shown curly'x)); {-# INLINE curly'show #-}; class Curly'Shown a where { curly'shown :: a -> a; curly'shown curly'x = curly'x }; instance {-# OVERLAPPABLE #-} Curly'Shown a; instance {-# INCOHERENT #-} Curly.TypeError ('Curly.Text "`#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`") => Curly'Shown Curly.String; instance {-# INCOHERENT #-} Curly.TypeError ('Curly.Text "`#{…}` shows a value, and a character would be shown with its quotes: insert it as a string, `${[c]}`") => Curly'Shown Curly.Char; curly'try :: Curly.IO (Curly.Either (Curly.IO k) k) -> Curly.IO k; curly'try curly'a = curly'a Curly.>>= Curly.either Curly.id Curly.pure; {-# INLINE curly'try #-}; curly'catch :: Curly.Exception e => Curly.IO (Curly.Either h k) -> (e -> Curly.Maybe h) -> Curly.IO (Curly.Either h k); curly'catch curly'a curly'f = Curly.tryJust curly'f curly'a Curly.>>= Curly.either (\curly'h -> Curly.pure (Curly.Left curly'h)) Curly.pure; {-# INLINE curly'catch #-}
 }

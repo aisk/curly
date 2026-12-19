@@ -234,10 +234,14 @@ cases =
   , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { let y <- g(x); yield y }\n  ys\n}\n"
   , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { if (x) yield 1 else 2 }\n  ys\n}\n"
   , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { while (x) { g(x) }; yield x }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { if (x) { var n = 0; n = n + 1; g(n) }; yield x }\n  ys\n}\n"
+  , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  let ys = for (let x <- xs) { for (let y <- x) { match (y) { 1 -> { break }; _ -> { g(y) } } }; yield x }\n  ys\n}\n"
   , only "syntax/action-in-let" 2 12 "fn f(xs) {\n  var ys = for (let x <- xs) { print(x); yield x }\n  ys\n}\n"
   , only "syntax/action-in-let" 2 18 "fn f(xs) {\n  let Just(ys) = for (let x <- xs) { print(x); yield x } else { return 1 }\n  ys\n}\n"
   , only "syntax/pure-loop-bind" 2 13 "fn f(xs) {\n  let ys <- for (let x <- xs) { yield x }\n  pure(ys)\n}\n"
   , only "syntax/pure-loop-bind" 2 13 "fn f(xs) {\n  let ys <- while (c) { if (c) { yield 1 } else { break } }\n  pure(ys)\n}\n"
+    -- a loop, an `if` and a `match` in the body are what the statements in them are
+  , only "syntax/pure-loop-bind" 2 13 "fn f(xs) {\n  let ys <- for (let x <- xs) {\n    for (let y <- x) { if (y) { break } }\n    if (x) { var n = x; n = n + 1 }\n    yield x\n  }\n  pure(ys)\n}\n"
   -- `try` with `catch` clauses and `finally`
   , only "syntax/catch-type" 2 22 "fn f() {\n  try { g() } catch (e) { h() }\n}\n"
   , only "syntax/catch-type" 2 22 "fn f() {\n  try { g() } catch (_) { h() }\n}\n"
@@ -569,6 +573,12 @@ wording =
 -- Inputs that look like the cases above and are accepted.
 accepted :: [(String, Text)]
 accepted =
+  [ ("statements that run no action in a loop that is the right side of `=`: a loop with a `break`, an `if` with a variable of its own, a `match`, a `while`"
+    , "fn f(n) {\n  let ys = for (let i <- [1 .. n]) {\n    for (let j <- [1 .. 3]) {\n      if (j == 2) { break }\n    }\n    if (i > 1) {\n      var t = i\n      t = t + 1\n    }\n    match (i) {\n      1 -> { continue }\n      _ -> { var u = i; u = u + 1 }\n    }\n    while (c) { if (i) { break } }\n    yield i\n  }\n  ys\n}\n")
+  , ("the same statements in a branch that gives the value of a `let`", "fn f(c, xs) {\n  let v = if (c) {\n    for (let x <- xs) { if (x) { break } }\n    1\n  } else {\n    2\n  }\n  v\n}\n")
+  , ("a clause that ends with `throwIO`, and statements behind the `try`", "fn f(act) {\n  try {\n    act\n  } catch (e: T) {\n    g(e)\n    throwIO(e)\n  }\n  h()\n}\n")
+  , ("a `yield` and then a `return`", "fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x) {\n      yield x\n      return Left(x)\n    }\n    yield x\n  }\n  Right(ys)\n}\n")
+  ] ++
   [ ("a `try` as a statement, with several clauses and `finally`", "fn f() {\n  try {\n    g()\n  } catch (e: T) {\n    h(e)\n  } catch (Con(x)) {\n    h(x)\n  } catch (_: M.U<Int>) {\n    k()\n  } finally {\n    k()\n  }\n}\n")
   , ("a `try` with `finally` alone, and one whose clause is empty", "fn f() {\n  try { g() } finally { h() }\n  try { g() } catch (_: T) { }\n  h()\n}\n")
   , ("the value of a `try`: bound, the value of a function, an argument, in parentheses with a mark", "fn f() {\n  let x <- try { g() } catch (e: T) { h() }\n  k(try { g() } catch (e: T) { h() }, x)\n  k((try { g() } finally { h() })?)\n}\nfn v() = try { g() } catch (e: T) { h() }\n")

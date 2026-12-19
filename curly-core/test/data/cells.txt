@@ -43,6 +43,9 @@ fn t() = for (let x <- xs, x > 0) { yield x * x }
 fn t() { let ys <- for (let p <- ps) { let s <- f(p); if (s) { continue }; yield s }; g(ys) }
 fn t() { var n = 0; let ys = for (let x <- xs) { if (x) { break }; n = n + 1; yield n }; (ys, n) }
 fn t() = g(while (c) { yield 1 }, [y | let y <- for (let x <- xs) { yield x; yield x }])
+fn t() { let ys = for (let x <- xs) { for (let y <- x) { if (y) { break } }; if (x) { var n = x; n = n + 1 }; yield x }; ys }
+fn t() { var n = 0; for (let x <- xs) { for (let y <- x) { if (y) { break } }; n = n + 1 }; n }
+fn t() { let ys = for (let x <- xs) { if (x) { yield x; return Left(x) }; if (y) { yield y }; return Right(x) }; ys }
 @@ braces
 { let y = f(x); y + 1 }
 Person { name = "a", age = 1 }
@@ -186,4 +189,6 @@ fn t() { let v <- try { f(x) } catch (e: IOException) { return g(e) }; h(v) }
 fn t() = g(try { pure(f(x)?) } catch (_: IOException) { pure(0) }, (try { h(x) } finally { k })?)
 fn t() { var n = 0; for (let x <- xs) { try { if (f(x)?) { break } } catch (e: IOException) { n = n + 1; continue } finally { g(x) }; h(x) }; pure(n) }
 fn t() { let ys <- for (let x <- xs) { let v <- try { f(x) } catch (_: IOException) { continue }; yield v }; g(ys) }
+fn t() { try { f(x) } catch (e: IOException) { g(e); throwIO(e) }; k }
+fn t() { try { f(x) } catch (Boom(k)) { for (let Just(y) <- k) { try { f(y) } catch (Boom(j)) { g(j) }; h(y) } } }
 fn t() { try(f(x)); try { f(x) }; catch(f(x)) { e => g(e) }; finally(f(x)) { g(x) } }

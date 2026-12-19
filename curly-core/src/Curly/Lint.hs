@@ -39,6 +39,7 @@
 -- [@L31 clause-on-new-line@]  a call of @catch@ or @finally@ with a block, on the line after a call @try { … }@
 -- [@L32 unreachable-catch@]    a @catch@ clause behind one that catches all it could
 -- [@L33 catch-all@]            (info) @catch (e: SomeException)@ whose clause does not throw again
+-- [@L34 yield-before-return@]  a @yield@ that only a @return@ follows: the list it adds to is dropped
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
 --
@@ -71,13 +72,14 @@ module Curly.Lint
 
 import Data.Array (Array, bounds, elems, (!))
 import Data.Char (isSpace)
+import Data.List (tails)
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (Effects (..), blockStatements, effects, ends, isPlain, markOperand, markedLet, rightSide, tryClauses)
+import Curly.Control (Effects (..), blockStatements, effects, ends, isPlain, leavesAfter, markOperand, markedLet, rightSide, tryClauses)
 import Curly.Cst hiding (freeUses)
 import Curly.Diagnostic
 import Curly.Parser
@@ -129,6 +131,7 @@ lintRules =
   , LintRule "L31" "clause-on-new-line" SevWarning "catch or finally at the start of a line is a call, not a clause of the try above"
   , LintRule "L32" "unreachable-catch" SevWarning "a catch clause behind one that catches every exception is never reached"
   , LintRule "L33" "catch-all" SevInfo "catch (e: SomeException) also catches what stops a thread from outside"
+  , LintRule "L34" "yield-before-return" SevWarning "a yield that only a return follows adds to a list that is dropped"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   ]
@@ -348,7 +351,7 @@ localRules ctx n = case nodeKind n of
   KEReturn -> returnNothing n
   KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n ++ shownNames n
   KEInterp -> shownStrings n
-  KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n ++ markedLets n ++ clauseOnNewLine n
+  KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n ++ markedLets n ++ clauseOnNewLine n ++ yieldBeforeReturn n
   KETry -> unreachableCatch n ++ catchAll n
   KModule -> newlineStatements n
   KTVar -> lowercaseType n
@@ -392,17 +395,44 @@ catchesAll :: Text -> Bool
 catchesAll ty = T.takeWhileEnd (/= '.') ty == "SomeException"
 
 -- L32: a clause behind `catch (e: SomeException)`, or behind a clause that
--- takes every exception of the same type.
+-- takes every exception of the same type; and a clause for a constructor
+-- behind one that takes every value of that constructor.
 unreachableCatch :: Node -> [Finding]
 unreachableCatch t =
   [ Finding "unreachable-catch" (maybe (spanOf c) tokSpan (firstToken c))
-      ("this clause is never reached: the one above it catches every " <> (if catchesAll ty then "exception" else "`" <> ty <> "`"))
+      ("this clause is never reached: the one above it catches every " <> what)
   | (earlier, c) <- zip (drop 1 (scanl (flip (:)) [] clauses)) (drop 1 clauses)
-  , ty <- take 1 [ty | e <- reverse earlier, Just ty <- [clauseType e], catchesAll ty || Just ty == typeOf c] ]
+  , what <- take 1 $
+      [ if catchesAll ty then "exception" else "`" <> ty <> "`"
+      | e <- reverse earlier, Just ty <- [clauseType e], catchesAll ty || Just ty == typeOf c ]
+      ++ [ "exception that is a `" <> con <> "`"
+         | Just con <- [constructorOf c], e <- reverse earlier, wholeConstructor e == Just con ] ]
   where
     clauses = map fst (tryClauses t)
     -- the type a clause is about, whatever its pattern
     typeOf c = fmap (\ann -> T.concat (map nodeText [ty | ty <- childNodes ann, isTypeKind (nodeKind ty)])) (firstOfKind KTypeAnn c)
+    patternOf c = case [p | p <- childNodes c, isPatKind (nodeKind p)] of
+      [p] -> Just (inside p)
+      _ -> Nothing
+    inside p = case childNodes p of
+      [q] | nodeKind p `elem` [KPParen, KPBang] -> inside q
+      _ -> p
+    -- the constructor a clause is for
+    constructorOf c = do
+      p <- patternOf c
+      if nodeKind p == KPCon then Just (nodeText p)
+        else listToMaybe [nodeText k | nodeKind p `elem` [KPConApp, KPRecord], k <- take 1 (childNodes p), nodeKind k == KPCon]
+    -- the same if the clause takes every value of the constructor: its
+    -- fields are names
+    wholeConstructor c = do
+      p <- patternOf c
+      con <- constructorOf c
+      let fieldPats = concat [childNodes l | l <- childNodes p, nodeKind l == KPatList]
+      if nodeKind p /= KPRecord && all anything fieldPats then Just con else Nothing
+    anything p = case nodeKind p of
+      KPVar -> True
+      KPWild -> True
+      k -> k `elem` [KPParen, KPBang, KPTuple] && all anything (childNodes p)
 
 -- L33: `catch (e: SomeException)` whose clause goes on as if nothing had
 -- happened: it neither throws nor leaves.
@@ -436,6 +466,18 @@ loopWithoutYield c =
   , body@(_ : _) <- [collectedBody c]
   , not (efYields (effects body))
   , Just t <- [firstToken c] ]
+
+-- L34: @yield e@ and then, on every path, @return@: the function is left,
+-- and the list of the loop with it.
+yieldBeforeReturn :: Node -> [Finding]
+yieldBeforeReturn block =
+  [ Finding "yield-before-return" (spanOf s)
+      "the value of this `yield` is never used: every path from here leaves the function with `return`, and the list of the loop is dropped with it. Put the value into what is returned, or remove the `yield`"
+  | not (any ((== KError) . nodeKind) (childNodes block))
+  , (s, rest) <- zip statements (drop 1 (tails statements))
+  , nodeKind s == KSYield
+  , leavesAfter rest ]
+  where statements = blockStatements block
 
 -- L27: @for (quals) { yield e }@ is @[e | quals]@.
 loopAsComprehension :: Node -> [Finding]

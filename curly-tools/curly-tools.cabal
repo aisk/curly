@@ -36,7 +36,10 @@ executable curly-tools
     import:           shared
     hs-source-dirs:   app
     main-is:          Main.hs
-    ghc-options:      -rtsopts
+    -- A heap limit, so that a mistake of the tool ends with a message of the
+    -- runtime and not with the machine out of memory; `+RTS -M<size>` on the
+    -- command line raises it.
+    ghc-options:      -rtsopts "-with-rtsopts=-M1g"
     build-depends:
         base,
         process,

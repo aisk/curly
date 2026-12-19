@@ -961,15 +961,21 @@ special' end s rest = case nodeKind s of
 --
 -- The helper stands where the `yield` is, so that GHC reports a value of
 -- another type than the list has there.
+--
+-- Where every path from the `yield` leaves the function, nothing reads the
+-- new list, and it gets no name.
 yield :: End -> Node -> [Node] -> E ()
 yield end s rest = do
   acc <- accumulator
+  used <- S.member acc <$> liveIn end rest
   needHelper "yield"
   trail "case"
   mapM_ (tokAs "curly'yield") (childTokens s)
   trail acc
   mapM_ argument (childNodes s)
-  trail "of {" >> bang >> trail acc >> trail "->"
+  trail "of {"
+  if used then bang >> trail acc else trail "_"
+  trail "->"
   chain end rest
   trail "}"
 
@@ -1038,12 +1044,23 @@ function vars e = case vars of
 
 -- The variables that what comes after a statement may read.  The list of
 -- a collecting loop is read by every round of the loop and by its end; the
--- source has no name for it that could be found in the statements.
+-- source has no name for it that could be found in the statements, so it
+-- is read wherever a `yield`, a `break` or a `continue` follows, or the end
+-- that reads it is reached.
+--
+-- Statements that leave the function on every path read none of the
+-- variables of what would have followed them.
 liveIn :: End -> [Node] -> E (S.Set Text)
 liveIn end rest = do
   loops <- asks (\env -> foldMap jumpLive (envBreak env) <> foldMap jumpLive (envContinue env))
   acc <- asks envAcc
-  pure (S.unions [namesIn rest, endLive end, loops, maybe S.empty S.singleton acc])
+  let does = effects rest
+      reads a = efYields does || efBreaks does || efContinues does || ends rest > 0 && S.member a (endLive end)
+      others = S.unions [namesIn rest, endLive end, loops]
+  pure (if leavesAfter rest then namesIn rest
+        else case acc of
+          Just a | not (reads a) -> S.delete a others
+          _ -> others)
 
 variablesOf :: Node -> S.Set Text -> E [Text]
 variablesOf s live = do
@@ -1153,6 +1170,8 @@ evaluating e = needHelper "evaluate" >> trail "Curly.evaluate Curly.=<<" >> e
 -- > catch (ErrorCall(m)) { b }
 -- > `curly'catch` (\e -> case e of { ErrorCall m | Curly.null [] -> Curly.Just (b); _ -> Curly.Nothing })
 --
+-- The guard is one that is always true ('alwaysTrue').
+--
 -- The first clause is the innermost, so it is asked first.  The helper
 -- stands where the `try` is and each `curly'catch` where its `catch` is, so
 -- that GHC reports a block of another monad and a type that is no exception
@@ -1191,12 +1210,14 @@ tryStatement end taking t
       needHelper "pure"
       let depth = envDepth outside
           -- written inside the region, for the outside of it
-          out code = trail "Curly.pure" >> parens (local (\env -> outside { envDepth = envDepth env, envMarks = envMarks env }) code)
+          out code = trail "Curly.pure" >> parens (local (\env -> outside { envDepth = envDepth env, envMarks = envMarks env, envGuards = envGuards env }) code)
           wrap j = Jump (out (jumpCode j)) (jumpLive j)
           value = "curly'v" <> T.pack (show depth)
           bindTo name k x = trail ("do { " <> name <> " <-") >> x >> trail ";" >> out (k (trail name)) >> trail "}"
           inside protected = case end of
-            Then short quiet j -> Then short quiet (wrap j)
+            -- the value of a `try` that is a statement is dropped: that of
+            -- its block and of each clause, which may be of any type
+            Then short _ j -> Then short True (wrap j)
             Value j strict f -> Value j (strict || protected) $ case taking of
               Just (name, k) -> bindTo name k
               Nothing -> bindTo value (\v -> f (trail "Curly.pure" >> v))
@@ -1233,7 +1254,7 @@ tryShape t protected handler = do
         let pats = filter (isPatKind . nodeKind) (childNodes c)
             ann = firstKind [KTypeAnn] c
             name = "curly'e" <> T.pack (show depth)
-            taken = trail "Curly.Just" >> inBraces handler b
+            taken = trail "Curly.Just" >> behindGuard (inBraces handler b)
         at c "`curly'catch`"
         vs <- newTyVars (maybe [] childNodes ann)
         withTyVars vs $ parens $
@@ -1244,10 +1265,9 @@ tryShape t protected handler = do
               trail "->"
               taken
             else do
-              needHelper "null"
               trail ("\\" <> name <> " -> case " <> name <> " of {")
               mapM_ (annotated ann) pats
-              trail "| Curly.null [] ->" >> taken >> trail "; _ -> Curly.Nothing }"
+              trail "|" >> alwaysTrue >> trail "->" >> taken >> trail "; _ -> Curly.Nothing }"
   -- without clauses the bracket stands where the `try` is: there GHC
   -- reports an action that does not fit the place
   if null clauses then at t "(" >> body >> trail ")" else do
@@ -1398,11 +1418,30 @@ loopTo vars exit0 s = do
             matching (mapM_ (annotated (firstKind [KTypeAnn] q)) pat) (for more False skip exit) skip
         | otherwise -> trail "if" >> expr q >> trail "then" >> for more False skip exit >> trail "else" >> skip
     isDefinition q = nodeKind q == KQLet && all isVarPat (filter (isPatKind . nodeKind) (childNodes q))
-    -- The guard is always true.  GHC does not know, so it does not warn
-    -- about the second alternative if the pattern matches every value.
-    matching p yes no = do
-      needHelper "null"
-      p >> trail "| Curly.null [] ->" >> yes >> trail "; _ ->" >> no >> trail "}"
+    matching p yes no =
+      p >> trail "|" >> alwaysTrue >> trail "->" >> behindGuard yes >> trail "; _ ->" >> no >> trail "}"
+
+-- A guard that is always true.  GHC does not know, so it does not warn
+-- about the alternative that follows if the pattern matches every value.
+--
+-- > Boom k | Curly.null [] -> … ; _ -> …
+--
+-- What GHC does know is that a guard held, in the code behind it: there the
+-- same guard would be known to hold, and the alternative after it would be
+-- reported as redundant.  So the guards that stand behind others are other
+-- expressions, one for every depth:
+--
+-- > Curly.null (Curly.concat [[]])          Curly.null (Curly.concat [[], []])
+alwaysTrue :: E ()
+alwaysTrue = do
+  needHelper "null"
+  behind <- asks envGuards
+  trail (if behind == 0 then "Curly.null []"
+         else "Curly.null (Curly.concat [" <> T.intercalate ", " (replicate behind "[]") <> "])")
+
+-- The code behind such a guard.
+behindGuard :: E a -> E a
+behindGuard = local (\env -> env { envGuards = envGuards env + 1 })
 
 -- ---------------------------------------------------------------------------
 -- Qualifiers

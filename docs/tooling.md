@@ -799,8 +799,9 @@ syntax error.
 | L29 | `bind-mark-pattern` | warning | `let Just(x) = e?`, with a pattern that can fail and no `else`: the pattern is checked where its names are used, as in every `let p = …`; `let Just(x) <- e` stops the block, and `else { … }` says what to do |
 | L30 | `show-insert-string` | warning | `#{e}` where `e` is a string literal, a character literal, a string with insertions, a call of `show`, or a name that the function declares as a `String`, a `Text` or a `Char`: it would be shown with its quotes, a string is inserted with `${e}`. GHC reports the same from the types; this rule also sees a `Text` in a project without `overloaded-strings` |
 | L31 | `clause-on-new-line` | warning | a statement that is a call of `catch` or `finally` with a trailing block, directly behind a statement `try { … }`: two calls of the functions of these names, not a `try` with a clause, which begins on the line of the `}`, `} catch (e: T) {` |
-| L32 | `unreachable-catch` | warning | a `catch` clause that is never reached: one behind `catch (e: SomeException)`, or a second clause for the type of a clause above it whose pattern takes every exception of that type |
+| L32 | `unreachable-catch` | warning | a `catch` clause that is never reached: one behind `catch (e: SomeException)`, a second clause for the type of a clause above it whose pattern takes every exception of that type, or a second clause for a constructor behind one whose fields are all names, `catch (Failed(n))` and then `catch (Failed(m))` |
 | L33 | `catch-all` | info | `catch (e: SomeException)` whose clause neither throws again nor leaves: it also catches the exceptions that stop a thread from outside |
+| L34 | `yield-before-return` | warning | a `yield` in a block whose following statements leave the function with `return` on every path: the list of the loop is dropped with the `return`, so the value is never used |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression, a definition or an assignment: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-` or `!` on a new line: not a binary operator |
 
@@ -1694,6 +1695,10 @@ curly'join curly'k curly'f = curly'f curly'k
 - An empty block keeps its braces (`case (x) of {}`).
 - Positions are gone: an error GHC reports for this text does not point into
   the curly file. Do not build from it.
+- `curly-tools` runs with a heap limit of 1 GB, which a file of several
+  thousand lines stays far below. Where the limit is reached the runtime
+  says so and the command fails; `+RTS -M4g -RTS` at the end of the command
+  line raises it.
 
 `--ormolu[=PROGRAM]` does the same and then sends the text through the
 Haskell formatter [ormolu](https://github.com/tweag/ormolu), or through

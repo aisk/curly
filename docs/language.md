@@ -1082,7 +1082,10 @@ exception that a clause throws away from the clauses next to it.
 - A `try` has a value where one is used: `let v <- try { ... } catch ...`,
   the last statement of a function, an argument. It is the value of the
   block or of the clause that ran, so they end with actions of one type; a
-  clause that leaves, or throws, needs none. The value of the block is
+  clause that leaves, or throws, needs none. Where statements follow the
+  `try`, its value is dropped, as that of the body of a loop is: the block
+  and the clauses can end with actions of any type, `throwIO(e)` among
+  them. The value of the block is
   evaluated before the block is left, so `try { pure(div(1, 0)) }` throws
   inside. Only its outermost constructor is: the elements of a list or the
   fields of a record are evaluated where they are used, and throw there.
@@ -1214,14 +1217,18 @@ runs xs limit =
   body is an expression or a `let p <- e`, or has a `?` in it, the loop runs
   these actions and is an action that gives the list: `let ys <- for …`, or a function of type
   `IO<[a]>`. If the body consists of definitions, assignments, jumps and
-  `yield`, the value of the loop is the list itself: `let ys = for …`. `=`
+  `yield`, the value of the loop is the list itself: `let ys = for …`. A
+  loop that is a statement of the body, an `if` and a `match` count as what
+  the statements in them are, so a `for` with a `break` in it, or an `if`
+  that assigns to a variable of its own block, runs no action. `=`
   where `<-` is needed, and the other way round, are errors
   (`syntax/action-in-let`, `syntax/pure-loop-bind`).
 - On the right side of a `let`, a `let <-` or a `var`, and as the body of a
   function, the loop is part of the block around it: it can assign to the
   variables of that block, and `return` leaves the function. What was yielded
-  up to then is dropped. `break` ends the loop, which gives what was yielded
-  so far.
+  up to then is dropped, and the lint rule `yield-before-return` reports a
+  `yield` that only a `return` follows. `break` ends the loop, which gives
+  what was yielded so far.
 - Inside an expression the loop stands for itself. It has its own variables
   and can use `break` and `continue`; `return` and an assignment to a
   variable from outside are errors (`syntax/misplaced-return`,

@@ -94,7 +94,7 @@ emitModule opts parsed
       | otherwise = Nothing
     exportsAll = or [ any ((== "export") . tokText) (childTokens h) | h <- childNodes root, nodeKind h == KModuleHeader ]
     env = EmitEnv { envTokens = parseTokenArray parsed, envExpr = emitExpr, envTyVars = S.empty, envSections = exportsAll
-                  , envBreak = Nothing, envContinue = Nothing, envAcc = Nothing, envRegion = 0, envProtected = False, envMarks = IM.empty, envDepth = 1, envHelpers = S.empty
+                  , envBreak = Nothing, envContinue = Nothing, envAcc = Nothing, envRegion = 0, envProtected = False, envMarks = IM.empty, envDepth = 1, envGuards = 0, envHelpers = S.empty
                   , envColumns = eoPositions opts == PositionsFull }
     run e = runE e (emitModuleTree (eoOverloadedStrings opts) filePragma root)
     (pieces, diags) = case run env of

@@ -81,6 +81,9 @@ data EmitEnv = EmitEnv
     -- and the name of the result
   , envDepth    :: !Int
     -- ^ numbers the synthesized names
+  , envGuards   :: !Int
+    -- ^ how many of the guards that are always true the code that is being
+    -- written stands behind ('Curly.Emit.Tree.alwaysTrue')
   , envColumns  :: !Bool
     -- ^ columns are kept ('Curly.Emit.Layout.PositionsFull'): where a type
     -- can only have its column inside parentheses, they are written

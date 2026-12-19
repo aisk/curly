@@ -139,3 +139,23 @@ way 4
   inner finally
   outer finally
 5
+14
+  fine
+  done
+  failed: Boom 7
+  thrown again: 7
+  at 1
+  behind the try
+  at 2
+  behind the try
+  at 5
+3
+15
+  nothing thrown
+  end
+  inner: nothing thrown
+  turn 1 0
+  deep 2
+  behind the deep one: 1
+  turn 1 1
+  end

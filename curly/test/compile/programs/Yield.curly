@@ -198,6 +198,79 @@ fn forms(xs: [Int]): [[Int]] = for (let x <- xs) {
   yield for (let y <- [1 .. x]) { yield y } // curly-ignore: loop-as-comprehension
 }
 
+// 19: statements that run no action in a loop whose list is the value: a
+// loop with a `break`, an `if` with a variable of its own, a `match`
+fn firsts(x: Int): [Int] {
+  let ys = for (let i <- [1 .. x]) {
+    var steps = 0
+    for (let j <- [1 .. 3]) {
+      if (j > i) { break }
+      steps = steps + j
+    }
+    if (i > 1) {
+      var t = i
+      t = t + steps
+      steps = t
+    }
+    match (i) {
+      3 -> { continue }
+      _ -> { steps = steps * 2 }
+    }
+    while (steps > 100) {
+      if (steps > 0) { break }
+    }
+    yield steps
+  }
+  ys
+}
+
+// the same statements in a function that is no action and has no such loop
+fn count(x: Int): Int {
+  var n = 0
+  for (let i <- [1 .. x]) {
+    for (let j <- [1 .. 3 * i]) {
+      if (j == 2) { break }
+    }
+    if (i > 100) {
+      var t = i
+      t = t + 1
+      n = t
+    }
+    n = n + i
+  }
+  n
+}
+
+// and in an action, where the loop is one too
+fn noisy(x: Int): IO<[Int]> {
+  let ys <- for (let i <- [1 .. x]) {
+    for (let j <- [1 .. 3 * i]) {
+      if (j == 2) { break }
+    }
+    print(i)
+    yield i
+  }
+  for (let j <- [1 .. x]) {
+    if (j == 2) { break }
+  }
+  pure(ys)
+}
+
+// 20: a `yield` that a `return` follows: its list is dropped
+fn firstNegative(xs: [Int]): Either<[Int], [Int]> {
+  let seen = for (let x <- xs) {
+    if (x > 100) { yield x }
+    if (x < 0) {
+      // curly-ignore: yield-before-return
+      yield x
+      if (x < -100) { yield x }
+      return Left([x])
+    }
+    yield x
+  }
+  Right(seen)
+}
+
 fn main(): IO<()> {
   print(squares([3, -1, 0, 2]))
   print(pairs(3))
@@ -226,4 +299,7 @@ fn main(): IO<()> {
   print(nothing([1, 2]))
   print(nothing([1, 2, 3]))
   print(forms([1, 2]))
+  print((firsts(4), count(3)))
+  print(noisy(2)?)
+  print((firstNegative([1, 200, 2]), firstNegative([1, -2, 3]), firstNegative([-200])))
 }

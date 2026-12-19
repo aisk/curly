@@ -196,8 +196,81 @@ data Shape = Dot |Line Int | Box Int  Int; cells :: Shape -> [(Int, Int)];
   curly'yield curly'acc23 (if (x > 1) then [1] else [0]) of { !curly'acc23 -> case
   curly'yield curly'acc23 (case (x) of { 1 -> [11]; _ -> [] }) of { !curly'acc23 -> case
   curly'yield curly'acc23 (map (\y -> y + x) [x]) of { !curly'acc23 -> case
-  curly'yield curly'acc23 (case [] of { !curly'acc24 -> curly'for [1 .. x] (\y curly'next3 -> curly'var curly'acc24 (\ !curly'acc24 -> case curly'yield curly'acc24 y of { !curly'acc24 -> curly'next3 curly'acc24 })) (\ !curly'acc24 -> curly'collect curly'acc24) curly'acc24 }) of { !curly'acc23 -> curly'next1 curly'acc23 } } } } } } })) (\ !curly'acc23 -> curly'collect curly'acc23) curly'acc23 }; main :: IO ();
+  curly'yield curly'acc23 (case [] of { !curly'acc24 -> curly'for [1 .. x] (\y curly'next3 -> curly'var curly'acc24 (\ !curly'acc24 -> case curly'yield curly'acc24 y of { !curly'acc24 -> curly'next3 curly'acc24 })) (\ !curly'acc24 -> curly'collect curly'acc24) curly'acc24 }) of { !curly'acc23 -> curly'next1 curly'acc23 } } } } } } })) (\ !curly'acc23 -> curly'collect curly'acc23) curly'acc23 }; firsts :: Int -> [Int];
 
+
+
+
+   firsts x =
+(let {ys = case [] of { !curly'acc25 -> curly'for [1 .. x] (\i curly'next1 -> curly'var curly'acc25 (\ !curly'acc25 -> case
+                0 of { !steps -> curly'join (curly'var steps (\ !steps -> curly'join (curly'var steps (\ !steps ->
+
+
+
+
+
+
+
+
+
+    case  (i) of {
+      3 -> curly'next1 curly'acc25;
+      _ -> case curly'set steps (steps * 2) of { !steps -> curly'join (case
+
+
+
+
+    curly'yield curly'acc25 steps of { !curly'acc25 -> curly'next1 curly'acc25 }) (\curly'k3 -> curly'while (\curly'next4 -> if (steps > 100) then if (steps > 0) then curly'k3 else curly'next4 else curly'k3)) } })) (\curly'k3 -> if (i > 1) then case i of { !t -> case curly'set t (t + steps) of { !t -> case curly'set steps t of { !steps -> curly'k3 steps } } } else curly'k3 steps))) (\curly'k3 -> curly'for [1 .. 3] (\j curly'next4 -> curly'var steps (\ !steps -> if (j > i) then curly'k3 steps else case curly'set steps (steps + j) of { !steps -> curly'next4 steps })) (\ !steps -> curly'k3 steps) steps) })) (\ !curly'acc25 -> curly'collect curly'acc25) curly'acc25 } } in
+
+  ys
+); count :: Int -> Int;
+
+
+   count x = (case
+          0 of { !n -> curly'for
+                [1 .. x] (\i curly'next1 -> curly'var n (\ !n -> curly'join (curly'join (curly'var n (\ !n -> case curly'set n
+
+
+
+
+
+
+
+
+       (n + i) of { !n -> curly'next1 n })) (\curly'k3 -> if (i > 100) then case i of { !t -> case curly'set t (t + 1) of { !t -> case curly'set n t of { !n -> curly'k3 n } } } else curly'k3 n)) (\curly'k3 -> curly'for [1 .. 3 * i] (\j curly'next4 -> if (j == 2) then curly'k3 else curly'next4) (curly'k3)))) (\ !n ->
+
+  n) n }
+); noisy :: Int -> IO [Int];
+
+
+   noisy x = (do {
+      ys <- case [] of { !curly'acc26 -> curly'for [1 .. x] (\i curly'next1 -> curly'var curly'acc26 (\ !curly'acc26 -> curly'join (do {
+
+
+
+    print i; case
+    curly'yield curly'acc26 i of { !curly'acc26 -> curly'next1 curly'acc26 } }) (\curly'k3 -> curly'for [1 .. 3 * i] (\j curly'next4 -> if (j == 2) then curly'k3 else curly'next4) (curly'k3)))) (\ !curly'acc26 -> Curly.pure (curly'collect curly'acc26)) curly'acc26 }; curly'join
+
+
+
+
+ (pure ys) (\curly'k1 -> curly'for [1 .. x] (\j curly'next2 -> if (j == 2) then curly'k1 else curly'next2) (curly'k1)) }
+); firstNegative :: [Int] -> Either [Int] [Int];
+
+
+   firstNegative xs = (curly'join (\
+      seen ->
+
+
+
+
+
+
+
+
+
+  Right seen) (\curly'k1 -> case [] of { !curly'acc27 -> curly'for xs (\x curly'next2 -> curly'var curly'acc27 (\ !curly'acc27 -> curly'join (curly'var curly'acc27 (\ !curly'acc27 -> if (x < 0) then case curly'yield curly'acc27 x of { !curly'acc27 -> curly'join (Left [x]) (\curly'k4 -> if (x < -100) then case curly'yield curly'acc27 x of { _ -> curly'k4 } else curly'k4) } else case curly'yield curly'acc27 x of { !curly'acc27 -> curly'next2 curly'acc27 })) (\curly'k4 -> if (x > 100) then case curly'yield curly'acc27 x of { !curly'acc27 -> curly'k4 curly'acc27 } else curly'k4 curly'acc27))) (\ !curly'acc27 -> curly'k1 (curly'collect curly'acc27)) curly'acc27 })
+); main :: IO ();
 
    main = do {
   print(squares [3, -1, 0, 2]);
@@ -226,6 +299,9 @@ data Shape = Dot |Line Int | Box Int  Int; cells :: Shape -> [(Int, Int)];
   print o;
   print(nothing [1, 2]);
   print(nothing [1, 2, 3]);
-  print(forms [1, 2])
+  print(forms [1, 2]);
+  print (firsts 4 , count 3 );
+curly'b1 <- noisy 2; print curly'b1;
+  print (firstNegative [1, 200, 2] , firstNegative [1, -2, 3] , firstNegative [-200] )
 }; curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}; curly'var :: a -> (a -> r) -> a -> r; curly'var _ curly'f = curly'f; {-# INLINE curly'var #-}; curly'yield :: [a] -> a -> [a]; curly'yield curly's curly'x = curly'x : curly's; {-# INLINE curly'yield #-}; curly'collect :: [a] -> [a]; curly'collect curly's = Curly.reverse curly's; {-# INLINE curly'collect #-}
 }
