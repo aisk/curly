@@ -136,7 +136,7 @@ can be tested with other compilers (see below).
 
 The commands:
 
-    curly check FILE...                  diagnostics, nothing is written
+    curly check FILE|DIR...              diagnostics, nothing is written
     curly build [SOURCE-DIR...]          translate a source tree to Haskell files
     curly fmt [-w | --check] FILE|DIR... format curly source
     curly diag -- COMMAND...             run a build; GHC's types in curly notation, with hints

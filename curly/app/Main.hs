@@ -3,7 +3,7 @@
 -- Description : The @curly@ command line tool
 --
 -- > curly build [OPTIONS] [SOURCE-DIR...]     translate a source tree
--- > curly check [OPTIONS] FILE...             parse and lint files, print diagnostics
+-- > curly check [OPTIONS] FILE|DIR...         parse and lint files, print diagnostics
 -- > curly diag [OPTIONS] [-- COMMAND...]      build output with hints for GHC's diagnostics
 -- > curly fmt [OPTIONS] FILE|DIR...           format source files
 -- > curly migrate --to=pgmf|gen [DIR...]      convert between the two project layouts
@@ -46,7 +46,7 @@ main = do
 usage :: String
 usage = unlines
   [ "usage: curly build [OPTIONS] [SOURCE-DIR...]   translate .curly files to Haskell (see curly build --help)"
-  , "       curly check [OPTIONS] FILE...           parse and lint files, print diagnostics"
+  , "       curly check [OPTIONS] FILE|DIR...       parse and lint files, print diagnostics"
   , "                                               (see curly check --help)"
   , "       curly diag [OPTIONS] -- COMMAND...      run a build command and add hints to GHC's"
   , "                                               diagnostics (see curly diag --help)"

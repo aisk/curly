@@ -102,7 +102,7 @@ emitModule opts parsed
         | S.null helpers -> (ps, ds)
         -- the head of the module depends on the helper functions below it
         | otherwise -> let (ps', ds', _) = run env { envHelpers = helpers, envSections = False } in (ps', ds')
-    header = "{-# LANGUAGE " <> T.intercalate ", " (fileExtensions (eoOverloadedStrings opts) root) <> " #-}{-# OPTIONS_GHC " <> fileOptions root <> " #-}"
+    header = "{-# LANGUAGE " <> T.intercalate ", " (fileExtensions (eoOverloadedStrings opts) root) <> " #-}{-# OPTIONS_GHC " <> fileOptions <> " #-}"
     (text, stats) = layoutPieces (LayoutOptions (eoLinePath opts) (eoPositions opts) header) pieces
 
 -- The text of a file header pragma without the options that select the

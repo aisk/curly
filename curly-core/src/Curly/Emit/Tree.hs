@@ -320,7 +320,7 @@ decl :: Place -> Node -> E ()
 decl place n = do
   mapM_ dropNode (kindsOf [KModifiers] n)
   case nodeKind n of
-    KDLet -> letDecl n
+    KDLet -> letDecl place n
     KDFn -> fnDecl place n
     KDData -> dataDecl n
     KDNewtype -> dataDecl n
@@ -446,11 +446,29 @@ classLike n = do
 -- `let pat [: type] = e`.  With an annotation, a variable becomes a
 -- signature followed by the binding; any other pattern becomes a pattern
 -- signature.
-letDecl :: Node -> E ()
-letDecl n = do
+--
+-- At the top level a tuple of names with the type of a tuple also gets a
+-- signature for every name, which is what GHC asks of a top-level binding:
+--
+-- > let (lo, hi): (Int, Bool) = e
+-- > lo :: Int; hi :: Bool; ((lo, hi) :: (Int, Bool)) = e
+--
+-- A type variable cannot stand in the signature of a pattern binding, so a
+-- type that has one is written in the signatures of the names alone.
+letDecl :: Place -> Node -> E ()
+letDecl place n = do
   let pat = listToMaybe [p | p <- childNodes n, isPatKind (nodeKind p)]
   dropTokens n
   case (pat, firstKind [KTypeAnn] n >>= annType) of
+    (Just p, Just ty) | place == TopLevel, Just parts@(_ : _) <- tupleParts p ty -> do
+      vs <- newTyVars [ty]
+      forM_ parts $ \(v, t) -> do
+        own <- newTyVars [t]
+        inSignature (pattern_ PatAny v >> trail "::" >> forall_ own >> emitType TyAny t)
+        trail ";"
+      if null vs then annotated (firstKind [KTypeAnn] n) p
+        else mapM_ dropNode (firstKind [KTypeAnn] n) >> pattern_ PatAny p
+      mapM_ rhs (kindsOf [KEqRhs] n)
     (Just p, Just ty) | nodeKind p == KPVar -> do
       vs <- newTyVars [ty]
       inSignature (pattern_ PatAny p >> trail "::" >> forall_ vs >> mapM_ typeOnly (firstKind [KTypeAnn] n))
@@ -461,6 +479,28 @@ letDecl n = do
     _ -> do
       mapM_ (annotated (firstKind [KTypeAnn] n)) pat
       mapM_ rhs (kindsOf [KEqRhs] n)
+
+-- The names of a tuple pattern, each with its part of the type of the
+-- tuple: for a pattern that is a tuple of names, `_` and such tuples, and a
+-- type of the same shape.
+tupleParts :: Node -> Node -> Maybe [(Node, Node)]
+tupleParts p0 t0
+  | nodeKind (bare p0) == KPTuple = go p0 t0
+  | otherwise = Nothing
+  where
+    bare p = case childNodes p of
+      [q] | nodeKind p `elem` [KPParen, KPBang] -> bare q
+      _ -> p
+    bareType t = case childNodes t of
+      [u] | nodeKind t == KTParen -> bareType u
+      _ -> t
+    go p t = case (nodeKind p, childNodes p) of
+      (KPVar, _) -> Just [(p, t)]
+      (KPWild, _) -> Just []
+      (k, [q]) | k `elem` [KPParen, KPBang] -> go q t
+      (KPTuple, ps) | u <- bareType t, nodeKind u == KTTuple, ts <- childNodes u, length ps == length ts ->
+        concat <$> sequence (zipWith go ps ts)
+      _ -> Nothing
 
 forall_ :: [Text] -> E ()
 forall_ vs = unless (null vs) (emitPiece (trailPiece ("forall " <> T.unwords vs <> ".")) { pcSepNext = True })

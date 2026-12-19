@@ -12,7 +12,7 @@ module Main (main) where
 import Control.Concurrent (threadDelay)
 import Control.Exception (bracket)
 import Control.Monad (when)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub, sort)
 import System.Directory
 import System.Exit (ExitCode (..))
 import System.FilePath
@@ -59,6 +59,12 @@ moduleA, moduleB, broken :: String
 moduleA = "module A\n\nexport fn a(x: Int): Int = x + 1\n"
 moduleB = "module Sub.B\n\nimport A\n\nexport fn b(): Int = a(1)\n"
 broken = "module A\n\nexport fn a(x: Int): Int = (x + \n"
+
+-- The line that makes curly the preprocessor of a `.hs` file, and a file
+-- that is Haskell.
+preprocessorLine, haskell :: String
+preprocessorLine = "{-# OPTIONS_GHC -F -pgmF curly #-}\n"
+haskell = "module Plain where\n\nplain :: Int -> Int\nplain x = x + 1\n"
 
 twoModules :: [(FilePath, String)]
 twoModules = [("src/A.curly", moduleA), ("src/Sub/B.curly", moduleB)]
@@ -644,6 +650,41 @@ main = defaultMain $ testGroup "curly command line"
           assertBool (show sub) (all (\(code, out, err) -> code == ExitSuccess && "usage: curly " `isPrefixOf` out && null err) sub)
           bad <- fails 2 dir ["--hlep"]
           assertBool bad ("usage: curly" `isInfixOf` bad)
+      , testCase "a directory: its .curly files and the .hs files with curly as their preprocessor, in the order of their paths" $ do
+          dir <- package "check-directory"
+            [ ("src/A.curly", moduleA), ("src/Sub/B.curly", broken), ("src/Sub/P.hs", preprocessorLine ++ withLintError)
+            , ("src/Plain.hs", haskell), ("src/.hidden/C.curly", broken), ("src/notes.txt", broken)
+            , ("clean/A.curly", moduleA), ("clean/P.hs", preprocessorLine ++ moduleA), ("clean/Plain.hs", haskell)
+            , ("empty/Plain.hs", haskell), ("empty/notes.txt", broken) ]
+          out <- fails 1 dir ["check", "src"]
+          nub [takeWhile (/= ':') l | l <- lines out, ": error: [" `isInfixOf` l] @?= ["src/Sub/B.curly", "src/Sub/P.hs"]
+          assertBool out ("[lint/unit-call-pure]" `isInfixOf` out)
+          -- the options are those of every file
+          quiet <- fails 1 dir ["check", "--lint=off", "src"]
+          nub [takeWhile (/= ':') l | l <- lines quiet, ": error: [" `isInfixOf` l] @?= ["src/Sub/B.curly"]
+          -- nothing to say, and nothing to look at
+          succeeds dir ["check", "clean"] >>= (@?= "")
+          succeeds dir ["check", "empty"] >>= (@?= "")
+          -- a directory next to a file: the worst of all
+          mixed <- fails 1 dir ["check", "clean", "src/Sub/B.curly"]
+          assertBool mixed ("src/Sub/B.curly:" `isPrefixOf` mixed)
+          -- a file that is named is checked whatever it is
+          named <- fails 1 dir ["check", "src/Plain.hs"]
+          assertBool named ("src/Plain.hs:" `isPrefixOf` named)
+      , testCase "a directory with --gen-dir: every file of it is looked up" $ do
+          dir <- package "check-directory-gen" twoModules
+          _ <- succeeds dir ["build"]
+          succeeds dir ["check", "--gen-dir", "gen", "src"] >>= (@?= "")
+          write (dir </> "src/Sub/B.curly") (moduleB ++ "\nexport fn c(): Int = 2\n")
+          stale <- fails 1 dir ["check", "--gen-dir", "gen", "src"]
+          [takeWhile (/= ':') l | l <- lines stale, ": error: [" `isInfixOf` l] @?= ["src/Sub/B.curly"]
+          assertBool stale ("[gen/stale]" `isInfixOf` stale)
+      , testCase "a directory with --dump-tokens or --dump-cst is a usage error" $ do
+          dir <- package "check-directory-dump" twoModules
+          tokens <- fails 2 dir ["check", "--dump-tokens", "src"]
+          assertBool tokens ("take files, not a directory" `isInfixOf` tokens)
+          tree <- fails 2 dir ["check", "src/A.curly", "--dump-cst", "src/Sub"]
+          assertBool tree ("take files, not a directory" `isInfixOf` tree)
       , testCase "--dump-cst prints the tree" $ do
           dir <- package "check-dump" twoModules
           out <- succeeds dir ["check", "--dump-cst", "src/A.curly"]
@@ -830,10 +871,26 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "fmt-options" [("W.curly", "let w = f(aaaaaaaaaa, bbbbbbbbbb, cccccccccc)\n")]
           narrow <- succeeds dir ["fmt", "--width", "30", "W.curly"]
           narrow @?= "let w = f(\n  aaaaaaaaaa,\n  bbbbbbbbbb,\n  cccccccccc\n)\n"
-      , testCase "check: a directory or a missing file" $ do
+      , testCase "a directory also stands for the .hs files that have curly as their preprocessor" $ do
+          dir <- package "fmt-preprocessed"
+            [ ("src/A.curly", messy), ("src/P.hs", preprocessorLine ++ messy), ("src/Q.hs", "{-# OPTIONS_GHC -Wall #-}\n" ++ preprocessorLine ++ messy)
+            , ("src/Plain.hs", haskell), ("src/Other.hs", "{-# OPTIONS_GHC -F -pgmF other #-}\n" ++ haskell)
+            , ("src/Late.hs", haskell ++ preprocessorLine), ("src/.hidden/P.hs", preprocessorLine ++ messy) ]
+          (code, out, err) <- curly dir ["fmt", "--check", "src"]
+          (code, lines out, err) @?= (ExitFailure 1, ["src/A.curly", "src/P.hs", "src/Q.hs"], "")
+          written <- succeeds dir ["fmt", "-w", "src"]
+          lines written @?= ["src/A.curly", "src/P.hs", "src/Q.hs"]
+          readFile (dir </> "src/P.hs") >>= (@?= preprocessorLine ++ tidy)
+          readFile (dir </> "src/Plain.hs") >>= (@?= haskell)
+          readFile (dir </> "src/Other.hs") >>= (@?= "{-# OPTIONS_GHC -F -pgmF other #-}\n" ++ haskell)
+          readFile (dir </> "src/Late.hs") >>= (@?= haskell ++ preprocessorLine)
+          readFile (dir </> "src/.hidden/P.hs") >>= (@?= preprocessorLine ++ messy)
+          -- a file that is named is formatted whatever it is
+          (code', _, err') <- curly dir ["fmt", "--check", "src/Plain.hs"]
+          code' @?= ExitFailure 1
+          assertBool err' ("src/Plain.hs:" `isPrefixOf` err')
+      , testCase "check: a missing file" $ do
           dir <- package "check-paths" [("src/C.curly", tidy)]
-          isDir <- fails 1 dir ["check", "src"]
-          assertBool isDir ("src: error: [io/read]" `isPrefixOf` isDir && "takes files" `isInfixOf` isDir)
           missing <- fails 1 dir ["check", "Missing.curly"]
           assertBool missing ("Missing.curly: error: [io/read]" `isPrefixOf` missing)
       , testCase "usage errors and --help" $ do

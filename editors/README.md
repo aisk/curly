@@ -274,7 +274,7 @@ tracked `.curly` file and every `curly` block of
 [docs/language.md](../docs/language.md) and of
 [docs/tutorial/en.md](../docs/tutorial/en.md) that `curly check --lint=off`
 accepts, and fails if a tree has an `ERROR` or a `MISSING` node. At the
-time of writing that is 129 of the 130 files (the one left out is a test of
+time of writing that is 135 of the 136 files (the one left out is a test of
 the lexer that `curly check` rejects) and all 69 blocks, and all of them
 parse cleanly. `node test/compare-cst.js` goes further: it counts the nodes
 of `curly check --dump-cst` by kind and compares them with the counts of the

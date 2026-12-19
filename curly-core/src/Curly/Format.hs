@@ -209,15 +209,22 @@ contexts root toks = accumArray (\_ c -> c) (Ctx []) (bounds toks) (snd (go [] 0
 trailingCommaKinds :: [NodeKind]
 trailingCommaKinds =
   [ KEntityList, KSubList, KAttribute, KParamList, KArgList, KConFields, KConstrList, KFieldDeclList
-  , KEList, KERecordCon, KERecordUpdate, KPatList, KPList, KPRecord ]
+  , KEList, KERecordCon, KERecordUpdate, KPatList, KPList, KPRecord, KGenerics, KTypeArgs ]
+
+-- The lists without brackets: the classes after `deriving` and the
+-- constraints after `where`.  A comma behind their last item is the last
+-- token of the list.
+bareListKinds :: [NodeKind]
+bareListKinds = [KDeriving, KWhereConstraints]
 
 -- Is this comma, followed by this token, the trailing comma of a list?
 isTrailingComma :: Array Int Ctx -> Token -> Token -> Bool
-isTrailingComma ctx comma next =
-  isRoundOrBraceCloser (tokKind next)
-    && cxPar (ctx ! tokIndex comma) `elem` trailingCommaKinds
-    && cxNode (ctx ! tokIndex comma) == cxNode (ctx ! tokIndex next)
-  where isRoundOrBraceCloser k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace]
+isTrailingComma ctx comma next = case cxAnc (ctx ! tokIndex comma) of
+  (a : _)
+    | anKind a `elem` trailingCommaKinds -> isCloser' (tokKind next) && cxNode (ctx ! tokIndex comma) == cxNode (ctx ! tokIndex next)
+    | anKind a `elem` bareListKinds -> anLast a == tokIndex comma
+  _ -> False
+  where isCloser' k = k `elem` [TkCloseParen, TkCloseBracket, TkCloseBrace, TkCloseAngle]
 
 -- ---------------------------------------------------------------------------
 -- Brackets and items
@@ -458,7 +465,11 @@ layout opts normalise eol pr
         _ -> False
         where
           k = tokIndex t
-          a = toks ! (k - 1)
+          -- a comma behind the last item of a list without brackets goes
+          -- as well, and the item is what the line ends with
+          a = case toks ! (k - 1) of
+            c | k > 1, tokKind c == TkComma, isTrailingComma ctx c t -> toks ! (k - 2)
+              | otherwise -> c
       _ -> False
 
     -- A semicolon directly behind another one: it ends an empty statement.

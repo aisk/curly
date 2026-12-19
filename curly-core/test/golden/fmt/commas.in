@@ -1,0 +1,49 @@
+// A comma behind the last item of a list goes where the list ends on the
+// line of the comma, and stays in front of a line break.
+
+import Data.Map { Map, size, }
+
+data P<a, b,> deriving Eq, Show, { P(a, b,) }
+
+data Q<
+  a,
+  b,
+> deriving Eq, Show, {
+  Q(a, b),
+}
+
+newtype Age(Int) deriving Show, Eq, deriving newtype Num,;
+
+class C<a,> where Show<a>, {
+  fn c(x: Map<Int, a,>): Int where Eq<a>,;
+  fn d(x: a): Int
+}
+
+instance C<P<a, b,>> where Show<a>, Show<b>, {
+  fn c(x) = size<Int,>(x,)
+  fn d(x) = 0
+}
+
+instance deriving Ord<P<a, b,>> where Ord<a>, Ord<b>,;
+
+fn f<a,>(x: Map<Int, a,>): Int where Eq<a>, Show<a>, = size(x)
+
+fn g<
+  a,
+  b,
+>(
+  x: a,
+  y: Map<
+    Int,
+    b,
+  >,
+): String where
+  Show<a>,
+  Show<b>,
+  = show(x) ++ show(y)
+
+fn h<firstTypeVariable, secondTypeVariable,>(x: Map<firstTypeVariable, secondTypeVariable,>): String where Show<firstTypeVariable>, Show<secondTypeVariable>, = show(x)
+
+fn k<a,>(x: a): String where Show<a>, {
+  show(x)
+}

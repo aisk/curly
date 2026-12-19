@@ -189,11 +189,15 @@ module.exports = grammar({
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(seq(':', field('return_type', $._type))),
-      optional($.where_clause),
-      optional(choice(
-        seq('=', field('body', $._expression)),
-        field('body', $.block),
-      )),
+      choice(
+        seq(optional($.where_clause), optional($._function_body)),
+        seq(alias($._where_clause_comma, $.where_clause), $._function_body),
+      ),
+    ),
+
+    _function_body: $ => choice(
+      seq('=', field('body', $._expression)),
+      field('body', $.block),
     ),
 
     type_parameters: $ => seq(
@@ -214,7 +218,16 @@ module.exports = grammar({
       optional(seq(':', field('type', $._type))),
     ),
 
-    where_clause: $ => seq('where', sep1($._btype)),
+    where_clause: $ => seq('where', optional($._constraints_comma), $._btype),
+
+    // A comma behind the last constraint, which only a body can follow: a
+    // line break behind it never ends the declaration.
+    _where_clause_comma: $ => seq('where', $._constraints_comma),
+
+    _constraints_comma: $ => choice(
+      seq($._btype, ','),
+      seq($._constraints_comma, $._btype, ','),
+    ),
 
     let_declaration: $ => seq(
       optional($.modifiers),
@@ -240,8 +253,15 @@ module.exports = grammar({
       optional('instance'),
       field('name', $._btype),
       optional(field('fields', $.constructor_fields)),
-      repeat($.deriving_clause),
-      optional(field('body', choice($.constructor_list, $.field_declaration_list))),
+      optional($._data_tail),
+    ),
+
+    // The `deriving` clauses and the body.  A clause with a comma behind
+    // its last class is followed by another clause or by the body.
+    _data_tail: $ => choice(
+      field('body', choice($.constructor_list, $.field_declaration_list)),
+      seq($.deriving_clause, optional($._data_tail)),
+      seq(alias($._deriving_clause_comma, $.deriving_clause), $._data_tail),
     ),
 
     constructor_list: $ => seq('{', commaSep1($.constructor_declaration), '}'),
@@ -284,9 +304,20 @@ module.exports = grammar({
       'deriving',
       optional(field('strategy', choice('stock', 'anyclass', 'newtype'))),
       choice(
-        sep1($._class_reference),
+        seq(optional($._classes_comma), $._class_reference),
         seq('(', commaSep($._type), ')', 'via', field('via', $._btype)),
       ),
+    ),
+
+    _deriving_clause_comma: $ => seq(
+      'deriving',
+      optional(field('strategy', choice('stock', 'anyclass', 'newtype'))),
+      $._classes_comma,
+    ),
+
+    _classes_comma: $ => choice(
+      seq($._class_reference, ','),
+      seq($._classes_comma, $._class_reference, ','),
     ),
 
     _class_reference: $ => choice(
@@ -329,8 +360,10 @@ module.exports = grammar({
       optional($.modifiers),
       'class',
       field('name', $._btype),
-      optional($.where_clause),
-      optional(field('body', $.declaration_list)),
+      choice(
+        seq(optional($.where_clause), optional(field('body', $.declaration_list))),
+        seq(alias($._where_clause_comma, $.where_clause), field('body', $.declaration_list)),
+      ),
     ),
 
     instance_declaration: $ => seq(
@@ -339,8 +372,10 @@ module.exports = grammar({
       choice(
         seq(
           field('type', $._btype),
-          optional($.where_clause),
-          optional(field('body', $.declaration_list)),
+          choice(
+            seq(optional($.where_clause), optional(field('body', $.declaration_list))),
+            seq(alias($._where_clause_comma, $.where_clause), field('body', $.declaration_list)),
+          ),
         ),
         seq(
           'deriving',

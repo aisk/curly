@@ -9,18 +9,26 @@ module Curly.Cli.Common
   , warn
   , toPosix
   , projectConfig
+  , filesWhere
+  , sourceFiles
+  , preprocessed
   , Translated (..)
   , translate
   ) where
 
+import Control.Exception (IOException, try)
+import Control.Monad (forM)
 import qualified Data.ByteString as BS
+import Data.List (isPrefixOf, sort)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import qualified Data.Text.Encoding.Error as TE
 import qualified Data.Text.IO as TIO
+import System.Directory (doesDirectoryExist, listDirectory)
 import System.Exit (ExitCode (..), exitWith)
-import System.IO (hPutStrLn, stderr)
+import System.FilePath (takeExtension, (</>))
+import System.IO (IOMode (..), hPutStrLn, stderr, withBinaryFile)
 
 import Curly.Analyse
 import Curly.Check
@@ -57,6 +65,42 @@ warn msg = hPutStrLn stderr ("curly: " ++ msg)
 -- mistake ends the program.
 projectConfig :: FilePath -> IO Config
 projectConfig file = configFor file >>= either (\msg -> hPutStrLn stderr msg >> exitWith (ExitFailure 1)) pure
+
+-- | The files below a directory that the test accepts, relative to the
+-- directory, sorted.  The test is given the path of the file as it can be
+-- opened.  Directories whose name starts with a dot are skipped.
+filesWhere :: (FilePath -> IO Bool) -> FilePath -> IO [FilePath]
+filesWhere wanted root = sort <$> go ""
+  where
+    go rel = do
+      names <- sort <$> listDirectory (root </> rel)
+      fmap concat $ forM names $ \name -> do
+        let path = rel </> name
+        isDir <- doesDirectoryExist (root </> path)
+        if isDir
+          then if "." `isPrefixOf` name then pure [] else go path
+          else (\ok -> [path | ok]) <$> wanted (root </> path)
+
+-- | The curly sources a directory stands for where a command takes one:
+-- the @.curly@ files below it, and the @.hs@ files that have curly as their
+-- preprocessor.  Of a @.hs@ file only the beginning is read, and one that
+-- cannot be read is none.
+sourceFiles :: FilePath -> IO [FilePath]
+sourceFiles = filesWhere $ \file -> case takeExtension file of
+  ".curly" -> pure True
+  ".hs" -> do
+    top <- try (withBinaryFile file ReadMode (\h -> BS.hGet h 8192)) :: IO (Either IOException BS.ByteString)
+    pure (either (const False) (preprocessed . TE.decodeUtf8With TE.lenientDecode) top)
+  _ -> pure False
+
+-- | Whether a file that is not named @.curly@ is a curly source: one of
+-- the pragmas at its top is an @OPTIONS_GHC@ that names curly after
+-- @-pgmF@.
+preprocessed :: Text -> Bool
+preprocessed = any selects . takeWhile pragma . filter (not . T.null) . map T.strip . T.lines
+  where
+    pragma l = "{-#" `T.isPrefixOf` l
+    selects l = "OPTIONS" `T.isInfixOf` l && "curly" `T.isInfixOf` snd (T.breakOn "-pgmF" l)
 
 -- | Paths in @LINE@ pragmas and in the manifest use forward slashes.
 toPosix :: FilePath -> FilePath

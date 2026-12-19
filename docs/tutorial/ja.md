@@ -2030,7 +2030,7 @@ False
 
 ## 13. ツール
 
-`curly check FILE...` は、ファイルの診断を表示し、何も書き出しません。保存のたびに実行できるほど高速です。
+`curly check FILE...` は、ファイルの診断を表示し、何も書き出しません。ディレクトリを渡すと、その下にある curly のソースをすべて調べます。保存のたびに実行できるほど高速です。
 
 `curly build` は、11 章のとおり `src` を `gen` に変換します。`curly build --watch` は動き続け、ファイルが変更されるたびに変換します。`curly build --check` は何も書き出さず、`gen` が最新でなければ失敗します。CI のジョブに必要なのはこれです。
 
@@ -2387,6 +2387,8 @@ path           hits   failed     mean  slowest
 | `f x y` | `f(x, y)` | `syntax/juxtaposition` |
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`（`var` に対して） | `syntax/compound-assignment` |
+| `x := 1` | `let x = 1`、`var` への代入は `x = 1` | `syntax/walrus` |
+| `if (a, b,) { ... }` | `if (a, b) { ... }` | `syntax/trailing-comma` |
 | ループの中の `out.push(x)` | `let out = for (...) { ... }` の中の `yield x` | |
 | `yield - x` | `yield -x` | `syntax/yield-operator` |
 | `!done`, `a !== b` | `not(done)`, `a != b` | |

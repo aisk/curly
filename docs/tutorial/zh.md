@@ -2030,7 +2030,7 @@ False
 
 ## 13. 工具
 
-`curly check FILE...` 打印文件的诊断信息，不写出任何文件。它足够快，可以在每次保存时运行。
+`curly check FILE...` 打印文件的诊断信息，不写出任何文件；给它一个目录，它就检查该目录下的每一个 curly 源文件。它足够快，可以在每次保存时运行。
 
 `curly build` 把 `src` 翻译到 `gen`，如第 11 章所述。`curly build --watch` 会一直运行，文件一有变化就翻译。`curly build --check` 不写出任何文件，如果 `gen` 不是最新的就失败，这正是 CI 任务需要的：
 
@@ -2387,6 +2387,8 @@ path           hits   failed     mean  slowest
 | `f x y` | `f(x, y)` | `syntax/juxtaposition` |
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`，针对 `var` 变量 | `syntax/compound-assignment` |
+| `x := 1` | `let x = 1`；对 `var` 变量赋值写 `x = 1` | `syntax/walrus` |
+| `if (a, b,) { ... }` | `if (a, b) { ... }` | `syntax/trailing-comma` |
 | 在循环里写 `out.push(x)` | 在 `let out = for (...) { ... }` 里写 `yield x` | |
 | `yield - x` | `yield -x` | `syntax/yield-operator` |
 | `!done`、`a !== b` | `not(done)`、`a != b` | |

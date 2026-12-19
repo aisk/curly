@@ -26,7 +26,7 @@ module Curly.Parser
   , backtickIsCon
   ) where
 
-import Control.Monad (unless, void, when)
+import Control.Monad (forM_, unless, void, when)
 import Data.Array (Array, elems)
 import Data.Char (isUpper)
 import Data.List (isPrefixOf, sort, sortOn)
@@ -35,7 +35,7 @@ import Data.Maybe (isJust, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (controlChecks)
+import Curly.Control (controlChecks, dropsResult)
 import Curly.Cst
 import Curly.Diagnostic
 import Curly.Lexer
@@ -683,6 +683,7 @@ pFixity m = do
 pLet :: Where -> Mark -> P Bool
 pLet place m = do
   bump
+  walrus <- walrusAhead <$> lookahead
   pPat
   t <- cur
   when (isSym ":" t) $ node KTypeAnn (bump >> pType)
@@ -706,6 +707,9 @@ pLet place m = do
           if isKw "else" e && place == InBlock then letElse else done
       | isSym "|" t' -> syntaxError "syntax/definition-guard"
           "a definition has no guards: write `let x = if (c) a else b`" >> done
+      | Just w <- walrus -> do
+          syntaxErrorAt "syntax/walrus" (tokSpan w) (walrusMessage "a definition" "let x = 3")
+          done
       | place == InClass -> done
       | otherwise -> unexpected (if place == InBlock then "`=` or `<-`" else "`=`") >> done
   where
@@ -725,6 +729,28 @@ pLet place m = do
           softError "syntax/let-constraint" sp
             "a value with a constraint is written as a function without parameters: `fn x<a>(): T where C<a> = …`"
         _ -> pure ()
+
+-- The `:=` of `let x := 3`, if a definition has one where its `=` belongs:
+-- outside of every bracket, with no `=` and no `<-` in the statement.  As a
+-- constructor of a pattern, `let a := b = e`, it is left alone.
+walrusAhead :: [Token] -> Maybe Token
+walrusAhead = go Nothing
+  where
+    go found ts = case ts of
+      [] -> found
+      (t : rest)
+        | isSym "=" t || isSym "<-" t -> Nothing
+        | isK TkSemi t || isCloser (tokKind t) -> found
+        | isOpener (tokKind t), tokMatch t > tokIndex t -> go found (dropWhile ((<= tokMatch t) . tokIndex) rest)
+        | isWalrus t, Nothing <- found -> go (Just t) rest
+        | otherwise -> go found rest
+
+isWalrus :: Token -> Bool
+isWalrus t = tokKind t == TkConSym && tokText t == ":="
+
+walrusMessage :: Text -> Text -> Text
+walrusMessage what example =
+  what <> " is written with `=`: `" <> example <> "`; `:=` is an operator like any other, the name of a constructor a library can define"
 
 -- @fndecl ::= 'fn' fname [generics] '(' list(param) ')' [':' type] ['where' ctxlist] [fnbody]@
 pFn :: Where -> Mark -> P ()
@@ -790,8 +816,14 @@ pWhereConstraints = node KWhereConstraints (bump >> constraints)
       pBType
       t <- cur
       t1 <- peek 1
-      -- a trailing comma before a body is not part of the list
-      when (isK TkComma t && not (isK TkOpenBrace t1)) (bump >> constraints)
+      -- a comma behind the last constraint means nothing
+      when (isK TkComma t) $ bump >> unless (endsBareList t1) constraints
+
+-- What follows a list that has no brackets, the constraints after `where`
+-- and the classes after `deriving`: a body, the end of the declaration or
+-- another `deriving`.
+endsBareList :: Token -> Bool
+endsBareList t = isSym "=" t || isKw "deriving" t || tokKind t `elem` [TkOpenBrace, TkCloseBrace, TkSemi, TkEOF]
 
 -- An operator between the operands of a definition head: Haskell's infix
 -- definition form.
@@ -812,7 +844,7 @@ pGenerics = node KGenerics $ angleGroup loop
     loop = do
       pTvBind
       t <- cur
-      when (isK TkComma t) (bump >> loop)
+      when (isK TkComma t) (bump >> moreInAngles loop)
 
 pTvBind :: P ()
 pTvBind = node KTvBind $ do
@@ -832,6 +864,14 @@ checkTyVarName :: Token -> P ()
 checkTyVarName t = when (tokText t `elem` ["family", "role"]) $
   softError "syntax/reserved-type-variable" (tokSpan t)
     ("`" <> tokText t <> "` cannot be used as a type variable name (GHC rejects it in every mode); choose another name")
+
+-- The next item of a list in @< ... >@, unless the comma that was just read
+-- is one behind the last item.
+moreInAngles :: P () -> P ()
+moreInAngles item = do
+  end <- atLimit
+  t <- cur
+  unless (end || isK TkCloseAngle t) item
 
 -- A @< ... >@ group whose opener is the current TIGHT_LT.
 angleGroup :: P () -> P ()
@@ -1124,7 +1164,8 @@ pDerivings = do
       c <- cur
       if isCon c then pTApp else unexpected "a class name"
       k <- cur
-      when (isK TkComma k) (bump >> classes)
+      k1 <- peek 1
+      when (isK TkComma k) $ bump >> unless (endsBareList k1) classes
 
 -- Post-parse check: the shape of a declaration head.
 checkDeclHead :: Node -> P ()
@@ -1390,13 +1431,11 @@ pBlock ctx = node KEBlock $ do
   closer <- prevToken
   let sp = maybe (tokSpan open) tokSpan closer
   -- a block without statements is for the checks of "Curly.Control": it
-  -- can be a branch that does nothing
-  let dropsResult = lastTag == StDrop
-  when (n1 == n0 && count > 0 && lastTag `notElem` [StExpr, StAssign] && tokMatch open >= 0) $
+  -- can be a branch that does nothing.  So is one that ends with
+  -- `let _ <- e`, which can end a block whose value is not used
+  when (n1 == n0 && count > 0 && lastTag `notElem` [StExpr, StAssign, StDrop] && tokMatch open >= 0) $
     softError "syntax/block-must-end-with-expression" sp
-      (if dropsResult
-         then "the last statement of a block must be an expression, which is the block's value: after `let _ <- …` that is `pure(())`, the action that does nothing"
-         else "the last statement of a block must be an expression, which is the block's value")
+      "the last statement of a block must be an expression, which is the block's value"
   where
     -- the parameters of a trailing block: everything up to the `}` is the
     -- body of the function
@@ -1453,9 +1492,7 @@ stmtItem ctx (i, prevTag) = do
         "this lambda is only the first statement of the block: `{ x => a; b }` is a function with several statements only directly after a call, `f(xs) { x => a; b }`; elsewhere write `x => { a; b }`"
     _ -> pure ()
   -- `let _ <- e`: an action that is run for what it does
-  let dropped = case c of
-        Just b | nodeKind b == KSBind, (p : _) <- childNodes b -> nodeKind p == KPWild
-        _ -> False
+  let dropped = maybe False dropsResult c
   pure (i + 1, if tag == StOther && dropped then StDrop else tag)
 
 pStmt :: BlockCtx -> P StmtTag
@@ -1470,9 +1507,11 @@ pStmt ctx = do
     _ | isCtxKw "var" t, not (tokFirstOnLine t1), isVName t1 || tokWsBefore t1 && isJust (bareBinding (drop 1 ahead)) -> do
           checkMods "a variable" [] False False mods
           bump
+          walrus <- walrusAhead <$> lookahead
           pPat
           pOptTypeAnn
           a <- cur
+          forM_ walrus $ \w -> syntaxErrorAt "syntax/walrus" (tokSpan w) (walrusMessage "a variable" ("var " <> tokText t1 <> " = 0"))
           when (isSym "<-" a) $ syntaxError "syntax/variable-bind"
             ("a variable is declared with a value: take the result of the action with `?`, `var " <> tokText t1 <> " = act()?`")
           ok <- expectSym "="
@@ -2368,7 +2407,19 @@ pQuals :: QualPlace -> P ()
 pQuals place = do
   pQual place
   t <- cur
-  when (isK TkComma t) (bump >> pQuals place)
+  t1 <- peek 1
+  panic <- inPanic
+  case () of
+    _ | isK TkComma t, not panic, isCloser (tokKind t1) || place == InGuard && (isSym "->" t1 || isSym "=" t1) -> do
+          softError "syntax/trailing-comma" (tokSpan t)
+            ("no comma after the last " <> what <> ": a comma joins " <> what <> "s that all have to hold, and none follows this one; remove it")
+          bump
+      | isK TkComma t -> bump >> pQuals place
+      | otherwise -> pure ()
+  where
+    what = case place of
+      InGuard -> "guard"
+      _ -> "condition"
 
 -- @qual ::= 'let' pat [':' type] ('<-' | '=') expr | expr@
 pQual :: QualPlace -> P ()
@@ -2454,10 +2505,15 @@ pParenExpr = do
           t <- cur
           case () of
             _ | isK TkComma t -> tupleRest
-              | isSym ":" t -> bump >> pType >> pure KETyped
+              | isSym ":" t -> bump >> pType >> componentType >> pure KETyped
               | otherwise -> pure KEParen
   wrapFrom m kind
   where
+    -- `(1 : Int, "a")`
+    componentType = do
+      c <- cur
+      when (isK TkComma c) $ syntaxError "syntax/annotation-needs-parens"
+        "a type in parentheses is the type of all of the expression in them, and this one is for a part of a tuple: give the part parentheses of its own, `((1 : Int), \"a\")`"
     tupleSection = syntaxError "syntax/tuple-section"
       "a tuple with a missing component is not available: write a lambda, `x => (x, 1)`"
     tupleCon = do
@@ -2639,7 +2695,7 @@ pAPat = do
             c <- cur
             case () of
               _ | isK TkComma c -> tupleRest >> pure KPTuple
-                | isSym ":" c -> bump >> pType >> pure KPSig
+                | isSym ":" c -> bump >> pType >> componentType >> pure KPSig
                 | isSym "->" c -> do
                     syntaxError "syntax/view-pattern"
                       "view patterns are not available: compute the value first, or match it in a guard, `x | let Just(y) = f(x) -> …`"
@@ -2658,7 +2714,13 @@ pAPat = do
   where
     tupleRest = do
       c <- cur
+      when (isSym ":" c) (syntaxError "syntax/annotation-needs-parens" componentAnnotation)
       when (isK TkComma c) (bump >> pPat >> tupleRest)
+    -- `(a: Int, b: Bool)`
+    componentType = do
+      c <- cur
+      when (isK TkComma c) (syntaxError "syntax/annotation-needs-parens" componentAnnotation)
+    componentAnnotation = "a type in parentheses is the type of all of the pattern in them, and this one is for a part of a tuple: write the type of the tuple behind it, `let (a, b): (Int, Bool) = …`, or give the part parentheses of its own, `((a: Int), b)`"
     listItems = do
       t <- cur
       end <- atLimit
@@ -2771,7 +2833,7 @@ pTypeArgs = node KTypeArgs (angleGroup args)
       t <- cur
       when (isSym ":" t) (bump >> pType >> wrapFrom m KTypeArg)
       c <- cur
-      when (isK TkComma c) (bump >> args)
+      when (isK TkComma c) (bump >> moreInAngles args)
 
 pAType :: P ()
 pAType = do

@@ -468,6 +468,37 @@ cases =
   , only "syntax/bind-mark-pure" 3 16 "fn f(x: Int): Int {\n  var n = 0\n  while (val(n)? < x) {\n    n = n + 1\n  }\n  n\n}\n"
   , only "syntax/bind-mark-pure" 2 13 "fn f(x: Int): Bool {\n  if (val(x)? > 0) {\n    return True\n  }\n  False\n}\n"
   , only "syntax/bind-mark-pure" 4 19 "fn f(xs: [Int]): Integer {\n  var n = 0\n  for (let i <- xs) {\n    n = n + val(i)?\n  }\n  n\n}\n"
+  -- a comma behind the last condition
+  , only "syntax/trailing-comma" 2 11 "fn f(c) {\n  if (c, d,) { g() }\n}\n"
+  , only "syntax/trailing-comma" 2 11 "fn f(c) {\n  while (c,) { g() }\n}\n"
+  , only "syntax/trailing-comma" 2 26 "fn f(xs) {\n  for (let x <- xs, x > 0,) { g(x) }\n}\n"
+  , only "syntax/trailing-comma" 1 33 "let ys = [x | let x <- xs, x > 1,]\n"
+  , only "syntax/trailing-comma" 1 32 "fn f(x) = match (x) { n | n > 0, -> 1; _ -> 2 }\n"
+  , only "syntax/trailing-comma" 1 21 "let v = if (a, b > 1,) 1 else 2\n"
+  -- the lists of types that take no comma behind their last item
+  , only "syntax/expected-type" 1 19 "let p: (Int, Bool,) = q\n"
+  , only "syntax/unexpected-token" 2 1 "data T deriving Show,\nlet x = 1\n"
+  -- `:=` where a definition or an assignment was meant
+  , only "syntax/walrus" 1 7 "let x := 3\n"
+  , only "syntax/walrus" 2 9 "fn f() {\n  let x := g()\n  x\n}\n"
+  , only "syntax/walrus" 2 14 "fn f() {\n  let x: Int := 3\n  x\n}\n"
+  , only "syntax/walrus" 2 9 "fn f() {\n  var n := 0\n  n\n}\n"
+  , only "syntax/walrus" 3 5 "fn f() {\n  var n = 0\n  n := 1\n  n\n}\n"
+  , only "syntax/walrus" 3 25 "fn f(xs) {\n  var n = 0\n  for (let x <- xs) { n := n + x }\n  n\n}\n"
+  -- `let _ <- e` ends a block only where the value of the block is not used
+  , only "syntax/block-must-end-with-expression" 3 1 "fn f(): IO<()> {\n  let _ <- g()\n}\n"
+  , only "syntax/block-must-end-with-expression" 3 1 "fn f(): IO<()> {\n  let _ = g()?\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 25 "fn f(c: Bool): IO<()> {\n  if (c) { let _ <- g() }\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 34 "fn f(c) {\n  let v <- if (c) { let _ <- g() } else { h() }\n  pure(v)\n}\n"
+  , only "syntax/block-must-end-with-expression" 1 30 "let k = x => { let _ <- g(x) }\n"
+  , only "syntax/block-must-end-with-expression" 2 34 "fn f(xs) {\n  forM_(xs) { x => let _ <- g(x) }\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 31 "fn f() {\n  let v <- try { let _ <- g() } catch (e: T) { h() }\n  pure(v)\n}\n"
+  , only "syntax/block-must-end-with-expression" 4 3 "fn f(xs) {\n  for (let x <- xs) {\n    let y <- g(x)\n  }\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 25 "fn f(c) {\n  if (c) { let y <- g() }\n  h()\n}\n"
+  -- the type of a part of a tuple, written inside the tuple
+  , only "syntax/annotation-needs-parens" 1 12 "let (a: Int, b: Bool) = p\n"
+  , only "syntax/annotation-needs-parens" 1 10 "let (a, b: Bool) = p\n"
+  , only "syntax/annotation-needs-parens" 1 17 "let p = (1 : Int, \"a\")\n"
   , only "syntax/bind-mark-pure" 1 27 "fn f(x: Int): Int = val(x)? + 1\n"
   , only "syntax/bind-mark-pure" 1 24 "fn f(x: Int): () = g(x)?\n"
   , only "syntax/bind-mark-pure" 1 29 "fn f(x: Int): Double = h(g()?, x)\n"
@@ -574,7 +605,14 @@ wording =
   , ("enum Color { Red, Green }\n", "syntax/expected-declaration", "`data Color { Red, Green }`")
   , ("interface Shape { }\n", "syntax/expected-declaration", "declared in a class")
   , ("function f(x) { x }\n", "syntax/expected-declaration", "declared with `fn`")
-  , ("fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    let _ <- pure(x)\n  }\n}\n", "syntax/block-must-end-with-expression", "after `let _ <- …` that is `pure(())`")
+  , ("fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) { g(x) }\n  let _ <- pure(xs)\n}\n", "syntax/block-must-end-with-expression", "after `let _ <- …` that is `pure(())`")
+  , ("fn f(c) {\n  if (c, d,) { g() }\n}\n", "syntax/trailing-comma", "no comma after the last condition")
+  , ("fn f(x) = match (x) { n | n > 0, -> 1; _ -> 2 }\n", "syntax/trailing-comma", "no comma after the last guard")
+  , ("let x := 3\n", "syntax/walrus", "a definition is written with `=`: `let x = 3`")
+  , ("fn f() {\n  var n := 0\n  n\n}\n", "syntax/walrus", "a variable is written with `=`: `var n = 0`")
+  , ("fn f() {\n  var n = 0\n  n := 1\n  n\n}\n", "syntax/walrus", "an assignment is written with `=`: `n = …`")
+  , ("let (a: Int, b: Bool) = p\n", "syntax/annotation-needs-parens", "write the type of the tuple behind it, `let (a, b): (Int, Bool) = …`")
+  , ("let p = (1 : Int, \"a\")\n", "syntax/annotation-needs-parens", "give the part parentheses of its own, `((1 : Int), \"a\")`")
   , ("fn f(n) {\n  var i = 0\n  while (i < n) { i++ }\n  i\n}\n", "syntax/expected-expression", "`i = i + 1`")
   , ("fn f(n) {\n  var i = n\n  i++\n  i\n}\n", "syntax/expected-expression", "found line break (the statement ends here): `++` joins two lists; to add one to a variable write `i = i + 1`")
   , ("fn f(x) {\n  break\n}\n", "syntax/break-outside-loop", "there is no loop around it")
@@ -705,6 +743,15 @@ accepted =
      "fn f(n) = for (let i <- [1 .. n]) {\n  let row = for (let j <- [1 .. i]) { yield i * j }\n  yield row\n}\nfn g(xs) = match (xs) {\n  [] -> { let ys = for (let x <- xs) { yield x }; ys }\n  _ -> (for (let x <- xs) { yield x })\n}\n")
   , ("a loop that is a statement, also as a branch and as the last statement",
      "fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { g(x) }\n  _ -> { while (c) { h() } }\n}\nfn g(xs) {\n  if (xs) for (let x <- xs) { g(x) } else while (c) { h() }\n  for (let x <- xs) { g(x) }\n}\n")
+  , ("`let _ <- e` and `let _ = e?` as the last statement of a block whose value is not used: the body of a loop, a branch of an `if` or a `match` that is a statement, the blocks of a `try` that is one"
+    , "fn f(c, xs) {\n  for (let x <- xs) {\n    let _ <- g(x)\n  }\n  while (c) { h(); let _ = g(c)? }\n  if (c) { let _ <- g(c) }\n  if (c) { h(); let _: Int <- g(c) } else { let _ <- g(xs) }\n  match (xs) {\n    [] -> { let _ <- g(c) }\n    _ -> h()\n  }\n  try { let _ <- g(c) } catch (e: T) { let _ <- g(e) } finally { let _ <- g(xs) }\n  if (c) { if (xs) { let _ <- g(c) } }\n  h()\n}\n")
+  , ("a comma behind the last type parameter, type argument, class of a `deriving` and constraint of a `where`"
+    , "data P<a, b,> deriving Eq, Show, { P(a, b) }\nnewtype N<a,>(a) deriving Show, deriving newtype Num,\n")
+  , ("the same in a function, a class, an instance and a type application"
+    , "fn f<a, b,>(x: Map<a, b,>): Int where Eq<a>, Show<b>, = g<Int,>(x)\nfn h<a,>(x: a): a where Eq<a>, { x }\nclass C<a,> where Show<a>, { fn c(x: a): Int where Eq<a>,; }\ninstance C<P<a, b,>> where Show<a>, Show<b>, { fn c(x) = 1 }\ninstance deriving Ord<P<a, b,>> where Ord<a>, Ord<b>,;\n")
+  , ("`:=` as the constructor of a library: in an expression, a pattern, a definition that takes one apart, and a statement whose left side is no variable"
+    , "data S { String := Int }\nlet s = \"a\" := 1\nlet k := v = s\nfn f(x) = match (x) { n := m -> g(n, m) }\nfn h(x) {\n  var n = 0\n  let y := z = x\n  x := n\n  n = z\n  y := n\n}\n")
+  , ("a type for a part of a tuple, in parentheses of its own", "let ((a: Int), b) = p\nlet q = ((1 : Int), \"a\")\nlet (c, d): (Int, Bool) = p\n")
   , ("the operators `?` and `+=` of a library, by name",
      "import L { (+=), (?) }\nimport M as M\nlet a = (+=)(x, 1)\nlet b = (?)(m, 0)\nlet c = foldr((+=), z, xs)\nlet d = x M.+= 1\nlet e = m M.? 0\nlet f = m ?? 0\nexport { (+=) }\ninstance C<T> { fn (+=)(a, b) = a }\n")
   ]

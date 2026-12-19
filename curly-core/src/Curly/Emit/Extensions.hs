@@ -45,12 +45,10 @@ dialect =
   ]
 
 -- | The options of the automatic @OPTIONS_GHC@ pragma: a pattern in a @let@
--- that can fail is reported whatever the warning level of the package.  In a
--- file with variables the warning about shadowed names is off, because an
--- assignment is a new binding of the same name; so is a `yield`, of the list
--- of its loop.
-fileOptions :: Node -> Text
-fileOptions root
-  | hasVariable root = "-Wincomplete-uni-patterns -Wno-name-shadowing"
-  | otherwise = "-Wincomplete-uni-patterns"
-  where hasVariable n = nodeKind n `elem` [KSVar, KECollect] || any hasVariable (childNodes n)
+-- that can fail is reported whatever the warning level of the package, and
+-- the warning about shadowed names is off.  A name that is taken again is
+-- how a block reads from top to bottom, and an assignment and a `yield` are
+-- new bindings of a name that is there already.  The options of the source
+-- file follow these, so a file that wants the warning switches it on.
+fileOptions :: Text
+fileOptions = "-Wincomplete-uni-patterns -Wno-name-shadowing"

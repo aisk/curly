@@ -32,7 +32,6 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import Data.IORef
 import qualified Data.Map.Strict as M
-import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import qualified Data.Text.Encoding.Error as TE
@@ -164,15 +163,6 @@ data Source = Source
   { srcParsed :: ParseResult
   , srcCurly  :: Bool   -- ^ a @.curly@ file, or a file that has curly as its preprocessor
   }
-
--- | Whether a file that is not named @.curly@ is a curly source: one of
--- the pragmas at its top is an @OPTIONS_GHC@ that names curly after
--- @-pgmF@.
-preprocessed :: Text -> Bool
-preprocessed = any selects . takeWhile pragma . filter (not . T.null) . map T.strip . T.lines
-  where
-    pragma l = "{-#" `T.isPrefixOf` l
-    selects l = "OPTIONS" `T.isInfixOf` l && "curly" `T.isInfixOf` snd (T.breakOn "-pgmF" l)
 
 -- The chunks of output that arrives piece by piece.  A chunk is produced as
 -- soon as the lines that decide it are there.

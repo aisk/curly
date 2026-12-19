@@ -1,0 +1,105 @@
+// How things end: a block with `let _ <- e` where its value is not used, a
+// list of types with a comma behind its last item, and a tuple of names
+// with the type of the tuple, which gives every name its signature.
+
+import Control.Exception { ErrorCall(ErrorCall), throwIO }
+
+let (lo, hi): (Int, Bool) = (1, True)
+
+let ((first, _), !second, (third)): ((Int, String), Bool, [Char]) = ((2, "x"), False, "c")
+
+let (none, nothing): ([a], Maybe<b>) = ([], Nothing)
+
+let (size, count): (Int, [c] -> Int) = (3, length)
+
+data Pair<
+  a,
+  b,
+> deriving Eq, Show { Pair(a, b) }
+
+// `:=` is the name of a constructor like any other
+data Setting deriving Show { String := Int }
+
+class Described<a> where Show<a> {
+  fn describe(x: a): String
+}
+
+instance Described<Pair<a, b>> where Show<a>, Show<b> {
+  fn describe(x) = "<" ++ show(x) ++ ">"
+}
+
+fn total<
+  t,
+  n,
+>(
+  xs: t<n>,
+): n where
+  Foldable<t>,
+  Num<n>,
+  = sum(xs)
+
+fn value(s: Setting): Int {
+  let _ := v = s
+  v
+}
+
+fn note(s: String): IO<Int> {
+  putStrLn(s)
+  pure(length(s))
+}
+
+fn loops(xs: [String]): IO<()> {
+  for (let x <- xs) {
+    let _ <- note(x)
+  }
+  var n = 0
+  while (n < 2) {
+    n = n + 1
+    let _ <- note("turn #{n}")
+  }
+  putStrLn("loops done")
+}
+
+fn branches(c: Bool, n: Int): IO<()> {
+  if (c) {
+    let _ <- note("yes")
+  }
+  if (c) {
+    putStrLn("then")
+    let _ <- note("and then")
+  } else {
+    let _ <- note("else")
+  }
+  match (n) {
+    0 -> { let _ <- note("zero") }
+    _ -> putStrLn("not zero")
+  }
+  putStrLn("branches done")
+}
+
+fn guarded(c: Bool): IO<()> {
+  try {
+    if (c) { throwIO(ErrorCall("stop")) }
+    let _ <- note("tried")
+  } catch (ErrorCall(m)) {
+    let _: Int <- note("caught " ++ m)
+  } finally {
+    let _ <- note("finally")
+  }
+  putStrLn("guarded done")
+}
+
+fn main(): IO<()> {
+  print((lo, hi, first, second, third, size))
+  print((count(none ++ "ab"), (nothing : Maybe<Int>), length((none : [Int]))))
+  putStrLn(describe(Pair(lo, hi)))
+  print(total<[], Int>([1, 2, 3]))
+  let s = "width" := 80
+  print(s)
+  print(value(s))
+  loops(["a", "bc"])
+  branches(True, 0)
+  branches(False, 1)
+  guarded(False)
+  guarded(True)
+}

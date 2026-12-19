@@ -166,7 +166,8 @@ dropped =
   , "Jumps.curly:196:10 True", "Jumps.curly:244:27 x"
   , "Branches.curly:99:12 True", "Branches.curly:142:11 x"
   , "Marks.curly:142:10 True"
-  , "Tries.curly:84:10 True", "Tries.curly:232:21 True" ]
+  , "Tries.curly:84:10 True", "Tries.curly:232:21 True"
+  , "Endings.curly:24:15 x" ]
 
 -- | Compare the identifiers and literals of a source with what GHC's lexer
 -- reports for the translation.
@@ -255,6 +256,33 @@ main = do
               Nothing -> assertFailure ("no position in:\n" ++ msgs)
               Just pos -> assertEqual msgs expected pos
         | c <- negativeCases ]
+    , testCase ("options: " ++ ghc ++ " warns about a shadowed name only in a file that asks for it") $ do
+        let shadowing = "fn twice(x: Int): Int {\n  let y = x + 1\n  let f = y => y * 2\n  f(y)\n}\n\nfn main(): IO<()> = print(twice(1))\n"
+            warnings src = do
+              (_, code, msgs) <- compile ghc "options" "Options" src ["-fno-code", "-Wall"]
+              assertEqual msgs ExitSuccess code
+              pure msgs
+        quiet <- warnings shadowing
+        assertBool quiet (not ("name-shadowing" `isInfixOf` quiet))
+        -- the options of the file come behind those curly writes
+        loud <- warnings ("{-# OPTIONS_GHC -Wname-shadowing #-}\n" <> shadowing)
+        assertBool loud ("Main.curly:4:11: warning:" `isInfixOf` loud && "name-shadowing" `isInfixOf` loud)
+    , testCase ("signatures: " ++ ghc ++ " misses none for the names of a tuple that has the type of the tuple") $ do
+        let typed = T.unlines
+              [ "let (lo, hi): (Int, Bool) = (1, True)"
+              , "let ((first, _), !second, (third)): ((Int, String), Bool, [Char]) = ((2, \"x\"), False, \"c\")"
+              , "let (none, nothing): ([a], Maybe<b>) = ([], Nothing)"
+              , "fn main(): IO<()> = print((lo, hi, first, second, third, length(none ++ [lo]), nothing == Just(lo)))" ]
+            untyped = "let (lo, hi) = (length(\"ab\"), True)\n\nfn main(): IO<()> = print((lo, hi))\n"
+            warnings src = do
+              (_, code, msgs) <- compile ghc "signatures" "Signatures" src ["-fno-code", "-Wall"]
+              assertEqual msgs ExitSuccess code
+              pure msgs
+        quiet <- warnings typed
+        quiet @?= ""
+        -- without the type there is nothing to write, and GHC says so
+        loud <- warnings untyped
+        assertBool loud ("missing-signatures" `isInfixOf` loud)
     , testGroup "examples"
         [ testCase "generated directory: curly build, cabal build, run" (exampleGenDir ghc)
         , testCase "preprocessor: cabal build with -pgmF curly, run" (examplePgmF ghc)

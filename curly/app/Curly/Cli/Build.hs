@@ -398,16 +398,7 @@ rebuildChanged opts seen now = unless (null changed && null gone) $ do
 -- | The @.curly@ files below a directory, relative to it, sorted.
 -- Directories whose name starts with a dot are skipped.
 curlyFiles :: FilePath -> IO [FilePath]
-curlyFiles root = sort <$> go ""
-  where
-    go rel = do
-      names <- sort <$> listDirectory (root </> rel)
-      fmap concat $ forM names $ \name -> do
-        let path = rel </> name
-        isDir <- doesDirectoryExist (root </> path)
-        if isDir
-          then if "." `isPrefixOf` name then pure [] else go path
-          else pure [path | takeExtension name == ".curly"]
+curlyFiles = filesWhere (\file -> pure (takeExtension file == ".curly"))
 
 -- | The hash recorded in generated files: FNV-1a, 64 bits, over the bytes of
 -- the source.  It detects stale output; it is not a cryptographic hash.

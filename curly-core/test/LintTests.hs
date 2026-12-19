@@ -347,8 +347,12 @@ ruleCases =
       [ (block ["let x = getLine()?", "pure(x)"], [(2, 20)])
       , (block ["let n: Int = count()?", "pure(n)"], [(2, 23)])
       , (block ["let !s = g()?", "pure(s)"], [(2, 15)])
+        -- a result that is dropped
+      , (block ["let _ = save()?", "pure(1)"], [(2, 17)])
+      , (block ["for (let x <- xs) {", "  let _ = save(x)?", "}", "pure(1)"], [(3, 20)])
       ]
       [ block ["let x <- getLine()", "pure(x)"]
+      , block ["let _ <- save()", "pure(1)"]
         -- the result is used inside a larger expression
       , block ["let x = length(getLine()?)", "pure(x)"]
         -- a pattern: the parts of the result

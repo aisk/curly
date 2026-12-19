@@ -115,6 +115,38 @@ emitTests examples cellList extras = testGroup "emitter"
       fieldLines "fn plain(p) {\n  let a = p\n    .zz\n  pure(a)\n}\n\nfn marked(p) {\n  let a = mk(p)?\n    .zz\n  pure(a)\n}\n" @?= [2, 8]
       fieldLines "fn plain(p) {\n  let a = mk(\n    p)\n    .zz\n  pure(a)\n}\n\nfn marked(p) {\n  let a = mk(\n    p)?\n    .zz\n  pure(a)\n}\n" @?= [3, 10]
       fieldLines "fn plain(p) {\n  print(\n    p\n      .yy\n      .zz)\n}\n\nfn marked(p) {\n  print(\n    mk(p)?\n      .yy\n      .zz)\n}\n" @?= [3, 10]
+  , testCase "the options of the header: no warning about shadowed names, and the options of the file behind them" $ do
+      let options src = [l | l <- T.splitOn "{-# OPTIONS_GHC " (emitText PositionsFull "a.curly" src), "-W" `T.isPrefixOf` l]
+          flags = map (T.strip . fst . T.breakOn "#-}")
+      flags (options "fn f(x) = x\n") @?= ["-Wincomplete-uni-patterns -Wno-name-shadowing"]
+      flags (options "fn f(n) {\n  var x = n\n  x = x + 1\n  x\n}\n") @?= ["-Wincomplete-uni-patterns -Wno-name-shadowing"]
+      -- GHC reads them in this order, and the last word about a warning counts
+      flags (options "{-# OPTIONS_GHC -Wname-shadowing #-}\nfn f(x) = x\n")
+        @?= ["-Wincomplete-uni-patterns -Wno-name-shadowing", "-Wname-shadowing"]
+  , testCase "a tuple of names at the top level with the type of a tuple: a signature for every name" $ do
+      let signatures src = [T.unwords (take 2 ws) | l <- T.splitOn ";" (unpositioned (emitText PositionsFull "a.curly" src))
+                                                 , let ws = dropWhile (== "{") (T.words l), take 1 (drop 1 ws) == ["::"]]
+          unpositioned = T.unwords . filter (not . T.null) . concatMap (take 1 . T.splitOn "{-#") . T.splitOn "#-}" . T.replace "\n" " "
+      signatures "let (lo, hi): (Int, Bool) = p\n" @?= ["lo ::", "hi ::"]
+      signatures "let ((a, _), !b, (c)): ((Int, String), Bool, ([Char])) = p\n" @?= ["a ::", "b ::", "c ::"]
+      -- a type variable is quantified in the signature of its name
+      signatures "let (e, n): ([x], Maybe<y>) = p\n" @?= ["e ::", "n ::"]
+      -- no type, a type of another shape, a pattern with a constructor, a definition in a block
+      signatures "let (a, b) = p\n" @?= []
+      signatures "let (a, b): Pair = p\n" @?= []
+      signatures "let (a, (b, c)): (Int, Bool) = p\n" @?= []
+      signatures "let (a, Just(b)): (Int, Maybe<Int>) = p\n" @?= []
+      signatures "let (_, _): (Int, Bool) = p\n" @?= []
+      signatures "fn f(p) {\n  let (a, b): (Int, Bool) = p\n  a\n}\n" @?= []
+  , testCase "a tuple of names whose type has a variable: the pattern has no signature of its own" $ do
+      let out = emitText PositionsFull "a.curly"
+      assertBool "the pattern signature is kept" ("(lo, hi)::(Int, Bool))" `T.isInfixOf` out "let (lo, hi): (Int, Bool) = p\n")
+      assertBool "a pattern signature with a type variable" (not ("(e, n)::" `T.isInfixOf` out "let (e, n): ([x], Maybe<y>) = p\n"))
+      assertBool "the variable is quantified" ("e :: forall x." `T.isInfixOf` out "let (e, n): ([x], Maybe<y>) = p\n")
+  , testCase "`let _ <- e` and `let _ = e?` at the end of a block: the bind, and then what follows the block" $ do
+      let binds src = length (T.splitOn "_ <-" (emitText PositionsFull "a.curly" src)) - 1
+      binds "fn f(c: Bool): IO<()> {\n  if (c) { let _ <- g(c) }\n  h()\n}\n" @?= 1
+      binds "fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    let _ = g(x)?\n  }\n}\n" @?= 1
   , testGroup "--positions=header: output (golden)"
       [ goldenVsString name (goldenDir </> "header" </> (name -<.> "hs")) (pure (bytes (emitText PositionsHeader name src)))
       | (name, src) <- headerInputs ]

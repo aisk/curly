@@ -68,6 +68,8 @@ module Curly.Control
   , hasMarks
   , markOperand
   , markedLet
+  , dropsResult
+  , endsWithDrop
   , isDeclaration
     -- * Checks
   , controlChecks
@@ -153,14 +155,27 @@ hasMarks = not . null . marksOf
 markOperand :: Node -> Maybe Node
 markOperand m = listToMaybe [e | nodeKind m == KEBind, e <- childNodes m]
 
--- | @let x = e?@, with a variable on the left: the same as @let x <- e@.
+-- | @let x = e?@, with a variable or @_@ on the left: the same as
+-- @let x <- e@.
 -- Gives the action @e@.
 markedLet :: Node -> Maybe Node
 markedLet d = case (nodeKind d, filter (isPatKind . nodeKind) (childNodes d), rightSide d) of
   (KDLet, [p], Just m) | variable p -> markOperand m
   _ -> Nothing
   where
-    variable p = isVarPat p || nodeKind p == KPBang && all isVarPat (childNodes p)
+    variable p = isVarPat p || nodeKind p == KPWild || nodeKind p == KPBang && all isVarPat (childNodes p)
+
+-- | @let _ <- e@, and @let _ = e?@, which is the same: an action that is run
+-- for what it does.  It is no value, and can be the last statement only of a
+-- block whose value is not used.
+dropsResult :: Node -> Bool
+dropsResult s = case filter (isPatKind . nodeKind) (childNodes s) of
+  [p] | nodeKind p == KPWild -> nodeKind s == KSBind || markedLet s /= Nothing
+  _ -> False
+
+-- | Does a sequence of statements end with such a statement?
+endsWithDrop :: [Node] -> Bool
+endsWithDrop ss = any dropsResult (take 1 (reverse ss))
 
 -- | A definition among the statements of a block.  Definitions that follow
 -- each other form one group and see each other.  A @let@ that takes the
@@ -315,15 +330,18 @@ isPlain s = nodeKind s `notElem` [KSVar, KSLetElse, KETry] && effects [s] == mem
 inert :: Node -> Bool
 inert s = nodeKind s `elem` [KEFor, KEWhile, KEIf, KEMatch] && not (statementActs s)
 
--- | Has an @if@ or a @match@ a branch that does nothing, @{ }@?  The rest
--- of the block follows such a branch directly, so the statement is not an
--- expression with a value in every branch.
+-- | Has an @if@ or a @match@ a branch that does nothing, @{ }@, or one that
+-- ends with @let _ <- e@ and so has no value?  The rest of the block follows
+-- such a branch directly, so the statement is not an expression with a
+-- value in every branch.
 hasEmptyBranch :: Node -> Bool
 hasEmptyBranch s = case nodeKind s of
   KEIf -> any branch (drop 1 (childNodes s))
   KEMatch -> any branch (concatMap altBranches [a | a <- childNodes s, nodeKind a == KAlt])
   _ -> False
-  where branch b = nodeKind b == KEBlock && null (blockStatements b) || any hasEmptyBranch (branchStatements b)
+  where
+    branch b = nodeKind b == KEBlock && (null (blockStatements b) || endsWithDrop (blockStatements b))
+      || any hasEmptyBranch (branchStatements b)
 
 -- | The body of @fn f(x) = match (x) { … }@, of
 -- @fn f(x) = if (c) … else …@ and of @fn f(x) = try { … } catch …@: the
@@ -661,7 +679,14 @@ block cx need b = case blockStatements b of
     [ mkError "syntax/block-must-end-with-expression" (tokSpan t)
         "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (an action that does nothing is `pure(())`)"
     | t <- take 1 (reverse (childTokens b)) ]
-  ss -> statements cx need ss
+  ss -> noValue need b ++ statements cx need ss
+
+-- A block that ends with `let _ <- e` where its value is needed.
+noValue :: Need -> Node -> [Diagnostic]
+noValue need b =
+  [ mkError "syntax/block-must-end-with-expression" (tokSpan t)
+      "the last statement of a block must be an expression, which is the block's value: after `let _ <- …` that is `pure(())`, the action that does nothing"
+  | need /= Nothing_, endsWithDrop (blockStatements b), t <- take 1 (reverse (childTokens b)) ]
 
 -- A `try`.  One that is a part of the statements around it (@open@) can
 -- leave from its block and its clauses, and its clauses can assign and
@@ -683,7 +708,8 @@ try_ open cx0 need0 t = concat
     protected b = case blockStatements b of
       [] -> [ mkError "syntax/block-must-end-with-expression" (tokSpan c) "the block of a `try` cannot be empty"
             | c <- take 1 (reverse (childTokens b)) ]
-      ss -> statements cx { cxVars = M.mapWithKey (\x -> maybe (Just (inTryBlock x)) Just) (cxVars cx)
+      ss -> noValue need b
+        ++ statements cx { cxVars = M.mapWithKey (\x -> maybe (Just (inTryBlock x)) Just) (cxVars cx)
                           , cxYield = Just (maybe yieldInTry id (cxYield cx)) } need ss
     final = (inner cx)
       { cxReturn = Just ("`return` " <> leavesFinally)
@@ -832,6 +858,11 @@ statement cx0 need s = case nodeKind s of
   k | Just e <- tryOf s ->
     concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs, c /= e] ++ try_ True cx (Value True) e ++ selfReference e
     ++ [d | k == KDLet, d <- atStart e "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: use `let x <- try …`"]
+  KEOpSeq | CNode v : CTok op : _ <- nodeChildren s, nodeKind v == KEVar, [x] <- childTokens v, tokKind x == TkVarId
+          , tokKind op == TkConSym, tokText op == ":=", M.member (tokText x) (cxVars cx) ->
+    mkError "syntax/walrus" (tokSpan op)
+      ("an assignment is written with `=`: `" <> tokText x <> " = …`; `:=` is an operator like any other, the name of a constructor a library can define")
+    : expression cx s
   KEOpSeq | Just op <- yieldOperator cx s ->
     [ mkError "syntax/yield-operator" (tokSpan op)
         ("the value of a `yield` begins directly behind the word, and here the operator `" <> tokText op <> "` follows it, which makes `yield` a name that nothing defines: write "

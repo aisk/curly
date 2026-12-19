@@ -400,3 +400,148 @@ let s = xs >>= f >> g
       (identifier)
       (operator)
       (identifier))))
+
+================================================================================
+A comma behind the last item of a list of types
+================================================================================
+
+data P<a, b,> deriving Eq, Show, { P(a, b) }
+
+newtype Age(Int) deriving Show, Eq, deriving newtype Num
+
+class C<a,> where Show<a>, {
+  fn c(x: Map<Int, a,>): Int
+}
+
+instance C<P<a, b,>> where Show<a>, Show<b>, {
+  fn c(x) = size<Int,>(x)
+}
+
+fn f<a,>(x: a): Int where
+  Eq<a>,
+  Show<a>,
+  = 1
+
+fn g<
+  a,
+>(x: a): Int where Eq<a>, {
+  2
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (data_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)
+        (type_variable)))
+    (deriving_clause
+      (type_identifier)
+      (type_identifier))
+    (constructor_list
+      (constructor_declaration
+        (constructor)
+        (constructor_fields
+          (type_variable)
+          (type_variable)))))
+  (data_declaration
+    (type_identifier)
+    (constructor_fields
+      (type_identifier))
+    (deriving_clause
+      (type_identifier)
+      (type_identifier))
+    (deriving_clause
+      (type_identifier)))
+  (class_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_variable)))
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)
+                (type_variable)))))
+        (type_identifier))))
+  (instance_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_variable)
+            (type_variable)))))
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable)))
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)))
+        (call_expression
+          (type_application
+            (identifier)
+            (type_arguments
+              (type_identifier)))
+          (arguments
+            (identifier))))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_variable)))
+    (parameters
+      (parameter
+        (identifier)
+        (type_variable)))
+    (type_identifier)
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable)))
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (integer))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_variable)))
+    (parameters
+      (parameter
+        (identifier)
+        (type_variable)))
+    (type_identifier)
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (block
+      (integer))))

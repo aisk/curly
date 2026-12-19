@@ -25,7 +25,6 @@ import System.Exit (ExitCode (..), exitWith)
 import System.FilePath ((</>))
 import System.IO (hPutStrLn, stderr)
 
-import Curly.Cli.Build (curlyFiles)
 import Curly.Cli.Common
 import Curly.Format
 
@@ -45,8 +44,9 @@ usage = unlines
   , "       curly fmt --stdin [OPTIONS]"
   , ""
   , "Format curly source.  Without an option the formatted text of the one FILE is"
-  , "written to standard output.  A directory stands for the .curly files below it."
-  , "A file with syntax errors is reported and left alone."
+  , "written to standard output.  A directory stands for the .curly files below it"
+  , "and the .hs files that have curly as their preprocessor.  A file with syntax"
+  , "errors is reported and left alone."
   , ""
   , "  -w, --write              rewrite the files in place; prints the files it changed"
   , "      --check              write nothing; print the files that are not formatted"
@@ -72,7 +72,7 @@ fmtCommand args
         | otherwise -> do
             expanded <- forM (optPaths opts) $ \p -> do
               isDir <- doesDirectoryExist p
-              if isDir then (,) True . map (p </>) <$> curlyFiles p else pure (False, [p])
+              if isDir then (,) True . map (p </>) <$> sourceFiles p else pure (False, [p])
             let files = concatMap snd expanded
             when (optMode opts == ToStdout && (any fst expanded || length files /= 1)) $
               die' "fmt: several files or a directory need --write or --check"

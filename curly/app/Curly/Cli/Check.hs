@@ -56,11 +56,13 @@ data Options = Options
 
 usage :: String
 usage = unlines $
-  [ "usage: curly check [OPTIONS] FILE..."
+  [ "usage: curly check [OPTIONS] FILE|DIR..."
   , ""
   , "Parse and lint the files and print the diagnostics as file:line:col: the ones"
-  , "`curly build` would print, without writing anything.  The exit code is 1 if"
-  , "there is an error; warnings do not change it."
+  , "`curly build` would print, without writing anything.  A directory stands for"
+  , "the .curly files below it and the .hs files that have curly as their"
+  , "preprocessor.  The exit code is 1 if there is an error in any of the files;"
+  , "warnings do not change it."
   , ""
   , "      --gen-dir DIR        also fail if DIR (the output directory of `curly build`)"
   , "                           has no output generated from the current content of a file"
@@ -73,10 +75,15 @@ checkCommand args
   | any (`elem` ["--help", "-h"]) args = putStr usage
   | otherwise = case parseOptions args (Options False False Nothing defaultLintConfig []) of
       Right opts | not (null (optFiles opts)) -> do
+        expanded <- forM (optFiles opts) $ \p -> do
+          isDir <- doesDirectoryExist p
+          if isDir then (,) True . map (p </>) <$> sourceFiles p else pure (False, [p])
+        when (any fst expanded && (optDumpTokens opts || optDumpCst opts)) $
+          die' "check: --dump-tokens and --dump-cst take files, not a directory"
         manifest <- traverse loadManifest (optGenDir opts)
-        failed <- forM (optFiles opts) (check opts manifest)
+        failed <- forM (concatMap snd expanded) (check opts manifest)
         when (or failed || manifest == Just Nothing) (exitWith (ExitFailure 1))
-      Right _ -> die' "check: no input files (usage: curly check [OPTIONS] FILE...; see curly check --help)"
+      Right _ -> die' "check: no input files (usage: curly check [OPTIONS] FILE|DIR...; see curly check --help)"
       Left bad -> die' ("check: " ++ bad)
 
 parseOptions :: [String] -> Options -> Either String Options
@@ -114,13 +121,9 @@ tryRead f = try (BS.readFile f)
 -- | Check one file; returns True if it has errors.
 check :: Options -> Maybe (Maybe [(FilePath, FilePath, Text)]) -> FilePath -> IO Bool
 check opts manifest file = do
-  isDir <- doesDirectoryExist file
-  r <- if isDir then pure (Left Nothing) else either (Left . Just) Right <$> (try (readSource file) :: IO (Either IOException (BS.ByteString, Text, Bool)))
+  r <- try (readSource file) :: IO (Either IOException (BS.ByteString, Text, Bool))
   case r of
-    Left Nothing -> do
-      hPutStrLn stderr (file ++ ": error: [io/read]\n    this is a directory: `curly check` takes files, as in `curly check " ++ (file </> "*.curly") ++ "`")
-      pure True
-    Left (Just err) -> do
+    Left err -> do
       hPutStrLn stderr (file ++ ": error: [io/read]\n    " ++ show err)
       pure True
     Right source -> checkSource opts manifest file source

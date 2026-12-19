@@ -36,15 +36,21 @@ command reads it.
 ## `curly check`
 
 ```sh
-curly check [OPTIONS] FILE...
+curly check [OPTIONS] FILE|DIR...
 ```
 
 Parses and lints the files and prints the diagnostics on standard error. A
 clean file prints nothing. The exit code is 0 when there is no error, 1 when
-there is one (warnings do not count), 2 for a usage error. Files must be
-UTF-8. The arguments are files: a directory is an error (`io/read`), unlike
-with `curly fmt`; a shell pattern such as `src/*.curly` names the files of
-one.
+there is one in any of the files (warnings do not count), 2 for a usage
+error. Files must be UTF-8.
+
+A directory stands for the curly sources below it, as with `curly fmt`: the
+`.curly` files, and the `.hs` files whose `OPTIONS_GHC` pragma at the top
+makes curly their preprocessor (`-pgmF curly`). Other `.hs` files are not
+looked at, directories whose name starts with a dot are skipped, and the
+files are taken in the order of their paths. A directory without such a file
+is clean. The options apply to every file; `--dump-tokens` and `--dump-cst`
+are for single files, and with a directory they are a usage error.
 
 | Option | |
 |---|---|
@@ -227,8 +233,12 @@ curly fmt --check FILE|DIR...     # write nothing; list what is not formatted
 curly fmt --stdin                 # from standard input to standard output
 ```
 
-A directory stands for the `.curly` files below it; directories whose name
-starts with a dot are skipped. `-w` (`--write`) prints the files it changed
+A directory stands for the curly sources below it: the `.curly` files, and
+the `.hs` files whose `OPTIONS_GHC` pragma at the top makes curly their
+preprocessor (`-pgmF curly`). Every other `.hs` file is left alone, and
+directories whose name starts with a dot are skipped. A file that is named
+on the command line is formatted whatever it is called. `-w` (`--write`)
+prints the files it changed
 and leaves a file that is formatted already untouched, modification time
 included. `--check` prints the files that `-w` would change and exits with 1
 if there is one, which is what a CI job wants. `--stdin --check` prints
@@ -675,9 +685,12 @@ looks like this (the two long pragmas are shortened):
   options are on the second physical line, which is source line 1, followed
   by `COLUMN 1`.
 - The compiler options are those curly sets and after them those of the
-  source file. curly sets `-Wincomplete-uni-patterns`, and
-  `-Wno-name-shadowing` in a file that uses `var`, because an assignment
-  becomes a new binding of the same name.
+  source file. curly sets `-Wincomplete-uni-patterns` and
+  `-Wno-name-shadowing` in every file: a name that is taken again in a block
+  is no mistake in curly, and an assignment to a `var` becomes a new binding
+  of the same name. A file that wants the warning back asks for it,
+  `{-# OPTIONS_GHC -Wname-shadowing #-}`, and that wins because it comes
+  later.
 - The export list is made from the `export` declarations.
 - All layout is explicit braces and semicolons, so the columns of the output
   are free to follow the source.
@@ -887,11 +900,11 @@ comments and editor integrations should rely on. They fall into families:
 | Family | Reported by | Examples |
 |---|---|---|
 | `lex/...` | the lexer | `lex/dash-comment`, `lex/slash-operator`, `lex/unclosed-bracket`, `lex/unterminated-string`, `lex/string-gap` (a `\` at the end of a line of a `"""` string without the `\` that ends the gap), `lex/cpp-directive`, `lex/tab` (warning) |
-| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/interpolation-format` (`${x:5.2f}`, `#{n: Int}`: an insertion takes no format), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), the rules for a `?` that takes the result of an action where it cannot: `syntax/bind-mark-short-circuit` (behind `&&` or `\|\|`), `syntax/bind-mark-branch` (in a branch of an `if` or a `match` inside an expression), `syntax/bind-mark-condition` (in a later condition, or in a guard), `syntax/bind-mark-comprehension`, `syntax/bind-mark-whole` (`e?` as a whole statement, result or body), `syntax/bind-mark-outside-block` (in a `let` that is not in a block, in a quotation or a splice), `syntax/bind-mark-operand` (behind a trailing block, a record construction or a loop without parentheses), `syntax/bind-mark-pure` (in a statement of a `fn` whose declared result is `()`, `Int`, `Integer`, `Word`, `Double`, `Float`, `Bool`, `Char` or `Ordering` and so no action; not where the file defines or imports that name or imports `Prelude`), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/yield-operator` (`yield - x`, an operator behind a `yield` that starts a statement of such a loop, in a file without a name `yield`), `syntax/misplaced-jump` (`continue`, or a `break` that is not applied, where a value is expected in the body of a loop), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop), the rules of a `try`: `syntax/catch-type` (`catch (e)` without a type), `syntax/clause-on-new-line` (a `catch` or `finally` at the start of a line behind a `try`), `syntax/try-clause-order` (a `catch` behind `finally`, a second `finally`), `syntax/try-block-parameters`, `syntax/try-operand` (an operator, a call or a field behind the last block), `syntax/finally-leaves` (`return`, `break`, `continue` or `yield` in a `finally` block), `syntax/finally-variable` (a `finally` block that reads a variable a clause assigns to), `syntax/yield-in-try` (a `yield` in the block of a `try` for a loop around it); an assignment in the block of a `try` to a variable from outside is `syntax/outer-variable` |
+| `syntax/...` | the parser | `syntax/juxtaposition`, `syntax/if-without-else`, `syntax/brace-on-new-line`, `syntax/missing-comma-or-operator`, `syntax/partial-annotation`, `syntax/export-list`, `syntax/language-pragma`, `syntax/haskell-syntax`, `syntax/ternary` (`c ? a : b`), `syntax/compound-assignment` (`x += 1`), `syntax/walrus` (`let x := e`, or `x := e` for a variable), `syntax/trailing-comma` (a comma behind the last condition of an `if`, a `while`, a `for`, a guard or a comprehension), `syntax/reserved-operator` (a definition of `?` or `+=`, with `fn` or `let`), `syntax/interpolation-format` (`${x:5.2f}`, `#{n: Int}`: an insertion takes no format), `syntax/hash-comment` (`# text`), `syntax/variable-bind` (`var x <- e`), the rules for a `?` that takes the result of an action where it cannot: `syntax/bind-mark-short-circuit` (behind `&&` or `\|\|`), `syntax/bind-mark-branch` (in a branch of an `if` or a `match` inside an expression), `syntax/bind-mark-condition` (in a later condition, or in a guard), `syntax/bind-mark-comprehension`, `syntax/bind-mark-whole` (`e?` as a whole statement, result or body), `syntax/bind-mark-outside-block` (in a `let` that is not in a block, in a quotation or a splice), `syntax/bind-mark-operand` (behind a trailing block, a record construction or a loop without parentheses), `syntax/bind-mark-pure` (in a statement of a `fn` whose declared result is `()`, `Int`, `Integer`, `Word`, `Double`, `Float`, `Bool`, `Char` or `Ordering` and so no action; not where the file defines or imports that name or imports `Prelude`), `syntax/yield-outside-loop` (`yield e` where no loop takes the value: in a loop that is a statement, or without a loop), `syntax/yield-in-function` (in a lambda, a trailing block, a local function or a block of its own inside the loop), `syntax/yield-unit` (`yield()`), `syntax/yield-operator` (`yield - x`, an operator behind a `yield` that starts a statement of such a loop, in a file without a name `yield`), `syntax/misplaced-jump` (`continue`, or a `break` that is not applied, where a value is expected in the body of a loop), `syntax/pure-loop-bind` (`let ys <- for …` with a loop that runs no action; the converse is `syntax/action-in-let`), `syntax/misplaced-loop` (an operator behind a loop), the rules of a `try`: `syntax/catch-type` (`catch (e)` without a type), `syntax/clause-on-new-line` (a `catch` or `finally` at the start of a line behind a `try`), `syntax/try-clause-order` (a `catch` behind `finally`, a second `finally`), `syntax/try-block-parameters`, `syntax/try-operand` (an operator, a call or a field behind the last block), `syntax/finally-leaves` (`return`, `break`, `continue` or `yield` in a `finally` block), `syntax/finally-variable` (a `finally` block that reads a variable a clause assigns to), `syntax/yield-in-try` (a `yield` in the block of a `try` for a loop around it); an assignment in the block of a `try` to a variable from outside is `syntax/outer-variable` |
 | `lint/...` | the lint; the rule name of the table above | `lint/shadowing-let` |
 | `emit/...` | the emitter | `emit/escaped-keyword`, `emit/export-of-splice`, `emit/line-path` (a path with `"` or a line break cannot be written in a `LINE` pragma) |
 | `gen/...` | `curly check --gen-dir` | `gen/stale`, `gen/missing`, `gen/no-manifest` |
-| `pgmf/...`, `io/...` | the command line tool | `pgmf/cpp`, `io/invalid-utf8`, `io/read` (a file that cannot be read, or a directory given to `curly check`) |
+| `pgmf/...`, `io/...` | the command line tool | `pgmf/cpp`, `io/invalid-utf8`, `io/read` (a file that cannot be read) |
 | `config` | every command, for a mistake in [`curly.toml`](#curlytoml) | |
 | `internal/...` | a bug in curly | `internal/invariant`, `internal/token-coverage`, `internal/format` |
 

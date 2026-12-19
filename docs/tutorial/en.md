@@ -2565,8 +2565,9 @@ another one when the first cannot proceed.
 
 ## 13. The tools
 
-`curly check FILE...` prints the diagnostics of files and writes nothing. It
-is quick enough to run on every save.
+`curly check FILE...` prints the diagnostics of files and writes nothing;
+given a directory, it checks every curly source below it. It is quick enough
+to run on every save.
 
 `curly build` translates `src` to `gen`, as in chapter 11. `curly build
 --watch` keeps running and translates files as they change. `curly build
@@ -2982,6 +2983,8 @@ The names in the third column are the rules that report them.
 | `f x y` | `f(x, y)` | `syntax/juxtaposition` |
 | `c ? a : b` | `if (c) a else b` | `syntax/ternary` |
 | `x += 1` | `x = x + 1`, for a `var` | `syntax/compound-assignment` |
+| `x := 1` | `let x = 1`, and `x = 1` for a `var` | `syntax/walrus` |
+| `if (a, b,) { ... }` | `if (a, b) { ... }` | `syntax/trailing-comma` |
 | `out.push(x)` in a loop | `yield x`, in `let out = for (...) { ... }` | |
 | `yield - x` | `yield -x` | `syntax/yield-operator` |
 | `!done`, `a !== b` | `not(done)`, `a != b` | |

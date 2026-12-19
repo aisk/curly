@@ -359,6 +359,10 @@ tau = 6.283185307179586
 - Constraints follow the result type: `where C1, C2`.
 - `let` defines a value, or takes one apart with a pattern. `let !x = e`
   evaluates it first.
+- A tuple of names takes the type of the tuple behind it,
+  `let (lo, hi): (Int, Bool) = bounds`, and not a type for each part inside
+  it. At the top level each name then has a signature of its own, `lo :: Int`
+  and `hi :: Bool`, which is what GHC's `-Wmissing-signatures` asks for.
 
 An operator is a function with its name in parentheses. Its precedence is a
 fixity declaration, as in Haskell:
@@ -398,11 +402,15 @@ function of the rest.
 - A trailing comma is allowed in the lists of values and declarations: the
   arguments of a call, the parameters of a `fn` or a lambda, a list `[a, b,]`,
   the fields of a record or an update, the constructors of a `data`, an
-  import or export list. It is not allowed in a tuple, where `(a, b,)` would
-  read as a tuple with a missing part (`syntax/tuple-section`), nor in the
-  lists of types: type parameters and arguments in `<…>`, tuple types, the
-  classes after `deriving`, the constraints after `where`; nor after the
-  last condition of an `if`, a `for` or a list comprehension.
+  import or export list; and in the lists of a head: type parameters and
+  type arguments in `<…>`, as in `fn f<a, b,>` and `Map<K, V,>`, the classes
+  after `deriving`, `deriving Show, Eq,`, and the constraints after `where`,
+  `where Eq<a>, Show<a>,`. It is not allowed in a tuple, where `(a, b,)`
+  would read as a tuple with a missing part (`syntax/tuple-section`), nor in
+  a tuple type, `(Int, Bool,)`; nor after the last condition of an `if`, a
+  `while`, a `for`, a guard or a list comprehension (`syntax/trailing-comma`):
+  there a comma joins conditions that all have to hold, and one more is
+  expected behind it.
 
 ### Lambdas
 
@@ -800,6 +808,16 @@ describe m = case m of
   `exitWith`, `exitFailure`, `exitSuccess`, `die` and `fail`, under any
   qualifier, so `if (ok) { return pure(v) } else { throwIO(e) }` in front of
   other statements compiles without a warning.
+- `let _ <- e` can be the last statement of a block whose value is not used:
+  the body of a `for` or a `while`, and a branch of an `if` or a `match` that
+  is a statement with other statements behind it. So
+  `if (c) { let _ <- forkIO(work) }` runs the action and goes on, where
+  `if (c) { forkIO(work) }` is a type error: without an `else` the other
+  branch gives `()`. Only `_` can stand there, and `let _ = e?` is the same
+  statement. Where the value of the block is used, in the body of a function,
+  a lambda or a trailing block and in a branch that gives a value, the block
+  ends with an expression as always
+  (`syntax/block-must-end-with-expression`).
 - A `match`, or an `if` with its `else`, that is the whole body of a function
   is a statement as well, as `describe` shows: `fn f(x) = match (x) { … }` is
   the same function as `fn f(x) { match (x) { … } }`, and its branches can
@@ -1433,6 +1451,11 @@ arithmetic, `==`, `<=`, `&&`, `||`, `++`, `<>`, `.` for composition, `<$>`,
   1)`, which is also how an import list names it, and with the name of its
   module the operator stands between its operands, `counter L.+= 1`. An
   instance can define a member of its class that has such a name.
+- A definition and an assignment are written with `=`, and `:=` is not
+  another way to write them. It is an operator like any other, the name of a
+  constructor that a library can define, `"width" := 80`. In the place of the
+  `=` of a `let` or a `var`, and behind a variable at the start of a
+  statement, it is an error that names the right form (`syntax/walrus`).
 - An operator as a value is in parentheses: `foldr((+), 0, xs)`. There are no
   sections (`syntax/section`): write `x => x + 1`.
 - A function is not used as an infix operator: `div(a, b)`, `elem(x, xs)`.

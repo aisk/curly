@@ -1,0 +1,25 @@
+(1,True,2,False,"c",3)
+(2,Nothing,0)
+<Pair 1 True>
+6
+"width" := 80
+80
+a
+bc
+turn 1
+turn 2
+loops done
+yes
+then
+and then
+zero
+branches done
+else
+not zero
+branches done
+tried
+finally
+guarded done
+caught stop
+finally
+guarded done

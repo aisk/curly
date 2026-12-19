@@ -191,7 +191,9 @@ ok T Map<k , Maybe<v>>
 no T Map k v
 ok T ( a : Type -> Type )
 ok T T<a : Type , f : Type -> Type>
-no T T<a ,>
+ok T T<a ,>                                                  // a comma behind the last type argument
+no T T<,>
+no T ( a , b , )                                             // not in a tuple type
 ok T a ~ b
 ok T ( )
 ok T ( a , b )
@@ -251,6 +253,9 @@ ok D fn f ( ) = 1
 ok D fn f ( x , ) = x
 ok D fn f ( ( a , b ) , Just ( c ) , _ , !d ) = a
 ok D fn f ( x : A ) : T where C<a> = e
+ok D fn f<a , b ,> ( x : A ) : T where C<a> , D<b> , = e
+ok D fn f ( x : A ) : T where C<a> , { e }
+no D fn f ( x : A ) : T where , = e
 no D fn f ( x ) where C<a> = e
 ok D fn f ( x : A ) = e
 ok D fn f ( x : A , y ) = e
@@ -285,6 +290,8 @@ no D data T { A | B }
 no D data T { A ( x : Int ) }
 no D data T { a ( Int ) }
 no D data T { x , y : Int }
+ok D data T<a ,> deriving Show , M.Eq , deriving newtype Num , { A }
+no D data T deriving , { A }
 no D data T { A } deriving Show
 no D data T deriving ( Show ) { A }
 no D data Show<a> => T<a> { A }
@@ -337,6 +344,7 @@ no D instance Show<a> => C<[ a ]>
 no D instance forall<a> C<[ a ]>
 no D instance C<Int> { type instance F<Int> = Bool }
 ok D instance deriving Show<T<a>> where Show<a>
+ok D instance deriving Show<T<a ,>> where Show<a> , Eq<a> , ; let x = 1
 ok D instance deriving Monoid<T> via Sum<Int>
 no D instance deriving via Sum<Int> Monoid<T>
 no D instance deriving stock Show<T>
