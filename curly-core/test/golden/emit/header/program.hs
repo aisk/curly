@@ -82,12 +82,12 @@ instance Pretty EvalError; showAll :: forall a. Pretty a => [a] -> String;
 
    showAll    xs                               = prettyList xs; tick :: Eval ();
 
-    tick           = Eval (\s -> Right ((),    s {steps = s.steps + 1 })); throwE :: forall a. EvalError -> Eval a;
+    tick             = Eval (\s -> Right ((),      s {steps = s.steps + 1 })); throwE :: forall a. EvalError -> Eval a;
 
    throwE    e                      = Eval (\_ -> Left e); withDepth :: forall a. Int -> Eval a -> Eval a;
 
    withDepth    d       m = do {
-  Eval (\s -> Right ((),    s {maxDepth = max d  s.maxDepth } ));
+  Eval (\s -> Right ((),      s {maxDepth = max d  s.maxDepth } ));
   m
 }; applyOp :: Op -> Double -> Double -> Eval Double;
 
@@ -150,7 +150,7 @@ instance Pretty EvalError; showAll :: forall a. Pretty a => [a] -> String;
     )
   }; main :: IO ();
 
-    main         = do {
+    main           = do {
   forM_ examples(\e -> putStrLn(report e));
  let {results = map (\e -> runExpr M.empty e) examples;
       total = sum [s.steps |     Right (_, s)  <- results] };

@@ -24,7 +24,7 @@ export fn wrongReturn(n: Int): Int {
   }
 }
 
-export fn wrongStatement(n: Int): IO<()> {
+export fn wrongStatement(n: Int): IO<Unit> {
   var i = n
   while (i > 0) {
     show(i)

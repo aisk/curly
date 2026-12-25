@@ -67,7 +67,7 @@ export fn wrongRest(xs: [Int]): Int {
   show(total)
 }
 
-export fn wrongStatement(xs: [Int]): IO<()> {
+export fn wrongStatement(xs: [Int]): IO<Unit> {
   for (let x <- xs) {
     if (x > 3) { continue }
     show(x)

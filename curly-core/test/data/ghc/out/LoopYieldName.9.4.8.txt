@@ -12,11 +12,11 @@ src/LoopYieldName.curly:13:19: error:
 13 |     forM_(x, y => yield(y))
    |                   ^^^^^
 
-src/LoopYieldName.curly:20:35: error:
+src/LoopYieldName.curly:20:37: error:
     Variable not in scope: yield :: Int -> IO ()
    |
-20 | export fn alone(x: Int): IO<()> = yield(x)
-   |                                   ^^^^^
+20 | export fn alone(x: Int): IO<Unit> = yield(x)
+   |                                     ^^^^^
 
 src/LoopYieldName.curly:25:5: error:
     Variable not in scope: yield :: IO a0

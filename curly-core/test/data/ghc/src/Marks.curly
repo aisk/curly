@@ -8,16 +8,16 @@ fn find(s: String): Maybe<User> = if (null(s)) Nothing else Just(User { name = s
 
 let count: IO<Int> = pure(3)
 
-fn value(xs: [Int]): IO<()> {
+fn value(xs: [Int]): IO<Unit> {
   print(length(xs?) + 1)
 }
 
-let missing: IO<()> = do {
+let missing: IO<Unit> = do {
   putStrLn(getLine)
   putStrLn("n = ${getLine}")
 }
 
-fn other(s: String): IO<()> {
+fn other(s: String): IO<Unit> {
   print(parseInt(s)? + 1)
   putStrLn(find(s)?.name)
   let x = lookup(s, [("a", "b")])?
@@ -26,7 +26,7 @@ fn other(s: String): IO<()> {
 
 fn plain(x: Size): Size = count? + x
 
-let number: IO<()> = do {
+let number: IO<Unit> = do {
   putStrLn(count?)
 }
 

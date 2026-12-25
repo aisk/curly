@@ -48,7 +48,7 @@ fn note(s: String): IO<Int> {
   pure(length(s))
 }
 
-fn loops(xs: [String]): IO<()> {
+fn loops(xs: [String]): IO<Unit> {
   for (let x <- xs) {
     let _ = note(x)?
   }
@@ -60,7 +60,7 @@ fn loops(xs: [String]): IO<()> {
   putStrLn("loops done")
 }
 
-fn branches(c: Bool, n: Int): IO<()> {
+fn branches(c: Bool, n: Int): IO<Unit> {
   if (c) {
     let _ = note("yes")?
   }
@@ -77,7 +77,7 @@ fn branches(c: Bool, n: Int): IO<()> {
   putStrLn("branches done")
 }
 
-fn guarded(c: Bool): IO<()> {
+fn guarded(c: Bool): IO<Unit> {
   try {
     if (c) { throwIO(ErrorCall("stop")) }
     let _ = note("tried")?
@@ -89,7 +89,7 @@ fn guarded(c: Bool): IO<()> {
   putStrLn("guarded done")
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print((lo, hi, first, second, third, size))
   print((count(none ++ "ab"), (nothing : Maybe<Int>), length((none : [Int]))))
   putStrLn(describe(Pair(lo, hi)))

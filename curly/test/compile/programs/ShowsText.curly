@@ -38,7 +38,7 @@ fn inside(e: Entry): Text = "#{Just(e.key)} #{e}"
 // 4: the quotes of `show` on purpose
 fn quoted(name: Text): Text = "${name} ${T.pack(show(name))}"
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let entries = [Entry { key = "a", value = 1 }, Entry { key = "b", value = 2 }]
   putStrLn("1")
   TIO.putStrLn(T.intercalate(", ", map(render, entries)))

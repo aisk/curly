@@ -8,4 +8,4 @@ fn older(p: P, age: Int): P = p { age }
 
 fn q(p: P): P = p { 3 }
 
-fn r(c: Bool): IO<()> = when(c) { 3 }
+fn r(c: Bool): IO<Unit> = when(c) { 3 }

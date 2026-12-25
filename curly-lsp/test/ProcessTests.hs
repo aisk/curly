@@ -164,7 +164,7 @@ program = T.unlines
   , ""
   , "let total: Int = bump + 1"
   , ""
-  , "let main: IO<()> = print(count(total))"
+  , "let main: IO<Unit> = print(count(total))"
   ]
 programFixed = T.replace "x + s" "x + length(s)" (T.replace "bump + 1" "bump(1) + 1" program)
 

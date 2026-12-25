@@ -11,7 +11,7 @@ let sign: Int -> String = x => match (x) {
   n -> { if (n < 0) { return "neg" }; "pos" }
 }
 
-fn early(c: Bool): IO<()> {
+fn early(c: Bool): IO<Unit> {
   if (c) return
   putStrLn("not early")
 }
@@ -43,7 +43,7 @@ fn failing(n: Int): IO<Int> {
   pure(x)
 }
 
-let inTry: IO<()> = do {
+let inTry: IO<Unit> = do {
   try { putStrLn("in"); return } catch (e: IOException) { print(e) }
   putStrLn("never")
 }
@@ -80,7 +80,7 @@ fn local(n: Int): Bool {
   let (|+|) = (a, b) => a + b + n
   eq(1 |+| 2, 3) && eq("a", "a")
 }
-let all2: IO<()> = do {
+let all2: IO<Unit> = do {
   print((
     csin(zero),
     ccos(0),
@@ -96,7 +96,7 @@ let all2: IO<()> = do {
   print(n)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let step = do { putStrLn("step"); if (parse(1) == 2) { return }; putStrLn("unseen") }
   step
   early(True)

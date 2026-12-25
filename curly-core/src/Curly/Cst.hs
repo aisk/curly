@@ -36,6 +36,8 @@ module Curly.Cst
     -- * Names
   , modifiers
   , declName
+  , isUnit
+  , isUnitName
   , patBinders
   , isVarPat
   , freeUses
@@ -258,6 +260,15 @@ modifiers d = case [k | k <- childNodes d, nodeKind k == KModifiers] of
     in ( [tokText t | a <- childNodes k, nodeKind a == KAttribute, n <- take 1 (childNodes a), t <- childTokens n]
        , "export" `elem` words', "opaque" `elem` words' )
   [] -> ([], False, False)
+
+-- | The name of the unit type and of its one value, Haskell's @()@.  It is
+-- reserved; in backticks it is an ordinary name.
+isUnitName :: Token -> Bool
+isUnitName t = tokKind t == TkConId && tokText t == "Unit"
+
+-- | Is this type, expression or pattern @Unit@?
+isUnit :: Node -> Bool
+isUnit n = nodeKind n `elem` [KTCon, KECon, KPCon] && any isUnitName (childTokens n)
 
 -- | The name token a function or a type declaration defines.
 declName :: Node -> Maybe Token

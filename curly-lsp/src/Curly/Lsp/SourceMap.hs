@@ -89,13 +89,19 @@ sourceMap source text = SourceMap
     go :: Int -> [(Int, Int, Int)] -> [HsToken] -> [Place]
     go _ _ [] = []
     go !before ((a, b, blank) : rest) ts@(t : _) | a < hsOffset t = go (before + b - a - blank) rest ts
+    -- `Unit` is written as wide as it is, `(  )`, and is one token of the source
+    go before cuts (t : close : ts)
+      | hsText t == "(", hsText close == ")", hsEndOffset close - hsOffset t == 4, "Unit" `T.isPrefixOf` sourceAt t =
+          (place (hsOffset t - before) t) { plText = "Unit", plExact = True, plName = True } : go before cuts ts
     go before cuts (t : ts) = place (hsOffset t - before) t : go before cuts ts
     isPosition t = hsKind t == HsPragma && any (`T.isPrefixOf` hsText t) ["{-# LINE ", "{-# COLUMN "]
     isLine t = "{-# LINE " `T.isPrefixOf` hsText t
     place offset t = Place
       { plOffset = offset, plText = hsText t, plLine = hsLine t, plCol = hsCol t
-      , plExact = hsText t `T.isPrefixOf` T.drop (columnIndex line (hsCol t)) line
+      , plExact = hsText t `T.isPrefixOf` sourceAt t
       , plName = hsKind t `elem` [HsVarId, HsConId, HsKeyword] }
+    -- what the source has at the place of a token
+    sourceAt t = T.drop (columnIndex line (hsCol t)) line
       where line = fromMaybe "" (M.lookup (hsLine t) sourceLines)
 
 -- | How to lex a generated text, with or without position pragmas: by the

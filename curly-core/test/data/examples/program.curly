@@ -81,12 +81,12 @@ instance Pretty<EvalError>
 
 fn showAll<a>(xs: [a]): String where Pretty<a> = prettyList(xs)
 
-let tick: Eval<()> = Eval(s => Right(((), { ...s, steps = s.steps + 1 })))
+let tick: Eval<Unit> = Eval(s => Right((Unit, { ...s, steps = s.steps + 1 })))
 
 fn throwE<a>(e: EvalError): Eval<a> = Eval(_ => Left(e))
 
 fn withDepth<a>(d: Int, m: Eval<a>): Eval<a> {
-  Eval(s => Right(((), { ...s, maxDepth = max(d, s.maxDepth) })))
+  Eval(s => Right((Unit, { ...s, maxDepth = max(d, s.maxDepth) })))
   m
 }
 
@@ -149,7 +149,7 @@ fn report(e: Expr): String =
     }
   }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   forM_(examples, e => putStrLn(report(e)))
   let results = map(e => runExpr(M.empty, e), examples)
   let total = sum([s.steps | let Right((_, s)) <- results])

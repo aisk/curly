@@ -94,7 +94,7 @@ fn pipeline(xs: [Int]): [Int] =
 
 let composed: Int -> Int = (x => x + 1) . (x => x * 2) . negate
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print((calls, lambdas, pureBlock(3), escaped))
   print(map(ifs, [-1, 0, 3]))
   print(map(patternIf, [Just(5), Just(1), Nothing]))

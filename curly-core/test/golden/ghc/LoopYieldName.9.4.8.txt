@@ -2,7 +2,7 @@ src/LoopYieldName.curly:7:23-7:28 error | Variable not in scope: yield :: Int ->
     hint/yield-name: this loop is a statement, and a loop gives the list of what it yields only where its value is used: give the loop a name, `let ys = for (…) { … }`; `yield` is an ordinary name here, and nothing defines it.
 src/LoopYieldName.curly:13:19-13:24 error | Variable not in scope: yield :: Int -> IO b0
     hint/yield-name: `yield` belongs to the loop, and this is another function: use `for` and `if` in the place of `forM_` and `when`; `yield` is an ordinary name here, and nothing defines it.
-src/LoopYieldName.curly:20:35-20:40 error | Variable not in scope: yield :: Int -> IO ()
+src/LoopYieldName.curly:20:37-20:42 error | Variable not in scope: yield :: Int -> IO ()
     hint/yield-name: `yield` is a statement of the body of a loop whose value is used, `let ys = for (let x <- xs) { yield f(x) }`; `yield` is an ordinary name here, and nothing defines it.
 src/LoopYieldName.curly:25:5-25:10 error | Variable not in scope: yield :: IO a0
     hint/yield-name: the statement is `yield e`, with the value behind it on the same line; anywhere else `yield` is an ordinary name, and nothing defines it here.

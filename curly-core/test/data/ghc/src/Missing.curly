@@ -41,7 +41,7 @@ fn guards(e: Either<Int, Bool>): Int = match (e) {
   Right(True) -> 1
 }
 
-fn io(s: Shape): IO<()> {
+fn io(s: Shape): IO<Unit> {
   match (s) {
     Dot -> putStrLn("dot")
   }

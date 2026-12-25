@@ -303,7 +303,7 @@ usage prog = ("usage: " Curly.<>
 ```curly
 fn add(x: Int, y: Int): Int = x + y
 
-fn greet(name: String): IO<()> {
+fn greet(name: String): IO<Unit> {
   putStrLn("hi " ++ name)
   putStrLn("bye")
 }
@@ -314,7 +314,7 @@ fn lookupOr<k, v>(def: v, key: k, entries: [(k, v)]): v where Eq<k> =
     Nothing -> def
   }
 
-let main: IO<()> = greet("ann")
+let main: IO<Unit> = greet("ann")
 
 let tau: Double = 6.283185307179586
 let (one, two) = (1, 2)
@@ -348,7 +348,7 @@ tau = 6.283185307179586
   definitions in a file does not matter.
 - `fn` defines a function and has at least one parameter
   (`syntax/no-parameters`). Everything else is a value and is defined with
-  `let`, an action too: `let main: IO<()> = do { … }`, with a
+  `let`, an action too: `let main: IO<Unit> = do { … }`, with a
   [block as a value](#a-block-as-a-value) where it has several statements.
 - Types are optional. A function with a result type is annotated completely:
   all parameters and the result (`syntax/partial-annotation`). Without a
@@ -389,7 +389,7 @@ function of the rest.
 | `map(f)` | `map f` | partial application |
 | `f((a, b))` | `f (a, b)` | one argument that is a pair |
 | `f(g(x))` | `f (g x)` | |
-| `f(())` | `f ()` | the argument is the unit value |
+| `f(Unit)` | `f ()` | the argument is the [unit value](#the-unit-type) |
 | `read<Int>(s)`, `maxBound<Word>` | `read @Int s`, `maxBound @Word` | type arguments |
 
 - `f x` is an error (`syntax/juxtaposition`).
@@ -496,7 +496,7 @@ breaks or `;`, and the last one is an expression, whose value is that of the
 block.
 
 ```curly
-let greet: IO<()> = do {
+let greet: IO<Unit> = do {
   let name = getLine?
   let message = "hi, " ++ name
   putStrLn(message)
@@ -553,13 +553,13 @@ or put in a list.
 ```curly
 import System.Directory { doesFileExist }
 
-let greet: IO<()> = do {
+let greet: IO<Unit> = do {
   let name = getLine?
   if (null(name)) return
   putStrLn("hello, " ++ name)
 }
 
-fn both(path: String): IO<()> {
+fn both(path: String): IO<Unit> {
   let check = do {
     if (not(doesFileExist(path)?)) { return }
     putStrLn("found")
@@ -606,7 +606,7 @@ data Config { log: String }
 
 fn load(path: String): IO<Config> = pure(Config { log = path ++ ".log" })
 
-fn report(path: String): IO<()> {
+fn report(path: String): IO<Unit> {
   print(length(lines(readFile(path)?)))
   let n = length(getLine?) + 1
   if (doesFileExist(load(path)?.log)?) { putStrLn("a log, and #{n}") }
@@ -685,7 +685,7 @@ sizes paths = do
   `do` block of the kind of the action. In a function that is not an action
   GHC reports the type, and `curly diag` says which `?` it is about. Where
   the declared result of a `fn` says so by itself, curly reports the `?`
-  before GHC sees the file (`syntax/bind-mark-pure`): the result is `()` or
+  before GHC sees the file (`syntax/bind-mark-pure`): the result is `Unit` or
   one of `Int`, `Integer`, `Word`, `Double`, `Float`, `Bool`, `Char` and
   `Ordering`, written as that one word, and the file neither defines or
   imports a type of that name nor imports `Prelude`. Every other result
@@ -815,8 +815,8 @@ describe m = case m of
 
 - `return e` gives the result of the function as it is. In a function of type
   `IO<Int>` the result is an action: `return pure(0)`, where Haskell has
-  `return 0`. A function of type `IO<()>` leaves early with
-  `return`, which is `return pure(())`.
+  `return 0`. A function of type `IO<Unit>` leaves early with
+  `return`, which is `return pure(Unit)`.
 - A function whose result is no action has no `return` without a value
   (`syntax/return-value`). The value starts on the line of the `return`.
 - Statements that can never run are an error (`syntax/unreachable`).
@@ -825,11 +825,11 @@ describe m = case m of
 - `return` in a trailing block or the body of a lambda ends that block. In
   `when(c) { return ... }` that is never what is meant, so it is an error
   there; use `if`. In the block of another call it can be meant, and is
-  accepted: `forM_(xs) { x => if (skip(x)) { return pure(()) }; print(x) }`
+  accepted: `forM_(xs) { x => if (skip(x)) { return pure(Unit) }; print(x) }`
   ends the turn for one element, and a block passed to `forM`, `atomically`
   or `bracket` gives its result early that way. It never leaves the function
   around the call. `forM_(xs) { x => if (x > 3) { return pure(x) } }` is
-  therefore not a search: the `if` is `if (x > 3) pure(x) else pure(())`,
+  therefore not a search: the `if` is `if (x > 3) pure(x) else pure(Unit)`,
   which GHC rejects, and `curly diag` says why (`hint/trailing-return`).
   Leaving the function from a loop is what `for` is for.
 - `return`, `break` and `continue` are statements of a block, or a branch of
@@ -847,7 +847,7 @@ describe m = case m of
   different types where statements follow the `if` or `match`: the value of
   a branch that goes on is dropped. GHC's `-Wunused-do-bind` asks for
   `let _ = e?` where such a branch ends with an action that gives something
-  other than `()`. A branch that ends with a call of a function that never
+  other than `Unit`. A branch that ends with a call of a function that never
   comes back needs none: `throwIO`, `throw`, `throwM`, `throwError`,
   `throwSTM`, `throwE`, `ioError`, `error`, `errorWithoutStackTrace`,
   `exitWith`, `exitFailure`, `exitSuccess`, `die` and `fail`, under any
@@ -858,7 +858,7 @@ describe m = case m of
   is a statement with other statements behind it. So
   `if (c) { let _ = forkIO(work)? }` runs the action and goes on, where
   `if (c) { forkIO(work) }` is a type error: without an `else` the other
-  branch gives `()`. Only `_` can stand there. Where the value of the block is used, in the body of a function,
+  branch gives `Unit`. Only `_` can stand there. Where the value of the block is used, in the body of a function,
   a lambda or a trailing block and in a branch that gives a value, the block
   ends with an expression as always
   (`syntax/block-must-end-with-expression`).
@@ -874,7 +874,7 @@ describe m = case m of
   error (`syntax/block-must-end-with-expression`): in the last statement of a
   block that has a value, on the right side of a `let`, and in every `if` or
   `match` inside an expression. There the action that does nothing is
-  `pure(())`. The body of a loop cannot be empty.
+  `pure(Unit)`. The body of a loop cannot be empty.
 
 ### `let ... else`
 
@@ -930,7 +930,7 @@ fn firstLong(items: [String], n: Int): Maybe<String> {
   Nothing
 }
 
-fn printAll(entries: [(String, Maybe<Int>)]): IO<()> {
+fn printAll(entries: [(String, Maybe<Int>)]): IO<Unit> {
   for (let (name, value) <- entries, let Just(n) = value, n > 0) {
     if (name == "stop") { break }
     if (name == "skip") { continue }
@@ -1305,7 +1305,7 @@ runs xs limit =
   function is called with backticks or its module, `` `yield`(x) ``,
   `C.yield(x)`. `yield e` where no loop takes the value is an error that says
   so (`syntax/yield-outside-loop`), and so is `yield()`, which has no value
-  (`syntax/yield-unit`): the unit value is `yield (())`.
+  (`syntax/yield-unit`): the unit value is `yield Unit`.
 - The value begins directly behind the word. `yield -x` yields the negated
   `x`, as `return -x` returns it; with a space on both sides, `yield - x`,
   the `-` is the operator between two names, as it is in `a - x`, and a file
@@ -1738,7 +1738,8 @@ eval e = case (e) of
 
 | curly | Haskell | |
 |---|---|---|
-| `Int`, `[a]`, `(a, b)`, `()` | the same | |
+| `Int`, `[a]`, `(a, b)` | the same | |
+| `Unit` | `()` | the unit type; its one value is `Unit` too |
 | `Map<k, v>`, `m<a>` | `Map k v`, `m a` | |
 | `a -> b` | `a -> b` | a function |
 | `(a, b) -> c` | `a -> b -> c` | a function of two parameters |
@@ -1754,10 +1755,33 @@ eval e = case (e) of
 - `a -> b -> c` is an error (`syntax/arrow-chain`): write `(a, b) -> c`, or
   `a -> (b -> c)`. Both mean the same to GHC. `() -> c` is an error
   (`syntax/unit-function-type`): there is no function without parameters, and
-  a function that takes the unit value is `(()) -> c`.
+  a function that takes the unit value is `Unit -> c`.
 - A `<` directly after a name opens type arguments. In an expression that
   makes `a<b` an error; write `a < b`.
 - Constraints of a function or an instance go in `where`.
+
+### The unit type
+
+`Unit` is the type with one value, and that value is written `Unit` too. It
+is Haskell's `()`: `IO<Unit>` is `IO ()`, and `pure(Unit)` is `pure ()`. An
+action without a result has the type `IO<Unit>`.
+
+```curly
+fn report(r: Either<String, Unit>): IO<Unit> = match (r) {
+  Left(why) -> putStrLn(why)
+  Right(Unit) -> pure(Unit)
+}
+```
+
+- `()` is an error in all three places, a type, a value and a pattern
+  (`syntax/unit`). Only the promoted value inside of a type is
+  written `'()`.
+- The name is reserved: a type, a class or a constructor cannot be called
+  `Unit`, and it is not in an import or export list (`syntax/unit-name`). A
+  `Unit` that a Haskell module defines is written with its module, `M.Unit`,
+  or with backticks, `` `Unit` ``.
+- The messages of GHC say `()`. `curly diag` and the language server show the
+  types in them in curly notation, as `Unit`.
 
 ## Classes and instances
 
@@ -1973,10 +1997,11 @@ What a Haskell programmer looks for and does not find, with what is there:
 | `where` with definitions | a block; `where` is for constraints |
 | `f $ g x`, `(+ 1)`, ``a `div` b`` | `f(g(x))`, `x => x + 1`, `div(a, b)` |
 | `x : xs` | `[x, ...xs]` |
+| `()`, the type and the value | [`Unit`](#the-unit-type) |
 | multi-way `if` | `if (a) ... else if (b) ... else ...` |
 | `return x` in a monad | `pure(x)`; `return` leaves the function |
 | `f <$> g <*> h`, `g >>= f` for the sake of one line | `f(g?, h?)`, `f(g?)`, as statements |
-| `when c $ return ()` to skip the rest | `if (c) { return pure(()) }` |
+| `when c $ return ()` to skip the rest | `if (c) { return pure(Unit) }` |
 | `"n = " ++ show n` | `"n = #{n}"` |
 | `mapM`, `forM`, `concatMap` or a recursion with an accumulator, to build a list with a body of statements | `let ys = (for (...) { ... yield e ... })?`, or `let ys = for` where the body runs no action; a comprehension where the body is one value |
 | `catch`, `handle`, `finally` around an `IO` action | the statement `try { ... } catch (e: T) { ... } finally { ... }`; the functions are still there, and `bracket` stays a function |

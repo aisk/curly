@@ -98,7 +98,7 @@ fn deep(xss: [[Int]]): (Int, Int) {
 fn trailing(xs: [Int]): IO<Int> {
   let ref = newIORef(0)?
   forM_(xs) { x =>
-    if (x < 0) { return pure(()) }
+    if (x < 0) { return pure(Unit) }
     modifyIORef(ref, n => n + x)
   }
   let rs = (forM(xs) { x =>
@@ -289,7 +289,7 @@ fn matrix(rows: [[Int]]): (Int, Int, Int) {
   (r, cells, total)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(closure)
   print(localFn)
   print(map(arms, [20, 5, 0, -3]))

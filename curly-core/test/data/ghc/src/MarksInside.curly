@@ -1,9 +1,9 @@
 export module MarksInside
 
-let inside: IO<()> = do {
+let inside: IO<Unit> = do {
   print(length(readFile(42)?) + 1)
 }
 
-let missing: IO<()> = do {
+let missing: IO<Unit> = do {
   print(length(getLine) + 1)
 }

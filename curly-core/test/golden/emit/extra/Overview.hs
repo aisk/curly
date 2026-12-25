@@ -40,9 +40,9 @@ import qualified{-# COLUMN 8 #-}Data.Char as Char;
     _ -> "other"
   };
 
-           tick :: forall m. MonadState Int  m =>{-# COLUMN 18 #-}m ();{-# COLUMN 12 #-}tick                                 = modify' (\{-# COLUMN 59 #-}n -> n + 1);
+           tick :: forall m.   MonadState Int  m =>{-# COLUMN 18 #-}m (  );{-# COLUMN 12 #-}tick                                   = modify' (\{-# COLUMN 61 #-}n -> n + 1);
 
-          report ::      [Shape] ->IO ();{-# COLUMN 11 #-}report shapes = do {
+          report ::      [Shape] ->IO (  );{-# COLUMN 11 #-}report shapes = do {
  let {total = shapes & map area  & sum };
   when(total /= 0) (do {
     putStrLn("total: " ++ show total)
@@ -119,11 +119,11 @@ infixl 6 <+>;
    cond :: Maybe Int ->   Int ->String;{-# COLUMN 4 #-}cond m              k               = case () of { _ |
           Just x <- m, x > k ->{-# COLUMN 31 #-}"big" ++ show x; _ -> if (k == 0) then{-# COLUMN 65 #-}"zero" else "no" };
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   report [Circle 1 , Rect { width = 2, height = 3 }];
   print(largest [Circle 1 , Circle 2 ]);
   putStrLn(bucket(Map.fromList [("a", 11)])  "a");
-  evalStateT (do { tick; tick } ::StateT Int  IO  () )  0;
+  evalStateT (do { tick; tick } ::StateT Int  IO  (  ) )  0;
   putStrLn(both [(1 ::Int)]  'c');
   print(eval(If(BoolE True) (IntE 3) (IntE 4)));
   print(Age 1  + Age 2);

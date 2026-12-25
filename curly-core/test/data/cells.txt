@@ -6,7 +6,7 @@
 f(a, b)
 f(a)(b)
 f
-f(())
+f(Unit)
 f((a, b))
 Just(x)
 M.f(x).name
@@ -69,7 +69,7 @@ match (x, y) { (0, _) -> 1; (n, Just(m)) | n > m -> n | let k = n -> k; _ -> { f
 [1 ..]
 [x * 2 | let x <- xs, even(x), let y = x + 1]
 (a, b, c)
-()
+Unit
 (+)
 foldr((+), 0, xs)
 -x

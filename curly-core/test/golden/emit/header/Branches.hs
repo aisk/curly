@@ -147,7 +147,7 @@ instance Describe Op where {
      name x  = if (isSkip x ) then     "skip"   else   show x
 }; main :: IO ();
 
-    main         = do {
+    main           = do {
   print(map (\op -> apply op 5) [Add 2 , Skip, Reset, Double]);
   print(map(clamp 0  10)  [-5, 5, 13, 50]);
   print(total [Add 3 , Skip, Add(-7), Reset, Skip, Double, Add 4 ]);

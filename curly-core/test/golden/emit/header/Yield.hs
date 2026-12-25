@@ -90,7 +90,7 @@ import Data.IORef ( modifyIORef, newIORef, readIORef); squares :: [Int] -> [Int]
    total xs =
 (let {s = sum (case [] of { !curly'acc10 -> curly'for xs (\x curly'next1 -> curly'var curly'acc10 (\ !curly'acc10 -> let { d = x * 2 } in case curly'yield curly'acc10 d of { !curly'acc10 -> curly'next1 curly'acc10 })) (\ !curly'acc10 -> curly'collect curly'acc10) curly'acc10 });
       l = [0] ++ case [] of { !curly'acc11 -> curly'for xs (\x curly'next1 -> curly'var curly'acc11 (\ !curly'acc11 -> if (x > 1) then case curly'yield curly'acc11 x of { !curly'acc11 -> curly'next1 curly'acc11 } else curly'next1 curly'acc11)) (\ !curly'acc11 -> curly'collect curly'acc11) curly'acc11 } } in
-  (s, l, length (case [] of { !curly'acc12 -> curly'for xs (\x curly'next1 -> curly'var curly'acc12 (\ !curly'acc12 -> if (x > 2) then case curly'yield curly'acc12 (()) of { !curly'acc12 -> curly'next1 curly'acc12 } else curly'next1 curly'acc12)) (\ !curly'acc12 -> curly'collect curly'acc12) curly'acc12 }))
+  (s, l, length (case [] of { !curly'acc12 -> curly'for xs (\x curly'next1 -> curly'var curly'acc12 (\ !curly'acc12 -> if (x > 2) then case curly'yield curly'acc12 () of { !curly'acc12 -> curly'next1 curly'acc12 } else curly'next1 curly'acc12)) (\ !curly'acc12 -> curly'collect curly'acc12) curly'acc12 }))
 );
 
 
@@ -165,7 +165,7 @@ data Shape = Dot |Line Int | Box Int  Int; cells :: Shape -> [(Int, Int)];
 }; yield :: Int -> IO ();
 
 
-   yield x               = putStrLn("yield " ++ show x); library :: [Int] -> IO [Int];
+   yield x                 = putStrLn("yield " ++ show x); library :: [Int] -> IO [Int];
 
    library xs = do { curly'for
                 xs (\x curly'next1 -> do { _ <- yield x; curly'next1 }) (Curly.pure ());
@@ -272,7 +272,7 @@ data Shape = Dot |Line Int | Box Int  Int; cells :: Shape -> [(Int, Int)];
   Right seen) (\curly'k1 -> case [] of { !curly'acc27 -> curly'for xs (\x curly'next2 -> curly'var curly'acc27 (\ !curly'acc27 -> curly'join (curly'var curly'acc27 (\ !curly'acc27 -> if (x < 0) then case curly'yield curly'acc27 x of { !curly'acc27 -> curly'join (Left [x]) (\curly'k4 -> if (x < -100) then case curly'yield curly'acc27 x of { _ -> curly'k4 } else curly'k4) } else case curly'yield curly'acc27 x of { !curly'acc27 -> curly'next2 curly'acc27 })) (\curly'k4 -> if (x > 100) then case curly'yield curly'acc27 x of { !curly'acc27 -> curly'k4 curly'acc27 } else curly'k4 curly'acc27))) (\ !curly'acc27 -> curly'k1 (curly'collect curly'acc27)) curly'acc27 })
 ); main :: IO ();
 
-    main         = do {
+    main           = do {
   print(squares [3, -1, 0, 2]);
   print(pairs 3);
   print(spread [1, 0, 2, 3]);

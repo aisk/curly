@@ -1,4 +1,4 @@
-[1 of 1] Compiling Quotes           ( gen/Quotes.hs, /tmp/ghc1578323_0/ghc_2.o, /tmp/ghc1578323_0/ghc_2.dyn_o )
+[1 of 1] Compiling Quotes           ( gen/Quotes.hs, /tmp/ghc1611137_0/ghc_2.o, /tmp/ghc1611137_0/ghc_2.dyn_o )
 
 src/Quotes.curly:3:41: error:
     • Not in scope: ‘hello'’

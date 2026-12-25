@@ -80,7 +80,7 @@ fn render(stock: Stock): Text =
 
 fn safeDiv(a: Int, b: Int): IO<Either<ArithException, Int>> = try(evaluate(div(a, b)))
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let raw = """
     # sku, qty, price
     bolt, 100, 0.25

@@ -77,7 +77,7 @@ fn (⇸)(a: Bool, b: Bool): Bool = not(a) || b
 type Ω = Int
 let x₁: Ω = 3
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print((calc(1, 2), (1 : Int) <<>> 2, 3 ::: 4))
   print((functions, negated(3)))
   print((ranges, chars))

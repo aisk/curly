@@ -30,7 +30,7 @@ cabal list-bin curly:exe:curly
 次の内容を `hello.curly` として保存します。
 
 ```curly
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn("hello, world")
 }
 ```
@@ -39,12 +39,12 @@ let main: IO<()> = do {
 hello, world
 ```
 
-プログラムは `main` から始まります。その型 `IO<()>` は、入出力を行い、意味のある結果を持たないアクションであることを表します。`do { ... }` には、そのアクションのステップが並びます。これが何を意味するかは 6 章で説明します。`putStrLn` は 1 行を表示します。
+プログラムは `main` から始まります。その型 `IO<Unit>` は、入出力を行い、意味のある結果を持たないアクションであることを表します。`do { ... }` には、そのアクションのステップが並びます。これが何を意味するかは 6 章で説明します。`putStrLn` は 1 行を表示します。
 
 `curly check hello.curly` はファイルを読み、何も書き出さずに、どこが間違っているかを報告します。正しいファイルに対しては何も表示しません。では、Haskell の書き方にならって、呼び出しの丸括弧を省いてみましょう。
 
 ```curly-error
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn "hello, world"
 }
 ```
@@ -67,7 +67,7 @@ curly 自身がプログラムを実行することはありません。`.curly`
 
 ```text
 {-# OPTIONS_GHC -F -pgmF curly #-}
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn("hello, world")
 }
 ```
@@ -109,7 +109,7 @@ hello, world
 let width = 4
 let height: Int = 3
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let area = width * height
   let ratio: Double = 4 / 3
   print((area, width > height, 'x'))
@@ -142,7 +142,7 @@ True
 | `String` | `"text"` | 文字のリスト |
 | `[Int]` | `[1, 2, 3]` | リスト。すべての要素が同じ型を持つ |
 | `(Int, String)` | `(1, "one")` | タプル |
-| `()` | `()` | 「ユニット」。値を一つだけ持つ型で、他の言語なら `void` を使うところに現れる |
+| `Unit` | `Unit` | 「ユニット」。値を一つだけ持つ型で、他の言語なら `void` を使うところに現れる |
 
 型と、`True` のようなコンストラクタは大文字で始まり、値と関数は小文字で始まります。これは慣習ではなく規則です。
 
@@ -157,7 +157,7 @@ True
 ### 文字列
 
 ```curly
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let name = "Ada"
   let age: Int = 36
   putStrLn("name: " ++ name)
@@ -198,7 +198,7 @@ fn hypotenuse(a: Double, b: Double): Double {
 fn describe(name: String, n: Int): String =
   if (n < 0) "${name} is negative" else "${name} squared is #{square(n)}"
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn(describe("seven", 7))
   print(hypotenuse(3, 4))
 }
@@ -222,7 +222,7 @@ seven squared is 49
 ```curly
 fn twice(f: Int -> Int, x: Int): Int = f(f(x))
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let addTen = x => x + 10
   print(twice(addTen, 1))
   print(map(f => f(5), [addTen, negate, x => x * 2]))
@@ -251,7 +251,7 @@ let main: IO<()> = do {
 ```curly
 fn add(x: Int, y: Int): Int = x + y
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let increment = add(1)
   print(increment(41))
   print(map(add(100), [1, 2, 3]))
@@ -286,7 +286,7 @@ import Data.List { sortOn }
 
 fn shout(s: String): String = map(toUpper, s) ++ "!"
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let scores = [("ann", 82), ("bob", 55), ("cy", 91), ("di", 67)]
   let best = scores
     |> filter(((_, s)) => s > 60)
@@ -319,7 +319,7 @@ fn largest<a>(x: a, y: a, z: a): a where Ord<a> = max(x, max(y, z))
 
 fn label<a>(name: String, x: a): String where Show<a> = "${name} = #{x}"
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(swap((1, "one")))
   print(largest(3, 9, 4))
   putStrLn(largest("pear", "apple", "quince"))
@@ -357,7 +357,7 @@ fn area(shape: Shape): Double = match (shape) {
   Dot -> 0
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let shapes = [Circle(1), Rect(2, 3), Dot]
   print(shapes)
   print(map(area, shapes))
@@ -387,7 +387,7 @@ fn area(shape: Shape): Double = match (shape) {
   Rect(w, h) -> w * h
 }
 
-let main: IO<()> = print(area(Dot))
+let main: IO<Unit> = print(area(Dot))
 ```
 
 ```curly-diag
@@ -426,7 +426,7 @@ fn classify(point: (Int, Int)): String = match (point) {
   _ -> "somewhere"
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn(unwords(map(describe, [0, 2, -5, 10, 11])))
   print(total([1, 2, 3, 4]))
   putStrLn(classify((3, 0)) ++ "; " ++ classify((4, 4)))
@@ -468,7 +468,7 @@ fn sign(m: Maybe<Int>): String = if (let Just(n) = m, n > 0) "positive" else "ot
 fn half(n: Int): Either<String, Int> =
   if (even(n)) Right(div(n, 2)) else Left("#{n} is odd")
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let ages = [("ann", 31), ("bob", 27)]
   print((safeDiv(7, 2), safeDiv(7, 0)))
   print((lookup("bob", ages), lookup("cy", ages)))
@@ -519,7 +519,7 @@ fn toList<a>(tree: Tree<a>): [a] = match (tree) {
 
 fn winners(scores: Scores): [UserId] = [user | let (user, points) <- scores, points >= 50]
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(toList(foldr(insert, Leaf, [5, 2, 8, 2, 1])))
   print(insert("b", insert("a", Leaf)))
   print(winners([(UserId(1), 40), (UserId(2), 70)]))
@@ -556,7 +556,7 @@ fn isAdult(p: Person): Bool = match (p) {
   _ -> False
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let address = Address { street = "1 Main St", town = "Bern" }
   let ann = Person { name = "Ann", age = 17, address }
   putStrLn(greeting(ann))
@@ -596,7 +596,7 @@ fn label(c: City, k: Country): String = "${c.name} (${k.name})"
 
 fn rename(c: City, new: String): City = City { name = new, zip = c.zip }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let bern = City { name = "Bern", zip = 3000 }
   putStrLn(label(bern, Country { name = "Switzerland", code = "CH" }))
   print(rename(bern, "Berne"))
@@ -618,12 +618,12 @@ City {name = "Berne", zip = 3000}
 
 関数は引数から結果を計算し、それ以外のことは何もしません。表示することも、ファイルを読むことも、他の誰かから見える変数を変更することも、時刻を尋ねることもできません。同じ引数で二度呼び出せば、同じ結果を返します。このような関数は純粋であるといい、これまでの章の関数は `main` を除いてすべて純粋でした。
 
-それでもプログラムは何かを実行しなければなりません。そのために二つ目の種類の値、アクションがあります。アクションは、「この行を表示する」のような、行うべきことの記述です。`IO<a>` は、実行されると型 `a` の値をもたらすアクションの型です。`IO<String>` は文字列をもたらし、`IO<()>` は意味のあるものを何ももたらしません。`putStrLn("hi")` を計算しても何も表示されません。それは型 `IO<()>` の値であり、実行されたときに表示を行います。
+それでもプログラムは何かを実行しなければなりません。そのために二つ目の種類の値、アクションがあります。アクションは、「この行を表示する」のような、行うべきことの記述です。`IO<a>` は、実行されると型 `a` の値をもたらすアクションの型です。`IO<String>` は文字列をもたらし、`IO<Unit>` は意味のあるものを何ももたらしません。`putStrLn("hi")` を計算しても何も表示されません。それは型 `IO<Unit>` の値であり、実行されたときに表示を行います。
 
 アクションが実行される形は一つしかありません。それ自体が実行されるブロックのステップになっている場合です。ステップとは、文、または文の中で後ろに `?` を付けたアクションのことです。`?` は、続く節で扱います。プログラムは `main` を実行し、`main` はその文を実行し、以下同様に続きます。
 
 ```curly
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let hello = putStrLn("hello")
   putStrLn("start")
   hello
@@ -659,7 +659,7 @@ fn countLines(path: String): IO<Int> {
   pure(n)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   writeFile("notes.txt", "milk\neggs\n")
   appendFile("notes.txt", "tea\n")
   let n = countLines("notes.txt")?
@@ -673,7 +673,7 @@ let main: IO<()> = do {
 
 `?` があるかないかの違いは重要です。`let n = length(lines(text))` は値に名前を付けます。何も起こりません。`let text = readFile(path)?` はアクションを実行し、その結果に名前を付けます。`readFile(path)` は `IO<String>` であり、`text` は `String` です。
 
-ブロックの最後の文が、そのブロックの結果です。`countLines` のブロックは `IO<Int>` でなければなりませんが、`n` はただの `Int` です。`pure(n)` は、何もせずに `n` をもたらすアクションです。`main` では最後の文が `putStrLn` で、これはすでに `IO<()>` です。
+ブロックの最後の文が、そのブロックの結果です。`countLines` のブロックは `IO<Int>` でなければなりませんが、`n` はただの `Int` です。`pure(n)` は、何もせずに `n` をもたらすアクションです。`main` では最後の文が `putStrLn` で、これはすでに `IO<Unit>` です。
 
 > *Haskell では：* ブロックは `do` ブロック、`let x = e?` は `x <- e` であり、`pure(n)` は Haskell のプログラムでよく `return n` と書かれるものです。curly の `return` はそれとは別のものです。7 章を参照してください。
 
@@ -687,7 +687,7 @@ fn measure(what: String, value: Int): IO<Int> {
   pure(value)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   writeFile("notes.txt", "milk\neggs\ntea\n")
   let n = length(lines(readFile("notes.txt")?))
   putStrLn("#{n} lines")
@@ -723,7 +723,7 @@ let n = length(lines(text))
 ```curly-error
 fn exists(path: String): IO<Bool> = pure(path == "notes.txt")
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let path = ""
   if (not(null(path)) && exists(path)?) { putStrLn("found") }
 }
@@ -755,7 +755,7 @@ let askName: IO<String> = do {
   getLine
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let name = askName
   putStrLn("hello, ${name}")
 }
@@ -785,7 +785,7 @@ ask.curly:8:22: error: [GHC-83865]
 ```curly
 import Control.Monad { forM_, unless, when }
 
-fn report(verbose: Bool, items: [(String, Int)]): IO<()> {
+fn report(verbose: Bool, items: [(String, Int)]): IO<Unit> {
   when(verbose) {
     putStrLn("#{length(items)} items")
   }
@@ -796,7 +796,7 @@ fn report(verbose: Bool, items: [(String, Int)]): IO<()> {
   unless(verbose) { putStrLn("done") }
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   report(True, [("nuts", 4), ("bolts", 0)])
   report(False, [])
   mapM_(print, [1, 2])
@@ -828,7 +828,7 @@ fn priceWithTax(net: Double, rate: Double): Double {
   roundTo(net + tax)
 }
 
-let main: IO<()> = print(priceWithTax(19.99, 7.7))
+let main: IO<Unit> = print(priceWithTax(19.99, 7.7))
 ```
 
 ```output
@@ -846,7 +846,7 @@ let main: IO<()> = print(priceWithTax(19.99, 7.7))
 ```curly
 fn pick(useIt: Bool, value: Int): Int = if (useIt) value else 0
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let huge = sum([1 .. 10 ^ 12])
   let broken = div(1, 0)
   print((pick(False, huge), pick(False, broken)))
@@ -894,7 +894,7 @@ fn firstLine(path: String, verbose: Bool): IO<String> {
   pure(takeWhile(c => c != '\n', text))
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(map(a => fee(a, True), [3, 12, 40]))
   putStrLn(describe(Just(-1)) ++ ", " ++ describe(Just(7)))
   writeFile("empty.txt", "")
@@ -911,7 +911,7 @@ reading empty.txt
 
 `return` は、`fee` のように純粋関数の中でも、`describe` のように関数の本体である `match` の分岐の中でも使えます。
 
-アクションである関数では、覚えておくべきことが一つあります。`firstLine` の結果は型 `IO<String>` のアクションであり、`return` は関数の結果をそのままの形で受け取ります。したがって、書くべきものは文字列をもたらすアクションである `return pure("(empty)")` であり、`return "(empty)"` ではありません。型 `IO<()>` の関数は、`return pure(())` で途中から抜けます。`return` とだけ書いても同じ意味です。関数の末尾では必要ありません。そこでは最後の式がすでに結果だからです。末尾に書くと curly が警告を出します。
+アクションである関数では、覚えておくべきことが一つあります。`firstLine` の結果は型 `IO<String>` のアクションであり、`return` は関数の結果をそのままの形で受け取ります。したがって、書くべきものは文字列をもたらすアクションである `return pure("(empty)")` であり、`return "(empty)"` ではありません。型 `IO<Unit>` の関数は、`return pure(Unit)` で途中から抜けます。`return` とだけ書いても同じ意味です。関数の末尾では必要ありません。そこでは最後の式がすでに結果だからです。末尾に書くと curly が警告を出します。
 
 `return` は、それが置かれている関数を抜けます。そして、末尾ブロックはそれ自体が一つの関数です。`forM_(xs) { x => ... }` のブロックの中の `return` は、現在の要素についてそのブロックを終えるだけです。`when(c) { return ... }` では、これが意図したものであることは決してないので、curly はこれを拒否します。
 
@@ -945,7 +945,7 @@ fn parseEntry(line: String): Either<String, (String, Int)> {
   Right((key, n))
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(map(parseEntry, ["apples 3", "apples", "apples three", "apples -3"]))
 }
 ```
@@ -968,7 +968,7 @@ fn firstLong(limit: Int, items: [String]): Maybe<String> {
   Nothing
 }
 
-fn printTable(entries: [(String, Maybe<Int>)]): IO<()> {
+fn printTable(entries: [(String, Maybe<Int>)]): IO<Unit> {
   for (let (name, value) <- entries, let Just(n) = value, n > 0) {
     if (name == "skip") { continue }
     if (name == "stop") { break }
@@ -977,7 +977,7 @@ fn printTable(entries: [(String, Maybe<Int>)]): IO<()> {
   putStrLn("end")
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(firstLong(4, ["a", "bb", "ccccc", "dddddd"]))
   printTable([("a", Just(1)), ("b", Nothing), ("c", Just(0)), ("skip", Just(5)), ("d", Just(2)),
     ("stop", Just(1)), ("e", Just(9))])
@@ -1032,7 +1032,7 @@ fn stats(xs: [Int]): (Int, Int) {
   (total, largest)
 }
 
-fn countdown(from: Int): IO<()> {
+fn countdown(from: Int): IO<Unit> {
   var n = from
   while (True) {
     if (n == 0) { break }
@@ -1042,7 +1042,7 @@ fn countdown(from: Int): IO<()> {
   putStrLn("lift-off")
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print((collatz(27), stats([3, -1, 10, 4])))
   countdown(2)
 }
@@ -1114,7 +1114,7 @@ total.curly:4:9: error: [syntax/compound-assignment]
 ```curly
 fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   writeFile("log.txt", "")
   var turns = 0
   while (size("log.txt")? < 3) {
@@ -1178,7 +1178,7 @@ fn greetAll(names: [String]): IO<[Int]> {
   pure(sizes)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(spread([3, -1, 4, 6]))
   print(digitsOf("a1b22#9"))
   print(collatz(6))
@@ -1265,14 +1265,14 @@ fn run(commands: [Command]): Int {
   acc
 }
 
-let main: IO<()> = print(run([Add(2), Comment("again"), Add(2), Reset, Add(5), Add(1)]))
+let main: IO<Unit> = print(run([Add(2), Comment("again"), Add(2), Reset, Add(5), Add(1)]))
 ```
 
 ```output
 6
 ```
 
-`{ }` が許されるのは、分岐の値が使われない場所だけです。アクションの最後の文や `let` の右辺のように値が使われる場所では、何もしない分岐は `pure(())` です。
+`{ }` が許されるのは、分岐の値が使われない場所だけです。アクションの最後の文や `let` の右辺のように値が使われる場所では、何もしない分岐は `pure(Unit)` です。
 
 この章の文は、純粋関数でもアクションでも同じように使えます。違いは、ループの本体に何を書けるかです。アクションの中では、本体で他のアクションを実行できます。純粋関数には実行するものがないので、本体は定義、代入、`if`、`match`、ジャンプ、そして `yield` からなります。純粋なループは、その変数とそのリストについての計算です。多くのループは、ライブラリ関数（`sum`、`maximum`、`filter`、`any`）を使えば同じことを 1 行で書けます。読みやすいほうを使ってください。ループのほうが遅いということはありません。
 
@@ -1287,7 +1287,7 @@ GHC には一群のライブラリが付属しており、curly のプログラ�
 ```curly
 import Data.List { foldl', intercalate, nub, partition, sort, sortOn }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let xs = [5, 3, 8, 1, 9, 3]
   print((length(xs), sum(xs), maximum(xs), elem(8, xs), any(x => x > 8, xs)))
   print((sort(xs), nub(xs), take(2, xs), drop(4, xs), xs !! 2))
@@ -1335,7 +1335,7 @@ fn wordCounts(text: String): Map<String, Int> {
   counts
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let stock = Map.fromList([("nuts", 40), ("bolts", 12)])
   let more = Map.insert("gears", 3, stock)
   print((Map.lookup("nuts", more), Map.lookup("cogs", more), Map.findWithDefault(0, "cogs", more)))
@@ -1388,7 +1388,7 @@ fn initials(name: Text): Text = T.words(name) |> map(T.take(1)) |> T.concat |> T
 
 fn describe(name: Text, age: Int): Text = "${name} (#{age})"
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let name: Text = "grace brewster hopper"
   TIO.putStrLn(initials(name))
   TIO.putStrLn(describe(T.toTitle(name), 85))
@@ -1434,7 +1434,7 @@ data Suit deriving Show, Eq, Ord, Enum, Bounded { Clubs, Diamonds, Hearts, Spade
 
 data Card deriving Show, Eq, Ord { rank: Int, suit: Suit }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print([minBound<Suit> .. maxBound])
   print((Hearts > Clubs, succ(Clubs), compare(3, 5)))
   let hand = [Card { rank = 10, suit = Hearts }, Card { rank = 3, suit = Spades },
@@ -1478,7 +1478,7 @@ instance Shape<Square> {
 fn larger<a, b>(x: a, y: b): String where Shape<a>, Shape<b> =
   if (area(x) >= area(y)) name(x) else name(y)
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn(describe(Circle { radius = 1 }))
   putStrLn(describe(Square { side = 2 }))
   putStrLn(larger(Circle { radius = 1 }, Square { side = 2 }))
@@ -1516,7 +1516,7 @@ fn pad(n: Int): String = if (n < 10) "0#{n}" else show(n)
 
 newtype Metres(Double) deriving Show, Eq, Ord deriving newtype Num
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let prices = [Money { cents = 250 }, Money { cents = 1999 }, Money { cents = 5 }]
   print(prices)
   print(mconcat(prices))
@@ -1581,7 +1581,7 @@ fn ratio(xs: [Int]): Maybe<Int> {
   pure(q + 1)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(order([("item", "tea"), ("quantity", "2"), ("price", "3.5")]))
   print(order([("item", "tea"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "two"), ("price", "3.5")]))
@@ -1609,7 +1609,7 @@ Left "missing field: quantity"
 ```curly-error
 import Text.Read { readMaybe }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let text = "12"
   let n: Int = readMaybe(text)? + 1
   print(n)
@@ -1662,7 +1662,7 @@ fn withdraw(balance: Int, amount: Int): IO<Int> {
   }
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   try {
     putStr(readFile("no-such-file.txt")?)
   } catch (e: IOException) {
@@ -1719,7 +1719,7 @@ no sum: boom
 ```curly-error
 import Control.Exception { IOException }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   try {
     putStr(readFile("no-such-file.txt")?)
   }
@@ -1742,7 +1742,7 @@ newline.curly:7:3: error: [syntax/clause-on-new-line]
 ```curly-error
 import Control.Exception { IOException }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   var count = 0
   try {
     let text = readFile("no-such-file.txt")?
@@ -1767,7 +1767,7 @@ count.curly:7:5: error: [syntax/outer-variable]
 ```curly
 import Control.Exception { IOException }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   var count = 0
   let found = (try { pure(length(lines(readFile("no-such-file.txt")?))) } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
@@ -1828,7 +1828,7 @@ export fn withdraw(amount: Int, account: Account): Either<Problem, Account> {
   pure({ ...account, cents = account.cents - amount })
 }
 
-fn check(amount: Int): Either<Problem, ()> = if (amount > 0) Right(()) else Left(NotPositive)
+fn check(amount: Int): Either<Problem, Unit> = if (amount > 0) Right(Unit) else Left(NotPositive)
 ```
 
 - `export fn` と `export let` は、関数または値をエクスポートします。`check` には `export` がないので、非公開です。
@@ -1837,7 +1837,7 @@ fn check(amount: Int): Either<Problem, ()> = if (amount > 0) Right(()) else Left
 - `export type` は型シノニムを、`export class` はクラスをエクスポートします。インスタンスは常に見えます。
 - `///` で始まるコメントは、その後ろの宣言のドキュメントになり、Haskell のドキュメントツールである Haddock に渡されます。`//` と `/* ... */` は通常のコメントです。
 
-`deposit` では、`check(amount)` が `Either` のブロックの文として置かれています。それが `Left` であれば関数はその値で終わり、`Right(())` であればブロックは先へ進みます。これらすべてを使うモジュールは次のとおりです。
+`deposit` では、`check(amount)` が `Either` のブロックの文として置かれています。それが `Left` であれば関数はその値で終わり、`Right(Unit)` であればブロックは先へ進みます。これらすべてを使うモジュールは次のとおりです。
 
 ```curly
 module Main
@@ -1866,7 +1866,7 @@ fn explain(who: String, result: Either<Problem, Account>): Either<String, Accoun
     Left(NotPositive) -> Left("the amount must be positive")
   }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let Right(ann) = deposit(500, open("ann")) else { return putStrLn("no deposit") }
   let bank = Map.fromList([("ann", ann), ("bob", open("bob"))])
   let attempts = [transfer(200, "ann", "bob", bank), transfer(900, "ann", "bob", bank),
@@ -1968,7 +1968,7 @@ fn nextId(counter: IORef<Int>): IO<Int> {
   pure(n)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let counter = newIORef(100)?
   let a = nextId(counter)?
   let b = nextId(counter)?
@@ -2004,7 +2004,7 @@ fn transfer(amount: Int, from: TVar<Int>, to: TVar<Int>): STM<Bool> {
   pure(True)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let a = newTVarIO(1000)?
   let b = newTVarIO(0)?
   let done = newEmptyMVar?
@@ -2049,7 +2049,7 @@ curly: gen is not up to date; run `curly build`
 ```text
 fn   area(w:Double,h:Double):Double=w*h
 
-let main:IO<()> =do{
+let main:IO<Unit> =do{
   let sizes=[(1,2),(3,4)]
   print(map(((w,h))=>area(w,h),sizes))
 }
@@ -2060,7 +2060,7 @@ let main:IO<()> =do{
 ```curly
 fn area(w: Double, h: Double): Double = w * h
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let sizes = [(1, 2), (3, 4)]
   print(map(((w, h)) => area(w, h), sizes))
 }
@@ -2081,7 +2081,7 @@ curly のプログラムの間違いは、二つのプログラムによって�
 名前の綴り間違いが最も単純な場合です。
 
 ```curly-error
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let total = sum([1, 2, 3])
   print(totl)
 }
@@ -2103,7 +2103,7 @@ typo.curly:3:9: error: [GHC-88464]
 ```curly-error
 fn average(total: Double, count: Int): Double = total / count
 
-let main: IO<()> = print(average(10, 4))
+let main: IO<Unit> = print(average(10, 4))
 ```
 
 ```diagnostic
@@ -2122,7 +2122,7 @@ average.curly:1:57: error: [GHC-83865]
 この章の残りのメッセージは、`curly diag` が表示する形で示します。文字列の `${}` の中に数値を書いた場合は次のとおりです。
 
 ```curly-error
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let n: Int = 3
   putStrLn("n is ${n}")
 }
@@ -2147,7 +2147,7 @@ GHC は間違いを GHC 自身の用語で説明するので、慣れるまで�
 逆に、`#{}` の中に文字列を書いた場合は次のとおりです。
 
 ```curly-error
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let name = "Ada"
   putStrLn("hello #{name}")
 }
@@ -2172,7 +2172,7 @@ fn count(path: String): IO<Int> {
   pure(length(lines(text)))
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(count("notes.txt")?)
 }
 ```
@@ -2199,18 +2199,18 @@ count.curly:3:28: error: [GHC-39999]
 ```curly-error
 fn add(x: Int, y: Int): Int = x + y
 
-let main: IO<()> = print(add(1))
+let main: IO<Unit> = print(add(1))
 ```
 
 ```curly-diag
-add.curly:3:20: error: [GHC-39999]
+add.curly:3:22: error: [GHC-39999]
     • No instance for ‘Show<Int -> Int>’ arising from a use of ‘print’
         (maybe you haven't applied a function to enough arguments?)
     • In the expression: print (add 1)
       In an equation for ‘main’: main = print (add 1)
   |
-3 | let main: IO<()> = print(add(1))
-  |                    ^^^^^
+3 | let main: IO<Unit> = print(add(1))
+  |                      ^^^^^
 ```
 
 `print` には何の問題もありません。その引数が関数、つまり二つ目の引数を待っている `add` であり、関数は表示できないのです。関数についてのものではないはずのメッセージに `->` を含む型があれば、それは引数が足りないことを意味します。一つの組を取る関数 `((a, b)) => ...` が必要な場所にラムダ `(a, b) => ...` を書いた場合も同様です。
@@ -2220,17 +2220,17 @@ add.curly:3:20: error: [GHC-39999]
 ```curly-error
 data Shape { Circle(Double), Dot }
 
-let main: IO<()> = print([Circle(1), Dot])
+let main: IO<Unit> = print([Circle(1), Dot])
 ```
 
 ```curly-diag
-shape.curly:3:20: error: [GHC-39999]
+shape.curly:3:22: error: [GHC-39999]
     • No instance for ‘Show<Shape>’ arising from a use of ‘print’
     • In the expression: print [Circle 1, Dot]
       In an equation for ‘main’: main = print [Circle 1, Dot]
   |
-3 | let main: IO<()> = print([Circle(1), Dot])
-  |                    ^^^^^
+3 | let main: IO<Unit> = print([Circle(1), Dot])
+  |                      ^^^^^
 ```
 
 対処は、`Shape` の宣言に `deriving Show` を書くことです。
@@ -2348,7 +2348,7 @@ let sample = """
   GET /index 404
   """
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let text = (try { readFile("access.log") } catch (_: IOException) {
     putStrLn("no access.log here, using the built-in sample")
     pure(sample)
@@ -2406,8 +2406,9 @@ path           hits   failed     mean  slowest
 | `null` | `Maybe` の `Nothing` | |
 | アクションの中の `return x` | `return pure(x)` | GHC が報告 |
 | `let x = x + 1` | 新しい名前、または `var` | `lint/shadowing-let` |
-| `fn main() { ... }` | `let main: IO<()> = do { ... }` | `syntax/no-parameters` |
+| `fn main() { ... }` | `let main: IO<Unit> = do { ... }` | `syntax/no-parameters` |
 | `getLine()`、`() => e` | `getLine`、`e` | `syntax/empty-arguments` |
+| `IO<()>`, `pure(())` | `IO<Unit>`, `pure(Unit)` | `syntax/unit` |
 | `let line = getLine` | `let line = getLine?` | GHC が報告 |
 | `let line <- getLine` | `let line = getLine?` | `syntax/bind-arrow` |
 | `putStrLn(getLine)` | `putStrLn(getLine?)` | GHC が報告 |

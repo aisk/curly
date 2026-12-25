@@ -203,7 +203,7 @@ typeCases =
   , ("Map k [v]", "Map<k, [v]>")
   , ("Maybe (a -> b)", "Maybe<a -> b>")
   , ("Either String (Maybe Int)", "Either<String, Maybe<Int>>")
-  , ("IO ()", "IO<()>")
+  , ("IO ()", "IO<Unit>")
   , ("[Maybe a]", "[Maybe<a>]")
   , ("(a, Either String a)", "(a, Either<String, a>)")
   , ("m a -> (a -> m b) -> m b", "(m<a>, a -> m<b>) -> m<b>")
@@ -235,7 +235,7 @@ typeCases =
   , ("a -> forall b. b -> Maybe b", "a -> forall<b> b -> Maybe<b>")
   , ("a -> b -> c", "(a, b) -> c")
   , ("(a, b) -> c", "((a, b)) -> c")
-  , ("() -> c", "(()) -> c")
+  , ("() -> c", "Unit -> c")
   , ("a -> (b, c) -> d", "(a, (b, c)) -> d")
   ]
 
@@ -285,7 +285,7 @@ patternCases =
   , ("Neg (_ :+: _)", "Neg(_ :+: _)")
   , ("(_ :+: _) :+: _", "(_ :+: _) :+: _")
   , ("Left (-1)", "Left(-1)")
-  , ("()", "()")
+  , ("()", "Unit")
   , ("\"x\"", "\"x\"")
   ]
 
@@ -690,7 +690,7 @@ placedCases =
       , "    Pattern match(es) are non-exhaustive"
       , "    In a `match`: Patterns of type ‘Shape’ not matched: Dot" ]
   , placed "and those of a `match` in a loop, over several lines"
-      "fn f(xs: [Maybe<Int>]): IO<()> {\n  for (let x <- xs) {\n    match (x) {\n      Nothing -> print(0)\n    }\n  }\n}\n" (3, 5)
+      "fn f(xs: [Maybe<Int>]): IO<Unit> {\n  for (let x <- xs) {\n    match (x) {\n      Nothing -> print(0)\n    }\n  }\n}\n" (3, 5)
       [ "    Pattern match(es) are non-exhaustive", "    In a case alternative:", "        Patterns of type ‘Maybe Int’ not matched: Just _" ]
       [ "    Pattern match(es) are non-exhaustive", "    In a `match`:", "        Patterns of type ‘Maybe<Int>’ not matched: Just(_)" ]
   , placed "the alternatives of a `let ... else`"
@@ -706,7 +706,7 @@ placedCases =
       [ "    • Wrong", "    • In a case alternative: Just b -> b ++ a", "      In a case alternative: Just a -> case k of Just b -> b ++ a" ]
       [ "    • Wrong" ]
   , placed "a condition with `let` of an `if`, and the guard of an arm"
-      "fn f(m: Maybe<Int>): IO<()> {\n  if (let Just(n) = m, n) { print(n) }\n  pure(())\n}\nfn g(m: Maybe<Int>): Int = match (m) {\n  Just(n) | n -> 1\n  _ -> 0\n}\n" (2, 24)
+      "fn f(m: Maybe<Int>): IO<Unit> {\n  if (let Just(n) = m, n) { print(n) }\n  pure(Unit)\n}\nfn g(m: Maybe<Int>): Int = match (m) {\n  Just(n) | n -> 1\n  _ -> 0\n}\n" (2, 24)
       [ "    • Wrong", "    • In the expression: n"
       , "      In a stmt of a pattern guard for", "                     a case alternative:", "        n"
       , "      In a case alternative: _ | Just n <- m, n -> do print n" ]
@@ -720,31 +720,31 @@ placedCases =
       , "      In a stmt of a pattern guard for", "                     a case alternative:", "        n"
       , "      In a case alternative: Just n | n -> 1" ]
   , placed "a statement of a loop body"
-      "fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    show(x)\n    print(x)\n  }\n}\n" (3, 5)
+      "fn f(xs: [Int]): IO<Unit> {\n  for (let x <- xs) {\n    show(x)\n    print(x)\n  }\n}\n" (3, 5)
       [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
       [ "    • Wrong", "    • In a stmt of a 'do' block: show x" ]
   , placed "a statement that drops a result is the user's"
-      "fn f(x: Int): IO<()> {\n  let _ = show(x)?\n  print(x)\n}\n" (2, 12)
+      "fn f(x: Int): IO<Unit> {\n  let _ = show(x)?\n  print(x)\n}\n" (2, 12)
       [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
       [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
   , placed "the `else` of an `if` without one"
-      "fn f(x: Int): IO<()> {\n  if (x) { putStrLn(\"positive\") }\n  pure(())\n}\n" (2, 7)
+      "fn f(x: Int): IO<Unit> {\n  if (x) { putStrLn(\"positive\") }\n  pure(Unit)\n}\n" (2, 7)
       [ "    • Wrong", "    • In the expression: x"
       , "      In a stmt of a 'do' block:", "        if (x) then do putStrLn \"positive\" else pure ()"
       , "      In the expression:", "        do if (x) then do putStrLn \"positive\" else pure ()", "           pure ()" ]
       [ "    • Wrong", "    • In the expression: x" ]
   , placed "an `else` that someone wrote"
-      "fn f(x: Int): IO<()> {\n  if (x) { putStrLn(\"positive\") } else pure(())\n}\n" (2, 7)
+      "fn f(x: Int): IO<Unit> {\n  if (x) { putStrLn(\"positive\") } else pure(Unit)\n}\n" (2, 7)
       [ "    • Wrong", "    • In the expression: x", "      In the expression: if (x) then do putStrLn \"positive\" else pure ()" ]
       [ "    • Wrong", "    • In the expression: x", "      In the expression: if (x) then do putStrLn \"positive\" else pure ()" ]
   , placed "a diagnostic about that `else` itself, behind the tokens of the line"
-      "fn f(x: Int): IO<()> {\n  if (x > 0) { getLine }\n  putStrLn(\"done\")\n}\n" (2, 44)
+      "fn f(x: Int): IO<Unit> {\n  if (x > 0) { getLine }\n  putStrLn(\"done\")\n}\n" (2, 44)
       [ "t.curly:2:44: error: [GHC-83865]", "    • Couldn't match type ‘()’ with ‘[Char]’"
       , "    • In the first argument of ‘pure’, namely ‘()’", "      In the expression: pure ()"
       , "      In a stmt of a 'do' block: if (x > 0) then do getLine else pure ()" ]
-      [ "t.curly:2:44: error: [GHC-83865]", "    • Couldn't match type ‘()’ with ‘[Char]’" ]
-  , placed "`pure(())` that someone wrote"
-      "fn f(c: Bool): IO<Int> {\n  if (c) { return pure(()) }\n  pure(1)\n}\n" (2, 19)
+      [ "t.curly:2:44: error: [GHC-83865]", "    • Couldn't match type ‘Unit’ with ‘[Char]’" ]
+  , placed "`pure(Unit)` that someone wrote"
+      "fn f(c: Bool): IO<Int> {\n  if (c) { return pure(Unit) }\n  pure(1)\n}\n" (2, 19)
       [ "    • Wrong", "    • In the expression: pure ()" ]
       [ "    • Wrong", "    • In the expression: pure ()" ]
   ]
@@ -825,6 +825,7 @@ curly = go False
       App h as -> go True h <> "<" <> T.intercalate ", " (map (go False) as) <> ">"
       Arrow a b -> paren operand (params (parts a b) <> " -> " <> result (end b))
       List a -> "[" <> go False a <> "]"
+      Tuple [] -> "Unit"
       Tuple as -> "(" <> T.intercalate ", " (map (go False) as) <> ")"
       Forall vs t -> paren operand ("forall<" <> T.intercalate ", " vs <> "> " <> go False t)
       Qual cs t -> paren operand (context cs <> " => " <> go False t)
@@ -832,7 +833,7 @@ curly = go False
     parts a b = a : case b of { Arrow a' b' -> parts a' b'; _ -> [] }
     end = \case { Arrow _ b -> end b; t -> t }
     params = \case
-      [t@(Tuple _)] -> "(" <> go False t <> ")"
+      [t@(Tuple (_ : _))] -> "(" <> go False t <> ")"
       [t] -> go True t
       ts -> "(" <> T.intercalate ", " (map (go False) ts) <> ")"
     result t = go False t

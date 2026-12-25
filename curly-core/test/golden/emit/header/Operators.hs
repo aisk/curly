@@ -78,7 +78,7 @@ infixr 5 ∘; (∘) :: forall a b c. (b -> c) -> (a -> b) -> a -> c;
 type Ω = Int; x₁ :: Ω;
     x₁    = 3; main :: IO ();
 
-    main         = do {
+    main           = do {
   print (calc 1  2 , (1 ::Int) <<>> 2, 3 ::: 4);
   print (functions, negated 3 );
   print (ranges, chars);

@@ -7,7 +7,7 @@ import Data.Text.IO as TIO
 
 fn greeting(name: Text): Text = "hello, " <> name <> "!"
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let names = ["curly", "haskell"]
   TIO.putStrLn(T.intercalate(" ", map(name => greeting(name), names)))
 }

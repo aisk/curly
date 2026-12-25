@@ -344,7 +344,7 @@
   - Variable not in scope: yield :: Int -> IO b0
   + Variable not in scope: yield : Int -> IO<b0>
   - Variable not in scope: yield :: Int -> IO ()
-  + Variable not in scope: yield : Int -> IO<()>
+  + Variable not in scope: yield : Int -> IO<Unit>
   - Variable not in scope: yield :: IO a0
   + Variable not in scope: yield : IO<a0>
 ==== LoopYieldName.9.4.8.txt
@@ -353,7 +353,7 @@
   - Variable not in scope: yield :: Int -> IO b0
   + Variable not in scope: yield : Int -> IO<b0>
   - Variable not in scope: yield :: Int -> IO ()
-  + Variable not in scope: yield : Int -> IO<()>
+  + Variable not in scope: yield : Int -> IO<Unit>
   - Variable not in scope: yield :: IO a0
   + Variable not in scope: yield : IO<a0>
 ==== LoopYieldName.9.6.6.txt
@@ -362,7 +362,7 @@
   - Variable not in scope: yield :: Int -> IO b0
   + Variable not in scope: yield : Int -> IO<b0>
   - Variable not in scope: yield :: Int -> IO ()
-  + Variable not in scope: yield : Int -> IO<()>
+  + Variable not in scope: yield : Int -> IO<Unit>
   - Variable not in scope: yield :: IO a0
   + Variable not in scope: yield : IO<a0>
 ==== Marks.9.12.4.txt
@@ -745,7 +745,7 @@
   - • Couldn't match expected type: IO b0
   + • Couldn't match expected type: IO<b0>
   - with actual type: [Char] -> IO ()
-  + with actual type: [Char] -> IO<()>
+  + with actual type: [Char] -> IO<Unit>
   - but its type ‘(Int, String) -> IO b0’ has only one
   + but its type ‘((Int, String)) -> IO<b0>’ has only one
   - with actual type ‘(Int, String) -> (Int, String)’
@@ -766,7 +766,7 @@
   - • Couldn't match expected type: IO b0
   + • Couldn't match expected type: IO<b0>
   - with actual type: [Char] -> IO ()
-  + with actual type: [Char] -> IO<()>
+  + with actual type: [Char] -> IO<Unit>
   - but its type ‘(Int, String) -> IO b0’ has only one
   + but its type ‘((Int, String)) -> IO<b0>’ has only one
   - with actual type ‘(Int, String) -> (Int, String)’
@@ -787,7 +787,7 @@
   - • Couldn't match expected type: IO b0
   + • Couldn't match expected type: IO<b0>
   - with actual type: [Char] -> IO ()
-  + with actual type: [Char] -> IO<()>
+  + with actual type: [Char] -> IO<Unit>
   - but its type ‘(Int, String) -> IO b0’ has only one
   + but its type ‘((Int, String)) -> IO<b0>’ has only one
   - with actual type ‘(Int, String) -> (Int, String)’
@@ -1020,20 +1020,26 @@
   - Data.String.IsString (Curly.Const a b)
   + Data.String.IsString (Const a b)
 ==== TrailingReturn.9.12.4.txt
+  - • Couldn't match type ‘()’ with ‘Int’
+  + • Couldn't match type ‘Unit’ with ‘Int’
   - Expected: IO Int
   + Expected: IO<Int>
   - Actual: IO ()
-  + Actual: IO<()>
+  + Actual: IO<Unit>
 ==== TrailingReturn.9.4.8.txt
+  - • Couldn't match type ‘()’ with ‘Int’
+  + • Couldn't match type ‘Unit’ with ‘Int’
   - Expected: IO Int
   + Expected: IO<Int>
   - Actual: IO ()
-  + Actual: IO<()>
+  + Actual: IO<Unit>
 ==== TrailingReturn.9.6.6.txt
+  - • Couldn't match type ‘()’ with ‘Int’
+  + • Couldn't match type ‘Unit’ with ‘Int’
   - Expected: IO Int
   + Expected: IO<Int>
   - Actual: IO ()
-  + Actual: IO<()>
+  + Actual: IO<Unit>
 ==== TupleArg.9.12.4.txt
   - but its type ‘(Int, Int) -> Int’ has only one
   + but its type ‘((Int, Int)) -> Int’ has only one

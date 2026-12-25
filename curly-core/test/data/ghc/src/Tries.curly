@@ -3,7 +3,7 @@ export module Tries
 import Control.Exception { IOException }
 import Control.Monad.State { StateT, get, lift, modify }
 
-let counter: StateT<Int, IO, ()> = do {
+let counter: StateT<Int, IO, Unit> = do {
   try {
     modify(n => n + 1)
     lift(putStrLn("x"))
@@ -19,7 +19,7 @@ let direct: StateT<Int, IO, Int> = do {
 
 fn plain(x: Int): Maybe<Int> = try { Just(x) } catch (_: IOException) { Nothing }
 
-let closing: StateT<Int, IO, ()> = do {
+let closing: StateT<Int, IO, Unit> = do {
   try {
     modify(n => n + 1)
   } finally {

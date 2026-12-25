@@ -161,7 +161,7 @@ scripted =
           states :: [(String, Text, Int, Text, [Text])]
           states =
             [ ("an open call bracket", typed ["fn thrice(count: Int): Int = twice(co"], 7, "co", ["count"])
-            , ("an open block", typed ["fn thrice(n: Int): IO<()> {", "  forM_(items) { item =>", "    putS"], 9, "putS", [])
+            , ("an open block", typed ["fn thrice(n: Int): IO<Unit> {", "  forM_(items) { item =>", "    putS"], 9, "putS", [])
             , ("an incomplete let", typed ["fn thrice(n: Int): Int {", "  let m = "], 8, "", ["n"])
             , ("behind a qualifier", typed ["fn thrice(n: Int): Int {", "  let m = M."], 8, "M.", [])
             , ("behind the dot of a record", typed ["fn thrice(n: Int): Int = twice(n.fie"], 7, "fie", [])
@@ -460,7 +460,7 @@ session hls ghc cabal = do
     assertBool "nothing that edits" (all (\i -> all (\k -> field k i == Nothing) ["textEdit", "additionalTextEdits", "command"]) (items prelude))
     resolved <- ask c "completionItem/resolve" (head [i | i <- items prelude, field "label" i == Just (JString "putStrLn")])
     let detail = fromMaybe "" (field "detail" resolved >>= asText)
-    assertBool ("the type of the item in curly notation: " ++ show detail) (": String -> IO<()>" `T.isPrefixOf` detail)
+    assertBool ("the type of the item in curly notation: " ++ show detail) (": String -> IO<Unit>" `T.isPrefixOf` detail)
     imported <- ask c "textDocument/completion" (at mainUri 14 10)
     assertBool ("countWords among " ++ show (labels imported)) ("countWords" `elem` labels imported)
     send input (didChange mainUri 5 mainText)
@@ -625,7 +625,7 @@ several cradle hls ghc cabal = do
         , ""
         , "let sample: [String] = words(\"the quick brown fox jumps over the lazy dog\")"
         , ""
-        , "let main: IO<()> = do {"
+        , "let main: IO<Unit> = do {"
         , "  let ws = sample"
         , "  putStrLn(\"the: \" <> show(tally(\"the\", ws)))"
         , "  print(longest(ws))"

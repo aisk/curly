@@ -39,7 +39,7 @@ src/Ambig.curly:32:16: error: [GHC-39999]
       In the second argument of ‘(<>)’, namely ‘s <> show f’
 
 src/Ambig.curly:38:16: error: [GHC-39999]
-    • No instance for ‘Num<IO<()>>’ arising from the literal ‘5’
+    • No instance for ‘Num<IO<Unit>>’ arising from the literal ‘5’
     • In a stmt of a 'do' block: 5
       In the expression: do 5
 

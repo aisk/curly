@@ -95,7 +95,7 @@ data P ={-# COLUMN 6 #-}P               { x::Int, y::Int, inner::Maybe P  } deri
 
     composed ::{-# COLUMN 15 #-}Int -> Int;{-# COLUMN 5 #-}composed             = (\{-# COLUMN 29 #-}x -> x + 1) . (\{-# COLUMN 44 #-}x -> x * 2) . negate;
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   print (calls, lambdas, pureBlock 3 , escaped);
   print(map ifs  [-1, 0, 3]);
   print(map patternIf  [Just 5 , Just 1 , Nothing]);

@@ -1204,13 +1204,13 @@ irrefutable :: Node -> Bool
 irrefutable p = case nodeKind p of
   KPVar -> True
   KPWild -> True
-  KPUnit -> True
+  KPCon -> isUnit p
   k -> k `elem` [KPTuple, KPParen, KPBang] && all irrefutable (childNodes p)
 
 -- `return e`.  Inside a `try` the action `e` runs at that place, and its
 -- result leaves through every `try` around it.
 --
--- A `return` without a value is `return pure(())`.
+-- A `return` without a value is `return pure(Unit)`.
 returning :: Node -> E ()
 returning s = do
   let es = childNodes s
@@ -1604,10 +1604,10 @@ emitExpr = expr
 expr :: Node -> E ()
 expr n = case nodeKind n of
   KEVar -> mapM_ nameTok (childTokens n)
-  KECon -> mapM_ nameTok (childTokens n)
+  KECon -> mapM_ conTok (childTokens n)
   KEOpSeq -> opSeq (nodeChildren n)
   KEInterp -> interpolation n
-  KENameQuote -> copyChildren emitName n
+  KENameQuote -> copyChildren (mapM_ conTok . nodeTokens) n
   KEQuote | any ((== "[t|") . tokText) (childTokens n) -> copyChildren (emitType TyAny) n
   KENeg -> mapM_ tok (childTokens n) >> mapM_ argument (childNodes n)
   KELambda -> lambda n
@@ -1977,7 +1977,7 @@ pattern_ ctx p
   where
     go n = case nodeKind n of
       KPVar -> emitName n
-      KPCon -> emitName n
+      KPCon -> mapM_ conTok (childTokens n)
       KPConApp -> forM_ (childNodes n) $ \m ->
         if nodeKind m == KPatList then dropTokens m >> mapM_ (pattern_ PatArg) (childNodes m) else pattern_ PatAny m
       -- E5: a negative literal pattern is always parenthesised

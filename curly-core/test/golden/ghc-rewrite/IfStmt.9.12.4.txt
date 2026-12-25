@@ -2,7 +2,7 @@ src/IfStmt.curly:9:3: error: [GHC-83865]
     • Couldn't match expected type ‘Int’ with actual type ‘m0<b0>’
 
 src/IfStmt.curly:9:16: error: [GHC-83865]
-    • Couldn't match expected type ‘m0<()>’ with actual type ‘Int’
+    • Couldn't match expected type ‘m0<Unit>’ with actual type ‘Int’
     • In a stmt of a 'do' block: x
       In the expression: do x
 
@@ -16,9 +16,9 @@ src/IfStmt.curly:14:7: error: [GHC-83865]
     • In the expression: x
 
 src/IfStmt.curly:19:42: error: [GHC-83865]
-    • Couldn't match type ‘()’ with ‘[Char]’
+    • Couldn't match type ‘Unit’ with ‘[Char]’
       Expected: String
-        Actual: ()
+        Actual: Unit
 
 src/IfStmt.curly:24:24: error: [GHC-83865]
     • Couldn't match expected type ‘Bool’ with actual type ‘Int’

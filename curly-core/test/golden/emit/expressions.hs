@@ -7,7 +7,7 @@
   [1 .. 3],
   [1, 3 .. 7],
   [5 ..],
-  (),
+  (  ),
   (a, b),
   "s\n",
   'c',
@@ -51,7 +51,7 @@ let { ({-# COLUMN 7 #-}(c, d)::(Int, Int))= (1, 2) };
     (A -> (B -> C)) -> (forall
             s (t::K).{-# COLUMN 22 #-}ST s  t) ->
      Proxy  (A ':  as) ->
-   ();
+   (  );
 {-# LINE 47 "expressions.curly" #-}
    higher
   f
@@ -59,5 +59,5 @@ let { ({-# COLUMN 7 #-}(c, d)::(Int, Int))= (1, 2) };
   h
   t
   l
-      = ()
+        = (  )
 }

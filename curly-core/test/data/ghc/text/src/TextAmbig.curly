@@ -4,7 +4,7 @@ import Data.Text { Text }
 
 export let size: Int = length("abc")
 
-export fn printed(n: Int): IO<()> {
+export fn printed(n: Int): IO<Unit> {
   print("abc")
   if (n > 0) { print("n = ${show(n)}") }
 }

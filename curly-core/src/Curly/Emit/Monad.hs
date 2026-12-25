@@ -20,6 +20,7 @@ module Curly.Emit.Monad
   , dropTok
   , dropNode
   , nameTok
+  , conTok
   , respell
   , docsBefore
   , sectionTitle
@@ -260,6 +261,14 @@ nameTok :: Token -> E ()
 nameTok t
   | tokKind t == TkBacktick = tokAs (backtickBody t) t
   | otherwise = tok t
+
+-- | The name of a type or a constructor where it is used: `Unit` is `()`.
+-- Where columns are kept it is as wide as the source, for the end of a span
+-- GHC reports.
+conTok :: Token -> E ()
+conTok t
+  | isUnitName t = asks envColumns >>= \columns -> tokAs (if columns then "(  )" else "()") t
+  | otherwise = nameTok t
 
 -- | Copy a token, adjusting the piece made for it.
 tokWith :: (Piece -> Piece) -> Token -> E ()

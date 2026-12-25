@@ -66,7 +66,7 @@ src/Classes.curly:46:19: error:
       Possible fix:
         add (Applicative<m>) to the context of
           the type signature for:
-            pureAny : forall<m: Type -> Type> Bool -> m<()>
+            pureAny : forall<m: Type -> Type> Bool -> m<Unit>
     • In the expression: pure ()
 
 src/Classes.curly:47:3: error:
@@ -74,5 +74,5 @@ src/Classes.curly:47:3: error:
       Possible fix:
         add (Monad<m>) to the context of
           the type signature for:
-            pureAny : forall<m: Type -> Type> Bool -> m<()>
+            pureAny : forall<m: Type -> Type> Bool -> m<Unit>
 

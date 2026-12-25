@@ -61,7 +61,7 @@ instance (                           Show a,  Show b) =>{-# COLUMN 10 #-}Describ
   pure(length s)
 };
 
-   loops ::  [String] ->IO ();{-# COLUMN 4 #-}loops xs = (do { curly'for
+   loops ::  [String] ->IO (  );{-# COLUMN 4 #-}loops xs = (do { curly'for
                 xs (\{-# COLUMN 12 #-}x curly'next1 -> do {
         _ <-note x; curly'next1 })
  (Curly.pure{-# COLUMN 3 #-}()); case
@@ -73,7 +73,7 @@ instance (                           Show a,  Show b) =>{-# COLUMN 10 #-}Describ
   putStrLn "loops done")) n } }
 );
 
-   branches :: Bool ->  Int ->IO ();{-# COLUMN 4 #-}branches c        n = (curly'join (curly'join (curly'join
+   branches :: Bool ->  Int ->IO (  );{-# COLUMN 4 #-}branches c        n = (curly'join (curly'join (curly'join
 
 
 
@@ -116,7 +116,7 @@ instance (                           Show a,  Show b) =>{-# COLUMN 10 #-}Describ
 
 );
 
-   guarded :: Bool ->IO ();{-# COLUMN 4 #-}guarded c = (curly'join
+   guarded :: Bool ->IO (  );{-# COLUMN 4 #-}guarded c = (curly'join
 
 
 
@@ -138,7 +138,7 @@ instance (                           Show a,  Show b) =>{-# COLUMN 10 #-}Describ
 
 );
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   print (lo, hi, first, second, third, size);
   print (count(none ++ "ab"), (nothing ::Maybe Int ), length (none ::[Int]) );
   putStrLn(describe(Pair lo  hi));

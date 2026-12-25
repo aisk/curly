@@ -164,7 +164,7 @@ data Point = Point Int  Int;
   out }))) out q } }
 );
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = (do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = (do {
  let {bank = Map.fromList [("ann", Account { owner = "Ann", balance = 100 })] }; curly'for
                        [("ann", 30), ("bob", 5), ("ann", 500)] (\{-# COLUMN 12 #-}(who, n) curly'next1 -> do { _ <-
     case  (withdraw bank  who  n) of {

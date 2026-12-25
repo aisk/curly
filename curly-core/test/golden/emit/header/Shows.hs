@@ -84,7 +84,7 @@ instance Show Celsius where {
   _ -> "other"
 }; main :: IO ();
 
-    main         = do {
+    main           = do {
   putStrLn "1";
   putStrLn(line "Ada"  36);
   putStrLn(sizes [3, 1, 2]);

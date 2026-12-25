@@ -77,7 +77,7 @@ data Wide =               A
 
 
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   print(tabbed 1);  putStrLn emoji;
   print(αβ 1);
   print(longHead 'x'  [True, False, True]  10);

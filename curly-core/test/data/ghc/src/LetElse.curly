@@ -30,7 +30,7 @@ export fn inLoop(ms: [Maybe<Int>]): Int {
   total
 }
 
-export fn inAction(m: Maybe<String>): IO<()> {
+export fn inAction(m: Maybe<String>): IO<Unit> {
   let Just(s) = m else { return pure(0) }
   putStrLn(s)
 }

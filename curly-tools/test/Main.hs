@@ -132,7 +132,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , "  Square { side } -> side * side"
             , "}"
             , ""
-            , "export fn report(shapes: [Shape]): IO<()> {"
+            , "export fn report(shapes: [Shape]): IO<Unit> {"
             , "  let xs = sort(map(area, shapes))"
             , "  mapM_(x => print(x), xs)"
             , "  putStrLn(if (length(xs) > 1) \"several\" else \"one\")"
@@ -152,7 +152,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , "  sum"
             , "}"
             , ""
-            , "let main: IO<()> = do {"
+            , "let main: IO<Unit> = do {"
             , "  print(total([1, 2, -3, 4, 500, 6]))"
             , "}" ]
       case toHsPretty (defaultEmitOptions "Loop.curly") src of
@@ -177,7 +177,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , ""
             , "fn load(path: String): IO<Config> = pure(Config { log = path })"
             , ""
-            , "fn report(path: String): IO<()> {"
+            , "fn report(path: String): IO<Unit> {"
             , "  let n = length(lines(readFile(path)?))"
             , "  if (null(load(path)?.log)) { print(n + length(getLine?)) }"
             , "}" ]
@@ -334,7 +334,7 @@ deepProgram functions steps = T.unlines $
   ++ concat
        [ ["fn f" <> n <> "(x: Int): IO<Int> {", "  var v = x"] ++ concatMap step [0 .. steps - 1] ++ ["  pure(v)", "}", ""]
        | n <- numbers ]
-  ++ ["let main: IO<()> = do {"] ++ ["  print(f" <> n <> "(" <> n <> ")?)" | n <- numbers] ++ ["}"]
+  ++ ["let main: IO<Unit> = do {"] ++ ["  print(f" <> n <> "(" <> n <> ")?)" | n <- numbers] ++ ["}"]
   where
     numbers = map (T.pack . show) [0 .. functions - 1]
     step :: Int -> [Text]

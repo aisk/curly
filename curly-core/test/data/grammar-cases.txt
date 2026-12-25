@@ -97,7 +97,8 @@ ok E foldr ( _ , 0 , xs )
 ok E f ( _ => 1 , _ )
 ok E _ => 1
 ok E _
-ok E ( )
+ok E Unit
+no E ( )
 ok E ( a )
 ok E ( a : Map<k , v> )
 ok E ( a , b )
@@ -195,7 +196,8 @@ ok T T<a ,>                                                  // a comma behind t
 no T T<,>
 no T ( a , b , )                                             // not in a tuple type
 ok T a ~ b
-ok T ( )
+ok T Unit
+no T ( )
 ok T ( a , b )
 ok T '[ a , b ]
 ok T '( a , b )
@@ -206,7 +208,8 @@ ok T ( ( a , b ) ) -> c                                      // one tuple
 ok T a -> ( b -> c )
 no T a -> b -> c
 no T ( ) -> a
-ok T ( ( ) ) -> a
+ok T Unit -> a
+no T ( ( ) ) -> a
 ok T forall<a , f : Type -> Type> f<a> -> a
 no T forall a . a
 no T Show<a> => a                                            // a `let` has no constraints
@@ -230,7 +233,8 @@ ok P !x
 ok P x :| xs
 ok P -1
 ok P [ a , b , ]
-ok P ( )
+ok P Unit
+no P ( )
 ok P ( a , b )
 ok P ( a : T )
 no P C a
@@ -320,7 +324,7 @@ no D type family F<a> = r                                    // an injectivity a
 ok D type instance F<Int> = Bool
 no D type instance F<Int>
 no D type instance F<Int> : Type
-ok D data instance V<()>
+ok D data instance V<Unit>
 no D data instance V<Int> { x : Int }                        // no record shorthand for instances
 
 # ---- classes and instances ----
@@ -475,7 +479,7 @@ ok E g ( for ( let x <- xs ) { h ( x ) } )                      // a loop that y
 no E g ( for ( let x <- xs ) { } )                              // the body of a loop
 ok D fn f ( xs ) = for ( let x <- xs ) { for ( let y <- x ) { if ( y ) { yield y } else { yield 0 } } }
 ok D fn f ( xs ) = for ( let x <- xs ) { match ( x ) { A -> yield 1 ; _ -> { } } }
-ok D fn f ( xs ) = for ( let x <- xs ) { yield ( x , 1 ) ; yield -x ; yield [ x ] ; yield ( ( ) ) }
+ok D fn f ( xs ) = for ( let x <- xs ) { yield ( x , 1 ) ; yield -x ; yield [ x ] ; yield Unit }
 ok D fn f ( xs ) = for ( let x <- xs ) { if ( x ) { return [ ] } ; if ( x ) { break } ; yield x }
 ok D fn f ( xs ) { for ( let x <- xs ) { yield ( x ) } ; yield ( xs ) }   // a function called `yield`
 ok D fn f ( xs ) = for ( let x <- xs ) { `yield` ( x ) }
@@ -555,8 +559,8 @@ no D fn f ( ) { g }
 no D class C<a> { fn f ( ) : a }
 no E f ( )
 no E ( ) => e
-ok E f ( ( ) )
-ok E ( ( ) ) => e
+ok E f ( Unit )
+ok E ( Unit ) => e
 
 # ---- the result of an action, and a block that is a value ----
 no D fn f ( x ) { let y <- g ( x ) ; y }

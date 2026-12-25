@@ -62,7 +62,7 @@ data Shape = Circle Double | Square Double | Dot |Line Double  Double; foreign i
   Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } };
 
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
  let {who = "ann";
       n = 3 };
   putStrLn("hello " Curly.<>{-# COLUMN 21 #-}who Curly.<>{-# COLUMN 24 #-}", " Curly.<>{-# COLUMN 29 #-}show(n + 1) Curly.<> ({-# COLUMN 43 #-}"!" ++ "?") Curly.<>{-# COLUMN 53 #-}" $5 ${x} $");

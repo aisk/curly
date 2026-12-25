@@ -106,7 +106,7 @@ type Handle = IORef [String]; hIsEOF :: Handle -> IO Bool;
 
    minus a       b            = a - b; order :: IO ();
 
-    order         = do {
+    order           = do {
 curly'b12 <- say "a" 1; curly'b13 <- say "c" 2; curly'b14 <- say "b" (curly'b13 * 10); curly'b15 <- say "d" 3; let { n = curly'b12 + curly'b14 + curly'b15 };
   print (n ::Int);
 curly'b16 <- say "x" 5; curly'b17 <- say "y" 1; print (minus curly'b17 curly'b16);
@@ -168,7 +168,7 @@ curly'b44 <- doesFileExist files p; if curly'b44 then do {
 
 
 
-    lambdas         = do {
+    lambdas           = do {
  let {double   (x::Int) = do { curly'b46 <- say "double" x; pure (curly'b46 * 2) };
       twice   (x::Int) = do {
 curly'b47 <-double x; let { y = curly'b47 + 1 };
@@ -260,7 +260,7 @@ curly'b71 <- pop queue; print (curly'b71 ?? 0);
 
    divide a       b                       = pure(divMod a  b); parts :: IO ();
 
-    parts         = do {
+    parts           = do {
       (q, r) <-divide 17  5;
 
      (whole::Int)<-say "whole" (q * 5 + r);
@@ -269,7 +269,7 @@ curly'b71 <- pop queue; print (curly'b71 ?? 0);
   print (q, r, whole, strict)
 }; main :: IO ();
 
-    main         = do {
+    main           = do {
  let {files = Map.fromList [("app.log", "one\ntwo\n"), ("b.txt", "x\ny\nz\n"), ("c.txt", "")] };
   putStrLn "1";
       input <-newIORef ["two words", "four", "left over"];

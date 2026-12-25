@@ -616,7 +616,7 @@ returnNothing n =
 returnLast :: Node -> [Finding]
 returnLast fn =
   [ Finding "return-last" (spanOf s)
-      (if null (childNodes s) then "nothing follows this `return`, so there is nothing to leave: an action that ends without a value ends with `pure(())`"
+      (if null (childNodes s) then "nothing follows this `return`, so there is nothing to leave: an action that ends without a value ends with `pure(Unit)`"
        else "the last statement of a block is its value already: remove `return`, whose operand is the result itself and not a value to be wrapped (that is `pure(…)`)")
   | b <- if nodeKind fn == KEBlock then [fn | isDoBlock fn] else childNodes fn, nodeKind b == KEBlock, s <- take 1 (reverse (childNodes b)), nodeKind s == KEReturn
     -- the parser has an error of its own for these two
@@ -633,7 +633,7 @@ lowercaseType n =
     wellKnown =
       [ ("int", "Int"), ("integer", "Integer"), ("string", "String"), ("str", "String"), ("bool", "Bool")
       , ("boolean", "Bool"), ("double", "Double"), ("float", "Float"), ("char", "Char"), ("text", "Text")
-      , ("number", "Int` or `Double"), ("void", "()"), ("unit", "()") ]
+      , ("number", "Int` or `Double"), ("void", "Unit"), ("unit", "Unit") ]
 
 -- L25: a guard that is a literal, which is what an alternative of several
 -- patterns looks like in other languages.
@@ -675,7 +675,7 @@ tupleParamLambda n = case callParts n of
 
 -- L12: the body block of a function with inline annotations has no bind,
 -- has an expression statement before its last statement, and the result
--- type is not an application (`IO<()>`, `m<a>`).  Such a block is a
+-- type is not an application (`IO<Unit>`, `m<a>`).  Such a block is a
 -- `let … in`, where the statement cannot stand.
 pureBlockStatement :: Node -> [Finding]
 pureBlockStatement fn =

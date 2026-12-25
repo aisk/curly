@@ -166,7 +166,7 @@ import Data.IORef ( modifyIORef, newIORef, readIORef);
    total ::  [Int] ->(Int, [Int], Int);{-# COLUMN 4 #-}total xs =
 (let {s = sum (case [] of { !curly'acc10 -> curly'for{-# COLUMN 29 #-}xs (\{-# COLUMN 24 #-}x curly'next1 -> curly'var curly'acc10 (\ !curly'acc10 -> let {{-# COLUMN 39 #-}d = x * 2 } in case{-# COLUMN 50 #-}curly'yield curly'acc10{-# COLUMN 56 #-}d of { !curly'acc10 -> curly'next1 curly'acc10 })) (\ !curly'acc10 ->{-# COLUMN 15 #-}curly'collect{-# COLUMN 15 #-}curly'acc10) curly'acc10 });
       l = [0] ++ case [] of { !curly'acc11 -> curly'for{-# COLUMN 32 #-}xs (\{-# COLUMN 27 #-}x curly'next1 -> curly'var curly'acc11 (\ !curly'acc11 ->{-# COLUMN 38 #-}if (x > 1) then case{-# COLUMN 51 #-}curly'yield curly'acc11{-# COLUMN 57 #-}x of { !curly'acc11 -> curly'next1 curly'acc11 } else curly'next1 curly'acc11)) (\ !curly'acc11 ->{-# COLUMN 18 #-}curly'collect{-# COLUMN 18 #-}curly'acc11) curly'acc11 } } in
-  (s, l, length (case [] of { !curly'acc12 -> curly'for{-# COLUMN 32 #-}xs (\{-# COLUMN 27 #-}x curly'next1 -> curly'var curly'acc12 (\ !curly'acc12 ->{-# COLUMN 38 #-}if (x > 2) then case{-# COLUMN 51 #-}curly'yield curly'acc12{-# COLUMN 57 #-}(()) of { !curly'acc12 -> curly'next1 curly'acc12 } else curly'next1 curly'acc12)) (\ !curly'acc12 ->{-# COLUMN 18 #-}curly'collect{-# COLUMN 18 #-}curly'acc12) curly'acc12 }                     ) )
+  (s, l, length (case [] of { !curly'acc12 -> curly'for{-# COLUMN 32 #-}xs (\{-# COLUMN 27 #-}x curly'next1 -> curly'var curly'acc12 (\ !curly'acc12 ->{-# COLUMN 38 #-}if (x > 2) then case{-# COLUMN 51 #-}curly'yield curly'acc12{-# COLUMN 57 #-}(  ) of { !curly'acc12 -> curly'next1 curly'acc12 } else curly'next1 curly'acc12)) (\ !curly'acc12 ->{-# COLUMN 18 #-}curly'collect{-# COLUMN 18 #-}curly'acc12) curly'acc12 }                     ) )
 );
 
 
@@ -283,7 +283,7 @@ data Shape = Dot |Line Int | Box Int  Int;
 };
 
 
-   yield :: Int ->IO ();{-# COLUMN 4 #-}yield x               = putStrLn("yield " ++ show x);
+   yield :: Int ->IO (  );{-# COLUMN 4 #-}yield x                 = putStrLn("yield " ++ show x);
 
    library ::  [Int] ->IO [Int];{-# COLUMN 4 #-}library xs = do { curly'for
                 xs (\{-# COLUMN 12 #-}x curly'next1 -> do { _ <-{-# COLUMN 23 #-}yield x; curly'next1 }) ({-# COLUMN 32 #-}Curly.pure{-# COLUMN 32 #-}());
@@ -505,7 +505,7 @@ data Shape = Dot |Line Int | Box Int  Int;
 
 );
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   print(squares [3, -1, 0, 2]);
   print(pairs 3);
   print(spread [1, 0, 2, 3]);

@@ -8,7 +8,7 @@ fn labels(pairs: [(Int, String)]): [String] = map((n, name) => name ++ show(n), 
 
 fn positive(pairs: [(Int, String)]): [(Int, String)] = filter((n, _) => n > 0, pairs)
 
-fn printAll(pairs: [(Int, String)]): IO<()> {
+fn printAll(pairs: [(Int, String)]): IO<Unit> {
   forM_(pairs) { (n, name) =>
     putStrLn(name ++ show(n))
   }
@@ -21,7 +21,7 @@ fn names(pairs: [(Int, String)]): String {
   concat(found)
 }
 
-fn each(pairs: [(Int, String)]): IO<()> {
+fn each(pairs: [(Int, String)]): IO<Unit> {
   for (let label <- map((n, name) => name ++ show(n), pairs)) {
     putStrLn(label)
   }

@@ -114,7 +114,7 @@ instance Scorer [b] where {
 
 );
 
-   down :: Int ->IO ();{-# COLUMN 4 #-}down n = (case
+   down :: Int ->IO (  );{-# COLUMN 4 #-}down n = (case
           n of {{-# COLUMN 6 #-}!i -> curly'join
 
 
@@ -130,7 +130,7 @@ instance Scorer [b] where {
 
 );
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = (do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = (do {
   print (capture 3  True , capture 6  True , capture 6  False );
   print(run [Add 2 , Mul 3 ]);
   print(run [Add 2 , Mul 101 , Add 1 , Stop, Add 5 ]);
@@ -144,7 +144,7 @@ instance Scorer [b] where {
   putStrLn(letElse(Just (1, 2)));
   down 3;
   forM_ [1, 2, 3]  (\x ->
-   (if (x == 2) then     pure () else
+   (if (x == 2) then     pure (  ) else
     print x
   ));
   when(r > 3) (do {{-# COLUMN 17 #-}putStrLn "big"  }); case

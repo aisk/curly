@@ -41,7 +41,7 @@ data Shape = Circle Double | Square Double | Dot |Line Double  Double; foreign i
   Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } }; main :: IO ();
 
 
-    main         = do {
+    main           = do {
  let {who = "ann";
       n = 3 };
   putStrLn("hello " Curly.<> who Curly.<> ", " Curly.<> show (n + 1) Curly.<> ("!" ++ "?") Curly.<> " $5 ${x} $");

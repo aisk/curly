@@ -29,7 +29,7 @@ instance Show Celsius where {
  ("" Curly.<>{-# COLUMN 4 #-}curly'show{-# COLUMN 6 #-}Red Curly.<>{-# COLUMN 9 #-}" " Curly.<>{-# COLUMN 11 #-}curly'show{-# COLUMN 13 #-}[Red, Green] Curly.<>{-# COLUMN 25 #-}" " Curly.<>{-# COLUMN 27 #-}curly'show ({-# COLUMN 29 #-}Just Green)) ,
  ("" Curly.<> (let { curly'sh1 = {-# COLUMN 6 #-}Just o.item  } in{-# COLUMN 4 #-}curly'show{-# COLUMN 4 #-}curly'sh1) Curly.<>{-# COLUMN 18 #-}" " Curly.<> (let { curly'sh2 = {-# COLUMN 22 #-}(o.item, o.count)  } in{-# COLUMN 20 #-}curly'show{-# COLUMN 20 #-}curly'sh2) Curly.<>" " Curly.<>{-# COLUMN 41 #-}curly'show ({-# COLUMN 43 #-}words "a b")) ,
  ("" Curly.<>{-# COLUMN 4 #-}curly'show ({-# COLUMN 6 #-}Celsius 21.55) Curly.<>{-# COLUMN 20 #-}" " Curly.<>{-# COLUMN 22 #-}curly'show ({-# COLUMN 24 #-}Map.fromList [(1, "one")])) ,
- ("" Curly.<>{-# COLUMN 4 #-}curly'show ({-# COLUMN 6 #-}-3) Curly.<>{-# COLUMN 8 #-}" " Curly.<>{-# COLUMN 10 #-}curly'show ({-# COLUMN 12 #-}negate 3) Curly.<>{-# COLUMN 21 #-}" " Curly.<>{-# COLUMN 23 #-}curly'show ({-# COLUMN 25 #-}True && False) Curly.<>{-# COLUMN 38 #-}" " Curly.<>{-# COLUMN 40 #-}curly'show{-# COLUMN 42 #-}())
+ ("" Curly.<>{-# COLUMN 4 #-}curly'show ({-# COLUMN 6 #-}-3) Curly.<>{-# COLUMN 8 #-}" " Curly.<>{-# COLUMN 10 #-}curly'show ({-# COLUMN 12 #-}negate 3) Curly.<>{-# COLUMN 21 #-}" " Curly.<>{-# COLUMN 23 #-}curly'show ({-# COLUMN 25 #-}True && False) Curly.<>{-# COLUMN 38 #-}" " Curly.<>{-# COLUMN 40 #-}curly'show{-# COLUMN 42 #-}(  ))
 ];
 
 
@@ -67,7 +67,7 @@ instance Show Celsius where {
   readIORef counter
 };
 
-   counted ::       IORef Int -> IO ();{-# COLUMN 4 #-}counted counter = do {
+   counted ::       IORef Int -> IO (  );{-# COLUMN 4 #-}counted counter = do {
          curly'b1 <-next counter;curly'b2 <-next counter;{-# COLUMN 3 #-}putStrLn("first " Curly.<>{-# COLUMN 19 #-}curly'show{-# COLUMN 21 #-}curly'b1 Curly.<>{-# COLUMN 35 #-}", then " Curly.<>{-# COLUMN 43 #-}curly'show ({-# COLUMN 45 #-}curly'b2       * 10));
        curly'b3 <-readIORef counter;{-# COLUMN 3 #-}putStrLn("now " Curly.<>{-# COLUMN 17 #-}curly'show{-# COLUMN 19 #-}curly'b3)
 };
@@ -88,7 +88,7 @@ instance Show Celsius where {
   _ -> "other"
 };
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   putStrLn "1";
   putStrLn(line "Ada"  36);
   putStrLn(sizes [3, 1, 2]);

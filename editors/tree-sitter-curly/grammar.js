@@ -691,7 +691,7 @@ module.exports = grammar({
       $.bind_expression,
     ),
 
-    // `act()?`: the result of an action.  The `?` touches what is in front
+    // `act(x)?`: the result of an action.  The `?` touches what is in front
     // of it, and no other operator character follows it, except for the dot
     // of a field.
     // A `?` after the wildcard `_` is an operator.

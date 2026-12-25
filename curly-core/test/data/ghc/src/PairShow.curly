@@ -3,36 +3,36 @@ export module PairShow
 import Data.List { sortOn }
 import Data.Map.Strict as Map { Map }
 
-fn show1(pairs: [(Int, String)]): IO<()> {
+fn show1(pairs: [(Int, String)]): IO<Unit> {
   print(map((n, name) => name ++ show(n), pairs))
 }
 
-fn show2(pairs: [(Int, String)]): IO<()> {
+fn show2(pairs: [(Int, String)]): IO<Unit> {
   let labels = map((n, name) => words(name ++ show(n)), pairs)
   print(labels)
 }
 
-fn show3(pairs: [(Int, String)]): IO<()> {
+fn show3(pairs: [(Int, String)]): IO<Unit> {
   mapM_(print, map((n, name) => length(name ++ show(n)), pairs))
 }
 
 fn order(pairs: [(Int, String)]): [(Int, String)] = sortOn((n, _) => n, pairs)
 
-fn count(pairs: [(Int, String)]): IO<()> {
+fn count(pairs: [(Int, String)]): IO<Unit> {
   let total = sum(map((n, _) => n, pairs))
   print(total + 1)
 }
 
 // functions of two parameters that are right: an argument is missing
 
-fn partial1(xs: [Int]): IO<()> {
+fn partial1(xs: [Int]): IO<Unit> {
   print(zipWith((x, y) => x + y, xs))
 }
 
-fn partial2(m: Map<String, Int>): IO<()> {
+fn partial2(m: Map<String, Int>): IO<Unit> {
   print(Map.foldrWithKey((k, v, acc) => v + acc + length(k), 0))
 }
 
-let partial3: IO<()> = do {
+let partial3: IO<Unit> = do {
   print(foldl((acc, x) => acc + x, (0 : Int)))
 }

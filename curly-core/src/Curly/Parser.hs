@@ -718,7 +718,7 @@ pLet place m = do
           pExprAt PlaceRhs
           e <- cur
           when (isKw "else" e) $ syntaxError "syntax/bind-else"
-            "`else` follows only `let P = e`: take the result of the action with `?`, `let P = act()? else { … }`"
+            "`else` follows only `let P = e`: take the result of the action with `?`, `let P = act? else { … }`"
           wrapFrom m KSBind
           pure True
       | isSym "<-" t' -> do
@@ -1570,7 +1570,7 @@ pStmt ctx = do
           a <- cur
           forM_ walrus $ \w -> syntaxErrorAt "syntax/walrus" (tokSpan w) (walrusMessage "a variable" ("var " <> tokText t1 <> " = 0"))
           when (isSym "<-" a) $ syntaxError "syntax/variable-bind"
-            ("a variable is declared with a value: take the result of the action with `?`, `var " <> tokText t1 <> " = act()?`")
+            ("a variable is declared with a value: take the result of the action with `?`, `var " <> tokText t1 <> " = act?`")
           ok <- expectSym "="
           when ok pExpr
           wrapFrom m KSVar
@@ -1729,7 +1729,7 @@ compoundAssignment t =
   where op = T.dropEnd 1 (tokText t)
 
 ternary :: Text
-ternary = "there is no `c ? a : b`: a choice between two values is `if (c) a else b`; an operator of a library that has this name is applied as a function, `(?)(a, b)`; to take the result of an action, `?` touches it: `f()?`"
+ternary = "there is no `c ? a : b`: a choice between two values is `if (c) a else b`; an operator of a library that has this name is applied as a function, `(?)(a, b)`; to take the result of an action, `?` touches it: `f(x)?`"
 
 -- The definition of an operator that cannot be used between its operands.
 reservedOperator :: Token -> P ()
@@ -1836,7 +1836,7 @@ pOperand place = do
           pure True
       | isKw "if" t -> pIf place >> pure True
       | isKw "return" t -> do
-          -- without a value it is `return pure(())`
+          -- without a value it is `return pure(Unit)`
           node KEReturn (bump >> unless (tokKind t1 `elem` [TkSemi, TkCloseBrace, TkEOF] || isKw "else" t1) pExpr)
           pure True
       | isKw "while" t -> pLoop place KEWhile InCondition >> pure True
@@ -2028,7 +2028,7 @@ pYield = do
     YieldLoop
       | isK TkOpenParen t1, isK TkCloseParen t2 -> do
           softError "syntax/yield-unit" (spanUnion (tokSpan t) (tokSpan t2))
-            "`yield()` yields nothing: the unit value is `yield (())`, the function is `` `yield` ``"
+            "`yield()` yields nothing: the unit value is `yield Unit`, the function is `` `yield` ``"
           node KSYield (bump >> pExpr)
           pure True
       | value -> node KSYield (bump >> pExpr) >> pure True
@@ -2828,7 +2828,7 @@ pType = do
               left <- lastNode
               case left of
                 Just u | nodeKind u == KTUnit, Just sp <- nodeSpan u -> softError "syntax/unit-function-type" sp
-                  "there is no function without parameters: write the type of the result alone; a function that takes the value `()` has the type `(()) -> T`"
+                  "there is no function without parameters: write the type of the result alone; a function of the unit value has the type `Unit -> T`"
                 _ -> pure ()
               bump
               pType

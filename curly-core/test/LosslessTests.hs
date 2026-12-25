@@ -126,11 +126,11 @@ sampleProgram = T.unlines
   , "                | otherwise -> 0"
   , "}"
   , "class C<a> where Show<a> { fn m(x: a): Int = 1; type F<a> }"
-  , "fn main(): IO<()> {"
+  , "fn main(): IO<Unit> {"
   , "  let xs <- pure([1, 2 .. 10])"
   , "  forM_(xs) { x =>"
   , "    when(x > -1) { print({ ...cfg, n = read<Int>(x) }.n) }"
   , "  }"
-  , "  pure(())"
+  , "  pure(Unit)"
   , "}"
   ]

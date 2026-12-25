@@ -40,7 +40,7 @@ fn number(digits: String): Either<String, Int> = match (reads(digits)) {
   _ -> Left("not a number: " ++ show(digits))
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let total = sumTo(10)?
   print(total)
   mapM_(n => putStrLn(classify(n)), [3, 30, 300])
@@ -61,7 +61,7 @@ let main: IO<()> = do {
     putStrLn("no b")
   }
   match (squares) {
-    [] -> pure(())
+    [] -> pure(Unit)
     [x, ...xs] -> {
       print(x)
       print(sum(xs))

@@ -32,9 +32,9 @@ let {isEven :: Int ->Bool;{-# COLUMN 6 #-}isEven k             = if (k == 0) the
   pure total
 };
 
-   loop :: Int ->IO ();{-# COLUMN 4 #-}loop n = do {
+   loop :: Int ->IO (  );{-# COLUMN 4 #-}loop n = do {
 let {go i = do {
-    if (i > n) then{-# COLUMN 16 #-}pure ()  else do {
+    if (i > n) then{-# COLUMN 16 #-}pure (  )  else do {
       putStr(show i  ++ " ");
       go(i + 1)
     }
@@ -52,7 +52,7 @@ let { ({-# COLUMN 7 #-}Just m ::Maybe Int) = Just(a + 1) };
 
    withValue :: forall{-# COLUMN 14 #-}a.    Int ->  (Int ->{-# COLUMN 34 #-}Int  -> IO a) ->IO a;{-# COLUMN 4 #-}withValue    x       k                              = k x (x + 1);
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
       c <-counter;
   print c;
       g <-groups 4;

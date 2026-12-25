@@ -124,7 +124,7 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
   out }))) out q } }
 ); main :: IO ();
 
-    main         = (do {
+    main           = (do {
  let {bank = Map.fromList [("ann", Account { owner = "Ann", balance = 100 })] }; curly'for
                        [("ann", 30), ("bob", 5), ("ann", 500)] (\(who, n) curly'next1 -> do { _ <-
     case  (withdraw bank  who  n) of {

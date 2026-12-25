@@ -24,7 +24,7 @@ data Other deriving Show { Other }
 
 instance Exception<Other>
 
-fn say(s: String): IO<()> = putStrLn("  " ++ s)
+fn say(s: String): IO<Unit> = putStrLn("  " ++ s)
 
 // 1: every way out of a `try` goes through its `finally` block, once: the
 // end of the block, `return`, an exception that a clause takes, one that no
@@ -46,7 +46,7 @@ fn way(n: Int): IO<String> {
   pure("reached the end")
 }
 
-let first: IO<()> = do {
+let first: IO<Unit> = do {
   for (let n <- [0 .. 4]) {
     putStrLn("way #{n}")
     let r = try(way(n))?
@@ -59,7 +59,7 @@ let first: IO<()> = do {
 
 // 2: `break` and `continue` from the block and from a clause, in loops with
 // variables.  `finally` runs in every turn, and a clause can assign.
-let second: IO<()> = do {
+let second: IO<Unit> = do {
   var done = 0
   var turns = 0
   let closed = newIORef(0)?
@@ -101,7 +101,7 @@ let second: IO<()> = do {
 
 // 3: a `try` has a value.  The value of the block is evaluated inside it,
 // to its outermost constructor: what lies deeper stays lazy.
-let third: IO<()> = do {
+let third: IO<Unit> = do {
   let a = (try { pure(div(10, 2)) } catch (e: ArithException) {
     say("caught #{e}")
     pure(0)
@@ -146,11 +146,11 @@ fn pick(n: Int): IO<String> {
   }
 }
 
-fn only(n: Int): IO<()> {
+fn only(n: Int): IO<Unit> {
   try { throwIO(Boom(n)) } catch (Boom(7)) { say("seven") }
 }
 
-let fourth: IO<()> = do {
+let fourth: IO<Unit> = do {
   for (let n <- [0 .. 4]) {
     let r = try(pick(n))?
     match (r) {
@@ -190,7 +190,7 @@ fn nested(n: Int): IO<String> {
   pure("from the end")
 }
 
-let fifth: IO<()> = do {
+let fifth: IO<Unit> = do {
   for (let n <- [0 .. 3]) {
     say(nested(n)?)
   }
@@ -255,7 +255,7 @@ fn drain(queue: IORef<[Int]>): IO<[Int]> {
 // the function `finally`; a clause does not.  A thread that is stopped
 // from outside runs both, and an exception from the `finally` block takes
 // the place of the one under way.
-let masks: IO<()> = do {
+let masks: IO<Unit> = do {
   try {
     say("block: #{getMaskingState?}")
     throwIO(Other)
@@ -266,9 +266,9 @@ let masks: IO<()> = do {
   }
 }
 
-fn worker(started: MVar<()>, notes: MVar<String>): IO<()> {
+fn worker(started: MVar<Unit>, notes: MVar<String>): IO<Unit> {
   try {
-    putMVar(started, ())
+    putMVar(started, Unit)
     threadDelay(10000000)
   } catch (e: SomeException) {
     putMVar(notes, "clause: #{e}")
@@ -278,11 +278,11 @@ fn worker(started: MVar<()>, notes: MVar<String>): IO<()> {
   }
 }
 
-let replaced: IO<()> = do {
+let replaced: IO<Unit> = do {
   try { throwIO(Other) } finally { throwIO(Boom(9)) }
 }
 
-let seventh: IO<()> = do {
+let seventh: IO<Unit> = do {
   masks
   let started = newEmptyMVar?
   let notes = newEmptyMVar?
@@ -307,7 +307,7 @@ fn attempt(n: Int): IO<Int> = try {
   pure(-1)
 }
 
-let eighth: IO<()> = do {
+let eighth: IO<Unit> = do {
   print((attempt(-5)?, attempt(0)?, attempt(7)?))
   let both = mapM(n => try { evaluate(div(10, n)) } catch (_: ArithException) { pure(0) }, [0, 5])?
   print(both)
@@ -343,7 +343,7 @@ fn guarded(n: Int, m: Maybe<Int>): IO<Int> {
   pure(-2)
 }
 
-let ninth: IO<()> = do {
+let ninth: IO<Unit> = do {
   print(guarded(5, Nothing)?)
   print(guarded(0, Nothing)?)
   print(guarded(5, Just(50))?)
@@ -352,7 +352,7 @@ let ninth: IO<()> = do {
 
 // 10: the functions `try`, `catch` and `finally` are what they were, and
 // the words are names
-let tenth: IO<()> = do {
+let tenth: IO<Unit> = do {
   let r = (try { evaluate(div(1, 0)) })?
   match (r) {
     Left(DivideByZero) -> say("try with a block alone is the function")
@@ -423,7 +423,7 @@ fn inner(n: Int): IO<Int> {
 
 // 14: a clause, and a block, whose last statement throws, with statements
 // behind the `try`: what the `try` gives is dropped, of whatever type
-fn logged(act: IO<()>): IO<()> {
+fn logged(act: IO<Unit>): IO<Unit> {
   try {
     act
   } catch (e: Boom) {
@@ -456,9 +456,9 @@ fn thrower(xs: [Int]): IO<Int> {
 // what follows the inner `try` is written inside the clause
 data Pair { Pair(Int, Int) }
 
-fn risky(n: Int): IO<()> = if (n > 0) throwIO(Boom(n)) else pure(())
+fn risky(n: Int): IO<Unit> = if (n > 0) throwIO(Boom(n)) else pure(Unit)
 
-fn deep(n: Int): IO<()> {
+fn deep(n: Int): IO<Unit> {
   try {
     risky(n)
     say("nothing thrown")
@@ -483,7 +483,7 @@ fn deep(n: Int): IO<()> {
   say("end")
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn("1")
   first
   putStrLn("2")
@@ -520,7 +520,7 @@ let main: IO<()> = do {
   logged(say("fine"))
   let r = try(logged(throwIO(Boom(7))))?
   match (r) {
-    Right(()) -> say("not thrown")
+    Right(Unit) -> say("not thrown")
     Left(Boom(k)) -> say("thrown again: #{k}")
   }
   print(thrower([1, 0, 2, 5, 1])?)

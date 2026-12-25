@@ -10,5 +10,5 @@ src/Classes.curly:39:12-39:13 error | • No instance for (Ord a) arising from a
     hint/where-constraint: a class constraint is written in a `where` clause after the type of the result: `fn whileAny(…): T where Ord<a> = …`. With constraints there already, add it to their list.
 src/Classes.curly:46:19-46:23 error | • No instance for (Applicative m) arising from a use of ‘pure’
     hint/where-constraint: a class constraint is written in a `where` clause after the type of the result: `fn pureAny(…): T where Applicative<m> = …`. With constraints there already, add it to their list.
-src/Classes.curly:47:3-47:41 error | • No instance for (Monad m) arising from a do statement
+src/Classes.curly:47:3-47:43 error | • No instance for (Monad m) arising from a do statement
     hint/where-constraint: a class constraint is written in a `where` clause after the type of the result: `fn pureAny(…): T where Monad<m> = …`. With constraints there already, add it to their list.

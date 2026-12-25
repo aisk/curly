@@ -181,6 +181,7 @@ fidelity name overloaded src = do
                , tokText t `notElem` notCopied, not ("\"\"\"" `T.isPrefixOf` tokText t), describe t `notElem` dropped]
       place t = let p = spanStart (tokSpan t) in (posLine p, posCol p)
       same t g = gtText g == T.unpack (tokText t) || gtText g == "IT" ++ T.unpack (tokText t)
+                 || (tokText t == "Unit" && gtText g == "IToparen")
                  -- under LexicalNegation `-1` is one literal that starts at the minus
                  || (gtKind g == "lit" && gtText g == '-' : T.unpack (tokText t))
       candidates t = filter (same t) (M.findWithDefault [] (fst (place t)) onLine)
@@ -258,7 +259,7 @@ main = do
               Just pos -> assertEqual msgs expected pos
         | c <- negativeCases ]
     , testCase ("options: " ++ ghc ++ " warns about a shadowed name only in a file that asks for it") $ do
-        let shadowing = "fn twice(x: Int): Int {\n  let y = x + 1\n  let f = y => y * 2\n  f(y)\n}\n\nlet main: IO<()> = print(twice(1))\n"
+        let shadowing = "fn twice(x: Int): Int {\n  let y = x + 1\n  let f = y => y * 2\n  f(y)\n}\n\nlet main: IO<Unit> = print(twice(1))\n"
             warnings src = do
               (_, code, msgs) <- compile ghc "options" "Options" src ["-fno-code", "-Wall"]
               assertEqual msgs ExitSuccess code
@@ -273,8 +274,8 @@ main = do
               [ "let (lo, hi): (Int, Bool) = (1, True)"
               , "let ((first, _), !second, (third)): ((Int, String), Bool, [Char]) = ((2, \"x\"), False, \"c\")"
               , "let (none, nothing): ([a], Maybe<b>) = ([], Nothing)"
-              , "let main: IO<()> = print((lo, hi, first, second, third, length(none ++ [lo]), nothing == Just(lo)))" ]
-            untyped = "let (lo, hi) = (length(\"ab\"), True)\n\nlet main: IO<()> = print((lo, hi))\n"
+              , "let main: IO<Unit> = print((lo, hi, first, second, third, length(none ++ [lo]), nothing == Just(lo)))" ]
+            untyped = "let (lo, hi) = (length(\"ab\"), True)\n\nlet main: IO<Unit> = print((lo, hi))\n"
             warnings src = do
               (_, code, msgs) <- compile ghc "signatures" "Signatures" src ["-fno-code", "-Wall"]
               assertEqual msgs ExitSuccess code

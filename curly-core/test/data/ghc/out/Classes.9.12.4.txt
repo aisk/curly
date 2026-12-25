@@ -208,7 +208,7 @@ src/Classes.curly:46:19: error: [GHC-39999]
                    do if (c) then do ... else pure ()
                       pure ())
    |
-46 |   if (c) { return pure(()) }
+46 |   if (c) { return pure(Unit) }
    |                   ^^^^
 
 src/Classes.curly:47:3: error: [GHC-39999]
@@ -228,6 +228,6 @@ src/Classes.curly:47:3: error: [GHC-39999]
             do if (c) then do ... else pure ()
                pure ()
    |
-47 |   if (c) { pure(()) }
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+47 |   if (c) { pure(Unit) }
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

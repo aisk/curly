@@ -213,7 +213,7 @@ sourceMaps =
               place = T.unpack (tokText t) ++ " at " ++ show (posLine s, posCol s)
               text = T.take (T.length (tokText t) + 2) (T.drop (front - 1) (" " <> plainText sm))
           assertBool (place ++ ": the generated text has " ++ show text)
-                     (tokText t == T.take (T.length (tokText t)) (T.drop front (plainText sm)))
+                     ((if tokText t == "Unit" then "(  )" else tokText t) == T.take (T.length (tokText t)) (T.drop front (plainText sm)))
           -- the names of an export list have no place in the translation: they stand for the definition
           unless (posLine s `elem` [n | (n, l) <- zip [1 ..] (T.lines source), "export {" `T.isPrefixOf` l]) $ (place, rangeToSource sm (offsetToLsp Utf32 index front, offsetToLsp Utf32 index behind))
             @?= (place, ((posLine s - 1, posCol s), (posLine e - 1, posCol e)))
@@ -296,7 +296,7 @@ sourceMaps =
       , "    })?"
       , "    n = n + length(text)"
       , "  }"
-      , "  try { finish(n) } catch (Failed(why)) { report(why) } catch (_: Other) { pure(()) }"
+      , "  try { finish(n) } catch (Failed(why)) { report(why) } catch (_: Other) { pure(Unit) }"
       , "  pure(n)"
       , "}"
       ]
@@ -523,7 +523,7 @@ diagnostics :: [TestTree]
 diagnostics =
   [ testCase "published under the curly URI, together with curly's own, columns converted" $ do
       -- a lint warning of curly's, and a smiley in front of the place GHC complains about
-      let text = aText <> "\nlet noisy: IO<()> = do {\n  let line = getLine; g(x => { return x })\n  putStrLn(\"😀\" ++ line)\n}\n"
+      let text = aText <> "\nlet noisy: IO<Unit> = do {\n  let line = getLine; g(x => { return x })\n  putStrLn(\"😀\" ++ line)\n}\n"
       (driver, generation, _) <- ready (hlsOn []) modules text
       (out, _) <- server driver generation (publishFor aGen
         [diagnostic (generated text (10, 18)) (generated text (10, 22)) "• Couldn't match type: IO String\n                 with: [Char]\n  Expected: String\n    Actual: IO String\n• In the second argument of ‘(++)’, namely ‘line’"])
@@ -595,7 +595,7 @@ diagnostics =
       (outB, _) <- server driver generation (publishFor bGen [])
       fmap (map fifth) (shown bUri outB) @?= Just ["curly"]
   , testCase "with raw messages the text is GHC's" $ do
-      let text = aText <> "\nlet noisy: IO<()> = do {\n  let line = getLine\n  putStrLn(line)\n}\n"
+      let text = aText <> "\nlet noisy: IO<Unit> = do {\n  let line = getLine\n  putStrLn(line)\n}\n"
       driver <- newDriver
       _ <- client driver (initializeHls (JObject [("curly", JObject
         [("hls", JObject [("enable", JBool True)]), ("build", JObject [("rawMessages", JBool True)])])]))
@@ -880,7 +880,7 @@ typing =
           states :: [(String, Text, Int, Text, Text -> Bool, Bool)]
           states =
             [ ("an open call bracket", typed ["fn thrice(n: Int): Int = twice(hel"], 7, "hel", value, True)
-            , ("an open block", typed ["fn thrice(n: Int): IO<()> {", "  forM_(items) { x =>", "    putS"], 9, "putS", value, True)
+            , ("an open block", typed ["fn thrice(n: Int): IO<Unit> {", "  forM_(items) { x =>", "    putS"], 9, "putS", value, True)
             , ("an incomplete let", typed ["fn thrice(n: Int): Int {", "  let m = "], 8, "", value, True)
             , ("behind a qualifier", typed ["fn thrice(n: Int): Int {", "  let m = M."], 8, "M.", value, True)
             , ("behind the dot of a record", typed ["fn thrice(n: Int): Int = twice(n.fie"], 7, "fie", value, False)

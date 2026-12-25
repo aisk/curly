@@ -87,7 +87,7 @@ import Data.Char ( isDigit); untilZero :: [Int] -> [Int];
    caught    act         shown                           =
   catch(fmap shown  act)(\(e::ErrorCall) -> pure("error: " ++ show e)); main :: IO ();
 
-    main         = do {
+    main           = do {
   putStrLn("1: " ++ show(untilZero [3, -1, 4, 0, 5]));
   putStrLn("2: " ++ show (positives [1, -2, 3, 0, 100] , positives [] ));
   putStrLn("3: " ++ show(numbers ["12ab", "x-y", "", "34"]));

@@ -56,4 +56,4 @@ type S = Int
 @noinline
 export let h: S = 1
 
-let main: IO<()> = print(f(meth((1 : Int)), True) + h)
+let main: IO<Unit> = print(f(meth((1 : Int)), True) + h)

@@ -283,9 +283,8 @@ KModule
           TkReservedOp ".."
           TkCloseBracket "]"
         TkComma ","
-        KEUnit
-          TkOpenParen "("
-          TkCloseParen ")"
+        KECon
+          TkConId "Unit"
         TkComma ","
         KETuple
           TkOpenParen "("
@@ -1063,12 +1062,10 @@ KModule
       TkCloseParen ")"
     KTypeAnn
       TkReservedOp ":"
-      KTUnit
-        TkOpenParen "("
-        TkCloseParen ")"
+      KTCon
+        TkConId "Unit"
     KEqRhs
       TkReservedOp "="
-      KEUnit
-        TkOpenParen "("
-        TkCloseParen ")"
+      KECon
+        TkConId "Unit"
   TkEOF

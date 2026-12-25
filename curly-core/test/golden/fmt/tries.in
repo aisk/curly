@@ -1,7 +1,7 @@
 import Control.Exception { IOException, SomeException, throwIO }
 
 // the blanks of a clause
-fn a(path: FilePath): IO<()> {
+fn a(path: FilePath): IO<Unit> {
   try{
       putStr(readFile(path)?)
   }catch(e:IOException){
@@ -29,7 +29,7 @@ fn d(path: FilePath, other: FilePath): IO<Int> {
 }
 
 // comments stay where they are
-fn e(path: FilePath): IO<()> {
+fn e(path: FilePath): IO<Unit> {
   try { // the block
     putStr(readFile(path)?)
   } /* between */ catch (e: IOException) { // the clause
@@ -41,13 +41,13 @@ fn e(path: FilePath): IO<()> {
 }
 
 // as an argument, in parentheses, with a mark
-fn f(path: FilePath): IO<()> {
+fn f(path: FilePath): IO<Unit> {
   print(length(( try { readFile(path) } catch (_: IOException) { pure("") } )?))
   mapM_(putStrLn, [ (try { readFile(path) } finally { putStrLn("read") })? ])
 }
 
 // the functions of these names
-fn g(path: FilePath): IO<()> {
+fn g(path: FilePath): IO<Unit> {
   let r = (try  { readFile(path) })?
   catch( print(r) )  { (e : SomeException) => throwIO(e) }
   finally( print(1) )  { print(2) }

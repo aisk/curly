@@ -1040,9 +1040,8 @@ KModule
           TkConId "Eval"
         KTypeArgs
           TkTightLt "<"
-          KTUnit
-            TkOpenParen "("
-            TkCloseParen ")"
+          KTCon
+            TkConId "Unit"
           TkCloseAngle ">"
     KEqRhs
       TkReservedOp "="
@@ -1062,9 +1061,8 @@ KModule
                 TkOpenParen "("
                 KETuple
                   TkOpenParen "("
-                  KEUnit
-                    TkOpenParen "("
-                    TkCloseParen ")"
+                  KECon
+                    TkConId "Unit"
                   TkComma ","
                   KERecordUpdate
                     TkOpenBrace "{"
@@ -1204,9 +1202,8 @@ KModule
                 TkOpenParen "("
                 KETuple
                   TkOpenParen "("
-                  KEUnit
-                    TkOpenParen "("
-                    TkCloseParen ")"
+                  KECon
+                    TkConId "Unit"
                   TkComma ","
                   KERecordUpdate
                     TkOpenBrace "{"
@@ -2379,9 +2376,8 @@ KModule
           TkConId "IO"
         KTypeArgs
           TkTightLt "<"
-          KTUnit
-            TkOpenParen "("
-            TkCloseParen ")"
+          KTCon
+            TkConId "Unit"
           TkCloseAngle ">"
     KEqRhs
       TkReservedOp "="

@@ -34,9 +34,9 @@ fn lam(xs: [Int]): IO<Int> {
   pure(0)
 }
 
-fn ok(xs: [Int]): IO<()> {
+fn ok(xs: [Int]): IO<Unit> {
   forM_(xs) { x =>
-    if (x > 3) { return pure(()) }
+    if (x > 3) { return pure(Unit) }
     print(x)
   }
 }
@@ -49,6 +49,6 @@ fn ok2(xs: [Int]): IO<[Int]> {
   }
 }
 
-fn plainIf(xs: [Int]): IO<()> {
+fn plainIf(xs: [Int]): IO<Unit> {
   forM_(xs) { x => if (x > 3) { x } }
 }

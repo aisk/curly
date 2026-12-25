@@ -25,7 +25,7 @@ let banner: String = [text|== a banner // not a comment,
 
 fn size(s: String): [named|Int|] = length(s) + answer
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print((seven, Green))
   print(cube(3))
   print(names)

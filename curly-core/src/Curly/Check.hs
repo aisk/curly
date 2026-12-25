@@ -159,6 +159,8 @@ checkOutput opts source output = concat
     codeOut = filter (not . inQuasi) code
     at = M.fromListWith (++) [((hsLine t, hsCol t), [t]) | t <- code]
     byLine = M.fromListWith S.union [(hsLine t, S.singleton (hsText t)) | t <- code]
+    -- the lines with a `()`, which is what `Unit` is
+    units = S.fromList [hsLine o | (o, c) <- zip code (drop 1 code), special "(" o, special ")" c]
     indexOf = M.fromList (zip (map hsOffset codeOut) [0 :: Int ..])
     codeVec = M.fromList (zip [0 :: Int ..] codeOut)
     before t k = do
@@ -197,6 +199,7 @@ checkOutput opts source output = concat
     tokenPositions = concatMap one (if full then fTokens f else [])
       where
         one t
+          | isUnitName t && S.member l units = []
           | any (`S.member` M.findWithDefault S.empty l byLine) texts = []
           | otherwise = [Violation "E1/token-line" 0 (describe <> " is not on its source line")]
           where

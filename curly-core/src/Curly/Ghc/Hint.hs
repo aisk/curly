@@ -996,7 +996,7 @@ ifWithoutElse s
       , what
       , " A value for both cases needs an `else`, `if (c) a else b`; `return e` leaves the function with a value; "
       , "the result of an action is dropped with `let _ = action?`." ]
-    -- GHC is at the `else pure(())` that the translation added: behind
+    -- GHC is at the `else pure(Unit)` that the translation added: behind
     -- the tokens of the line
     -- an `if` with a `return` in a trailing block has a hint of its own
     added = addedElse s && (any bare (sitePath s) || not (null (bareIfsEndingAt s))) && isNothing (trailingReturn s)
@@ -1020,7 +1020,7 @@ ifWithoutElse s
 bareIf :: Node -> Bool
 bareIf n = nodeKind n == KEIf && not (any (tokIsKw "else") (childTokens n))
 
--- | GHC is at the @else pure(())@ that the translation gives an @if@
+-- | GHC is at the @else pure(Unit)@ that the translation gives an @if@
 -- without @else@: behind the tokens of the line, where the source has
 -- nothing.
 addedElse :: Site -> Bool
@@ -1059,7 +1059,7 @@ trailingReturn s = do
         _ -> "the lambda it is in"
   pure (T.concat
     [ "`return` ends the function it stands in, and a block after a call is a function of its own, as a lambda is: this `return` ends "
-    , block, ", and ", goesOn, ". The `if` around it has no `else`, so it is `if (c) … else pure(())` there. "
+    , block, ", and ", goesOn, ". The `if` around it has no `else`, so it is `if (c) … else pure(Unit)` there. "
     , toLeave
     , case loop boundary outside of
         Just (pat, collection) -> " from a loop write the loop with `for`, whose body belongs to the function: `for (let " <> pat <> " <- " <> collection <> ") { … }`."

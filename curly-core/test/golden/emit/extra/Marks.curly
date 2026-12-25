@@ -46,7 +46,7 @@ fn parse(s: String): IO<Int> = pure(length(words(s)))
 
 fn load(path: String): IO<Config> = pure(Config { log = path ++ ".log", level = 2 })
 
-fn first(input: IORef<[String]>, files: Files): IO<()> {
+fn first(input: IORef<[String]>, files: Files): IO<Unit> {
   print(parse(readLine(input)?)?)
   let n = length(readLine(input)?) + 1
   // curly-ignore: bind-mark-let
@@ -105,7 +105,7 @@ fn sizes(files: Files, paths: [String]): IO<[Int]> {
 // call of a result.
 fn minus(a: Int, b: Int): Int = a - b
 
-let order: IO<()> = do {
+let order: IO<Unit> = do {
   let n = say("a", 1)? + say("b", say("c", 2)? * 10)? + say("d", 3)?
   print((n : Int))
   print(say("x", 5)? |> minus(say("y", 1)?))
@@ -129,7 +129,7 @@ fn classify(n: Int): IO<String> {
   else { pure("positive") }
 }
 
-fn branches(queue: IORef<[Int]>, c: Bool): IO<()> {
+fn branches(queue: IORef<[Int]>, c: Bool): IO<Unit> {
   if (c) print(say("then", (1 : Int))?) else print(say("else", (2 : Int))?)
   if (let Just(n) = pop(queue)?, n > 1) { print(n * 100) } else { putStrLn("small or none") }
 }
@@ -167,7 +167,7 @@ fn visible(files: Files, dirs: [[String]]): IO<[String]> {
 
 // 9: a lambda is a scope of its own, with an expression or a block; so are
 // the block of a call and the alternatives of a `match` without a value
-let lambdas: IO<()> = do {
+let lambdas: IO<Unit> = do {
   let double = (x: Int) => pure(say("double", x)? * 2)
   let twice = (x: Int) => {
     let y = double(x)? + 1
@@ -184,7 +184,7 @@ let lambdas: IO<()> = do {
 
 // 10: the alternatives of a `match` that is a statement, and of one that
 // is the body of a function
-fn describe(input: IORef<[String]>): IO<()> {
+fn describe(input: IORef<[String]>): IO<Unit> {
   match (readLine(input)?) {
     "" -> putStrLn("nothing")
     "twice" -> putStrLn(readLine(input)? ++ readLine(input)?)
@@ -247,7 +247,7 @@ fn (??)<a>(m: Maybe<a>, d: a): a = fromMaybe(d, m)
 infixl 9 ?.
 fn (?.)<a, b>(m: Maybe<a>, f: a -> b): Maybe<b> = fmap(f, m)
 
-fn operators(queue: IORef<[Int]>): IO<()> {
+fn operators(queue: IORef<[Int]>): IO<Unit> {
   print(pop(queue)? ?? 0)
   print(pop(queue)? ?? 0)
   let cfg = Just(Config { log = "l", level = 3 })
@@ -259,7 +259,7 @@ fn operators(queue: IORef<[Int]>): IO<()> {
 // result; with a variable it is the bind, also with a type or a bang.
 fn divide(a: Int, b: Int): IO<(Int, Int)> = pure(divMod(a, b))
 
-let parts: IO<()> = do {
+let parts: IO<Unit> = do {
   let (q, r) = divide(17, 5)?
   // curly-ignore: bind-mark-let
   let whole: Int = say("whole", q * 5 + r)?
@@ -268,7 +268,7 @@ let parts: IO<()> = do {
   print((q, r, whole, strict))
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let files = Map.fromList([("app.log", "one\ntwo\n"), ("b.txt", "x\ny\nz\n"), ("c.txt", "")])
   putStrLn("1")
   let input = newIORef(["two words", "four", "left over"])?

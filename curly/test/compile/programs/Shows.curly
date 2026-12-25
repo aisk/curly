@@ -28,7 +28,7 @@ fn values(o: Order): [String] = [
   "#{Red} #{[Red, Green]} #{Just(Green)}",
   "#{Just(o.item)} #{(o.item, o.count)} #{words("a b")}",
   "#{Celsius(21.55)} #{Map.fromList([(1, "one")])}",
-  "#{-3} #{negate(3)} #{True && False} #{()}",
+  "#{-3} #{negate(3)} #{True && False} #{Unit}",
 ]
 
 // 3: a type that the place does not give is written, or is the default
@@ -66,7 +66,7 @@ fn next(counter: IORef<Int>): IO<Int> {
   readIORef(counter)
 }
 
-fn counted(counter: IORef<Int>): IO<()> {
+fn counted(counter: IORef<Int>): IO<Unit> {
   putStrLn("first #{next(counter)?}, then #{next(counter)? * 10}")
   putStrLn("now #{readIORef(counter)?}")
 }
@@ -83,7 +83,7 @@ fn grade(n: Int): String = match (n) {
   _ -> "other"
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn("1")
   putStrLn(line("Ada", 36))
   putStrLn(sizes([3, 1, 2]))

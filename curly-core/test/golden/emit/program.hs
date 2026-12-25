@@ -88,12 +88,12 @@ instance Pretty EvalError;
 
    showAll :: forall{-# COLUMN 12 #-}a.                        Pretty a =>{-# COLUMN 19 #-}[a] ->String;{-# COLUMN 4 #-}showAll    xs                               = prettyList xs;
 
-    tick ::{-# COLUMN 11 #-}Eval ();{-# COLUMN 5 #-}tick           = Eval (\{-# COLUMN 27 #-}s -> Right ((),      s {steps = s.steps + 1 }));
+    tick ::{-# COLUMN 11 #-}Eval (  );{-# COLUMN 5 #-}tick             = Eval (\{-# COLUMN 29 #-}s -> Right ((  ),      s {steps = s.steps + 1 }));
 
    throwE :: forall{-# COLUMN 11 #-}a.    EvalError ->Eval a;{-# COLUMN 4 #-}throwE    e                      = Eval (\{-# COLUMN 44 #-}_ -> Left e);
 
    withDepth :: forall{-# COLUMN 14 #-}a.    Int ->  Eval a -> Eval a;{-# COLUMN 4 #-}withDepth    d       m = do {
-  Eval (\{-# COLUMN 8 #-}s -> Right ((),      s {maxDepth = max d  s.maxDepth } ));
+  Eval (\{-# COLUMN 8 #-}s -> Right ((  ),      s {maxDepth = max d  s.maxDepth } ));
   m
 };
 
@@ -156,7 +156,7 @@ instance Pretty EvalError;
     )
   };
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   forM_ examples(\e -> putStrLn(report e));
  let {results = map (\{-# COLUMN 21 #-}e -> runExpr M.empty  e)  examples;
       total = sum [s.steps |     Right (_, s)  <- results] };

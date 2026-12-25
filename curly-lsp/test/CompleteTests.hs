@@ -40,7 +40,7 @@ locals = named Local . at
 
 -- | A function body with the cursor in it.
 inMain :: [Text] -> Text
-inMain body = T.unlines (["module M", "", "let main: IO<()> = do {", "  let counts = load"] ++ body)
+inMain body = T.unlines (["module M", "", "let main: IO<Unit> = do {", "  let counts = load"] ++ body)
 
 siteTests :: [TestTree]
 siteTests =
@@ -200,7 +200,7 @@ scopeTests =
       locals "module M\n\nfn describe(c: Count): Text = match (c.times) {\n  0 -> T.pack(\"none\")\n  many -> tshow(ma¦" @?= ["many", "c"]
   , testCase "loop variables" $ do
       let loop body = T.unlines
-            ["module M", "fn f(entries: [(Text, Maybe<Int>)]): IO<()> {", body, "  }", "}"]
+            ["module M", "fn f(entries: [(Text, Maybe<Int>)]): IO<Unit> {", body, "  }", "}"]
       locals (loop "  for (let (name, value) <- entries, let Just(n) = value, n > 0) {\n    print(¦") @?= ["name", "value", "n", "entries"]
       -- a qualifier sees the ones in front of it
       locals (loop "  for (let (name, value) <- entries, let Just(n) = val¦) {") @?= ["name", "value", "entries"]
@@ -263,10 +263,10 @@ globalTests =
       named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] = for (let s <- ss) {", "  ¦", "}"])) @?= keywords ++ ["yield"]
       named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] {", "  let out = for (let s <- ss) { if (True) { ¦ } }", "  out", "}"]))
         @?= keywords ++ ["yield"]
-      named Keyword (at (shapes ["fn sizes(ss: [Shape]): IO<()> {", "  for (let s <- ss) {", "    ¦", "  }", "}"])) @?= keywords
+      named Keyword (at (shapes ["fn sizes(ss: [Shape]): IO<Unit> {", "  for (let s <- ss) {", "    ¦", "  }", "}"])) @?= keywords
   , testCase "`catch` and `finally` behind the `}` of a `try`, on its line" $ do
       let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
-          load rest = at (shapes (["fn load(p: FilePath): IO<()> {"] ++ rest ++ ["}"]))
+          load rest = at (shapes (["fn load(p: FilePath): IO<Unit> {"] ++ rest ++ ["}"]))
       named Keyword (load ["  try { print(p) } ¦"]) @?= keywords ++ ["catch", "finally"]
       named Keyword (load ["  try {", "    print(p)", "  } ca¦"]) @?= keywords ++ ["catch", "finally"]
       named Keyword (load ["  try { print(p) } catch (e: IOException) { print(e) } ¦"]) @?= keywords ++ ["catch", "finally"]
@@ -276,7 +276,7 @@ globalTests =
       named Keyword (load ["  try { print(p) } finally { print(1) } ¦"]) @?= keywords
       named Keyword (load ["  if (null(p)) { print(p) } ¦"]) @?= keywords
   , testCase "the exception of a `catch` clause is a name in its block" $ do
-      let load rest = at (shapes (["fn load(p: FilePath): IO<()> {"] ++ rest ++ ["}"]))
+      let load rest = at (shapes (["fn load(p: FilePath): IO<Unit> {"] ++ rest ++ ["}"]))
       named Local (load ["  try { print(p) } catch (err: IOException) { print(¦) }"]) @?= ["err", "p"]
       named Local (load ["  try { print(p) } catch (Failed(why)) { print(¦) } finally { print(0) }"]) @?= ["why", "p"]
       named Local (load ["  try { print(p) } catch (err: IOException) { print(err) } finally { print(¦) }"]) @?= ["p"]

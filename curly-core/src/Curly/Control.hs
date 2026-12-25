@@ -442,7 +442,7 @@ formChecks :: Node -> [Diagnostic]
 formChecks root0 = go Nothing root0
   where
     go parent n = here parent n ++ concatMap (go (Just n)) (childNodes n)
-    here parent n = case nodeKind n of
+    here parent n = unitName n ++ case nodeKind n of
       KDFn | (ps : _) <- [c | c <- childNodes n, nodeKind c == KParamList, null (childNodes c)] ->
         at ps "syntax/no-parameters"
           ("a function has at least one parameter, and a value without one is defined with `let`: `" <> definition n <> "`")
@@ -450,18 +450,38 @@ formChecks root0 = go Nothing root0
         at ps "syntax/no-parameters"
           ("a lambda has at least one parameter: "
             <> (if nodeKind e == KEBlock then "a block that is a value is `do { … }`" else "without one it is the expression behind the `=>`")
-            <> ", and nothing runs before it is used; a function of the unit value is `(()) => …`")
+            <> ", and nothing runs before it is used; a function of the unit value is `(Unit) => …`")
       KECall | [f, as] <- childNodes n, nodeKind as == KArgList, null (childNodes as) ->
         at as "syntax/empty-arguments" $ case short f of
-          "pure" -> "`pure` needs the value: the action that does nothing is `pure(())`"
+          "pure" -> "`pure` needs the value: the action that does nothing is `pure(Unit)`"
           name -> "a call has at least one argument: `" <> name <> "` alone is the value or the action, `" <> name
-            <> "?` is the result of the action, and the unit value is passed as `" <> name <> "(())`"
+            <> "?` is the result of the action, and the unit value is passed as `" <> name <> "(Unit)`"
       KSBind | Nothing <- bindMark n, Just e <- rightSide n, nodeKind e /= KECollect || loopRunsActions e, (a : _) <- [t | t <- childTokens n, tokText t == "<-"] ->
         [mkError "syntax/bind-arrow" (tokSpan a)
           ("the result of an action is taken with `=` and a `?` behind the action: `let " <> maybe "x" short (listToMaybe (childNodes n)) <> " = " <> marked e <> "`")]
       KEBlock | not (isDoBlock n), Just p <- parent, not (braced p n), nodeSpan n `notElem` map nodeSpan equalsBlocks ->
         atStart n "syntax/block-value" "a block that is a value starts with `do`: `do { … }`"
+      k | k `elem` [KEUnit, KPUnit, KTUnit], not (ownMessage parent n) ->
+        at n "syntax/unit" "the unit type and its one value are written `Unit`, Haskell's `()`"
+      k | k `elem` [KECall, KERecordCon, KPConApp, KPRecord, KTApp], (c : _) <- childNodes n, isUnit c ->
+        at n "syntax/unit-argument" "`Unit` stands alone: the unit type has no parameters, and its value has no fields"
       _ -> []
+    -- `() -> T` and `yield ()` have errors of their own, and `'()` is the value in a type
+    ownMessage parent n = case parent of
+      Just p -> nodeKind p `elem` [KTPromoted, KSYield] || nodeKind p == KTFun && (nodeSpan <$> listToMaybe (childNodes p)) == Just (nodeSpan n)
+      Nothing -> False
+    -- `Unit` cannot be defined, imported or exported
+    unitName n =
+      [ mkError "syntax/unit-name" (tokSpan t) (if imported then reserved <> "a `Unit` of another module is written with backticks, `` `Unit` ``, or with its module, `M.Unit`"
+                                                else reserved <> "choose another name")
+      | t <- declared, isUnitName t ]
+      where
+        reserved = "`Unit` is the unit type and its value, Haskell's `()`: "
+        imported = nodeKind n `elem` [KEntity, KSubList]
+        declared
+          | nodeKind n `elem` [KDData, KDNewtype, KDTypeAlias, KDTypeFamily, KDClass] = [t | Just t <- [declName n]]
+          | nodeKind n == KConstr || imported = concat [childTokens k | k <- childNodes n, nodeKind k == KName]
+          | otherwise = []
     -- `fn f(x) = { … }` has an error of its own
     equalsBlocks = [b | f <- universe root0, nodeKind f == KDFn, r <- childNodes f, nodeKind r == KEqRhs, b <- childNodes r, nodeKind b == KEBlock]
     -- the places where the grammar has a block in braces
@@ -504,7 +524,7 @@ definedNames root = S.fromList (concatMap names (universe root))
 plainResult :: S.Set Text -> Node -> Maybe Text
 plainResult defined f = case [t | a <- childNodes f, nodeKind a == KTypeAnn, t0 <- childNodes a, Just t <- [resultOf t0]] of
   [t] | not (S.member "Prelude" defined) -> case (nodeKind t, nodeTokens t) of
-    (KTUnit, _) -> Just "()"
+    _ | isUnit t -> Just "Unit"
     (KTCon, [c]) | tokKind c == TkConId, tokText c `elem` plain, not (S.member (tokText c) defined) -> Just (tokText c)
     _ -> Nothing
   _ -> Nothing
@@ -744,7 +764,7 @@ block :: Ctx -> Need -> Node -> [Diagnostic]
 block cx need b = case blockStatements b of
   [] | need /= Nothing_ ->
     [ mkError "syntax/block-must-end-with-expression" (tokSpan t)
-        "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (an action that does nothing is `pure(())`)"
+        "a block cannot be empty: the last statement of a block must be an expression, which is the block's value (an action that does nothing is `pure(Unit)`)"
     | t <- take 1 (reverse (childTokens b)) ]
   ss -> noValue need b ++ statements cx need ss
 
@@ -752,7 +772,7 @@ block cx need b = case blockStatements b of
 noValue :: Need -> Node -> [Diagnostic]
 noValue need b =
   [ mkError "syntax/block-must-end-with-expression" (tokSpan t)
-      "the last statement of a block must be an expression, which is the block's value: after `let _ = …?` that is `pure(())`, the action that does nothing"
+      "the last statement of a block must be an expression, which is the block's value: after `let _ = …?` that is `pure(Unit)`, the action that does nothing"
   | need /= Nothing_, endsWithDrop (blockStatements b), t <- take 1 (reverse (childTokens b)) ]
 
 -- A `try`.  One that is a part of the statements around it (@open@) can
@@ -885,7 +905,7 @@ statement cx0 need s = case nodeKind s of
       Value True -> "the `?` behind the parentheses takes the result of the branch already: remove this one") s
     ++ concatMap (expression cx) (childNodes s)
   KEReturn -> [ d | Nothing <- [cxReturn cx], null (childNodes s), Just _ <- [cxPure cx]
-                  , d <- at s "syntax/return-value" "`return` without a value gives `pure(())`, and the result of this function is no action: write the result, `return e`" ]
+                  , d <- at s "syntax/return-value" "`return` without a value gives `pure(Unit)`, and the result of this function is no action: write the result, `return e`" ]
     ++ [d | Just why <- [cxReturn cx], d <- at s (if why == "`return` " <> leavesFinally then "syntax/finally-leaves" else "syntax/misplaced-return") why]
     ++ concatMap (wholeMark "the result of the function is the action itself, and `return e?` would run it and then give its result back as the action: write `return e`") (childNodes s)
     ++ below

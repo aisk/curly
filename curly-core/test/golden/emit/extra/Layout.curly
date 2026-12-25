@@ -55,7 +55,7 @@ data Wide deriving Show { A(
   Int), B
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(tabbed(1)); putStrLn(emoji)
   print(αβ(1))
   print(longHead('x', [True, False, True], 10))

@@ -31,9 +31,9 @@ fn groups(n: Int): IO<Int> {
   pure(total)
 }
 
-fn loop(n: Int): IO<()> {
+fn loop(n: Int): IO<Unit> {
   fn go(i) {
-    if (i > n) pure(()) else {
+    if (i > n) pure(Unit) else {
       putStr(show(i) ++ " ")
       go(i + 1)
     }
@@ -51,7 +51,7 @@ let binds: IO<Int> = do {
 
 fn withValue<a>(x: Int, k: (Int, Int) -> IO<a>): IO<a> = k(x, x + 1)
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let c = counter?
   print(c)
   let g = groups(4)?

@@ -1,8 +1,8 @@
 module IfStmt
 
-export fn valueBranch(x: Int): IO<()> {
+export fn valueBranch(x: Int): IO<Unit> {
   if (x > 0) { 5 }
-  pure(())
+  pure(Unit)
 }
 
 export fn pureBranch(x: Int): Int {
@@ -10,19 +10,19 @@ export fn pureBranch(x: Int): Int {
   x + 1
 }
 
-export fn wrongCond(x: Int): IO<()> {
+export fn wrongCond(x: Int): IO<Unit> {
   if (x) { putStrLn("positive") }
-  pure(())
+  pure(Unit)
 }
 
-export fn wrongAction(x: Int): IO<()> {
+export fn wrongAction(x: Int): IO<Unit> {
   if (x > 0) { getLine }
   putStrLn("done")
 }
 
-export fn withGuard(m: Maybe<Int>): IO<()> {
+export fn withGuard(m: Maybe<Int>): IO<Unit> {
   if (let Just(n) = m, n) { print(n) }
-  pure(())
+  pure(Unit)
 }
 
 export fn elseValue(m: Maybe<Int>): String =
@@ -33,7 +33,7 @@ export fn last(x: Int): IO<Int> {
   x
 }
 
-export fn statement(x: Int): IO<()> {
+export fn statement(x: Int): IO<Unit> {
   x + 1
   print(x)
 }

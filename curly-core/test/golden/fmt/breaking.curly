@@ -1,6 +1,6 @@
 fn compute(alpha: Int, beta: Int, gamma: Int): Int =
   alpha * beta + gamma * alpha - beta * gamma + alpha * alpha + beta * beta + gamma
-let caller: IO<()> = traverse_(
+let caller: IO<Unit> = traverse_(
   print,
   zipWith3(
     compute,
@@ -58,7 +58,7 @@ fn long(x) {
     putStrLn(message)
     putStrLn(reverse(message))
     putStrLn(map(toUpper, message))
-    pure(())
+    pure(Unit)
   }
   pure("a string literal that is far too long to fit, but strings are never broken: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 }

@@ -52,7 +52,7 @@ let { (Just m::Maybe Int) = Just(a + 1) };
 
    withValue    x       k                              = k x (x + 1); main :: IO ();
 
-    main         = do {
+    main           = do {
       c <-counter;
   print c;
       g <-groups 4;

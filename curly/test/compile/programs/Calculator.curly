@@ -100,11 +100,11 @@ let peek: Parser<Maybe<Token>> = Parser(ts => match (ts) {
   [t, ..._] -> Right((Just(t), ts))
 })
 
-let advance: Parser<()> = Parser(ts => Right(((), drop(1, ts))))
+let advance: Parser<Unit> = Parser(ts => Right((Unit, drop(1, ts))))
 
 fn failP<a>(msg: String): Parser<a> = Parser(_ => Left(msg))
 
-fn expect(t: Token): Parser<()> {
+fn expect(t: Token): Parser<Unit> {
   let got = peek?
   if (got == Just(t)) advance else failP("expected ${show(t)}, got ${show(got)}")
 }
@@ -238,7 +238,7 @@ fn runLine(env: Env, line: String): (Env, String) {
   }
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let inputs = [
     "1 + 2 * 3",
     "(1 + 2) * 3",

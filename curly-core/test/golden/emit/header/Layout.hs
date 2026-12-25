@@ -56,7 +56,7 @@ data Wide =               A
   Int | B deriving stock (Show); main :: IO ();
 
 
-    main         = do {
+    main           = do {
   print(tabbed 1);  putStrLn emoji;
   print(αβ 1);
   print(longHead 'x'  [True, False, True]  10);

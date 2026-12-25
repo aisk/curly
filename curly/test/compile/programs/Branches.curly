@@ -52,7 +52,7 @@ fn same(c: Bool, n: Int): Int {
 }
 
 // in an action
-fn report(op: Op): IO<()> {
+fn report(op: Op): IO<Unit> {
   match (op) {
     Add(k) -> { putStrLn("add " ++ show(k)) }
     Skip -> { }
@@ -146,7 +146,7 @@ instance Describe<Op> {
   fn name(x) = if (isSkip(x)) { return "skip" } else { show(x) }
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(map(op => apply(op, 5), [Add(2), Skip, Reset, Double]))
   print(map(clamp(0, 10), [-5, 5, 13, 50]))
   print(total([Add(3), Skip, Add(-7), Reset, Skip, Double, Add(4)]))

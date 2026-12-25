@@ -8,7 +8,7 @@ import WordFreq.Count
 let sample: Text =
   "the quick brown fox jumps over the lazy dog; the dog sleeps, the fox runs"
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let counts = countWords(sample)
   forM_(top(3, counts)) { c =>
     TIO.putStrLn(c.word <> ": " <> tshow(c.times))

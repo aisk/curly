@@ -22,6 +22,6 @@ fn report(t: Token): String = """
     #{t}
   """
 
-fn size(path: String): IO<()> {
+fn size(path: String): IO<Unit> {
   putStrLn("size #{readFile(path)}")
 }

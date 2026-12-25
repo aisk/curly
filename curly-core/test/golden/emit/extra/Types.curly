@@ -22,7 +22,7 @@ data HList<ts: [Type]> {
 }
 infixr 5 :&
 type family All<c: Type -> Constraint, ts: [Type]>: Constraint {
-  All<c, '[]> = ()
+  All<c, '[]> = Unit
   All<c, '[t, ...ts]> = (c<t>, All<c, ts>)
 }
 fn showH<ts: [Type]>(h: HList<ts>): [String] where All<Show, ts> = match (h) {
@@ -80,7 +80,7 @@ let proxies: (Proxy<'(Int, Bool)>, Proxy<"sym">, Proxy<3>, Proxy<'[Int]>) = (
   Proxy
 )
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print((toList'(Cons('a', Cons('b', Nil))), headV(Cons((1 : Int), Nil))))
   print(showH((1 : Int) :& True :& "x" :& HNil))
   putStrLn(concatMap(showSome, [Some((1 : Int)), Some('c')]))

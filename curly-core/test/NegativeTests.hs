@@ -194,7 +194,7 @@ cases =
   , only "syntax/interpolation-format" 1 15 "let s = \"a ${x:5.2f}\"\n"
   , only "syntax/interpolation-format" 1 16 "let s = \"a #{x : Int} ${y}\"\n"
   , only "syntax/interpolation-format" 1 25 "let s = \"${a} #{f(x) + 1: T}\"\n"
-  , only "syntax/misplaced-return" 2 13 "fn f(x) {\n  when(x) { return pure(()) }\n  g(x)\n}\n"
+  , only "syntax/misplaced-return" 2 13 "fn f(x) {\n  when(x) { return pure(Unit) }\n  g(x)\n}\n"
   , only "syntax/misplaced-return" 1 9 "let y = return 1\n"
   , only "syntax/misplaced-return" 2 15 "fn f(x) {\n  let y = 1 + return 2\n  y\n}\n"
   , among "syntax/misplaced-return" 2 7 "fn f(x) {\n  g({ return 2 })\n}\n"
@@ -231,7 +231,7 @@ cases =
   , only "syntax/yield-outside-loop" 2 23 "fn f(xs) {\n  for (let x <- xs) { yield \"a\" }\n}\n"
   , only "syntax/yield-outside-loop" 2 3 "fn f(xs) {\n  yield xs\n}\n"
   , only "syntax/yield-outside-loop" 3 3 "fn f(xs) {\n  let ys = for (let x <- xs) { yield x }\n  yield ys\n}\n"
-  , only "syntax/yield-outside-loop" 2 29 "fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { yield x }\n  _ -> pure(())\n}\n"
+  , only "syntax/yield-outside-loop" 2 29 "fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { yield x }\n  _ -> pure(Unit)\n}\n"
   , only "syntax/yield-outside-loop" 1 24 "fn f(xs) = xs.map(x => yield x)\n"
   , only "syntax/yield-outside-loop" 1 52 "fn f(xs) = g(for (let x <- xs) { yield x }) { y => yield y }\n"
   -- `yield` in a function or a block inside the loop
@@ -331,8 +331,21 @@ cases =
   , only "syntax/used-before-definition" 2 28 "fn f(x) {\n  let y = match (x) { A -> y; B -> return 1 }\n  y\n}\n"
   , only "syntax/irrefutable-let-else" 2 7 "fn f(x) {\n  let y = x else { return 1 }\n  y\n}\n"
   , only "syntax/else-must-leave" 2 26 "fn f(x) {\n  let Just(y) = x else { g(x) }\n  y\n}\n"
+  , only "syntax/unit" 1 11 "let x: IO<()> = y\n"
+  , only "syntax/unit" 1 11 "let x = f(())\n"
+  , only "syntax/unit" 1 21 "let x = match (y) { () -> 1 }\n"
+  , only "syntax/unit" 1 10 "let f = (()) => 1\n"
+  , only "syntax/unit" 1 9 "let x: (()) -> A = y\n"
+  , only "syntax/unit-name" 1 6 "data Unit { A }\n"
+  , only "syntax/unit-name" 1 6 "type Unit = Int\n"
+  , only "syntax/unit-name" 1 10 "data X { Unit(Int), B }\n"
+  , only "syntax/unit-name" 1 12 "import M { Unit }\n"
+  , only "syntax/unit-name" 1 14 "import M { T(Unit) }\n"
+  , only "syntax/unit-argument" 1 9 "let x = Unit(1)\n"
+  , only "syntax/unit-argument" 1 21 "let x = match (y) { Unit(b) -> b }\n"
+  , only "syntax/unit-argument" 1 8 "let x: Unit<Int> = y\n"
   , only "syntax/no-parameters" 1 5 "fn f() = 1\n"
-  , only "syntax/no-parameters" 1 8 "fn main(): IO<()> { g }\n"
+  , only "syntax/no-parameters" 1 8 "fn main(): IO<Unit> { g }\n"
   , only "syntax/no-parameters" 1 8 "fn main() = do { g }\n"
   , only "syntax/no-parameters" 1 20 "class C<a> { fn one(): a }\n"
   , only "syntax/no-parameters" 1 11 "let f = g(() => 1)\n"
@@ -340,7 +353,7 @@ cases =
   , only "syntax/empty-arguments" 1 10 "let v = f()\n"
   , only "syntax/empty-arguments" 1 13 "let v = f(x)()\n"
   , only "syntax/empty-arguments" 1 19 "let v = \"a ${b + f()}\"\n"
-  , only "syntax/empty-arguments" 1 31 "fn f(x: a): IO<()> = g(x, pure())\n"
+  , only "syntax/empty-arguments" 1 33 "fn f(x: a): IO<Unit> = g(x, pure())\n"
   , only "syntax/bind-arrow" 2 9 "fn f(x) {\n  let y <- g(x)\n  y\n}\n"
   , only "syntax/bind-arrow" 2 15 "fn f(x) {\n  let Just(y) <- if (x) { return h } else { g }\n  y\n}\n"
   , only "syntax/block-value" 1 9 "let v = { a; b }\n"
@@ -447,9 +460,9 @@ cases =
   , only "syntax/expected-expression" 3 6 "fn f(n: Int): Int {\n  var i = n\n  i++;\n  i\n}\n"
   , only "syntax/block-must-end-with-expression" 1 31 "fn f(c: Bool): Int = if (c) { } else 1\n"
   , only "syntax/block-must-end-with-expression" 2 20 "fn f(c) {\n  let v = if (c) { } else 1\n  v\n}\n"
-  , only "syntax/block-must-end-with-expression" 2 12 "fn f(c: Bool): IO<()> {\n  if (c) { } else { g(c) }\n}\n"
-  , only "syntax/block-must-end-with-expression" 1 47 "fn f(c: Bool): IO<()> = match (c) { True -> { }; False -> g(c) }\n"
-  , only "syntax/block-must-end-with-expression" 1 22 "let f: IO<()> = do { }\n"
+  , only "syntax/block-must-end-with-expression" 2 12 "fn f(c: Bool): IO<Unit> {\n  if (c) { } else { g(c) }\n}\n"
+  , only "syntax/block-must-end-with-expression" 1 49 "fn f(c: Bool): IO<Unit> = match (c) { True -> { }; False -> g(c) }\n"
+  , only "syntax/block-must-end-with-expression" 1 24 "let f: IO<Unit> = do { }\n"
   , only "syntax/block-must-end-with-expression" 1 16 "let f = x => { }\n"
   , only "syntax/block-must-end-with-expression" 1 22 "let v = when(True) { }\n"
   , only "syntax/block-must-end-with-expression" 2 23 "fn f(xs) {\n  for (let x <- xs) { }\n  xs\n}\n"
@@ -489,7 +502,7 @@ cases =
   , only "syntax/bind-mark-condition" 2 11 "fn f(a) {\n  if (a, g?) { h }\n}\n"
   , only "syntax/bind-mark-condition" 2 42 "fn f(a) {\n  if (let Just(x) = a, let Just(y) = g(x)?) { h(y) }\n}\n"
   , only "syntax/bind-mark-condition" 2 14 "fn f(a) {\n  while (a, g?) { h }\n}\n"
-  , only "syntax/bind-mark-condition" 3 13 "fn f(x) {\n  match (x) {\n    n | g(n)? -> h\n    _ -> pure(())\n  }\n}\n"
+  , only "syntax/bind-mark-condition" 3 13 "fn f(x) {\n  match (x) {\n    n | g(n)? -> h\n    _ -> pure(Unit)\n  }\n}\n"
   , only "syntax/bind-mark-condition" 2 17 "fn f(x) {\n  print(if (x, g?) 1 else 2)\n}\n"
   , only "syntax/bind-mark-comprehension" 2 14 "fn f(xs) {\n  print([g(x)? | let x <- xs])\n}\n"
   , only "syntax/bind-mark-comprehension" 2 24 "fn f(xs) {\n  print([x | let x <- g?])\n}\n"
@@ -516,9 +529,9 @@ cases =
   , only "syntax/walrus" 3 5 "let f = do {\n  var n = 0\n  n := 1\n  n\n}\n"
   , only "syntax/walrus" 3 25 "fn f(xs) {\n  var n = 0\n  for (let x <- xs) { n := n + x }\n  n\n}\n"
   -- `let _ <- e` ends a block only where the value of the block is not used
-  , only "syntax/block-must-end-with-expression" 3 1 "let f: IO<()> = do {\n  let _ = g?\n}\n"
-  , only "syntax/block-must-end-with-expression" 3 1 "let f: IO<()> = do {\n  let _ = g?\n}\n"
-  , only "syntax/block-must-end-with-expression" 2 23 "fn f(c: Bool): IO<()> {\n  if (c) { let _ = g? }\n}\n"
+  , only "syntax/block-must-end-with-expression" 3 1 "let f: IO<Unit> = do {\n  let _ = g?\n}\n"
+  , only "syntax/block-must-end-with-expression" 3 1 "let f: IO<Unit> = do {\n  let _ = g?\n}\n"
+  , only "syntax/block-must-end-with-expression" 2 23 "fn f(c: Bool): IO<Unit> {\n  if (c) { let _ = g? }\n}\n"
   , only "syntax/block-must-end-with-expression" 2 32 "fn f(c) {\n  let v = (if (c) { let _ = g? } else { h })?\n  pure(v)\n}\n"
   , only "syntax/block-must-end-with-expression" 1 30 "let k = x => { let _ = g(x)? }\n"
   , only "syntax/block-must-end-with-expression" 2 34 "fn f(xs) {\n  forM_(xs) { x => let _ = g(x)? }\n}\n"
@@ -530,7 +543,7 @@ cases =
   , only "syntax/annotation-needs-parens" 1 10 "let (a, b: Bool) = p\n"
   , only "syntax/annotation-needs-parens" 1 17 "let p = (1 : Int, \"a\")\n"
   , only "syntax/bind-mark-pure" 1 27 "fn f(x: Int): Int = val(x)? + 1\n"
-  , only "syntax/bind-mark-pure" 1 24 "fn f(x: Int): () = g(x)?\n"
+  , only "syntax/bind-mark-pure" 1 26 "fn f(x: Int): Unit = g(x)?\n"
   , only "syntax/bind-mark-pure" 1 27 "fn f(x: Int): Double = h(g?, x)\n"
   , only "syntax/bind-mark-pure" 3 25 "fn f(xs: [Int]): Char {\n  var n = 'a'\n  for (let x <- xs, g(x)?) { n = x }\n  n\n}\n"
   , only "syntax/bind-mark-pure" 3 21 "instance C<T> {\n  fn m(x: T): Ordering {\n    return compare(g?, x)\n  }\n}\n"
@@ -562,11 +575,11 @@ cases =
 -- come from another language: (source, rule, a part of the message).
 wording :: [(Text, Text, Text)]
 wording =
-  [ ("fn main(): IO<()> { g }\n", "syntax/no-parameters", "defined with `let`: `let main: IO<()> = do { … }`")
+  [ ("fn main(): IO<Unit> { g }\n", "syntax/no-parameters", "defined with `let`: `let main: IO<Unit> = do { … }`")
   , ("fn f(x) {\n  let y <- g()\n  y\n}\n", "syntax/bind-arrow", "`let y = g?`")
   , ("fn f(x) {\n  let y <- try { g } finally { h }\n  y\n}\n", "syntax/bind-arrow", "`let y = (try …)?`")
   , ("let v = getLine()\n", "syntax/empty-arguments", "`getLine?` is the result of the action")
-  , ("let v = pure()\n", "syntax/empty-arguments", "`pure(())`")
+  , ("let v = pure()\n", "syntax/empty-arguments", "`pure(Unit)`")
   , ("let f = do {\n  var x = 0\n  try { x = 1 } catch (e: T) { h }\n  x\n}\n", "syntax/outer-variable", "an exception would leave it with the value it had before the block")
   , ("let f = do {\n  var x = 0\n  try { g } finally { x = 1 }\n  pure(x)\n}\n", "syntax/outer-variable", "a `finally` block also runs when an exception passes through")
   , ("fn f(xs) {\n  let ys = (for (let x <- xs) {\n    try { yield x } catch (e: T) { h }\n  })?\n  ys\n}\n", "syntax/yield-in-try", "an exception would take back what the block has added to the list")
@@ -614,15 +627,15 @@ wording =
   , ("let v = xs[0]\n", "syntax/juxtaposition", "`xs !! i`")
   , ("let v = match (x) { A -> 1, B -> 2 }\n", "syntax/unexpected-token", "line breaks or `;`")
   , ("let v = !a\n", "syntax/expected-expression", "`not(x)`")
-  , ("let f: IO<Int> = do {\n  var x <- pure(1)\n  pure(x)\n}\n", "syntax/variable-bind", "`var x = act()?`")
-  , ("fn f(x) {\n  let Just(y) <- x else { return 1 }\n  y\n}\n", "syntax/bind-else", "`let P = act()? else { … }`")
-  , ("let x = c ? 2 : 3\n", "syntax/ternary", "`?` touches it: `f()?`")
+  , ("let f: IO<Int> = do {\n  var x <- pure(1)\n  pure(x)\n}\n", "syntax/variable-bind", "`var x = act?`")
+  , ("fn f(x) {\n  let Just(y) <- x else { return 1 }\n  y\n}\n", "syntax/bind-else", "`let P = act? else { … }`")
+  , ("let x = c ? 2 : 3\n", "syntax/ternary", "`?` touches it: `f(x)?`")
   , ("fn f(c) {\n  let x = c? 1 : 2\n  x\n}\n", "syntax/ternary", "`if (c) a else b`")
   , ("fn f(c) {\n  print(if (c) g? else 0)\n}\n", "syntax/bind-mark-branch", "would run before the choice is made")
   , ("fn f(c) {\n  print(match (c) { True -> g?; False -> 0 })\n}\n", "syntax/bind-mark-branch", "Make the `match` a statement")
   , ("fn f(a) {\n  let v = a || (g?)\n  print(v)\n}\n", "syntax/bind-mark-short-circuit", "`?` after `||`")
   , ("fn f(a) {\n  if (a, g?) { h }\n}\n", "syntax/bind-mark-condition", "Nest a second `if`")
-  , ("fn f(x) {\n  match (x) {\n    n | g(n)? -> h\n    _ -> pure(())\n  }\n}\n", "syntax/bind-mark-condition", "take the result before the `match`")
+  , ("fn f(x) {\n  match (x) {\n    n | g(n)? -> h\n    _ -> pure(Unit)\n  }\n}\n", "syntax/bind-mark-condition", "take the result before the `match`")
   , ("fn f(xs) {\n  print([g(x)? | let x <- xs])\n}\n", "syntax/bind-mark-comprehension", "`let ys = (for (\8230) { yield \8230 })?`")
   , ("let f = do {\n  g?\n  h\n}\n", "syntax/bind-mark-whole", "a statement runs its action as it is, remove the `?`")
   , ("let f = do {\n  return g?\n}\n", "syntax/bind-mark-whole", "write `return e`")
@@ -640,7 +653,7 @@ wording =
   , ("enum Color { Red, Green }\n", "syntax/expected-declaration", "`data Color { Red, Green }`")
   , ("interface Shape { }\n", "syntax/expected-declaration", "declared in a class")
   , ("function f(x) { x }\n", "syntax/expected-declaration", "declared with `fn`")
-  , ("fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) { g(x) }\n  let _ = pure(xs)?\n}\n", "syntax/block-must-end-with-expression", "after `let _ = …?` that is `pure(())`")
+  , ("fn f(xs: [Int]): IO<Unit> {\n  for (let x <- xs) { g(x) }\n  let _ = pure(xs)?\n}\n", "syntax/block-must-end-with-expression", "after `let _ = …?` that is `pure(Unit)`")
   , ("fn f(c) {\n  if (c, d,) { g }\n}\n", "syntax/trailing-comma", "no comma after the last condition")
   , ("fn f(x) = match (x) { n | n > 0, -> 1; _ -> 2 }\n", "syntax/trailing-comma", "no comma after the last guard")
   , ("let x := 3\n", "syntax/walrus", "a definition is written with `=`: `let x = 3`")
@@ -655,7 +668,7 @@ wording =
   , ("fn f(xs) {\n  var d = 0\n  for (let x <- xs) {\n    d = if (x == 9) break else x\n  }\n  d\n}\n", "syntax/misplaced-jump", "the function `break` of the Prelude is applied, `break(p, xs)`")
   , ("fn f(x) {\n  for (let y <- x) { mapM_(z => break, y) }\n}\n", "syntax/break-outside-loop", "another function")
   , ("fn f(x: Int): Int {\n  let a = val(x)? + 1\n  a\n}\n", "syntax/bind-mark-pure", "this function gives `Int`, which is no action: a function that is not an action cannot run one. Give it the type of an action, `IO<Int>`")
-  , ("fn f(x: Int): () = g(x)?\n", "syntax/bind-mark-pure", "this function gives `()`")
+  , ("fn f(x: Int): Unit = g(x)?\n", "syntax/bind-mark-pure", "this function gives `Unit`")
   , ("fn f(xs) {\n  let ys = for (let x <- xs) { yield - 1 }\n  ys\n}\n", "syntax/yield-operator", "the operator `-` follows it, which makes `yield` a name that nothing defines: write `yield -x` or `yield (-x)`")
   , ("fn f(xs) {\n  let ys = for (let x <- xs) { yield + 1 }\n  ys\n}\n", "syntax/yield-operator", "write `yield e`, with the whole value behind it")
   , ("let f = do {\n  try\n  {\n    g\n  } catch (e: T) { h() }\n}\n", "syntax/brace-on-new-line", "the block of a `try` begins on the line of the `try`: write `try {`")
@@ -670,10 +683,10 @@ wording =
   , ("fn f(xs) {\n  for (let x <- xs) { }\n  xs\n}\n", "syntax/block-must-end-with-expression", "body of a loop")
   , ("fn f(xs) {\n  for (let x <- xs) { yield x }\n}\n", "syntax/yield-outside-loop", "this loop is a statement whose value is not used: give the loop a name, `let ys = for (…) { … }`; a function called `yield` is called with `` `yield`(x) ``")
   , ("fn f(xs) {\n  yield xs\n}\n", "syntax/yield-outside-loop", "there is no loop around it")
-  , ("fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { yield x }\n  _ -> pure(())\n}\n", "syntax/yield-outside-loop", "put the loop in parentheses")
+  , ("fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { yield x }\n  _ -> pure(Unit)\n}\n", "syntax/yield-outside-loop", "put the loop in parentheses")
   , ("fn f(xs) {\n  let ys = for (let x <- xs) { forM_(xs) { y => yield y } }\n  ys\n}\n", "syntax/yield-in-function", "`yield` belongs to the loop, and this is another function: use `for` and `if` in the place of `forM_` and `when`")
   , ("fn f(xs) {\n  let ys = for (let x <- xs) {\n    let z = do { yield x; 1 }\n    yield z\n  }\n  ys\n}\n", "syntax/yield-in-function", "a block of its own")
-  , ("fn f(xs) {\n  let ys = for (let x <- xs) { yield() }\n  ys\n}\n", "syntax/yield-unit", "`yield()` yields nothing: the unit value is `yield (())`, the function is `` `yield` ``")
+  , ("fn f(xs) {\n  let ys = for (let x <- xs) { yield() }\n  ys\n}\n", "syntax/yield-unit", "`yield()` yields nothing: the unit value is `yield Unit`, the function is `` `yield` ``")
   , ("fn f(xs) {\n  let ys = for (let x <- xs) { print(x); yield x }\n  ys\n}\n", "syntax/action-in-let", "this loop runs actions, so its list comes out of an action: write `let ys = (for (…) { … })?`")
   , ("fn f(xs) {\n  var ys = for (let x <- xs) { print(x); yield x }\n  ys\n}\n", "syntax/action-in-let", "take the list first, `let ys = (for (…) { … })?`")
   , ("fn f(xs) {\n  let ys = (for (let x <- xs) { yield x })?\n  pure(ys)\n}\n", "syntax/pure-loop-bind", "this loop runs no action and its value is the list itself: write `let ys = for (…) { … }`")
@@ -689,7 +702,7 @@ accepted :: [(String, Text)]
 accepted =
   [ ("the last expression of a lambda can leave it, as that of a function"
     , "let f = x => match (x) { A -> { return 1 }; B -> 2 }\nlet g = (x) => if (x) return 1 else 2\n")
-  , ("`return` without a value", "fn f(x: Bool): IO<()> {\n  if (x) return\n  if (g(x)) return else h\n  g(x)\n}\n")
+  , ("`return` without a value", "fn f(x: Bool): IO<Unit> {\n  if (x) return\n  if (g(x)) return else h\n  g(x)\n}\n")
   , ("a `do` is a value of its own, in parentheses also where a block stands"
     , "let a = do { g; return h }\nfn f(x) = (do { return g(x) })\nfn k(x) { l(do { g(x) }, [do { return 1 }]) }\n")
   , ("a statement in parentheses with a `?` is one of the block around it"
@@ -738,8 +751,8 @@ accepted =
   , ("a mark in arguments, operands, pipes and literals", "fn f(p) {\n  print(g(h?, k(p)?) + m? |> n(o?))\n  print([a?, b?], (c?, d?), [e? .. 9], (i? : Int), (j?))\n  print(P { x = a? }, { ...p, x = b? }, \"${c?} and ${d?}\")\n}\n")
   , ("a mark on a name, a field, a call of a result and a mark", "fn f(x) {\n  print(x? + x.y? + g?.z + g?(1) + (g?)?)\n  print(g?\n    .z)\n}\n")
   , ("a mark before the first `&&` or `||`", "fn f(a) {\n  print(g? && a || a)\n}\n")
-  , ("a mark in the condition of a statement `if` and the scrutinee of a statement `match`", "let f = do {\n  if (g?) { h }\n  match (k?) {\n    0 -> h\n    _ -> pure(())\n  }\n}\n")
-  , ("a mark in a branch that is a statement, and in `else if`", "let f = do {\n  if (g?) h(k?) else if (m?) h(n?) else h(0)\n  match (k?) {\n    0 -> h(n?)\n    _ -> pure(())\n  }\n}\n")
+  , ("a mark in the condition of a statement `if` and the scrutinee of a statement `match`", "let f = do {\n  if (g?) { h }\n  match (k?) {\n    0 -> h\n    _ -> pure(Unit)\n  }\n}\n")
+  , ("a mark in a branch that is a statement, and in `else if`", "let f = do {\n  if (g?) h(k?) else if (m?) h(n?) else h(0)\n  match (k?) {\n    0 -> h(n?)\n    _ -> pure(Unit)\n  }\n}\n")
   , ("a mark in the condition of an `if` and the scrutinee of a `match` inside an expression", "let f = do {\n  print(if (g?) 1 else 2)\n  print(match (k?) { 0 -> 1; _ -> 2 })\n}\n")
   , ("a mark in a branch that is a block", "fn f(c) {\n  let v = (if (c) { pure(g? + 1) } else { pure(0) })?\n  print(v)\n}\n")
   , ("a mark in the first condition of `if` and `while`", "let f = do {\n  if (let Just(x) = m?, x > 0) { h(x) }\n  while (g?, k) { h(1) }\n}\n")
@@ -761,7 +774,7 @@ accepted =
   , ("a list type of one element", "let x: [A] = 1\nlet y: Proxy<'[A, B]> = 1\n")
   , ("a re-export and a qualified import of the same module", "module M\nexport import A { y }\nimport A as B { x }\n")
   , ("names that contain a reserved prefix", "let curly = 1\nlet __arg1 = Curl.f\n")
-  , ("a parenthesised function result", "let x: A -> (B -> C) = 1\nlet y: (()) -> A = 1\n")
+  , ("a parenthesised function result", "let x: A -> (B -> C) = 1\nlet y: Unit -> A = 1\n")
   , ("a branch that does nothing, where no value is asked for",
      "fn f(c, n) {\n  var x = n\n  if (c) { x = 1 } else { }\n  if (c) { }\n  match (n) { 0 -> { }; _ -> { x = 2 } }\n  x\n}\n")
   , ("a branch that does nothing in an action",
@@ -775,7 +788,7 @@ accepted =
   , ("`yield` through loops that are statements and through branches",
      "fn f(xs) {\n  let ys = for (let x <- xs) {\n    for (let y <- x) { yield y }\n    while (c) { if (x) { yield 1 } else { yield 2 } }\n    match (x) { 1 -> yield 3; _ -> { yield 4 } }\n    if (x) yield 5 else yield 6\n    let Just(z) = x else { yield 7; continue }\n    yield z\n  }\n  ys\n}\n")
   , ("the forms of `yield` that are the keyword in such a loop",
-     "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    yield(x)\n    yield (x, 1)\n    yield -1\n    yield [1]\n    yield \"a\"\n    yield if (x) 1 else 2\n    yield match (x) { _ -> 1 }\n    yield y => y\n    yield (())\n    yield x\n      + 1\n  }\n  ys\n}\n")
+     "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    yield(x)\n    yield (x, 1)\n    yield -1\n    yield [1]\n    yield \"a\"\n    yield if (x) 1 else 2\n    yield match (x) { _ -> 1 }\n    yield y => y\n    yield Unit\n    yield x\n      + 1\n  }\n  ys\n}\n")
   , ("`yield` as a name in such a loop: a binding, the escaped and the qualified name",
      "fn f(xs) {\n  let ys = (for (let x <- xs) {\n    let yield = g\n    yield(x)\n    `yield`(x)\n    C.yield(x)\n    yield - 1\n    yield.field\n    yield\n    let yield = h(x)?\n    yield\n  })?\n  ys\n}\nfn g(xs) {\n  var yield = 0\n  let ys = for (let x <- xs) { yield = 3; yield yield }\n  ys\n}\n")
   , ("`yield` is an ordinary name where no loop gives a list",

@@ -47,7 +47,7 @@ data Config ={-# COLUMN 6 #-}Config               { log::String, level::Int } de
 
    load ::    String ->IO Config;{-# COLUMN 4 #-}load path                      = pure Config { log = path ++ ".log", level = 2 };
 
-   first ::     IORef [String] ->       Files ->IO ();{-# COLUMN 4 #-}first input                   files = do {
+   first ::     IORef [String] ->       Files ->IO (  );{-# COLUMN 4 #-}first input                   files = do {
    curly'b2 <-readLine input; curly'b3 <-{-# COLUMN 9 #-}parse curly'b2;{-# COLUMN 3 #-}print curly'b3;
       curly'b4 <-readLine input; let {{-# COLUMN 7 #-}n = length curly'b4          + 1 };
 
@@ -116,7 +116,7 @@ type Handle = IORef [String];
 
    minus :: Int ->  Int ->Int;{-# COLUMN 4 #-}minus a       b            = a - b;
 
-    order ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}order         = do {
+    order ::{-# COLUMN 12 #-}IO (  );{-# COLUMN 5 #-}order           = do {
 curly'b12 <-{-# COLUMN 11 #-}say "a"  1; curly'b13 <-say "c"  2; curly'b14 <-{-# COLUMN 26 #-}say "b" (curly'b13    * 10); curly'b15 <-{-# COLUMN 57 #-}say "d"  3; let {{-# COLUMN 7 #-}n = curly'b12    + curly'b14                    + curly'b15 };
   print (n ::Int);
 curly'b16 <-{-# COLUMN 9 #-}say "x"  5; curly'b17 <-{-# COLUMN 31 #-}say "y"  1;{-# COLUMN 3 #-}print                (minus curly'b17{-# COLUMN 9 #-}curly'b16);
@@ -140,7 +140,7 @@ curly'b33 <-{-# COLUMN 7 #-}say "negative" (n < 0);{-# COLUMN 3 #-}if (curly'b33
   else do {{-# COLUMN 10 #-}pure "positive"  } } }
 );
 
-   branches ::     IORef [Int] ->   Bool ->IO ();{-# COLUMN 4 #-}branches queue                c = (curly'join (do {
+   branches ::     IORef [Int] ->   Bool ->IO (  );{-# COLUMN 4 #-}branches queue                c = (curly'join (do {
 
         curly'b35 <-pop queue; case () of { _ |{-# COLUMN 11 #-}Just n <- curly'b35,   n > 1 -> do {{-# COLUMN 43 #-}print(n * 100) }; _ -> do {{-# COLUMN 67 #-}putStrLn "small or none"  } } }) (\curly'k1 ->
 {-# LINE 133 "Marks.curly" #-}
@@ -200,7 +200,7 @@ curly'b44 <-{-# COLUMN 7 #-}doesFileExist files  p; if{-# COLUMN 7 #-}curly'b44 
 
 
 
-    lambdas ::{-# COLUMN 14 #-}IO ();{-# COLUMN 5 #-}lambdas         = do {
+    lambdas ::{-# COLUMN 14 #-}IO (  );{-# COLUMN 5 #-}lambdas           = do {
  let {double   (x::Int) = do { curly'b46 <-{-# COLUMN 33 #-}say "double"  x;{-# COLUMN 28 #-}pure(curly'b46         * 2) };
       twice   (x::Int) = do {
 curly'b47 <-double x; let {{-# COLUMN 9 #-}y = curly'b47  + 1 };
@@ -217,7 +217,7 @@ curly'b52 <-{-# COLUMN 10 #-}pick(Just (4 ::Int)); curly'b53 <-{-# COLUMN 34 #-}
 
 
 
-   describe ::     IORef [String] -> IO ();{-# COLUMN 4 #-}describe input = (do {
+   describe ::     IORef [String] -> IO (  );{-# COLUMN 4 #-}describe input = (do {
 curly'b54 <-{-# COLUMN 10 #-}readLine input;{-# COLUMN 3 #-}case  (curly'b54) of {
     "" -> putStrLn "nothing";
     "twice" -> do { curly'b55 <-{-# COLUMN 25 #-}readLine input; curly'b56 <-{-# COLUMN 45 #-}readLine input;{-# COLUMN 16 #-}putStrLn(curly'b55        ++ curly'b56) };
@@ -294,7 +294,7 @@ infixr 2 ??;
 infixl 9 ?.;
    (?.) :: forall{-# COLUMN 9 #-}a  b.    Maybe a ->  (a -> b) ->{-# COLUMN 40 #-}Maybe b;{-# COLUMN 4 #-}(?.)       m            f                    = fmap f  m;
 
-   operators ::     IORef [Int] -> IO ();{-# COLUMN 4 #-}operators queue = do {
+   operators ::     IORef [Int] -> IO (  );{-# COLUMN 4 #-}operators queue = do {
 curly'b70 <-{-# COLUMN 9 #-}pop queue;{-# COLUMN 3 #-}print(curly'b70   ?? 0);
 curly'b71 <-{-# COLUMN 9 #-}pop queue;{-# COLUMN 3 #-}print(curly'b71   ?? 0);
  let {cfg = Just Config { log = "l", level = 3 } };
@@ -306,7 +306,7 @@ curly'b71 <-{-# COLUMN 9 #-}pop queue;{-# COLUMN 3 #-}print(curly'b71   ?? 0);
 
    divide :: Int ->  Int ->IO (Int, Int);{-# COLUMN 4 #-}divide a       b                       = pure(divMod a  b);
 
-    parts ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}parts         = do {
+    parts ::{-# COLUMN 12 #-}IO (  );{-# COLUMN 5 #-}parts           = do {
       (q, r) <-divide 17  5;
 
      (whole::Int)<-say "whole" (q * 5 + r);
@@ -315,7 +315,7 @@ curly'b71 <-{-# COLUMN 9 #-}pop queue;{-# COLUMN 3 #-}print(curly'b71   ?? 0);
   print (q, r, whole, strict)
 };
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
  let {files = Map.fromList [("app.log", "one\ntwo\n"), ("b.txt", "x\ny\nz\n"), ("c.txt", "")] };
   putStrLn "1";
       input <-newIORef ["two words", "four", "left over"];

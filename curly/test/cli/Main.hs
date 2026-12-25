@@ -237,7 +237,7 @@ main = defaultMain $ testGroup "curly command line"
           _ <- fails 1 dir ["build", "--check"]
           pure ()
       , testCase "several source directories; a clash of outputs is an error" $ do
-          dir <- package "build-dirs" [("src/A.curly", moduleA), ("app/Main.curly", "let main: IO<()> = pure(())\n")]
+          dir <- package "build-dirs" [("src/A.curly", moduleA), ("app/Main.curly", "let main: IO<Unit> = pure(Unit)\n")]
           _ <- succeeds dir ["build", "src", "app"]
           doesFileExist (dir </> "gen/Main.hs") >>= assertBool "gen/Main.hs missing"
           write (dir </> "app/A.curly") moduleA
@@ -1095,7 +1095,7 @@ curlyWith dir args = runTimed 60 (proc "curly" args) { cwd = Just dir }
 -- about the use of the name (with the quotation marks of a terminal that
 -- is not UTF-8).
 letBind, ghcOutput :: String
-letBind = "module Main\n\nlet main: IO<()> = do {\n  let line = getLine\n  putStrLn(line)\n}\n"
+letBind = "module Main\n\nlet main: IO<Unit> = do {\n  let line = getLine\n  putStrLn(line)\n}\n"
 ghcOutput = unlines
   [ "[1 of 1] Compiling Main             ( gen/Main.hs, nothing )"
   , ""

@@ -16,7 +16,7 @@ export fn loop(names: [Text]): Text {
   all
 }
 
-export let printed: IO<()> = do {
+export let printed: IO<Unit> = do {
   print("abc")
   putStrLn("${T.pack("x")}")
 }

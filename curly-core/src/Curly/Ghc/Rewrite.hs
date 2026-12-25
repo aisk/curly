@@ -122,7 +122,7 @@ data Place = Place
   , placeGuard    :: Bool   -- ^ in a guard of such an arm
   , placeWildBind :: Bool   -- ^ in a statement @let _ <- e@
   , placeBareIf   :: Bool
-    -- ^ its declaration has an @if@ without @else@, and no @else pure(())@
+    -- ^ its declaration has an @if@ without @else@, and no @else pure(Unit)@
     -- that someone wrote
   , placeAdded    :: Bool
     -- ^ the source has no token there: the diagnostic is about something
@@ -143,7 +143,7 @@ placeAt parsed at = Place
       (declaration : _) ->
         let ifs = [n | n <- subtree declaration, nodeKind n == KEIf]
             elseOf n = [e | (CTok t, CNode e) <- zip (nodeChildren n) (drop 1 (nodeChildren n)), tokIsKw "else" t]
-        in any (null . elseOf) ifs && not (any (any ((== "pure(())") . T.concat . map tokText . nodeTokens) . elseOf) ifs)
+        in any (null . elseOf) ifs && not (any (any ((== "pure(Unit)") . T.concat . map tokText . nodeTokens) . elseOf) ifs)
       [] -> False
   , placeAdded = isNothing (siteAt parsed at)
   , placeTry = any ((== KETry) . nodeKind) path
@@ -418,7 +418,7 @@ curlyPattern fragment
 -- the only branch of a @match@.
 translatedPattern :: Text -> Maybe [Text]
 translatedPattern curly =
-  case emitSource (defaultEmitOptions "pattern") { eoPositions = PositionsHeader } ("let t = match { " <> curly <> " -> () }\n") of
+  case emitSource (defaultEmitOptions "pattern") { eoPositions = PositionsHeader } ("let t = match { " <> curly <> " -> Unit }\n") of
     (_, Just r) -> case [hsText t | t <- hsLex defaultHsLexOptions (erText r), hsKind t /= HsPragma, not (hsIsTrivia t)] of
       ("{" : "t" : "=" : "\\" : "case" : "{" : rest) | (pat@(_ : _), "->" : "(" : ")" : "}" : _) <- break (== "->") rest -> Just pat
       _ -> Nothing
@@ -476,7 +476,7 @@ patternAtom g = case g of
   [minus, n] | is "-" minus, hsKind n `elem` [HsInteger, HsFloat] -> Just ("-" <> hsText n)
   (open : rest@(_ : _))
     | is "(" open, is ")" (last rest) -> case init rest of
-        [] -> Just "()"
+        [] -> Just "Unit"
         inner -> case commaParts inner of
           [_] -> if isNegative inner then patternAtom inner else patternText inner
           parts -> (\ps -> "(" <> T.intercalate ", " ps <> ")") <$> mapM patternText parts
@@ -811,9 +811,9 @@ typeText ts
       | Just (p, rest) <- breakTop (is "->") us, maybe True (const False) (breakTop (is "=>") p) =
           let (ps, r) = arrows rest in (p : ps, r)
       | otherwise = ([], us)
-    -- `()` or `(a, b)`
+    -- `(a, b)`
     isTuple g = case groups g of
-      [open : rest@(_ : _)] | is "(" open -> null (init rest) || length (commaParts (init rest)) > 1
+      [open : rest@(_ : _)] | is "(" open -> length (commaParts (init rest)) > 1
       _ -> False
 
 -- | Operands with operators between them.
@@ -911,7 +911,7 @@ atomText g = case g of
   _ -> Nothing
   where
     parens inner
-      | null inner = Just "()"
+      | null inner = Just "Unit"
       -- (->), (,), (,,), (:+:), (~)
       | all (\t -> is "," t) inner = Just ("(" <> T.concat (map hsText inner) <> ")")
       | [t] <- inner, hsKind t `elem` [HsVarSym, HsConSym, HsReservedOp], hsText t `notElem` ["::", "."] =

@@ -40,7 +40,7 @@ let mk: IO<Person> = pure(
   Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } }
 )
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let who = "ann"
   let n = 3
   putStrLn("hello ${who}, ${show(n + 1)}${"!" ++ "?"} $5 \${x} \$")

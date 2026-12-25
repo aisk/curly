@@ -117,7 +117,7 @@ import Data.Char ( isDigit);
 );
 
 
-   each ::  [Int] ->IO ();{-# COLUMN 4 #-}each xs = do { curly'for
+   each ::  [Int] ->IO (  );{-# COLUMN 4 #-}each xs = do { curly'for
                 xs (\{-# COLUMN 12 #-}x curly'next1 ->
     if (x > 2) then{-# COLUMN 18 #-}Curly.pure{-# COLUMN 18 #-}() else do { _ <-
     putStrLn("  turn " ++ show x); curly'next1 })
@@ -125,7 +125,7 @@ import Data.Char ( isDigit);
 };
 
 
-   countdown :: Int ->IO ();{-# COLUMN 4 #-}countdown n = (case
+   countdown :: Int ->IO (  );{-# COLUMN 4 #-}countdown n = (case
           n of {{-# COLUMN 6 #-}!k -> curly'while (\curly'next1 -> curly'var k (\ !k -> if
         (k > 0) then
     if (k == 2) then     putStrLn "  two left" else case curly'set k
@@ -136,7 +136,7 @@ import Data.Char ( isDigit);
    caught :: forall{-# COLUMN 11 #-}a.      IO a ->      (a -> String) ->{-# COLUMN 47 #-}IO String;{-# COLUMN 4 #-}caught    act         shown                           =
   catch(fmap shown  act)(\(e::ErrorCall) -> pure("error: " ++ show e));
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   putStrLn("1: " ++ show(untilZero [3, -1, 4, 0, 5]));
   putStrLn("2: " ++ show (positives [1, -2, 3, 0, 100] , positives [] ));
   putStrLn("3: " ++ show(numbers ["12ab", "x-y", "", "34"]));

@@ -78,7 +78,7 @@ infixr 5 ∘;
 type Ω = Int;
     x₁ ::{-# COLUMN 9 #-}Ω;{-# COLUMN 5 #-}x₁    = 3;
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   print (calc 1  2 , (1 ::Int) <<>> 2, 3 ::: 4);
   print (functions, negated 3 );
   print (ranges, chars);

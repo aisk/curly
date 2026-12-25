@@ -49,7 +49,7 @@ negativeCases =
   , Negative "n11" "constructor misspelt in a match pattern" "Shapes"
       "Circle(r) -> pi" "Circl(r) -> pi" 0
   , Negative "n12" "wrong argument of a call" "Shapes"
-      "evalStateT((do { tick; tick } : StateT<Int, IO, ()>), 0)" "evalStateT((do { tick; tick } : StateT<Int, IO, ()>), 'c')" 54
+      "evalStateT((do { tick; tick } : StateT<Int, IO, Unit>), 0)" "evalStateT((do { tick; tick } : StateT<Int, IO, Unit>), 'c')" 56
   , Negative "n13" "undefined name in a lambda with two parameters" "Shapes"
       "(a, b) => a + b, ((1" "(a, b) => a + bb, ((1" 14
   , Negative "n14" "type mismatch in a let of a block" "Statements"
@@ -141,10 +141,10 @@ negativeCases =
   , Negative "n57" "a block whose value is of another type than that of the `try`" "Tries"
       "      _ -> pure(\"no exception\")" "      _ -> pure(n)" 16
   , Negative "n58" "a loop as the last statement of a function that gives a value: the `}` of the loop" "Leaves"
-      "fn each(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    if (x > 2) { break }\n    putStrLn(\"  turn \" ++ show(x))\n  }"
+      "fn each(xs: [Int]): IO<Unit> {\n  for (let x <- xs) {\n    if (x > 2) { break }\n    putStrLn(\"  turn \" ++ show(x))\n  }"
       "fn each(xs: [Int]): IO<Int> {\n  for (let x <- xs) {\n    putStrLn(\"  turn \" ++ show(x))\n  }" 89
   , Negative "n59" "the same with a `break` in the loop: the `break`" "Leaves"
-      "IO<()> {\n  for (let x <- xs) {\n    if (x > 2) { break }" "IO<Int> {\n  for (let x <- xs) {\n    if (x > 2) { break }" 49
+      "IO<Unit> {\n  for (let x <- xs) {\n    if (x > 2) { break }" "IO<Int> {\n  for (let x <- xs) {\n    if (x > 2) { break }" 49
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

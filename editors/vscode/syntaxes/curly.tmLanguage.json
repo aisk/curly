@@ -351,7 +351,7 @@
       "match": "`[^`\\s]+`"
     },
     "bind-mark": {
-      "comment": "`act()?`: the `?` touches the operand before it; only the dot of a field may follow",
+      "comment": "`act(x)?`: the `?` touches the operand before it; only the dot of a field may follow",
       "name": "keyword.operator.bind.curly",
       "match": "(?<=[A-Za-z0-9_'\")\\]}`])\\?(?=\\.[a-z_]|(?![!#$%&*+./<=>?@\\\\^|~:-]))"
     },

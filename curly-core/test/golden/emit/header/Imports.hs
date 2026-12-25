@@ -19,7 +19,7 @@ import Prelude hiding ( lookup, (^)); (^) :: Int -> Int -> Int;
    lookup a            = a; same :: forall a (b :: Type). a ~~ b => a -> b -> a;
    same             x     _                     = x; main :: IO ();
 
-    main         = do {
+    main           = do {
   print(sortOn O.Down  [C.ord 'a' , 2]);
   print(runIdentity(Identity(1 ^ lookup 2))  & (\x ->x + 1));
   print(NE.head((1 ::Int) NE.:| []) + on (+)  negate  1  2);

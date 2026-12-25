@@ -276,7 +276,7 @@ symbol st
                    <> "`; a type operator starting with `>` inside an argument list needs parentheses, e.g. `F<(a " <> s <> " b)>`")) st
               | otherwise = st
       in emitTok TkCloseAngle 1 st1
-  -- `f()?`: the result of the action.  `f()?.x` is a field of that result,
+  -- `f(x)?`: the result of the action.  `f(x)?.x` is a field of that result,
   -- so one character is cut there; every other run of symbols that starts
   -- with `?` stays the operator it was.
   | marks, s == "?" || s == "?." && startsField after = emitTok TkBindMark 1 st

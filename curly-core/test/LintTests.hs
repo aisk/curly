@@ -154,7 +154,7 @@ ruleCases =
       [ ("let v = x=>-x\n", [(1, 10)])
       , ("let v = (a, b) =>-a\n", [(1, 16)])
       , ("let v = (x ->- y)\n", [(1, 12)])
-      , (block ["when(a =/ b) {", "  pure(())", "}"], [(2, 10)])
+      , (block ["when(a =/ b) {", "  pure(Unit)", "}"], [(2, 10)])
         -- a `?` that touches its operand and is followed by more symbols
       , (block ["print(g()?+1)"], [(2, 12)])
       , (block ["print(g()?? 1)"], [(2, 12)])
@@ -209,13 +209,13 @@ ruleCases =
         -- no inline annotation: nothing is known about the type
       , "fn f(x) {\n  print(x)\n  x + 1\n}\n"
         -- the result of the function type is an application
-      , "fn f(x: Int): Int -> IO<()> {\n  check(x)\n  print\n}\n"
+      , "fn f(x: Int): Int -> IO<Unit> {\n  check(x)\n  print\n}\n"
         -- a syntax error in the block: the statements are not what they seem
       , "fn f(x: Int): Int {\n  let y = g x\n  y\n}\n"
         -- a nested block is somebody else's
       , "fn f(x: Int): Int = run {\n  step(x)\n  done\n}\n"
         -- a loop of an action; a loop of definitions, assignments and jumps
-      , "fn f(xs: [Int]): IO<()> {\n  for (let x <- xs) {\n    print(x)\n  }\n}\n"
+      , "fn f(xs: [Int]): IO<Unit> {\n  for (let x <- xs) {\n    print(x)\n  }\n}\n"
       , "fn f(xs: [Int]): Int {\n  var t = 0\n  for (let x <- xs) {\n    if (x > 1) { continue }\n    let y = x\n    t = t + y\n  }\n  t\n}\n"
       ]
   , RuleCase "no-exports"
@@ -476,7 +476,7 @@ lintTests examples programs = testGroup "lint"
           m1 <- one "lint/loop-as-comprehension"
                   "fn f(xs: [Int]): [Int] = for (let x <- xs) {\n  yield match (x) {\n    0 -> 1\n    9 -> 2\n    _ -> x\n  }\n}\n"
           assertBool (T.unpack m1) ("`[e | let x <- xs, …]`" `T.isInfixOf` m1 && not ("match" `T.isInfixOf` m1))
-          m2 <- one "lint/pure-not-last" (block (["pure({"] ++ inner ++ ["})", "pure(())"]))
+          m2 <- one "lint/pure-not-last" (block (["pure({"] ++ inner ++ ["})", "pure(Unit)"]))
           assertBool (T.unpack m2) ("write `return pure(…)`" `T.isSuffixOf` m2)
           m4 <- one "lint/show-insert-string" (block (["putStrLn(\"#{show({"] ++ inner ++ ["})}\")"]))
           assertBool (T.unpack m4) ("write `#{e}`" `T.isSuffixOf` m4)

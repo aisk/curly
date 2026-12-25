@@ -50,7 +50,7 @@ emitType ctx n
 go :: Node -> E ()
 go n = case nodeKind n of
   KTVar -> mapM_ nameTok (childTokens n)
-  KTCon -> mapM_ nameTok (childTokens n)
+  KTCon -> mapM_ conTok (childTokens n)
   KTApp -> mapM_ (emitType TyArg) (childNodes n)
   KTypeArgs -> do
     mapM_ dropTok (childTokens n)

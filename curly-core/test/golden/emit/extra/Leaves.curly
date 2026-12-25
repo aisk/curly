@@ -67,7 +67,7 @@ fn sorted(n: Int): IO<String> {
 }
 
 // 6: a loop as the last statement of an action
-fn each(xs: [Int]): IO<()> {
+fn each(xs: [Int]): IO<Unit> {
   for (let x <- xs) {
     if (x > 2) { break }
     putStrLn("  turn " ++ show(x))
@@ -75,7 +75,7 @@ fn each(xs: [Int]): IO<()> {
 }
 
 // 7: the same with a `while`, and a `return` in it
-fn countdown(n: Int): IO<()> {
+fn countdown(n: Int): IO<Unit> {
   var k = n
   while (k > 0) {
     if (k == 2) { return putStrLn("  two left") }
@@ -86,7 +86,7 @@ fn countdown(n: Int): IO<()> {
 fn caught<a>(act: IO<a>, shown: a -> String): IO<String> =
   catch(fmap(shown, act), (e: ErrorCall) => pure("error: " ++ show(e)))
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   putStrLn("1: " ++ show(untilZero([3, -1, 4, 0, 5])))
   putStrLn("2: " ++ show((positives([1, -2, 3, 0, 100]), positives([]))))
   putStrLn("3: " ++ show(numbers(["12ab", "x-y", "", "34"])))

@@ -123,7 +123,7 @@ fn popAll(q0: [Int]): [Int] {
   out
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   let bank = Map.fromList([("ann", Account { owner = "Ann", balance = 100 })])
   for (let (who, n) <- [("ann", 30), ("bob", 5), ("ann", 500)]) {
     match (withdraw(bank, who, n)) {

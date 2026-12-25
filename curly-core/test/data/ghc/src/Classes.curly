@@ -42,8 +42,8 @@ export fn whileAny<a>(x: a): a {
   y
 }
 
-export fn pureAny<m>(c: Bool): m<()> {
-  if (c) { return pure(()) }
-  if (c) { pure(()) }
-  pure(())
+export fn pureAny<m>(c: Bool): m<Unit> {
+  if (c) { return pure(Unit) }
+  if (c) { pure(Unit) }
+  pure(Unit)
 }

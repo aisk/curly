@@ -95,7 +95,7 @@ data P = P           { x::Int, y::Int, inner::Maybe P  } deriving stock (Show); 
 
     composed             = (\x ->x + 1) . (\x ->x * 2) . negate; main :: IO ();
 
-    main         = do {
+    main           = do {
   print (calls, lambdas, pureBlock 3 , escaped);
   print(map ifs  [-1, 0, 3]);
   print(map patternIf  [Just 5 , Just 1 , Nothing]);

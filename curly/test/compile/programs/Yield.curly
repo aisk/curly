@@ -89,7 +89,7 @@ fn triangle(n: Int): [[Int]] = for (let i <- [1 .. n]) {
 fn total(xs: [Int]): (Int, [Int], Int) {
   let s = sum(for (let x <- xs) { let d = x * 2; yield d })
   let l = [0] ++ for (let x <- xs) { if (x > 1) { yield x } }
-  (s, l, length((for (let x <- xs) { if (x > 2) { yield (()) } })))
+  (s, l, length((for (let x <- xs) { if (x > 2) { yield Unit } })))
 }
 
 // 10: in the alternatives of a `match` that is the body
@@ -164,7 +164,7 @@ fn halves(xs: [Int]): Maybe<[Int]> {
 }
 
 // 16: a function that is called `yield`
-fn yield(x: Int): IO<()> = putStrLn("yield " ++ show(x))
+fn yield(x: Int): IO<Unit> = putStrLn("yield " ++ show(x))
 
 fn library(xs: [Int]): IO<[Int]> {
   for (let x <- xs) { yield(x) }
@@ -271,7 +271,7 @@ fn firstNegative(xs: [Int]): Either<[Int], [Int]> {
   Right(seen)
 }
 
-let main: IO<()> = do {
+let main: IO<Unit> = do {
   print(squares([3, -1, 0, 2]))
   print(pairs(3))
   print(spread([1, 0, 2, 3]))

@@ -23,7 +23,7 @@ data HList(ts::[Type]) where {
 };
 infixr 5 :&;
 type family All(c::Type -> Constraint)(ts::[Type])::Constraint where {
-  All c  '[]  = ();
+  All c  '[]  = (  );
   All c   (t ':  ts)  = (c t , All c  ts )
 };
    showH :: forall ({-# COLUMN 10 #-}ts::[Type]).                              All Show  ts =>{-# COLUMN 25 #-}HList ts -> [String];{-# COLUMN 4 #-}showH             h                                           = case  (h) of {
@@ -84,7 +84,7 @@ type NatTrans f  g  = forall a. f a  -> g a;
   Proxy
 );
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   print (toList'(Cons 'a' (Cons 'b'  Nil)) , headV(Cons (1 ::Int)  Nil) );
   print(showH((1 ::Int) :& True :& "x" :& HNil));
   putStrLn(concatMap showSome  [Some (1 ::Int) , Some 'c' ]);

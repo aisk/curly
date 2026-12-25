@@ -258,7 +258,7 @@ data Op =               Add Int | Skip |Reset |Double deriving stock ({-# COLUMN
 );
 
 
-   report ::  Op ->IO ();{-# COLUMN 4 #-}report op = (curly'join (curly'join (curly'join
+   report ::  Op ->IO (  );{-# COLUMN 4 #-}report op = (curly'join (curly'join (curly'join
 
 
 
@@ -366,7 +366,7 @@ instance Describe Op where {
      name x  = if (isSkip x ) then     "skip"   else   show x
 };
 
-    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+    main ::{-# COLUMN 11 #-}IO (  );{-# COLUMN 5 #-}main           = do {
   print(map (\{-# COLUMN 13 #-}op -> apply op  5)  [Add 2 , Skip, Reset, Double]);
   print(map(clamp 0  10)  [-5, 5, 13, 50]);
   print(total [Add 3 , Skip, Add(-7), Reset, Skip, Double, Add 4 ]);
