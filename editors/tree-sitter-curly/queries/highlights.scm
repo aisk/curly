@@ -133,7 +133,7 @@
 
 [ "if" "else" "match" ] @keyword.conditional
 
-[ "for" "while" ] @keyword.repeat
+[ "for" "in" "while" ] @keyword.repeat
 
 [ "return" "yield" ] @keyword.return
 

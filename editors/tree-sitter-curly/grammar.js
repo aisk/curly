@@ -75,7 +75,7 @@ module.exports = grammar({
     // `Con<a>(a)` is a constructor with type parameters, `Con<a> :+: b` an
     // infix constructor whose first field is the type `Con<a>`.
     [$.constructor_declaration, $._atype],
-    // `for (let x <- xs) { … }` is a loop, `for(xs) { … }` a call of a
+    // `for (let x in xs) { … }` is a loop, `for(xs) { … }` a call of a
     // function with that name.
     [$.for_expression, $._named],
     // `try { … } catch (e: T) { … }` is a statement, `try { … }` alone a
@@ -619,7 +619,7 @@ module.exports = grammar({
     while_expression: $ => seq('while', field('condition', $.condition), field('body', $.block)),
 
     // Where both a loop and a call of a function named `for` with a trailing
-    // block can be read, as in `f(for (let (a, b) <- xs) { … })`, it is the
+    // block can be read, as in `f(for (let (a, b) in xs) { … })`, it is the
     // loop.
     for_expression: $ => prec.dynamic(1, seq(
       'for',
@@ -664,13 +664,13 @@ module.exports = grammar({
 
     _qualifier_item: $ => choice($.binding, $._expression),
 
-    // `let p <- e` takes the elements of a collection, `let p = e` holds if
+    // `let p in e` takes the elements of a collection, `let p = e` holds if
     // the pattern fits.
     binding: $ => seq(
       'let',
       field('pattern', $._pattern),
       optional(seq(':', field('type', $._type))),
-      choice('<-', '='),
+      choice('in', '='),
       field('value', $._expression),
     ),
 

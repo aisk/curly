@@ -756,7 +756,7 @@ layout opts normalise eol pr
 
         rhss =
           [ (True, depth k, rank, i, fresh [k + 1])
-          | (i, t) <- lineToks, tokKind t == TkReservedOp
+          | (i, t) <- lineToks, tokKind t `elem` [TkReservedOp, TkKeyword]
           , let k = tokIndex t
           , (tokText t, cxPar (ctx ! k)) `elem` rhsTokens
           , k < lastTok
@@ -768,7 +768,7 @@ layout opts normalise eol pr
           ]
         rhsTokens =
           [ ("=", KEqRhs), ("->", KArrowRhs), ("->", KGuardAlt), ("=>", KELambda)
-          , ("<-", KSBind), ("=", KSVar), ("=", KSAssign), ("<-", KQBind), ("=", KQLet), ("=", KDTypeAlias), ("=", KDTypeInstance) ]
+          , ("=", KSVar), ("=", KSAssign), ("in", KQBind), ("=", KQLet), ("=", KDTypeAlias), ("=", KDTypeInstance) ]
         -- the kind of the expression behind the token: the outermost node that starts there
         rhsKind k = case takeWhile ((== k + 1) . anFirst) (cxAnc (ctx ! (k + 1))) of
           [] -> KEVar

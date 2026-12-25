@@ -20,7 +20,7 @@ fn withdraw(
 
 fn total(bank: Map<String, Account>): Int {
   var sum = 0
-  for (let acc <- Map.elems(bank)) {
+  for (let acc in Map.elems(bank)) {
     if (acc.balance < 0) { continue }
     sum = sum + acc.balance
   }
@@ -42,7 +42,7 @@ fn collatz(start: Int): Int {
 }
 
 fn find2(xs: [Int], ys: [Int], want: Int): Maybe<(Int, Int)> {
-  for (let x <- xs, odd(x), let y <- ys, let s = x + y, s == want) {
+  for (let x in xs, odd(x), let y in ys, let s = x + y, s == want) {
     return Just((x, y))
   }
   Nothing
@@ -50,14 +50,14 @@ fn find2(xs: [Int], ys: [Int], want: Int): Maybe<(Int, Int)> {
 
 fn sumPoints(ps: [Point]): Int {
   var t: Int = 0
-  for (let Point(x, y) <- ps) { t = t + x * y }
+  for (let Point(x, y) in ps) { t = t + x * y }
   t
 }
 
 fn justs(ms: [Maybe<Int>]): Int {
   var t = 0
   var seen = 0
-  for (let Just(x) <- ms) {
+  for (let Just(x) in ms) {
     seen = seen + 1
     if (x > 100) { break }
     t = t + x
@@ -88,7 +88,7 @@ fn act(m: Maybe<Int>): IO<Int> {
 let st: State<Int, String> = do {
   let s = get?
   if (s > 3) { return pure("big") }
-  for (let i <- [1, 2, 3]) {
+  for (let i in [1, 2, 3]) {
     if (i == 3) { break }
     modify(x => x + i)
   }
@@ -125,7 +125,7 @@ fn popAll(q0: [Int]): [Int] {
 
 let main: IO<Unit> = do {
   let bank = Map.fromList([("ann", Account { owner = "Ann", balance = 100 })])
-  for (let (who, n) <- [("ann", 30), ("bob", 5), ("ann", 500)]) {
+  for (let (who, n) in [("ann", 30), ("bob", 5), ("ann", 500)]) {
     match (withdraw(bank, who, n)) {
       Left(e) -> putStrLn("failed: " ++ show(e))
       Right(b) -> putStrLn("left: " ++ show(total(b)))
@@ -145,9 +145,9 @@ let main: IO<Unit> = do {
   print(guess)
   print((both(True, False), both(False, True), both(False, False)))
   print(popAll([1, 0, 2, 3]))
-  for (let x <- [1, 2, 3, 4]) {
+  for (let x in [1, 2, 3, 4]) {
     if (x == 2) { continue }
-    for (let y <- "ab") {
+    for (let y in "ab") {
       if (y == 'b') { break }
       print((x, y))
     }

@@ -15,7 +15,7 @@ let h = match (v) {
 }
 
 let k = match { (0, m) -> m }
-let i = [x | let x <- xs, x > 1, let y = [x, ...xs]]
+let i = [x | let x in xs, x > 1, let y = [x, ...xs]]
 // comment
 infixl 6 <+>, <->
 let t = (1 : Int) - -x + a-b + f(-1) + subtract(1) . g

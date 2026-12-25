@@ -22,7 +22,7 @@ fn names(pairs: [(Int, String)]): String {
 }
 
 fn each(pairs: [(Int, String)]): IO<Unit> {
-  for (let label <- map((n, name) => name ++ show(n), pairs)) {
+  for (let label in map((n, name) => name ++ show(n), pairs)) {
     putStrLn(label)
   }
 }

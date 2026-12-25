@@ -3,7 +3,7 @@ module Unused
 export fn loop(items: [Int]): Int {
   var total = 0
   var spare = 1
-  for (let item <- items) {
+  for (let item in items) {
     let twice = item * 2
     total = total + 1
   }
@@ -20,7 +20,7 @@ export fn count(n: Int) {
 
 export fn defaults(n: Int): String {
   var acc = 1
-  for (let k <- [1 .. n]) {
+  for (let k in [1 .. n]) {
     acc = acc * 2
   }
   show(acc)
@@ -33,7 +33,7 @@ export fn partial(m: Maybe<Int>): Int {
 }
 
 export fn shadow(n: Int): Int {
-  for (let n <- [1 .. n]) {
+  for (let n in [1 .. n]) {
     if (n > 3) { return n }
   }
   match (n) {
@@ -44,7 +44,7 @@ export fn shadow(n: Int): Int {
 }
 
 fn helper(xs: [Int]) {
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x > 3) { return Just(x) }
   }
   Nothing

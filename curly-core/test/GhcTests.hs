@@ -534,7 +534,7 @@ hintCases =
       assertBool "an assignment" ("`three(n)?` takes the result of an action" `T.isInfixOf` at 5 2)
       assertBool "the condition of an `if`" ("`four(x)?` takes the result of an action" `T.isInfixOf` at 7 1)
   , testCase "loop-end" $ do
-      let src = "fn f(xs: [Int]): IO<Int> {\n  for (let x <- xs) {\n    if (x > 1) { return pure(x) }\n    if (x < 0) { break }\n  }\n}\nfn g(x: Int): Int {\n  var n = x\n  while (n > 0) {\n    n = n - 1\n  }\n}\nfn h(xs: [Int]): [Int] {\n  let ys = for (let x <- xs) {\n    if (x > 1) { break }\n    yield x\n  }\n  ys\n}\nfn k(xs: [Int]): Int {\n  for (let x <- xs) {\n    if (x > 1) { return x }\n  }\n  0\n}\n"
+      let src = "fn f(xs: [Int]): IO<Int> {\n  for (let x in xs) {\n    if (x > 1) { return pure(x) }\n    if (x < 0) { break }\n  }\n}\nfn g(x: Int): Int {\n  var n = x\n  while (n > 0) {\n    n = n - 1\n  }\n}\nfn h(xs: [Int]): [Int] {\n  let ys = for (let x in xs) {\n    if (x > 1) { break }\n    yield x\n  }\n  ys\n}\nfn k(xs: [Int]): Int {\n  for (let x in xs) {\n    if (x > 1) { return x }\n  }\n  0\n}\n"
           unit = mismatchMsg "Int" "()" <> "\n• In the first argument of ‘pure’, namely ‘()’"
       fired src (diag 5 3 (Just 83865) unit) @?= ["loop-end"]
       fired src (diag 4 18 (Just 83865) unit) @?= ["loop-end"]
@@ -549,7 +549,7 @@ hintCases =
       -- another message than a mismatch
       fired src (diag 23 3 (Just 88464) "Variable not in scope: z") @?= []
   , testCase "yield-name" $ do
-      let src = "fn f(xs: [Int]): IO<[Int]> {\n  for (let x <- xs) { yield(x) }\n  let ys = (for (let x <- xs) {\n    forM_(xs, y => yield(y))\n    yield\n    yield x\n  })?\n  yield(ys)\n}\n"
+      let src = "fn f(xs: [Int]): IO<[Int]> {\n  for (let x in xs) { yield(x) }\n  let ys = (for (let x in xs) {\n    forM_(xs, y => yield(y))\n    yield\n    yield x\n  })?\n  yield(ys)\n}\n"
           scope = "Variable not in scope: yield :: Int -> IO a0"
           says part at = assertBool (T.unpack part) (part `T.isInfixOf` hintText' src at)
       fired src (diag 2 23 (Just 88464) scope) @?= ["yield-name"]
@@ -564,7 +564,7 @@ hintCases =
       fired src (diag 4 5 (Just 88464) "Variable not in scope: forM_ :: [Int] -> (Int -> t0) -> IO a1") @?= []
       fired src (diag 6 5 (Just 83865) (mismatchMsg "Int" "Bool")) @?= []
   , testCase "loop-list and loop-action" $ do
-      let src = "fn f(xs: [Int]): IO<[Int]> = for (let x <- xs) { if (x > 0) { yield x } }\nfn g(xs: [Int]): [Int] = for (let x <- xs) {\n  print(x)\n  yield x\n}\n"
+      let src = "fn f(xs: [Int]): IO<[Int]> = for (let x in xs) { if (x > 0) { yield x } }\nfn g(xs: [Int]): [Int] = for (let x in xs) {\n  print(x)\n  yield x\n}\n"
           long = "• Couldn't match expected type: IO [Int]\n              with actual type: [Int]"
       fired src (diag 1 30 (Just 83865) long) @?= ["loop-list"]
       fired src (diag 1 30 (Just 83865) (mismatchMsg "IO [Int]" "[Int]")) @?= ["loop-list"]
@@ -576,7 +576,7 @@ hintCases =
       fired src (diag 1 68 (Just 83865) (mismatchMsg "IO [Int]" "[Int]")) @?= []
       fired src (diag 2 26 (Just 83865) (mismatchMsg "IO [Int]" "[Int]")) @?= []
   , testCase "for-collection" $ do
-      let src = "fn f(n: Int, t: Text): Int {\n  for (let x <- n) {\n    if (x > 3) { return x }\n  }\n  for (let c <- t, let y <- n) {\n    if (y > c) { return y }\n  }\n  0\n}\n"
+      let src = "fn f(n: Int, t: Text): Int {\n  for (let x in n) {\n    if (x > 3) { return x }\n  }\n  for (let c in t, let y in n) {\n    if (y > c) { return y }\n  }\n  0\n}\n"
       fired src (diag 2 17 (Just 83865) (mismatchMsg "t2 Int" "Int")) @?= ["for-collection"]
       assertBool "a range" ("`[1 .. n]`" `T.isInfixOf` hintText' src (diag 2 17 Nothing (mismatchMsg "t2 Int" "Int")))
       assertBool "a text" ("`unpack(t)`" `T.isInfixOf` hintText' src (diag 5 17 Nothing (mismatchMsg "t0 a0" "Text")))
@@ -630,7 +630,7 @@ hintCases =
       fired src ((diag 3 25 (Just 40910) "Defined but not used: ‘name’") { ghcSeverity = GhcWarning, ghcFlags = ["unused-top-binds"] }) @?= []
       fired src (warning 5 13 old) @?= []
   , testCase "block-value" $ do
-      let src = "fn f(n: Int): IO<Int> {\n  putStrLn(\"x\")\n  n\n}\nfn g(xs: [Int]): IO<Unit> {\n  for (let x <- xs) {\n    print(x)\n    x\n  }\n  pure(Unit)\n}\nfn h(n: Int): IO<Int> = n\n"
+      let src = "fn f(n: Int): IO<Int> {\n  putStrLn(\"x\")\n  n\n}\nfn g(xs: [Int]): IO<Unit> {\n  for (let x in xs) {\n    print(x)\n    x\n  }\n  pure(Unit)\n}\nfn h(n: Int): IO<Int> = n\n"
       fired src (diag 3 3 (Just 83865) (mismatchMsg "IO Int" "Int")) @?= ["block-value"]
       assertBool "the text" ("`pure(n)`" `T.isInfixOf` hintText' src (diag 3 3 Nothing (mismatchMsg "IO Int" "Int")))
       -- a type GHC has not found; a statement that is not the last; the body of a loop; no block
@@ -838,7 +838,7 @@ hintCases =
             , "  let labels = map((n, name) => name ++ show(n), pairs)"
             , "  print(labels)"
             , "  mapM_(print, pairs |> map((n, name) => name))"
-            , "  for (let l <- map((n, name) => name, pairs)) {"
+            , "  for (let l in map((n, name) => name, pairs)) {"
             , "    putStrLn(l)"
             , "  }"
             , "  forM_(pairs) { (n, name) => print(n) }"
@@ -887,7 +887,7 @@ hintCases =
             , "  withFile(path) { h => if (c) { return pure(1) } }"
             , "  if (null(xs)) { return pure(1) }"
             , "  forM_(xs) { x => if (x > 3) { print(x) } }"
-            , "  for (let x <- xs) {"
+            , "  for (let x in xs) {"
             , "    if (x > 3) { return pure(x) }"
             , "  }"
             , "  pure(0)"
@@ -900,9 +900,9 @@ hintCases =
       fired src (diag 7 63 Nothing added) @?= ["trailing-return"]
       let text' = hintText' src (diag 2 63 Nothing added)
       assertBool "the block" ("ends the block passed to `forM_`, and `firstBig` goes on" `T.isInfixOf` text')
-      assertBool "the loop" ("`for (let x <- xs) { … }`" `T.isInfixOf` text')
+      assertBool "the loop" ("`for (let x in xs) { … }`" `T.isInfixOf` text')
       assertBool "a lambda" ("ends the lambda it is in" `T.isInfixOf` hintText' src (diag 7 63 Nothing added))
-      assertBool "the loop of a lambda" ("`for (let x <- xs) { … }`" `T.isInfixOf` hintText' src (diag 7 63 Nothing added))
+      assertBool "the loop of a lambda" ("`for (let x in xs) { … }`" `T.isInfixOf` hintText' src (diag 7 63 Nothing added))
       assertBool "no loop" ("use `if` and `for` as statements of the function itself" `T.isInfixOf` hintText' src (diag 8 60 Nothing added))
       -- the statements behind the `if`, which are its other branch
       fired src (diag 5 5 (Just 83865) later) @?= ["trailing-return"]

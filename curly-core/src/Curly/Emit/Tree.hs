@@ -869,11 +869,13 @@ markNameWith receiver n = do
 -- `let pat [: type] = e?`: Haskell has no keyword there.
 --
 -- > let x: T = e?        (x :: T) <- e
+-- > let x: T in e        (x :: T) <- e
 bindLike :: Node -> E ()
 bindLike n = do
   let ann = firstKind [KTypeAnn] n
   forM_ (nodeChildren n) $ \c -> case c of
     CTok t | tokIsKw "let" t -> dropTok t
+           | tokIsKw "in" t -> tokAs "<-" t
            | otherwise -> tok t
     CNode m | nodeKind m == KTypeAnn -> pure ()
             | nodeKind m == KModifiers -> dropNode m
@@ -894,7 +896,7 @@ bindLike n = do
 -- > if (c) { return e }          if c then e else <rest>
 -- > rest
 --
--- > for (let x <- xs) {          curly'join <rest> (\k ->
+-- > for (let x in xs) {          curly'join <rest> (\k ->
 -- >   if (p) { break }             curly'for xs (\x next ->
 -- >   body                           if p then k else do { body; next }) k)
 -- > }
@@ -910,7 +912,7 @@ bindLike n = do
 -- The list of a collecting loop is such a variable, with a name of its own;
 -- `yield` puts a value in front of it and the end of the loop turns it round:
 --
--- > let ys = for (let x <- xs) {      case [] of { !acc ->
+-- > let ys = for (let x in xs) {      case [] of { !acc ->
 -- >   if (p) { yield x }                curly'for xs (\x next -> \ !acc ->
 -- > }                                     if p then case curly'yield acc x of { !acc -> next acc }
 -- >                                            else next acc)
@@ -1160,7 +1162,7 @@ boundIn s = S.fromList (concatMap names (universe s))
 -- In a `<-` the branches are actions: `do { v <- a; k v }`.  The same for
 -- a collecting loop that leaves or assigns, also in a `var`:
 --
--- > let ys = for (let x <- xs) { if (p) { return r }; yield x }
+-- > let ys = for (let x in xs) { if (p) { return r }; yield x }
 -- > curly'join (\ys -> rest) (\k -> … curly'for xs (\x next -> …) (\ !acc -> k (curly'collect acc)) acc)
 valueOf :: End -> Node -> [Node] -> E ()
 valueOf end s rest = do
@@ -1261,7 +1263,7 @@ evaluating e = needHelper "evaluate" >> trail "Curly.evaluate Curly.=<<" >> e
 -- result, the action that goes on afterwards, and `Curly.join` runs it when
 -- the `try` and its `finally` block are over.
 --
--- > for (let p <- ps) {                 curly'for ps (\p next ->
+-- > for (let p in ps) {                 curly'for ps (\p next ->
 -- >   try {                               Curly.join (curly'try (Curly.fmap Curly.Right (do {
 -- >     if (skip(p)) { continue }             if skip p then Curly.pure next else do {
 -- >     work(p)                                 work p; Curly.pure (do { rest; next }) } })
@@ -1391,7 +1393,7 @@ loopStatements s = concat [blockStatements b | b <- drop 1 (childNodes s)]
 -- rest of a block can be written inside a statement of the body of another
 -- loop, where a name that went by depth would be taken for that loop's.
 --
--- > for (let x <- xs) { yield f(x) }
+-- > for (let x in xs) { yield f(x) }
 -- > case [] of { !acc -> curly'for xs (\x next -> \ !acc -> case curly'yield acc (f x) of { !acc -> next acc })
 -- >                                  (\ !acc -> curly'collect acc) acc }
 --
@@ -1543,7 +1545,7 @@ data QualPlace = Condition | Comprehension
 qualifiers :: QualPlace -> [Node] -> E ()
 qualifiers place = sepByTrail "," . map (qualifier place)
 
--- `let p <- e` is a generator.  `let p = e` names a value if `p` is a
+-- `let p in e` is a generator.  `let p = e` names a value if `p` is a
 -- variable, and otherwise tests whether the value matches.
 --
 -- > | let Just(x) = m -> e          | Just x <- m -> e

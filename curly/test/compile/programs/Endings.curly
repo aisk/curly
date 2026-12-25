@@ -49,7 +49,7 @@ fn note(s: String): IO<Int> {
 }
 
 fn loops(xs: [String]): IO<Unit> {
-  for (let x <- xs) {
+  for (let x in xs) {
     let _ = note(x)?
   }
   var n = 0

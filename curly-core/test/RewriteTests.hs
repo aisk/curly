@@ -690,7 +690,7 @@ placedCases =
       , "    Pattern match(es) are non-exhaustive"
       , "    In a `match`: Patterns of type ‘Shape’ not matched: Dot" ]
   , placed "and those of a `match` in a loop, over several lines"
-      "fn f(xs: [Maybe<Int>]): IO<Unit> {\n  for (let x <- xs) {\n    match (x) {\n      Nothing -> print(0)\n    }\n  }\n}\n" (3, 5)
+      "fn f(xs: [Maybe<Int>]): IO<Unit> {\n  for (let x in xs) {\n    match (x) {\n      Nothing -> print(0)\n    }\n  }\n}\n" (3, 5)
       [ "    Pattern match(es) are non-exhaustive", "    In a case alternative:", "        Patterns of type ‘Maybe Int’ not matched: Just _" ]
       [ "    Pattern match(es) are non-exhaustive", "    In a `match`:", "        Patterns of type ‘Maybe<Int>’ not matched: Just(_)" ]
   , placed "the alternatives of a `let ... else`"
@@ -720,7 +720,7 @@ placedCases =
       , "      In a stmt of a pattern guard for", "                     a case alternative:", "        n"
       , "      In a case alternative: Just n | n -> 1" ]
   , placed "a statement of a loop body"
-      "fn f(xs: [Int]): IO<Unit> {\n  for (let x <- xs) {\n    show(x)\n    print(x)\n  }\n}\n" (3, 5)
+      "fn f(xs: [Int]): IO<Unit> {\n  for (let x in xs) {\n    show(x)\n    print(x)\n  }\n}\n" (3, 5)
       [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
       [ "    • Wrong", "    • In a stmt of a 'do' block: show x" ]
   , placed "a statement that drops a result is the user's"

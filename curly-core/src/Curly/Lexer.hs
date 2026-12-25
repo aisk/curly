@@ -153,7 +153,7 @@ reservedOps = ["=", ":", "|", "<-", "->", "=>", "@", "\\", ".."]
 -- they stand for in curly.
 unicodeSyntax :: [(Text, Text)]
 unicodeSyntax =
-  [ ("\8759", "`:` (Haskell's `::`)"), ("\8658", "`=>`"), ("\8594", "`->`"), ("\8592", "`<-`")
+  [ ("\8759", "`:` (Haskell's `::`)"), ("\8658", "`=>`"), ("\8594", "`->`"), ("\8592", "`in` in a loop and `= …?` for the result of an action")
   , ("\8704", "`forall`"), ("\9733", "the kind `Type`")
   , ("\10521", "`-<`"), ("\10522", "`>-`"), ("\10523", "`-<<`"), ("\10524", "`>>-`") ]
 
@@ -414,7 +414,7 @@ quasiQuote openLen st =
   in if T.null rest
        then emitTok TkQuasiQuote (T.length inp) $
               addDiag (mkError "lex/unterminated-quasi-quote" (spanOfLen st openLen)
-                ("`" <> T.take openLen inp <> "` opens a quasi-quote, which has no matching `|]`; in a list comprehension leave a space before the `|`: `[x | let x <- xs]`")) st
+                ("`" <> T.take openLen inp <> "` opens a quasi-quote, which has no matching `|]`; in a list comprehension leave a space before the `|`: `[x | let x in xs]`")) st
        else emitTok TkQuasiQuote (openLen + T.length body + 2) st1
 
 cppWords :: [Text]

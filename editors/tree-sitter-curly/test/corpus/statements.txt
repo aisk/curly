@@ -309,7 +309,7 @@ for
 ================================================================================
 
 fn printAll(entries: [(String, Maybe<Int>)]): IO<()> {
-  for (let (name, value) <- entries, let Just(n) = value, n > 0) {
+  for (let (name, value) in entries, let Just(n) = value, n > 0) {
     if (name == "stop") { break }
     if (name == "skip") { continue }
     putStrLn("${name} ${show(n)}")
@@ -570,9 +570,9 @@ fn f(c, m) {
 yield
 ================================================================================
 
-fn squares(xs: [Int]): [Int] = for (let x <- xs, x > 0) { yield x * x }
+fn squares(xs: [Int]): [Int] = for (let x in xs, x > 0) { yield x * x }
 fn spread(xs: [Int]): IO<[(Int, Int)]> {
-  let ys <- for (let x <- xs) {
+  let ys <- for (let x in xs) {
     if (x == 0) { continue }
     print(x)
     yield (x, 1)
@@ -697,7 +697,7 @@ fn spread(xs: [Int]): IO<[(Int, Int)]> {
 import Conduit { yield }
 fn yield(x: Int): IO<()> = print(x)
 fn emit(xs: [Int]): IO<()> {
-  for (let x <- xs) {
+  for (let x in xs) {
     yield(x)
     `yield`(x)
     let y = yield
@@ -826,10 +826,10 @@ A loop with a tuple pattern as an argument
 ================================================================================
 
 let v = combine(
-  for (let (a, b) <- pairs) { yield a * b },
-  for (let (a, b) <- pairs) { yield a - b }
+  for (let (a, b) in pairs) { yield a * b },
+  for (let (a, b) in pairs) { yield a - b }
 )
-let w = total(for (let (a, b) <- pairs) { yield a })
+let w = total(for (let (a, b) in pairs) { yield a })
 let u = for(pairs) { x => use(x) }
 
 --------------------------------------------------------------------------------
@@ -914,7 +914,7 @@ fn load(path: FilePath): IO<Int> {
   }
 }
 fn each(paths: [FilePath]): IO<()> {
-  for (let p <- paths) {
+  for (let p in paths) {
     let text <- try { readFile(p) } catch (_: IOException) { continue }
     try { putStr(text) } finally { hFlush(stdout) }
   }

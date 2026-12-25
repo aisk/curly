@@ -814,7 +814,7 @@ syntax error.
 | L24 | `lowercase-type` | warning | a type variable with the name of a well-known type in another language, such as `int`, `string` or `bool`: the type is `Int`, `String`, `Bool` |
 | L25 | `literal-guard` | warning | a guard that is a literal, `0 \| 1 -> e`: several patterns for one branch are separated by commas, `0, 1 -> e` |
 | L26 | `loop-without-yield` | warning | a loop whose list is used, `let ys = for (…) { … }`, and no `yield` in its body belongs to it: the list is always empty |
-| L27 | `loop-as-comprehension` | info | a `for` over lists whose list is used and whose body is one `yield`, `for (let x <- xs, x > 0) { yield x * x }`: the list comprehension `[x * x \| let x <- xs, x > 0]` says the same. A comprehension takes its elements from lists only and a `for` from any `Foldable`, so the rule speaks only where every source is a list literal, a range, a comprehension, a string, a value annotated with a list type, or a name the function declares once with a list type (`xs: [Int]`, `String`); a `for` over any other name or call is left alone, and so is a body with a `?` |
+| L27 | `loop-as-comprehension` | info | a `for` over lists whose list is used and whose body is one `yield`, `for (let x in xs, x > 0) { yield x * x }`: the list comprehension `[x * x \| let x in xs, x > 0]` says the same. A comprehension takes its elements from lists only and a `for` from any `Foldable`, so the rule speaks only where every source is a list literal, a range, a comprehension, a string, a value annotated with a list type, or a name the function declares once with a list type (`xs: [Int]`, `String`); a `for` over any other name or call is left alone, and so is a body with a `?` |
 | L30 | `show-insert-string` | warning | `#{e}` where `e` is a string literal, a character literal, a string with insertions, a call of `show`, or a name that the function declares as a `String`, a `Text` or a `Char`: it would be shown with its quotes, a string is inserted with `${e}`. GHC reports the same from the types; this rule also sees a `Text` in a project without `overloaded-strings` |
 | L31 | `clause-on-new-line` | warning | a statement that is a call of `catch` or `finally` with a trailing block, directly behind a statement `try { … }`: two calls of the functions of these names, not a `try` with a clause, which begins on the line of the `}`, `} catch (e: T) {` |
 | L32 | `unreachable-catch` | warning | a `catch` clause that is never reached: one behind `catch (e: SomeException)`, a second clause for the type of a clause above it whose pattern takes every exception of that type, or a second clause for a constructor behind one whose fields are all names, `catch (Failed(n))` and then `catch (Failed(m))` |
@@ -979,7 +979,7 @@ The hints, by their identifiers:
 | `hint/show-insertion` | at the `#` of a `#{e}` in a string: no `Show` instance for the value (derive `Show`, or insert a string with `${…}`; for an action, `#{e?}` runs it first), or a type that nothing gives, as in `#{[]}` (write it, `#{(e : T)}`) |
 | `hint/return-value` | a number or another plain value after `return` in an action: the result is `return pure(e)` |
 | `hint/single-quotes` | a name that is not in scope at `'word'`: a string has double quotes, single quotes are for one character |
-| `hint/for-collection` | a value that is no collection behind the `<-` of a `for`: a number wants a range `[1 .. n]`, a `Text` wants `unpack(t)` |
+| `hint/for-collection` | a value that is no collection behind the `in` of a `for`: a number wants a range `[1 .. n]`, a `Text` wants `unpack(t)` |
 | `hint/yield-name` | `yield` is not in scope: it is the statement only in the body of a loop whose list is used, and the hint says which of the three it is: a loop that is a statement, a function inside the loop, or no loop |
 | `hint/loop-list` | a list where an action is expected, at a loop whose body runs no action: the loop is the list itself, and the action is `pure(for (…) { … })` |
 | `hint/loop-action` | a mismatch at a loop whose list is used and whose body runs actions, where no action is expected: the loop is an action that gives its list |
@@ -1637,7 +1637,7 @@ what they are translated to, with the same tokens as the plain translation:
 ```curly
 fn total(xs: [Int]): Int {
   var sum = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x < 0) { continue }
     if (x > 100) { break }
     sum = sum + x

@@ -190,7 +190,7 @@ endsWithDrop ss = any dropsResult (take 1 (reverse ss))
 -- | A definition among the statements of a block.  Definitions that follow
 -- each other form one group and see each other.  A @let@ that takes the
 -- result of an action is none: it stands between the groups, as a
--- @let p <- e@ does.
+-- @let p = e?@ does.
 isDeclaration :: Node -> Bool
 isDeclaration s = isDeclStmtKind (nodeKind s) && not (hasMarks s)
 
@@ -331,7 +331,7 @@ isPlain s = nodeKind s `notElem` [KSVar, KSLetElse, KETry] && effects [s] == mem
 -- what is in it are jumps, definitions, variables of its own and
 -- assignments to them, and statements like itself.
 --
--- > for (let j <- row) { if (j == 0) { break } }
+-- > for (let j in row) { if (j == 0) { break } }
 --
 -- Nothing it does is seen from outside, but it is no action either, and in
 -- a function that is not one it cannot be written as a statement of a @do@.
@@ -341,7 +341,7 @@ inert :: Node -> Bool
 inert s = nodeKind s `elem` [KEFor, KEWhile, KEIf, KEMatch] && not (statementActs s)
 
 -- | Has an @if@ or a @match@ a branch that does nothing, @{ }@, or one that
--- ends with @let _ <- e@ and so has no value?  The rest of the block follows
+-- ends with @let _ = e?@ and so has no value?  The rest of the block follows
 -- such a branch directly, so the statement is not an expression with a
 -- value in every branch.
 hasEmptyBranch :: Node -> Bool
@@ -576,7 +576,7 @@ laterCondition = ("syntax/bind-mark-condition", "only the first condition can ta
 inGuard = ("syntax/bind-mark-condition", "a guard is tested without running anything: take the result before the `match`, `let x = e?`")
 
 inBranch, afterOperator :: Text -> (Text, Text)
-inBranch kw = ("syntax/bind-mark-branch", "`?` in a branch of " <> (if kw == "if" then "an `if`" else "a `match`") <> " that is part of an expression: its action would run before the choice is made. Make the `" <> kw <> "` a statement, or the right side of a `let … <-`, where each branch runs its own actions")
+inBranch kw = ("syntax/bind-mark-branch", "`?` in a branch of " <> (if kw == "if" then "an `if`" else "a `match`") <> " that is part of an expression: its action would run before the choice is made. Make the `" <> kw <> "` a statement, or take its result, `let x = (…)?`, where each branch runs its own actions")
 afterOperator op = ("syntax/bind-mark-short-circuit", "`?` after `" <> op <> "`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x = e?`")
 
 -- At the `?` of a mark.
@@ -768,7 +768,7 @@ block cx need b = case blockStatements b of
     | t <- take 1 (reverse (childTokens b)) ]
   ss -> noValue need b ++ statements cx need ss
 
--- A block that ends with `let _ <- e` where its value is needed.
+-- A block that ends with `let _ = e?` where its value is needed.
 noValue :: Need -> Node -> [Diagnostic]
 noValue need b =
   [ mkError "syntax/block-must-end-with-expression" (tokSpan t)
@@ -821,7 +821,7 @@ try_ open cx0 need0 t = concat
 -- outside, because only its list gets out of it.
 collecting :: Bool -> Ctx -> Node -> [Diagnostic]
 collecting open cx0 c = concat
-  [ concat [at q "syntax/for-generator" "a `for` starts with what it goes through: `for (let x <- xs) { … }`"
+  [ concat [at q "syntax/for-generator" "a `for` starts with what it goes through: `for (let x in xs) { … }`"
            | nodeKind l == KEFor, q <- take 1 (concatMap childNodes (take 1 (childNodes l))), nodeKind q /= KQBind]
     ++ loopConditions (if open then cx0 else cx0 { cxPure = Nothing }) l
     ++ concat [loopBody cx b | b <- drop 1 (childNodes l)]
@@ -984,7 +984,7 @@ statement cx0 need s = case nodeKind s of
     loop = loopConditions cx s
       ++ concat [loopBody cx { cxLoop = Nothing } b | b <- drop 1 (childNodes s)]
     generatorFirst = case concatMap childNodes (take 1 (childNodes s)) of
-      (q : _) | nodeKind q /= KQBind -> at q "syntax/for-generator" "a `for` starts with what it goes through: `for (let x <- xs) { … }`"
+      (q : _) | nodeKind q /= KQBind -> at q "syntax/for-generator" "a `for` starts with what it goes through: `for (let x in xs) { … }`"
       _ -> []
     assignment v = case childTokens v of
       (t : _) -> case M.lookup (tokText t) (cxVars cx) of

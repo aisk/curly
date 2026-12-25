@@ -20,7 +20,7 @@ fn tokens(text: Text): [Text] =
 
 /// The `n` most frequent words; ties in alphabetical order.
 export fn top(n: Int, counts: M.Map<Text, Int>): [Count] {
-  let counted = [Count { word, times } | let (word, times) <- M.toList(counts)]
+  let counted = [Count { word, times } | let (word, times) in M.toList(counts)]
   take(n, sortBy(comparing(c => (Down(c.times), c.word)), counted))
 }
 

@@ -80,7 +80,7 @@ tokenCases =
   , ("strings: three quotes", "\"\"\"a \"b\"\n  ${c}\"\"\"\nd", "\"\"\"a \"b\"\n  ${ c }\"\"\" ;A d")
   , ("special tokens: pragma is one token", "{-# INLINE f #-}\nlet x = 1", "{-# INLINE f #-} ;A let x = 1")
   , ("special tokens: a quasi-quote is one token", "let x = [q| a // |] + b", "let x = [q| a // |] + b")
-  , ("special tokens: [hs | is a list comprehension", "[hs | let hs <- handles]", "[ hs | let hs <- handles ]")
+  , ("special tokens: [hs | is a list comprehension", "[hs | let hs in handles]", "[ hs | let hs in handles ]")
   , ("occurrence classes: classes of -", "a - b; a-b; f(-b); (- 1); (-1)", "a -{l} b ; a -{t} b ; f ( -{p} b ) ; ( -{l} 1 ) ; ( -{p} 1 )")
   , ("occurrence classes: keyword is closing", "else-b", "else -{t} b")
   , ("occurrence classes: keyword and _ are opening", "-match (x) { }; -_", "-{p} match ( x ) { } ; -{p} _")

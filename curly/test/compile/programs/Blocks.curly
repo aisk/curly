@@ -18,7 +18,7 @@ fn early(c: Bool): IO<Unit> {
 
 fn loopTry(xs: [Int]): IO<Int> {
   var n = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     let y: Int = (try {
       if (x == 2) { ioError(userError("two")) } else { pure(x) }
     } catch (_: IOException) { continue })?
@@ -34,7 +34,7 @@ fn pick(c: Bool): IO<Int> {
 }
 
 fn collect(xs: [Int]): IO<Int> {
-  let ys = (for (let x <- xs) { if (x > 9) { return pure(99) }; yield find(x)? })?
+  let ys = (for (let x in xs) { if (x > 9) { return pure(99) }; yield find(x)? })?
   pure(length(ys))
 }
 

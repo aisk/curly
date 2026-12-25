@@ -6,7 +6,7 @@ import Data.Char { isDigit }
 // 1: a `break` and a `continue` in the alternatives of a `match` whose loop
 // gives a list
 fn untilZero(xs: [Int]): [Int] {
-  let ys = for (let x <- xs) {
+  let ys = for (let x in xs) {
     match (compare(x, 0)) {
       GT -> { yield x }
       LT -> { continue }
@@ -24,7 +24,7 @@ fn untilZero(xs: [Int]): [Int] {
 // or the loop
 fn positives(xs: [Int]): Int {
   var total = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     let v = match (compare(x, 0)) {
       LT -> continue
       EQ -> break
@@ -37,7 +37,7 @@ fn positives(xs: [Int]): Int {
 
 // 3: `break` of the Prelude, applied and passed on, inside a loop
 fn numbers(ws: [String]): [(String, String)] {
-  let ps = for (let w <- ws) {
+  let ps = for (let w in ws) {
     if (null(w)) { break }
     let (digits, rest) = break(c => not(isDigit(c)), w)
     yield (digits, rest)
@@ -68,7 +68,7 @@ fn sorted(n: Int): IO<String> {
 
 // 6: a loop as the last statement of an action
 fn each(xs: [Int]): IO<Unit> {
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x > 2) { break }
     putStrLn("  turn " ++ show(x))
   }

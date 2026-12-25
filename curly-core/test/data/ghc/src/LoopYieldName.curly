@@ -4,12 +4,12 @@ import Data.Foldable { forM_ }
 
 // a loop that is a statement: `yield` is a name there
 export fn statement(xs: [Int]): IO<Unit> {
-  for (let x <- xs) { yield(x) }
+  for (let x in xs) { yield(x) }
 }
 
 // a function inside a loop whose list is used
 export fn function(xs: [[Int]]): IO<[Int]> {
-  let ys = (for (let x <- xs) {
+  let ys = (for (let x in xs) {
     forM_(x, y => yield(y))
     yield 0
   })?
@@ -21,7 +21,7 @@ export fn alone(x: Int): IO<Unit> = yield(x)
 
 // the name without a value in a loop whose list is used
 export fn bare(xs: [Int]): IO<[Int]> {
-  let ys = (for (let x <- xs) {
+  let ys = (for (let x in xs) {
     yield
     yield x
   })?

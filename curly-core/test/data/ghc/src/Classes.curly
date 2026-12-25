@@ -2,7 +2,7 @@ module Classes
 
 export fn overAny<t, a>(xs: t<a>): Int {
   var n = 0
-  for (let _ <- xs) {
+  for (let _ in xs) {
     n = n + 1
   }
   n
@@ -10,7 +10,7 @@ export fn overAny<t, a>(xs: t<a>): Int {
 
 export let overAmbiguous: Int = do {
   var n = 0
-  for (let _ <- mempty) {
+  for (let _ in mempty) {
     n = n + 1
   }
   n
@@ -20,7 +20,7 @@ export fn joinAny<a>(x: a, y: a): a = "${x}${y}"
 
 export fn showLoop<a>(xs: [a]): String {
   var s = ""
-  for (let x <- xs) {
+  for (let x in xs) {
     s = s ++ show(x)
   }
   s
@@ -28,7 +28,7 @@ export fn showLoop<a>(xs: [a]): String {
 
 export fn sumAny<a>(xs: [a]): a {
   var total = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     total = total + x
   }
   total

@@ -33,7 +33,7 @@ let via = stock + exported
 fn class'(all@[x, ...xs]) = all
 fn loops(xs: [Int]): Int {
   var total = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x > 9) { break }
     if (x < 0) { continue }
     total = total + x
@@ -42,8 +42,8 @@ fn loops(xs: [Int]): Int {
   return total
 }
 fn collected(xs: [Int]): [Int] {
-  let ys = for (let x <- xs) { if (x > 0) { yield x * 2 } }
-  for (let y <- ys) { yield(y) }
+  let ys = for (let x in xs) { if (x > 0) { yield x * 2 } }
+  for (let y in ys) { yield(y) }
   ys
 }
 fn guarded(path: String): IO<String> {

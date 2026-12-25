@@ -38,7 +38,7 @@ source = T.unlines
   , "export fn w<a>("
   , "  x: a,"
   , "): a = x"
-  , "export let u = [a | let a <- [(1 : Int)], let b = a, b > 0]"
+  , "export let u = [a | let a in [(1 : Int)], let b = a, b > 0]"
   ]
 
 path :: Text

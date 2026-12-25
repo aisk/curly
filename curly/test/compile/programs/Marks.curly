@@ -59,7 +59,7 @@ fn first(input: IORef<[String]>, files: Files): IO<Unit> {
 fn field(name: String, line: String): Either<String, String> =
   match (lookup(
     name,
-    [(k, drop(1, v)) | let w <- words(line), let (k, v) = break(c => c == '=', w)]
+    [(k, drop(1, v)) | let w in words(line), let (k, v) = break(c => c == '=', w)]
   )) {
     Just(v) -> Right(v)
     Nothing -> Left("no field " ++ name ++ " in " ++ show(line))
@@ -70,7 +70,7 @@ fn number(s: String): Either<String, Int> =
 
 fn total(rows: [String], limit: Int): Either<String, Int> {
   var sum = 0
-  for (let l <- rows) {
+  for (let l in rows) {
     if (null(l)) { return Left("empty line") }
     sum = sum + number(field("n", l)?)?
     if (sum > limit) { break }
@@ -93,7 +93,7 @@ fn count(h: Handle): IO<Int> {
 
 // 4: a loop whose list is used; only the marks make it an action
 fn sizes(files: Files, paths: [String]): IO<[Int]> {
-  let found = (for (let p <- paths, doesFileExist(files, p)?) {
+  let found = (for (let p in paths, doesFileExist(files, p)?) {
     yield length(lines(readFile'(files, p)?))
   })?
   pure(found)
@@ -153,9 +153,9 @@ fn drain(queue: IORef<[Int]>): IO<Int> {
 fn visible(files: Files, dirs: [[String]]): IO<[String]> {
   let found =
     (for (
-      let d <- say("dirs", dirs)?,
+      let d in say("dirs", dirs)?,
       not(null(d)),
-      let p <- say("a list of " ++ show(length(d)), d)?,
+      let p in say("a list of " ++ show(length(d)), d)?,
       doesFileExist(files, p)?,
       let text = readFile'(files, p)?
     ) {
@@ -208,7 +208,7 @@ fn label(name: String): State<Int, String> = pure(name ++ show(fresh?))
 
 let labels: State<Int, [String]> = do {
   let pair = (label("a")?, label("b")?)
-  let more = (for (let n <- ["x", "y"]) { yield label(n)? })?
+  let more = (for (let n in ["x", "y"]) { yield label(n)? })?
   pure([fst(pair), snd(pair)] ++ more ++ [show(get?)])
 }
 
@@ -230,7 +230,7 @@ fn transfer(from: TVar<Int>, to: TVar<Int>, amount: Int): STM<Bool> {
 
 fn sumOf(table: [(String, Int)], keys: [String]): Maybe<Int> {
   var acc = 0
-  for (let k <- keys) {
+  for (let k in keys) {
     if (k == "stop") { break }
     if (k == "skip") { continue }
     acc = acc + lookup(k, table)?

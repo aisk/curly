@@ -25,7 +25,7 @@ fn classify(n: Int): String {
 }
 
 fn lookupAll(keys: [String], env: Map<String, Int>): [(String, Maybe<Int>)] =
-  [(k, v) | let k <- keys, let v = Map.lookup(k, env), k != "skip"]
+  [(k, v) | let k in keys, let v = Map.lookup(k, env), k != "skip"]
 
 fn parse(text: String): Either<String, (Int, Int)> {
   let (first, rest) = span(c => c != ',', text)

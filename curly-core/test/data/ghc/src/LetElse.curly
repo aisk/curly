@@ -23,7 +23,7 @@ export fn twice(line: String): Either<String, (String, Int)> {
 
 export fn inLoop(ms: [Maybe<Int>]): Int {
   var total = 0
-  for (let m <- ms) {
+  for (let m in ms) {
     let Just(v) = m else { continue }
     total = total + show(v)
   }

@@ -2480,7 +2480,7 @@ KModule
                               TkVarId "s"
                             TkCloseParen ")"
                           TkCloseParen ")"
-                      TkReservedOp "<-"
+                      TkKeyword "in"
                       KEVar
                         TkVarId "results"
                   TkCloseBracket "]"

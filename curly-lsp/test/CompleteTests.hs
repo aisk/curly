@@ -201,9 +201,9 @@ scopeTests =
   , testCase "loop variables" $ do
       let loop body = T.unlines
             ["module M", "fn f(entries: [(Text, Maybe<Int>)]): IO<Unit> {", body, "  }", "}"]
-      locals (loop "  for (let (name, value) <- entries, let Just(n) = value, n > 0) {\n    print(¦") @?= ["name", "value", "n", "entries"]
+      locals (loop "  for (let (name, value) in entries, let Just(n) = value, n > 0) {\n    print(¦") @?= ["name", "value", "n", "entries"]
       -- a qualifier sees the ones in front of it
-      locals (loop "  for (let (name, value) <- entries, let Just(n) = val¦) {") @?= ["name", "value", "entries"]
+      locals (loop "  for (let (name, value) in entries, let Just(n) = val¦) {") @?= ["name", "value", "entries"]
       locals (loop "  var i = 0\n  while (i < 3) {\n    i = ¦") @?= ["i", "entries"]
   , testCase "lambdas and trailing blocks" $ do
       locals (inMain ["  let add = (a, b) => a + ¦", "}"]) @?= ["a", "b", "counts"]
@@ -212,8 +212,8 @@ scopeTests =
       -- the parameters are not in scope in front of the arrow
       locals (inMain ["  let add = (a, ¦) => a", "}"]) @?= []
   , testCase "the bindings of a condition are those of the first branch" $ do
-      locals (inMain ["  let n = if (let Just(q) <- counts) ¦ else 0", "}"]) @?= ["q", "counts"]
-      locals (inMain ["  let n = if (let Just(q) <- counts) q else ¦", "}"]) @?= ["counts"]
+      locals (inMain ["  let n = if (let Just(q) = counts) ¦ else 0", "}"]) @?= ["q", "counts"]
+      locals (inMain ["  let n = if (let Just(q) = counts) q else ¦", "}"]) @?= ["counts"]
   , testCase "var, a local fn and its own name" $ do
       let s = at (T.unlines
             [ "module M"
@@ -227,8 +227,8 @@ scopeTests =
       -- behind it the function is a name like the others
       locals (T.unlines ["module M", "fn f(n: Int): Int {", "  fn step(k: Int): Int = k", "  ste¦", "}"]) @?= ["step", "n"]
   , testCase "list comprehensions" $ do
-      locals (inMain ["  let xs = [k + ¦ | let k <- counts, let m = k]", "}"]) @?= ["k", "m", "counts"]
-      locals (inMain ["  let xs = [k | let k <- counts, let m = ¦]", "}"]) @?= ["k", "counts"]
+      locals (inMain ["  let xs = [k + ¦ | let k in counts, let m = k]", "}"]) @?= ["k", "m", "counts"]
+      locals (inMain ["  let xs = [k | let k in counts, let m = ¦]", "}"]) @?= ["k", "counts"]
   , testCase "let with else" $ do
       locals (inMain ["  let Just(z) = counts else { return ¦ }", "}"]) @?= ["counts"]
       locals (inMain ["  let Just(z) = counts else { return 0 }", "  ¦", "}"]) @?= ["z", "counts"]
@@ -260,10 +260,10 @@ globalTests =
       named Keyword s @?= ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
   , testCase "`yield` in the body of a loop whose list is used, and nowhere else" $ do
       let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
-      named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] = for (let s <- ss) {", "  ¦", "}"])) @?= keywords ++ ["yield"]
-      named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] {", "  let out = for (let s <- ss) { if (True) { ¦ } }", "  out", "}"]))
+      named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] = for (let s in ss) {", "  ¦", "}"])) @?= keywords ++ ["yield"]
+      named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] {", "  let out = for (let s in ss) { if (True) { ¦ } }", "  out", "}"]))
         @?= keywords ++ ["yield"]
-      named Keyword (at (shapes ["fn sizes(ss: [Shape]): IO<Unit> {", "  for (let s <- ss) {", "    ¦", "  }", "}"])) @?= keywords
+      named Keyword (at (shapes ["fn sizes(ss: [Shape]): IO<Unit> {", "  for (let s in ss) {", "    ¦", "  }", "}"])) @?= keywords
   , testCase "`catch` and `finally` behind the `}` of a `try`, on its line" $ do
       let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
           load rest = at (shapes (["fn load(p: FilePath): IO<Unit> {"] ++ rest ++ ["}"]))

@@ -24,7 +24,7 @@ fn lazy(n: Int): TL.Text = "lazy #{n}"
 
 fn bytes(n: Int, more: B.ByteString): B.ByteString = "bytes #{n} ${more} #{[n, n]}"
 
-fn built(es: [Entry]): TB.Builder = mconcat(["[#{e.value}]" | let e <- es])
+fn built(es: [Entry]): TB.Builder = mconcat(["[#{e.value}]" | let e in es])
 
 fn chunks(n: Int): BB.Builder = "builder #{n}" <> BB.intDec(n)
 

@@ -19,7 +19,7 @@ let y: Int = 100
 fn run(ops: [Op]): (Int, Int) {
   var acc = 1
   var steps = 0
-  for (let op <- ops) {
+  for (let op in ops) {
     steps = steps + 1
     let next = match (op) {
       Add(n) -> acc + n
@@ -35,8 +35,8 @@ fn run(ops: [Op]): (Int, Int) {
 
 fn grid(n: Int): [(Int, Int)] {
   var found = []
-  for (let i <- [1..n]) {
-    for (let j <- [1..n]) {
+  for (let i in [1..n]) {
+    for (let j in [1..n]) {
       if (j > i) { break }
       if (i * j == 6) { found = [(i, j), ...found]; continue }
       if (i + j > 9) { return found }
@@ -46,7 +46,7 @@ fn grid(n: Int): [(Int, Int)] {
 }
 
 fn firstPair(xs: [Maybe<Int>]): IO<Int> {
-  for (let i <- [0..3]) {
+  for (let i in [0..3]) {
     let Just(v) = (if (i > 2) { return pure(0) } else { pure(xs !! i) })?
     putStrLn("v " ++ show(v))
     if (v > 1) { return pure(v) }
@@ -58,7 +58,7 @@ class Scorer<a> { fn score(x: a): Int }
 instance Scorer<[b]> {
   fn score(xs) {
     var n = 0
-    for (let _ <- xs) { n = n + 1 }
+    for (let _ in xs) { n = n + 1 }
     n
   }
 }
@@ -101,7 +101,7 @@ let main: IO<Unit> = do {
   }
   when(r > 3) { putStrLn("big") }
   var total = 0
-  for (let x <- [1, 2, 3], let k = x * x, odd(k)) {
+  for (let x in [1, 2, 3], let k = x * x, odd(k)) {
     print(k)
     total = total + k
   }

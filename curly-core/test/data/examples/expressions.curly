@@ -14,7 +14,7 @@ let data' = (
   1_000,
   1.5e3
 )
-let comprehension = [(a, b) | let a <- xs, let b = a * a, odd(a)]
+let comprehension = [(a, b) | let a in xs, let b = a * a, odd(a)]
 let records = (P { x = 1, y }, { ...p, x = 1 }, { ...p.q, x = 1, y = 2 }, M.P { x = 1 })
 let typed = (f(x) : Map<k, Maybe<v>>)
 let hole = f(_, _named)

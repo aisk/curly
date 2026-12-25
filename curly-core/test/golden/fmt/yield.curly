@@ -1,28 +1,28 @@
 // `yield` and the loops whose list is used.
-fn squares(xs: [Int]): [Int] = for (let x <- xs, x > 0) { yield x * x }
+fn squares(xs: [Int]): [Int] = for (let x in xs, x > 0) { yield x * x }
 fn spread(xs) {
-  let ys = for (let x <- xs) { yield x; yield (x, 1)
+  let ys = for (let x in xs) { yield x; yield (x, 1)
     yield -x
     yield [x]
     if (x > 1) yield x else { yield 0 }
     match (x) { 1 -> yield 1; _ -> {} }
   }
-  let zs = (for (let y <- ys) { print(y); yield y })?
+  let zs = (for (let y in ys) { print(y); yield y })?
   var n = while (c) { yield 1; break }
-  g(for (let z <- zs) { yield z }, 1 + for (let z <- zs) { yield z })
+  g(for (let z in zs) { yield z }, 1 + for (let z in zs) { yield z })
 }
 fn long(first: [Int], second: [Int]): [(Int, Int)] =
-  for (let a <- first, let b <- second, a < b, even(a + b)) { yield (a, b) }
+  for (let a in first, let b in second, a < b, even(a + b)) { yield (a, b) }
 fn longer(first: [Int], second: [Int]) {
   let pairsOfTheTwo =
-    for (let a <- first, let b <- second) { if (a < b) { yield (a, b) } else { yield (b, a) } }
+    for (let a in first, let b in second) { if (a < b) { yield (a, b) } else { yield (b, a) } }
   consume(
-    for (let (a, b) <- pairsOfTheTwo) { yield a * b + 1000000 },
-    for (let (a, b) <- pairsOfTheTwo) { yield a - b }
+    for (let (a, b) in pairsOfTheTwo) { yield a * b + 1000000 },
+    for (let (a, b) in pairsOfTheTwo) { yield a - b }
   )
 }
 fn names(xs) {
-  for (let x <- xs) { yield(x); `yield`(x) }
+  for (let x in xs) { yield(x); `yield`(x) }
   let yield = xs
   yield
 }

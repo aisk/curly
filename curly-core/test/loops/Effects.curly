@@ -5,7 +5,7 @@ module Effects
 
 export fn pureLoop(xs) {
   var s = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x < 0) { break }
     s = s + x
   }
@@ -13,7 +13,7 @@ export fn pureLoop(xs) {
 }
 
 export fn search(p, xs) {
-  for (let x <- xs) {
+  for (let x in xs) {
     if (p(x)) { return Just(x) }
   }
   Nothing
@@ -40,7 +40,7 @@ export fn measure<a>(s: Shape<a>): a {
     Circle(r) -> { if (r < 0) { return 0 }; r }
     Count(xs) -> {
       var n = 0
-      for (let x <- xs) { n = n + x }
+      for (let x in xs) { n = n + x }
       n
     }
   }
@@ -48,7 +48,7 @@ export fn measure<a>(s: Shape<a>): a {
 
 export fn inAnyMonad(act, xs) {
   var n = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     let ok = act(x)?
     if (not(ok)) { continue }
     n = n + 1
@@ -59,7 +59,7 @@ export fn inAnyMonad(act, xs) {
 // a loop whose list is used: the list, or an action in any monad
 export fn keep(p, xs) {
   var n = 0
-  let ys = for (let x <- xs) {
+  let ys = for (let x in xs) {
     if (not(p(x))) { continue }
     n = n + 1
     yield (n, x)
@@ -67,7 +67,7 @@ export fn keep(p, xs) {
   ys
 }
 
-export fn gather(act, xs) = for (let x <- xs) {
+export fn gather(act, xs) = for (let x in xs) {
   let found = act(x)?
   match (found) {
     Just(y) -> yield y

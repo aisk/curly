@@ -44,7 +44,7 @@ src/Unused.curly:13:11: warning: [GHC-38417] [-Wmissing-signatures]
 src/Unused.curly:23:12: warning: [-Wunused-matches]
     Defined but not used: ‘k’
    |
-23 |   for (let k <- [1 .. n]) {
+23 |   for (let k in [1 .. n]) {
    |            ^
 
 src/Unused.curly:26:3: warning: [GHC-18042] [-Wtype-defaults]

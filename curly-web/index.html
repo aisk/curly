@@ -104,7 +104,7 @@ export fn area(s: Shape): Double = match (s) {
 export fn describe<a>(label: String, x: a): String where Show<a> = "${label}: #{x}"
 
 export fn firstLarge(limit: Double, shapes: [Shape]): Maybe<Shape> {
-  for (let s <- sortOn(area, shapes)) {
+  for (let s in sortOn(area, shapes)) {
     if (area(s) > limit) { return Just(s) }
   }
   Nothing
@@ -122,8 +122,8 @@ module Quicksort
 export fn quicksort<a>(xs: [a]): [a] where Ord<a> = match (xs) {
   [] -> []
   [pivot, ...rest] -> {
-    let smaller = [x | let x <- rest, x < pivot]
-    let larger = [x | let x <- rest, x >= pivot]
+    let smaller = [x | let x in rest, x < pivot]
+    let larger = [x | let x in rest, x >= pivot]
     quicksort(smaller) ++ [pivot] ++ quicksort(larger)
   }
 }
@@ -144,7 +144,7 @@ fn fizzBuzz(n: Int): String {
 }
 
 export let main: IO<Unit> = do {
-  for (let n <- [1..20]) {
+  for (let n in [1..20]) {
     putStrLn(fizzBuzz(n))
   }
 }
@@ -165,7 +165,7 @@ export fn collatz(start: Int): Int {
 
 // A loop whose value is used gives the list of what it yields.
 export fn squaresOfOdd(xs: [Int]): [Int] =
-  for (let x <- xs) {
+  for (let x in xs) {
     if (even(x)) { continue }
     yield x * x
   }
@@ -268,7 +268,7 @@ fn countLines(path: FilePath): IO<Int> {
 export let main: IO<Unit> = do {
   writeFile("notes.txt", "first\nsecond\n")
   var total = 0
-  for (let path <- ["notes.txt", "missing.txt"]) {
+  for (let path in ["notes.txt", "missing.txt"]) {
     total = total + countLines(path)?
   }
   putStrLn("#{total} lines")
@@ -284,7 +284,7 @@ import Data.Ord { Down(..) }
 
 export fn wordCount(text: String): Map<String, Int> {
   var counts = Map.empty
-  for (let word <- words(map(toLower, text))) {
+  for (let word in words(map(toLower, text))) {
     counts = Map.insertWith((+), filter(isAlpha, word), 1, counts)
   }
   counts
@@ -293,7 +293,7 @@ export fn wordCount(text: String): Map<String, Int> {
 export let main: IO<Unit> = do {
   let counts = wordCount("The quick fox jumps over the lazy dog. The dog sleeps.")
   let top = Map.toList(counts) |> sortOn(entry => Down(snd(entry))) |> take(3)
-  for (let (word, n) <- top) {
+  for (let (word, n) in top) {
     putStrLn("${word}: #{n}")
   }
 }

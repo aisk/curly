@@ -26,7 +26,7 @@ configTests = testGroup "curly.toml"
       assertBool "on" (" OverloadedStrings" `T.isInfixOf` emitted True)
       assertBool "off" (not (" OverloadedStrings" `T.isInfixOf` emitted False))
   , testCase "of Data.Text only the type is imported, so that a loop can use the folds of Data.Foldable" $ do
-      let loop = emittedFrom True "fn f(xs) {\n  for (let x <- xs) { if (null(x)) { return x } }\n  \"\"\n}\n"
+      let loop = emittedFrom True "fn f(xs) {\n  for (let x in xs) { if (null(x)) { return x } }\n  \"\"\n}\n"
       assertBool "the type" ("import qualified Data.Text as Curly (Text)" `T.isInfixOf` loop)
       assertBool "the fold" ("import qualified Data.Foldable as Curly;" `T.isInfixOf` T.filter (/= ' ') loop
                              || "import qualified Data.Foldable as Curly" `T.isInfixOf` loop)

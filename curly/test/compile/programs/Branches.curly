@@ -28,7 +28,7 @@ fn clamp(lo: Int, hi: Int, n: Int): Int {
 fn total(ops: [Op]): Int {
   var x = 0
   var skipped = 0
-  for (let op <- ops) {
+  for (let op in ops) {
     match (op) {
       Add(k) -> {
         if (k < 0) { } else { x = x + k }
@@ -81,7 +81,7 @@ fn step(op: Op, n: Int): Int = match (op) {
   Reset -> 0
   Double -> {
     var x = n
-    for (let i <- [1 .. 3]) {
+    for (let i in [1 .. 3]) {
       if (x > 50) { return x + i }
       x = x * 2
     }
@@ -110,7 +110,7 @@ fn find(names: [String], wanted: String): IO<Int> = match (names) {
   }
   _ -> {
     var i = 0
-    for (let name <- names) {
+    for (let name in names) {
       if (name == wanted) {
         putStrLn("found " ++ name)
         return pure(i)
@@ -151,7 +151,7 @@ let main: IO<Unit> = do {
   print(map(clamp(0, 10), [-5, 5, 13, 50]))
   print(total([Add(3), Skip, Add(-7), Reset, Skip, Double, Add(4)]))
   print(same(True, 4))
-  for (let op <- [Add(1), Skip, Reset, Double]) { report(op) }
+  for (let op in [Add(1), Skip, Reset, Double]) { report(op) }
   print(map(op => step(op, 40), [Add(2), Add(200), Add(60), Skip, Reset, Double]))
   print(step(Double, 3))
   print(map(sign, [0, -4, 1, 2, 7]))

@@ -39,7 +39,7 @@ file header and the [helper functions](#control-flow).
 | `"n = #{n}"` | `"n = " <> show n` |
 | `a != b` | `a /= b` |
 | `return`, `for`, `while`, `break`, `continue`, `var` | expressions, see [Control flow](#control-flow) |
-| `let ys = for (let x <- xs) { if (p(x)) { yield f(x) } }` | `ys = [f x \| x <- xs, p x]`, written as a fold, see [Loops that give a list](#loops-that-give-a-list) |
+| `let ys = for (let x in xs) { if (p(x)) { yield f(x) } }` | `ys = [f x \| x <- xs, p x]`, written as a fold, see [Loops that give a list](#loops-that-give-a-list) |
 | `try { a } catch (e: T) { b } finally { c }` (in `IO`) | `` (a `catch` \(e :: T) -> b) `finally` c ``, see [`try`](#try) |
 
 ## One dialect
@@ -201,11 +201,11 @@ case class data default deriving do else fn foreign forall if import in infix in
 instance let match module newtype of pattern return then type where while
 ```
 
-Some of them (`case`, `do`, `of`, `then`, `in`) have no use in curly and are
+Some of them (`case`, `of`, `then`) have no use in curly and are
 reserved because Haskell reserves them. `as`, `break`, `catch`, `continue`,
 `export`, `family`, `finally`, `for`, `hiding`, `opaque`, `stock`, `try`,
 `var`, `via`, `yield` and the like are special only in their own places and
-are ordinary names elsewhere: `for` in front of `(let … <- …)`, `yield` in
+are ordinary names elsewhere: `for` in front of `(let … in …)`, `yield` in
 front of a value in the body of a loop whose list is used, `try` in front of
 a block that a `catch` or a `finally` follows on the line of its `}`. A
 function called `for`, `yield` or `try` is called like any other,
@@ -619,7 +619,7 @@ fn count(h: Handle): IO<Int> {
 }
 
 fn sizes(paths: [String]): IO<[Int]> {
-  let found = (for (let p <- paths, doesFileExist(p)?) {
+  let found = (for (let p in paths, doesFileExist(p)?) {
     yield length(lines(readFile(p)?))
   })?
   pure(found)
@@ -724,8 +724,8 @@ whose list is used is an action as soon as a statement of its body has a
 
 `let p = e?` as a statement takes every pattern: the action runs, and its
 result is taken apart there. An arrow, `let p <- e`, is an error
-(`syntax/bind-arrow`): it stands for the elements of a collection, in a `for`
-and a list comprehension, and for the patterns of a guard. Where a pattern that can fail does
+(`syntax/bind-arrow`), and `in` is for the elements of a collection, in a `for`
+and a list comprehension. Where a pattern that can fail does
 not match, as in `let Just(x) = find(k)?`, the block fails, and with
 `let Just(x) = find(k)? else { … }` it goes on in the `else`.
 
@@ -924,14 +924,14 @@ are used, as in Haskell; GHC warns about it.
 
 ```curly
 fn firstLong(items: [String], n: Int): Maybe<String> {
-  for (let w <- items) {
+  for (let w in items) {
     if (length(w) > n) { return Just(w) }
   }
   Nothing
 }
 
 fn printAll(entries: [(String, Maybe<Int>)]): IO<Unit> {
-  for (let (name, value) <- entries, let Just(n) = value, n > 0) {
+  for (let (name, value) in entries, let Just(n) = value, n > 0) {
     if (name == "stop") { break }
     if (name == "skip") { continue }
     putStrLn("${name} #{n}")
@@ -960,7 +960,7 @@ printAll entries = do
   putStrLn "end"
 ```
 
-- The first part is a generator, `let pattern <- collection`, where the
+- The first part is a generator, `let pattern in collection`, where the
   collection is anything `Foldable`: a list, a `Maybe`, a `Set`, the values
   of a `Map`. Elements that do not match the pattern are skipped.
 - The other parts are conditions as in a [guard](#conditions): an element for
@@ -996,7 +996,7 @@ fn collatz(start: Int): Int {
 fn summary(xs: [Int]): String {
   var total = 0
   var largest = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x < 0) { continue }
     total = total + x
     if (x > largest) { largest = x }
@@ -1099,7 +1099,7 @@ fn summary(path: FilePath): IO<Int> {
 
 fn copyAll(paths: [FilePath], out: Handle): IO<Int> {
   var copied = 0
-  for (let p <- paths) {
+  for (let p in paths) {
     let text = (try { readFile(p) } catch (_: IOException) { continue } finally { hFlush(out) })?
     hPutStr(out, text)
     copied = copied + 1
@@ -1211,13 +1211,13 @@ A `for` or a `while` whose value is used gives a list: the values of the
 `yield e` statements of its body, in the order in which they ran.
 
 ```curly
-fn positives(xs: [Int]): [Int] = for (let x <- xs) {
+fn positives(xs: [Int]): [Int] = for (let x in xs) {
   if (x <= 0) { continue }
   yield x * x
 }
 
 fn contents(paths: [String]): IO<[String]> {
-  let texts = (for (let path <- paths) {
+  let texts = (for (let path in paths) {
     let text = readFile(path)?
     if (null(text)) { continue }
     yield text
@@ -1227,7 +1227,7 @@ fn contents(paths: [String]): IO<[String]> {
 
 fn runs(xs: [Int], limit: Int): Either<String, ([Int], Int)> {
   var count = 0
-  let out = for (let x <- xs) {
+  let out = for (let x in xs) {
     if (x < 0) { return Left("negative") }
     if (count >= limit) { break }
     var n = x
@@ -1340,7 +1340,7 @@ runs xs limit =
   the loop.
 
 A [list comprehension](#conditions) says the same as a loop over lists whose
-body is one `yield`, `[x * x | let x <- xs, x > 0]`, and is the better choice
+body is one `yield`, `[x * x | let x in xs, x > 0]`, and is the better choice
 there: it is shorter, and it gives its elements as they are asked for. It
 takes its elements from lists only, while a `for` runs over any `Foldable`,
 a `Set` or a `Maybe` as well, so the lint rule `loop-as-comprehension` says
@@ -1447,8 +1447,8 @@ fn price(item: String, prices: [(String, Int)], discount: Int): Int =
 fn label(m: Maybe<Int>): String =
   if (let Just(n) = m, n > 0) "positive" else "other"
 
-let pairs = [(x, y) | let x <- [1 .. 3], let y <- "ab", odd(x)]
-let sizes = [n | let m <- [Just(1), Nothing], let Just(n) = m]
+let pairs = [(x, y) | let x in [1 .. 3], let y in "ab", odd(x)]
+let sizes = [n | let m in [Just(1), Nothing], let Just(n) = m]
 ```
 
 ```haskell
@@ -1471,9 +1471,9 @@ pairs = [(x, y) | x <- [1 .. 3], y <- "ab", odd x]
 sizes = [n | m <- [Just 1, Nothing], Just n <- [m]]
 ```
 
-`if`, `for` and list comprehensions take the same conditions. `<-` takes
-elements out of a collection or the result out of an action and is not a
-condition (`syntax/condition-arrow`).
+`if`, `for` and list comprehensions take the same conditions. `let p in xs`
+goes through a collection and is not a condition (`syntax/condition-arrow`);
+whether a list has an element is `elem(x, xs)`.
 
 ## Operators
 

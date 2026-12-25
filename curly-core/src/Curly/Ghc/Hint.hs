@@ -705,7 +705,7 @@ tupleParameter s = tooMany <|> atLambda <|> elsewhere
     functionForValue = case mismatch s of
       Just (Just (expected, actual)) -> "->" `T.isInfixOf` actual && not ("->" `T.isInfixOf` expected)
       _ -> False
-    -- `let x = e`, `let x <- e`, as a statement or in a `for`
+    -- `let x = e`, `let x in e`, as a statement or in a `for`
     definition n
       | nodeKind n `elem` [KDLet, KSBind, KQBind], (p : _ : _) <- childNodes n, nodeKind p == KPVar =
           Just (text p, last (childNodes n))
@@ -777,7 +777,7 @@ yieldName s = do
       | isFunction n, collects ->
           "`yield` belongs to the loop, and this is another function: use `for` and `if` in the place of `forM_` and `when`" <> name
     _ | collects -> "the statement is `yield e`, with the value behind it on the same line; anywhere else `yield` is an ordinary name, and nothing defines it here."
-      | otherwise -> "`yield` is a statement of the body of a loop whose value is used, `let ys = for (let x <- xs) { yield f(x) }`" <> name
+      | otherwise -> "`yield` is a statement of the body of a loop whose value is used, `let ys = for (let x in xs) { yield f(x) }`" <> name
 
 -- The collecting loop that starts at the site.
 loopAtSite :: Site -> Maybe Node
@@ -801,7 +801,7 @@ loopAction s = do
   if loopRunsActions loop && (actual == "[" <> expected <> "]" || unknownHead actual && not (unknownHead expected))
     then Just () else Nothing
   pure (T.concat
-    [ "a statement of the body of this loop is an expression or a `let … <-`: an action, which the loop runs. "
+    [ "a statement of the body of this loop is an expression or a `let … = e?`: an action, which the loop runs. "
     , "So the loop is an action that gives its list, and no action is expected here. "
     , "In a loop whose value is the list itself the body consists of definitions (`let`), assignments, jumps and `yield`." ])
 
@@ -1062,7 +1062,7 @@ trailingReturn s = do
     , block, ", and ", goesOn, ". The `if` around it has no `else`, so it is `if (c) … else pure(Unit)` there. "
     , toLeave
     , case loop boundary outside of
-        Just (pat, collection) -> " from a loop write the loop with `for`, whose body belongs to the function: `for (let " <> pat <> " <- " <> collection <> ") { … }`."
+        Just (pat, collection) -> " from a loop write the loop with `for`, whose body belongs to the function: `for (let " <> pat <> " in " <> collection <> ") { … }`."
         Nothing -> " use `if` and `for` as statements of the function itself: their blocks belong to it." ])
   where
     -- the `if` whose added `else` GHC is at: the last one that ends on the line

@@ -113,12 +113,12 @@ data NodeKind
   | KFieldDecl         -- ^ @name : field@
   | KDeriving          -- ^ @deriving [strategy] classes@ or @deriving ( classes ) via type@
   -- statements and qualifiers
-  | KSBind             -- ^ @let pat [: type] = expr?@, or @let pat [: type] <- expr@
+  | KSBind             -- ^ @let pat [: type] = expr?@, or the @let pat [: type] <- expr@ that is an error
   | KSVar              -- ^ @var pat [: type] = expr@
   | KSAssign           -- ^ @name = expr@
   | KSLetElse          -- ^ @let pat [: type] = expr else block@
   | KSYield            -- ^ @yield expr@, in the body of a collecting loop
-  | KQBind             -- ^ generator @let pat [: type] <- expr@
+  | KQBind             -- ^ generator @let pat [: type] in expr@
   | KQLet              -- ^ qualifier @let pat [: type] = expr@
   | KQuals             -- ^ the @| quals@ of a list comprehension
   -- expressions

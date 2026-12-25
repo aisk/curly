@@ -99,7 +99,7 @@ local function run()
   at('/// A module', 'module', 'spell')
   at('let q = [sql', 'sql', 'function.macro')
   at('import Data.Map.Strict as M', 'Data', 'module')
-  at('for (let x <- xs)', 'for', 'keyword.repeat')
+  at('for (let x in xs)', 'for', 'keyword.repeat')
   at('0x1F', '0x1F', 'number')
   at("show('x')", "'x'", 'character')
 

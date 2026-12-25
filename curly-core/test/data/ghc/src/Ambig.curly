@@ -4,7 +4,7 @@ export fn ambiguous(n: Int): Int = length("${mempty}") + n
 
 export let loopAmbiguous: String = do {
   var acc = 0
-  for (let x <- []) {
+  for (let x in []) {
     acc = acc + x
   }
   show(acc)
@@ -20,7 +20,7 @@ export let whileDefault: String = do {
 
 export fn readLoop(words: [String]): String {
   var best = read("0")
-  for (let w <- words) {
+  for (let w in words) {
     if (read(w) > best) { best = read(w) }
   }
   "done"
@@ -28,7 +28,7 @@ export fn readLoop(words: [String]): String {
 
 export fn noShow(fs: [Int -> Int]): String {
   var s = ""
-  for (let f <- fs) {
+  for (let f in fs) {
     s = "${s}${show(f)}"
   }
   s

@@ -1,4 +1,4 @@
-// How things end: a block with `let _ <- e` where its value is not used, a
+// How things end: a block with `let _ = e?` where its value is not used, a
 // list of types with a comma behind its last item, and a tuple of names
 // with the type of the tuple, which gives every name its signature.
 
@@ -49,7 +49,7 @@ fn note(s: String): IO<Int> {
 }
 
 fn loops(xs: [String]): IO<Unit> {
-  for (let x <- xs) {
+  for (let x in xs) {
     let _ = note(x)?
   }
   var n = 0

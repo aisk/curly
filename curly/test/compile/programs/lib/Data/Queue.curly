@@ -32,8 +32,8 @@ export fn lookup(
 }
 export fn filter(p: a -> Bool, q: Queue<a>): Queue<a> = {
   ...q,
-  front = [x | let x <- q.front, p(x)],
-  back = [x | let x <- q.back, p(x)],
+  front = [x | let x in q.front, p(x)],
+  back = [x | let x in q.back, p(x)],
 }
 export let (one, two) = ((1 : Int), 'x')
 export type (~>)<f, g> = forall<a> f<a> -> g<a>

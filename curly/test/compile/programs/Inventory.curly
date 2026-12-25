@@ -39,7 +39,7 @@ fn parseItem(line: Text): Either<Text, Item> {
 fn load(ls: [Text]): (Stock, [Text]) {
   var stock = Map.empty
   var errors = []
-  for (let l <- ls, not(T.null(l)), not(T.isPrefixOf("#", l))) {
+  for (let l in ls, not(T.null(l)), not(T.isPrefixOf("#", l))) {
     match (parseItem(l)) {
       Left(e) -> { errors = [e, ...errors] }
       Right(item) -> {
@@ -67,7 +67,7 @@ fn takeOut(ref: IORef<Stock>, sku: Text, n: Int): IO<Double> {
 
 fn value(stock: Stock): Double {
   var total = 0
-  for (let item <- stock) {
+  for (let item in stock) {
     total = total + fromIntegral(item.qty) * item.price
   }
   total

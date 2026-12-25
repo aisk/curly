@@ -41,7 +41,7 @@ src/LoopYield.curly:18:36: error:
                             curly'next1 curly'acc3))
           (\ !curly'acc3 -> curly'collect curly'acc3) curly'acc3
    |
-18 | export fn direct(xs: [Int]): Int = for (let x <- xs) { if (x > 0) { yield x } }
+18 | export fn direct(xs: [Int]): Int = for (let x in xs) { if (x > 0) { yield x } }
    |                                    ^^^^^^^^^^^^^
 
 src/LoopYield.curly:21:41: error:
@@ -64,7 +64,7 @@ src/LoopYield.curly:21:41: error:
                             curly'next1 curly'acc4))
           (\ !curly'acc4 -> curly'collect curly'acc4) curly'acc4
    |
-21 | export fn wants(xs: [Int]): IO<[Int]> = for (let x <- xs) { if (x > 0) { yield x } }
+21 | export fn wants(xs: [Int]): IO<[Int]> = for (let x in xs) { if (x > 0) { yield x } }
    |                                         ^^^^^^^^^^^^^
 
 src/LoopYield.curly:24:36: error:
@@ -75,7 +75,7 @@ src/LoopYield.curly:24:36: error:
       In the third argument of ‘curly'for’, namely
         ‘(\ !curly'acc5 -> pure (curly'collect curly'acc5))’
    |
-24 | export fn runs(xs: [Int]): [Int] = for (let x <- xs) {
+24 | export fn runs(xs: [Int]): [Int] = for (let x in xs) {
    |                                    ^^^^^^^^^^^^^
 
 src/LoopYield.curly:25:3: error:
@@ -105,7 +105,7 @@ src/LoopYield.curly:30:43: error:
       In the third argument of ‘curly'for’, namely
         ‘(\ !curly'acc6 -> curly'collect curly'acc6)’
    |
-30 | export fn elements(xs: [Int]): [String] = for (let x <- xs) { if (x > 0) { yield x } }
+30 | export fn elements(xs: [Int]): [String] = for (let x in xs) { if (x > 0) { yield x } }
    |                                           ^^^^^^^^^^
 
 src/LoopYield.curly:34:13: error:
@@ -117,7 +117,7 @@ src/LoopYield.curly:34:13: error:
         ‘(curly'collect curly'acc7)’
       In the expression: curly'k1 (curly'collect curly'acc7) n
    |
-34 |   let ys = (for (let x <- xs) {
+34 |   let ys = (for (let x in xs) {
    |             ^^^^^^^^^^
 
 src/LoopYield.curly:46:19: error:

@@ -1489,7 +1489,7 @@ pBlockAfter start ctx = node KEBlock $ do
   let sp = maybe (tokSpan open) tokSpan closer
   -- a block without statements is for the checks of "Curly.Control": it
   -- can be a branch that does nothing.  So is one that ends with
-  -- `let _ <- e`, which can end a block whose value is not used
+  -- `let _ = e?`, which can end a block whose value is not used
   when (n1 == n0 && count > 0 && lastTag `notElem` [StExpr, StAssign, StDrop] && tokMatch open >= 0) $
     softError "syntax/block-must-end-with-expression" sp
       "the last statement of a block must be an expression, which is the block's value"
@@ -1548,7 +1548,7 @@ stmtItem ctx (i, prevTag) = do
       softError "syntax/block-lambda" sp
         "this lambda is only the first statement of the block: `{ x => a; b }` is a function with several statements only directly after a call, `f(xs) { x => a; b }`; elsewhere write `x => { a; b }`"
     _ -> pure ()
-  -- `let _ <- e`: an action that is run for what it does
+  -- `let _ = e?`: an action that is run for what it does
   let dropped = maybe False dropsResult c
   pure (i + 1, if tag == StOther && dropped then StDrop else tag)
 
@@ -1785,7 +1785,7 @@ checkAfterExpr = do
       | isSym "@" t -> syntaxError "syntax/type-application"
           "a type argument is written in angle brackets: `read<Int>(s)`"
       | isSym "<-" t -> syntaxError "syntax/stray-bind-arrow"
-          "`<-` stands behind the `let` of a loop or a comprehension, `for (let x <- xs)`; to compare with a negative number write `a < -1`"
+          "curly has no `<-`: a loop goes through a collection with `in`, `for (let x in xs)`, and the result of an action is `let x = act?`; to compare with a negative number write `a < -1`"
       | isK TkTightLt t -> syntaxError "syntax/angle-in-expression"
           "a `<` that touches what precedes it opens type arguments: write a comparison with whitespace on both sides, `a < b`"
       | isEscapedName t, startsOperand t1 || isK TkOpenParen t1 -> syntaxError "syntax/backtick-infix"
@@ -1845,19 +1845,19 @@ pOperand place = do
           t3 <- peek 3
           case () of
             _ | isKw "let" t2 -> pLoop place KEFor InComprehension >> pure True
-              | isVName t2 || isK TkUnderscore t2, isSym "<-" t3 || isKw "in" t3 -> do
+              | isVName t2 || isK TkUnderscore t2, goesThrough t3 -> do
                   syntaxErrorAt "syntax/missing-let" (tokSpan t2)
-                    ("a loop is written `for (let " <> tokText t2 <> " <- xs) { … }`")
+                    ("a loop is written `for (let " <> tokText t2 <> " in xs) { … }`")
                   pure True
               | otherwise -> pPostfixAt place >> pure False
       | isCtxKw "for" t, isVName t1 || isK TkUnderscore t1 || isKw "let" t1 -> do
           t2 <- peek 2
           t3 <- peek 3
           let (name, arrow) = if isKw "let" t1 then (t2, t3) else (t1, t2)
-          if (isVName name || isK TkUnderscore name) && (isSym "<-" arrow || isKw "in" arrow || isKw "of" arrow)
+          if (isVName name || isK TkUnderscore name) && goesThrough arrow
             then do
               syntaxErrorAt "syntax/missing-let" (tokSpan t1)
-                ("a loop is written `for (let " <> tokText name <> " <- xs) { … }`, with parentheses")
+                ("a loop is written `for (let " <> tokText name <> " in xs) { … }`, with parentheses")
               pure True
             else pPostfixAt place >> pure False
       | isCtxKw "try" t, isK TkOpenBrace t1, not (tokFirstOnLine t1), tokMatch t1 > tokIndex t1 -> do
@@ -1922,7 +1922,7 @@ pLoopWith yields kind place = node kind $ do
       t <- cur
       if kind == KEFor && isK TkSemi t
         then syntaxError "syntax/for-generator"
-               "there is no loop in three parts: a `for` goes through a collection, and a counting loop through a range, `for (let i <- [0 .. n - 1]) { … }`"
+               "there is no loop in three parts: a `for` goes through a collection, and a counting loop through a range, `for (let i in [0 .. n - 1]) { … }`"
         else leftoverIn ")"
 
 -- The first two tokens of a clause of a @try@: @catch (@ or @finally {@.
@@ -2044,7 +2044,7 @@ yieldWithoutLoop ctx sp =
     YieldBlock -> "`yield` belongs to the loop, and this is a block of its own: write the `yield` as a statement of the loop, or of a branch of an `if` or a `match` there"
     YieldStatementLoop -> "`yield` adds a value to the list a loop gives, and this loop is a statement whose value is not used: give the loop a name, `let ys = for (…) { … }`" <> function
     YieldBranchLoop -> "`yield` adds a value to the list a loop gives, and this loop is a branch of a statement, which gives no list: put the loop in parentheses, `(for (…) { … })`, or give it a name with `let`" <> function
-    _ -> "`yield` adds a value to the list a loop gives, and there is no loop around it: `let ys = for (let x <- xs) { yield f(x) }`" <> function
+    _ -> "`yield` adds a value to the list a loop gives, and there is no loop around it: `let ys = for (let x in xs) { yield f(x) }`" <> function
   where function = "; a function called `yield` is called with `` `yield`(x) ``"
 
 -- What a @yield@ belongs to inside a function, a block of its own and the
@@ -2496,7 +2496,7 @@ pQuals place = do
       InGuard -> "guard"
       _ -> "condition"
 
--- @qual ::= 'let' pat [':' type] ('<-' | '=') expr | expr@
+-- @qual ::= 'let' pat [':' type] ('in' | '=') expr | expr@
 pQual :: QualPlace -> P ()
 pQual place = do
   t <- cur
@@ -2504,8 +2504,10 @@ pQual place = do
   case bareBinding ahead of
     Just arrow | not (isKw "let" t), not (place == InGuard && isSym "=" arrow && endsGuard arrow ahead) -> syntaxErrorAt "syntax/missing-let" (tokSpan arrow)
       (if place == InComprehension
-         then "a generator and a definition in a list comprehension start with `let`: `let x <- xs`"
-         else "a pattern in a condition starts with `let` and uses `=`: `let Just(x) = e`; a comparison is written `==`")
+         then "a generator and a definition in a list comprehension start with `let`: `let x in xs`" <> membership arrow
+         else if goesThrough arrow && not (isSym "<-" arrow)
+           then "`" <> tokText arrow <> "` goes through a collection, in a `for` or a list comprehension" <> membership arrow
+           else "a pattern in a condition starts with `let` and uses `=`: `let Just(x) = e`; a comparison is written `==`")
     _ -> pure ()
   if not (isKw "let" t) then pExpr else do
     m <- mark
@@ -2514,17 +2516,27 @@ pQual place = do
     pOptTypeAnn
     a <- cur
     case () of
-      _ | isSym "<-" a, place == InComprehension -> bump >> pExpr >> wrapFrom m KQBind
-        | isSym "<-" a -> do
+      _ | goesThrough a, place == InComprehension -> do
+            unless (isKw "in" a) $ softError "syntax/for-generator" (tokSpan a)
+              ("the collection follows `in`, not `" <> tokText a <> "`: `for (let x in xs) { … }`")
+            bump >> pExpr >> wrapFrom m KQBind
+        | goesThrough a -> do
             softError "syntax/condition-arrow" (tokSpan a)
-              "in a condition a pattern is matched with `=`: `let Just(x) = e`; `<-` takes a value out of an action or a list"
+              ("in a condition a pattern is matched with `=`, not `" <> tokText a <> "`: `let Just(x) = e`")
             bump >> pExpr >> wrapFrom m KQLet
         | isSym "=" a -> bump >> pExpr >> wrapFrom m KQLet >> checkSelf
-        | place == InComprehension, isKw "of" a || isKw "in" a -> do
-            syntaxError "syntax/for-generator"
-              ("the collection follows `<-`, not `" <> tokText a <> "`: `for (let x <- xs) { … }`")
-            wrapFrom m KQLet
-        | otherwise -> unexpected (if place == InComprehension then "`<-` or `=`" else "`=`") >> wrapFrom m KQLet
+        | otherwise -> unexpected (if place == InComprehension then "`in` or `=`" else "`=`") >> wrapFrom m KQLet
+
+-- | The word in front of the collection of a generator, or what other
+-- languages have in its place.
+goesThrough :: Token -> Bool
+goesThrough t = isKw "in" t || isKw "of" t || isSym "<-" t
+
+-- After a missing `let`: `x in xs` can also be meant as a question.
+membership :: Token -> Text
+membership t
+  | isKw "in" t = "; whether a list has an element is `elem(x, xs)`"
+  | otherwise = ""
 
 -- Post-parse check: the right side of a qualifier does not mention the
 -- variables it defines (they would mean the new value with a variable on
@@ -2540,13 +2552,13 @@ checkSelf = do
                   ("`" <> tokText t <> "` is the variable being defined here; give the new value another name")) (take 1 uses)
     Nothing -> pure ()
 
--- The `<-` or `=` of a qualifier, if the tokens run into one before the
+-- The `in` or `=` of a qualifier, if the tokens run into one before the
 -- qualifier ends; bracket groups are skipped as a whole.
 bareBinding :: [Token] -> Maybe Token
 bareBinding ts = case ts of
   [] -> Nothing
   (t : rest)
-    | isSym "<-" t || isSym "=" t -> Just t
+    | goesThrough t || isSym "=" t -> Just t
     | isK TkComma t || isK TkSemi t || isSym "|" t || isSym "->" t || isSym "=>" t -> Nothing
     | isOpener (tokKind t), tokMatch t > tokIndex t -> bareBinding (dropWhile ((<= tokMatch t) . tokIndex) rest)
     | otherwise -> bareBinding rest
@@ -2656,7 +2668,7 @@ pListExpr = do
       node KQuals (bump >> pQuals InComprehension)
       t <- cur
       when (isSym "|" t) $ syntaxError "syntax/parallel-comprehension"
-        "a list comprehension has one `|`: to go through two lists together write `let (a, b) <- zip(xs, ys)`"
+        "a list comprehension has one `|`: to go through two lists together write `let (a, b) in zip(xs, ys)`"
 
 -- The rest of a list is its last item.
 spreadLast :: P ()

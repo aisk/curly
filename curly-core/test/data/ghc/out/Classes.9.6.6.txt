@@ -31,7 +31,7 @@ src/Classes.curly:5:17: error: [GHC-25897]
         xs :: t a (bound at src/Classes.curly:3:25)
         overAny :: t a -> Int (bound at src/Classes.curly:3:11)
   |
-5 |   for (let _ <- xs) {
+5 |   for (let _ in xs) {
   |                 ^^
 
 src/Classes.curly:12:12: error: [GHC-39999]
@@ -100,7 +100,7 @@ src/Classes.curly:13:17: error: [GHC-39999]
                          n (\ !n -> case curly'set n (n + 1) of !n -> curly'next1 n))
                  (\ !n -> n) n
    |
-13 |   for (let _ <- mempty) {
+13 |   for (let _ in mempty) {
    |                 ^^^^^^
 
 src/Classes.curly:19:39: error: [GHC-25897]

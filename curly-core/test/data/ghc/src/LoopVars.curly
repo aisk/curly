@@ -35,9 +35,9 @@ export fn wrongAfter(n: Int): String {
 export fn nested(xs: [[Int]]): Int {
   var total = length(xs)
   var rows = length(xs)
-  for (let row <- xs) {
+  for (let row in xs) {
     rows = rows + 1
-    for (let x <- row) {
+    for (let x in row) {
       total = total + x
       rows = "many"
     }
@@ -47,8 +47,8 @@ export fn nested(xs: [[Int]]): Int {
 
 export fn openType(xs: [[Int]]): Int {
   var rows = 0
-  for (let row <- xs) {
-    for (let _ <- row) {
+  for (let row in xs) {
+    for (let _ in row) {
       rows = "many"
     }
   }
@@ -57,7 +57,7 @@ export fn openType(xs: [[Int]]): Int {
 
 export fn forAssign(xs: [Int]): Int {
   var total = length(xs)
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x < 0) { continue }
     total = show(x)
   }

@@ -75,7 +75,7 @@ ruleCases =
         -- the use refers to the lambda's parameter
       , "fn f(x) {\n  let x = (x => x)(1)\n  x\n}\n"
       , "fn f(x) {\n  let x = match (y) { Just(x) -> x; Nothing -> 0 }\n  x\n}\n"
-      , "fn f(x) {\n  let x = [x | let x <- ys]\n  x\n}\n"
+      , "fn f(x) {\n  let x = [x | let x in ys]\n  x\n}\n"
         -- a top level name is not a binding of the function
       , "let limit = 1\nlet f = do {\n  let limit = limit + 1\n  limit\n}\n"
         -- bound later, not before
@@ -197,8 +197,8 @@ ruleCases =
       , ("fn f(x: Int): (Int, Int) {\n  check(x)\n  (x, x)\n}\n", [(2, 3)])
       , ("fn f(x: Int): Int -> Bool {\n  check(x)\n  even\n}\n", [(2, 3)])
         -- in the body of a loop the last statement is no value either
-      , ("fn f(xs: [Int]): Int {\n  for (let x <- xs) {\n    x + 1\n  }\n  0\n}\n", [(3, 5)])
-      , ("fn f(n: Int): Int {\n  var i = 0\n  while (i < n) {\n    for (let x <- [i]) { log(x) }\n    i = i + 1\n  }\n  i\n}\n", [(4, 26)])
+      , ("fn f(xs: [Int]): Int {\n  for (let x in xs) {\n    x + 1\n  }\n  0\n}\n", [(3, 5)])
+      , ("fn f(n: Int): Int {\n  var i = 0\n  while (i < n) {\n    for (let x in [i]) { log(x) }\n    i = i + 1\n  }\n  i\n}\n", [(4, 26)])
       ]
       [ "fn f(x: Int): IO<Int> {\n  print(x)\n  pure(x + 1)\n}\n"
       , "fn f<m>(x: Int): m<Int> where Monad<m> {\n  step(x)\n  pure(x)\n}\n"
@@ -215,8 +215,8 @@ ruleCases =
         -- a nested block is somebody else's
       , "fn f(x: Int): Int = run {\n  step(x)\n  done\n}\n"
         -- a loop of an action; a loop of definitions, assignments and jumps
-      , "fn f(xs: [Int]): IO<Unit> {\n  for (let x <- xs) {\n    print(x)\n  }\n}\n"
-      , "fn f(xs: [Int]): Int {\n  var t = 0\n  for (let x <- xs) {\n    if (x > 1) { continue }\n    let y = x\n    t = t + y\n  }\n  t\n}\n"
+      , "fn f(xs: [Int]): IO<Unit> {\n  for (let x in xs) {\n    print(x)\n  }\n}\n"
+      , "fn f(xs: [Int]): Int {\n  var t = 0\n  for (let x in xs) {\n    if (x > 1) { continue }\n    let y = x\n    t = t + y\n  }\n  t\n}\n"
       ]
   , RuleCase "no-exports"
       [ ("module M\nlet x = 1\n", [(1, 8)]) ]
@@ -266,50 +266,50 @@ ruleCases =
       , "let v = match (x) { n | True -> 1 }\n"
       ]
   , RuleCase "loop-without-yield"
-      [ (block ["let ys <- for (let x <- xs) { print(x) }", "pure(ys)"], [(2, 13)])
+      [ (block ["let ys <- for (let x in xs) { print(x) }", "pure(ys)"], [(2, 13)])
       , (block ["var ys = while (c) { if (c) { break } }", "pure(ys)"], [(2, 12)])
-      , ("fn f(xs) = g(for (let x <- xs) { h(x) })\n", [(1, 14)])
+      , ("fn f(xs) = g(for (let x in xs) { h(x) })\n", [(1, 14)])
         -- the `yield` of a loop inside belongs to that loop
-      , ("fn f(xs) = for (let x <- xs) {\n  let ys = for (let y <- x) { yield y }\n  g(ys)\n}\n", [(1, 12)])
+      , ("fn f(xs) = for (let x in xs) {\n  let ys = for (let y in x) { yield y }\n  g(ys)\n}\n", [(1, 12)])
         -- a call of a function with that name
-      , ("fn f(xs) = for (let x <- xs) { `yield`(x) }\n", [(1, 12)])
+      , ("fn f(xs) = for (let x in xs) { `yield`(x) }\n", [(1, 12)])
       ]
-      [ block ["let ys <- for (let x <- xs) { print(x); yield x }", "pure(ys)"]
+      [ block ["let ys <- for (let x in xs) { print(x); yield x }", "pure(ys)"]
         -- through a branch and a loop that is a statement
-      , "fn f(xs) = for (let x <- xs) { while (c) { if (x) { yield x } } }\n"
+      , "fn f(xs) = for (let x in xs) { while (c) { if (x) { yield x } } }\n"
         -- a loop that is a statement
-      , block ["for (let x <- xs) { print(x) }"]
-      , "fn f(xs) = match (xs) {\n  [] -> for (let x <- xs) { g(x) }\n  _ -> g(xs)\n}\n"
+      , block ["for (let x in xs) { print(x) }"]
+      , "fn f(xs) = match (xs) {\n  [] -> for (let x in xs) { g(x) }\n  _ -> g(xs)\n}\n"
       ]
   , RuleCase "loop-as-comprehension"
-      [ ("fn f(xs: [Int]) = for (let x <- xs, x > 0) { yield x * x }\n", [(1, 19)])
-      , (block ["let ys = for (let x <- [1 .. 9]) { yield x }", "pure(ys)"], [(2, 12)])
-      , ("fn f(xs: [(Int, Int)]) = g(for (let (a, b) <- xs, let c = a + b) { yield c })\n", [(1, 28)])
+      [ ("fn f(xs: [Int]) = for (let x in xs, x > 0) { yield x * x }\n", [(1, 19)])
+      , (block ["let ys = for (let x in [1 .. 9]) { yield x }", "pure(ys)"], [(2, 12)])
+      , ("fn f(xs: [(Int, Int)]) = g(for (let (a, b) in xs, let c = a + b) { yield c })\n", [(1, 28)])
         -- what the loop goes through is a list by the way it is written
-      , ("let v = for (let x <- [a, b], let y <- [z | let z <- x], let c <- \"ab\", let d <- (e : [Int])) { yield (y, c, d) }\n", [(1, 9)])
-      , ("fn f(s: String, n: Int) {\n  let xs: [Int] = g(n)\n  h(for (let c <- s, let x <- xs) { yield (c, x) })\n}\n", [(3, 5)])
+      , ("let v = for (let x in [a, b], let y in [z | let z in x], let c in \"ab\", let d in (e : [Int])) { yield (y, c, d) }\n", [(1, 9)])
+      , ("fn f(s: String, n: Int) {\n  let xs: [Int] = g(n)\n  h(for (let c in s, let x in xs) { yield (c, x) })\n}\n", [(3, 5)])
       ]
-      [ "fn f(xs) = [x * x | let x <- xs, x > 0]\n"
+      [ "fn f(xs) = [x * x | let x in xs, x > 0]\n"
         -- a `for` goes through everything `Foldable`, a comprehension through
         -- lists: a name without a type, a call, a field, a `Set`, a `Maybe`
-      , "fn f(xs) = for (let x <- xs, x > 0) { yield x * x }\n"
-      , "let f = for (let x <- Set.fromList([3, 1, 2])) { yield x * 10 }\n"
-      , "fn f(s: Set<Int>, m: Maybe<Int>) = g(for (let x <- s) { yield x }, for (let x <- m) { yield x })\n"
-      , "fn f(p: P) = for (let x <- p.items) { yield x }\n"
+      , "fn f(xs) = for (let x in xs, x > 0) { yield x * x }\n"
+      , "let f = for (let x in Set.fromList([3, 1, 2])) { yield x * 10 }\n"
+      , "fn f(s: Set<Int>, m: Maybe<Int>) = g(for (let x in s) { yield x }, for (let x in m) { yield x })\n"
+      , "fn f(p: P) = for (let x in p.items) { yield x }\n"
         -- one of several generators is none
-      , "fn f(xs: [Int], m) = for (let x <- xs, let y <- m) { yield x + y }\n"
+      , "fn f(xs: [Int], m) = for (let x in xs, let y in m) { yield x + y }\n"
         -- a name that the function declares twice
-      , "fn f(xs: [Int]) {\n  let g = xs => for (let x <- xs) { yield x }\n  g(xs)\n}\n"
+      , "fn f(xs: [Int]) {\n  let g = xs => for (let x in xs) { yield x }\n  g(xs)\n}\n"
         -- a body with statements
-      , "fn f(xs) = for (let x <- xs) { if (x > 0) { yield x * x } }\n"
-      , "fn f(xs) = for (let x <- xs) { yield x; yield x }\n"
-      , "fn f(xs) = for (let x <- xs) { let y = x * x; yield y }\n"
+      , "fn f(xs) = for (let x in xs) { if (x > 0) { yield x * x } }\n"
+      , "fn f(xs) = for (let x in xs) { yield x; yield x }\n"
+      , "fn f(xs) = for (let x in xs) { let y = x * x; yield y }\n"
         -- a `while` has no generator
       , "fn f(xs) = while (c) { yield 1 }\n"
         -- a loop that is a statement, with a function called `yield`
-      , block ["for (let x <- xs) { yield(x) }"]
+      , block ["for (let x in xs) { yield(x) }"]
         -- a comprehension runs no actions
-      , block ["let ys <- for (let x <- xs) { yield g(x)? }", "pure(ys)"]
+      , block ["let ys <- for (let x in xs) { yield g(x)? }", "pure(ys)"]
       ]
   , RuleCase "show-insert-string"
       [ ("fn greet(name: String): String = \"hello #{name}\"\n", [(1, 43)])
@@ -384,15 +384,15 @@ ruleCases =
       , "let f = do {\n  try { g } catch (T(Just(n))) { h } catch (T(m)) { k } catch (R { x }) { k } catch (R { x }) { k }\n}\n"
       ]
   , RuleCase "yield-before-return"
-      [ ("fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x < 0) {\n      yield x\n      return Left(x)\n    }\n    yield x\n  }\n  Right(ys)\n}\n", [(4, 7)])
-      , ("fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    if (x < 0) { return 1 } else { return 2 }\n  }\n  0\n}\n", [(3, 5)])
+      [ ("fn f(xs) {\n  let ys = for (let x in xs) {\n    if (x < 0) {\n      yield x\n      return Left(x)\n    }\n    yield x\n  }\n  Right(ys)\n}\n", [(4, 7)])
+      , ("fn f(xs) {\n  let ys = for (let x in xs) {\n    yield x\n    if (x < 0) { return 1 } else { return 2 }\n  }\n  0\n}\n", [(3, 5)])
       ]
-      [ "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    if (x < 0) { return Left(x) }\n  }\n  Right(ys)\n}\n"
-      , "fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x < 0) { return Left(x) }\n    yield x\n  }\n  Right(ys)\n}\n"
+      [ "fn f(xs) {\n  let ys = for (let x in xs) {\n    yield x\n    if (x < 0) { return Left(x) }\n  }\n  Right(ys)\n}\n"
+      , "fn f(xs) {\n  let ys = for (let x in xs) {\n    if (x < 0) { return Left(x) }\n    yield x\n  }\n  Right(ys)\n}\n"
         -- the loop goes on, or ends with its list
-      , "fn f(xs) {\n  let ys = for (let x <- xs) {\n    yield x\n    if (x < 0) { break } else { continue }\n  }\n  ys\n}\n"
+      , "fn f(xs) {\n  let ys = for (let x in xs) {\n    yield x\n    if (x < 0) { break } else { continue }\n  }\n  ys\n}\n"
         -- the `return` stands behind the block of the `yield`
-      , "fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x < 0) { yield x } else { return 1 }\n    return 2\n  }\n  0\n}\n"
+      , "fn f(xs) {\n  let ys = for (let x in xs) {\n    if (x < 0) { yield x } else { return 1 }\n    return 2\n  }\n  0\n}\n"
       ]
   , RuleCase "catch-all"
       [ ("let f = do {\n  try { g } catch (e: SomeException) { print(e) }\n}\n", [(2, 23)])
@@ -402,7 +402,7 @@ ruleCases =
       [ "let f = do {\n  try { g } catch (e: SomeException) { print(e); throwIO(e) }\n}\n"
       , "let f = do {\n  try { g } catch (e: SomeException) { if (c) { throw(e) }; print(e) }\n}\n"
       , "let f = do {\n  try { g } catch (e: SomeException) { return 1 }\n  h\n}\n"
-      , "fn f(xs) {\n  for (let x <- xs) {\n    try { g } catch (e: SomeException) { print(e); break }\n  }\n}\n"
+      , "fn f(xs) {\n  for (let x in xs) {\n    try { g } catch (e: SomeException) { print(e); break }\n  }\n}\n"
       , "let f = do {\n  try { g } catch (e: IOException) { print(e) }\n}\n"
       , "let f = do {\n  try { g } catch (SomeException(e)) { print(e) }\n}\n"
       , "let f = do {\n  try { g } catch (e: SomeException) { exitWith(e) }\n}\n"
@@ -474,8 +474,8 @@ lintTests examples programs = testGroup "lint"
                 ms -> assertFailure (show (rule, ms))
               inner = ["  let a = 1", "  a"]
           m1 <- one "lint/loop-as-comprehension"
-                  "fn f(xs: [Int]): [Int] = for (let x <- xs) {\n  yield match (x) {\n    0 -> 1\n    9 -> 2\n    _ -> x\n  }\n}\n"
-          assertBool (T.unpack m1) ("`[e | let x <- xs, …]`" `T.isInfixOf` m1 && not ("match" `T.isInfixOf` m1))
+                  "fn f(xs: [Int]): [Int] = for (let x in xs) {\n  yield match (x) {\n    0 -> 1\n    9 -> 2\n    _ -> x\n  }\n}\n"
+          assertBool (T.unpack m1) ("`[e | let x in xs, …]`" `T.isInfixOf` m1 && not ("match" `T.isInfixOf` m1))
           m2 <- one "lint/pure-not-last" (block (["pure({"] ++ inner ++ ["})", "pure(Unit)"]))
           assertBool (T.unpack m2) ("write `return pure(…)`" `T.isSuffixOf` m2)
           m4 <- one "lint/show-insert-string" (block (["putStrLn(\"#{show({"] ++ inner ++ ["})}\")"]))
@@ -483,8 +483,8 @@ lintTests examples programs = testGroup "lint"
           m5 <- one "lint/piped-division" (block (["let q = 5 |> div({"] ++ inner ++ ["})", "pure(q)"]))
           assertBool (T.unpack m5) ("this is `div(n, x)`" `T.isInfixOf` m5)
           -- on one line the code is quoted as it stands, without its comments
-          msgs "fn f(xs: [Int]) = for (let x <- xs /* all */, x > 0) { yield x * x }\n" @?=
-            ["a `for` over a list whose body is one `yield` is a list comprehension, `[x * x | let x <- xs, x > 0]`: a loop is for a body with statements, and builds its whole list before it gives it"]
+          msgs "fn f(xs: [Int]) = for (let x in xs /* all */, x > 0) { yield x * x }\n" @?=
+            ["a `for` over a list whose body is one `yield` is a list comprehension, `[x * x | let x in xs, x > 0]`: a loop is for a body with statements, and builds its whole list before it gives it"]
       ]
   , testGroup "a line with a syntax error"
       [ testCase "a rule that guesses is silent on it" $ do

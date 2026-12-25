@@ -494,7 +494,7 @@ loopAsComprehension :: (Text -> Bool) -> Node -> [Finding]
 loopAsComprehension declared c =
   [ Finding "loop-as-comprehension" (tokSpan t)
       ("a `for` over a list whose body is one `yield` is a list comprehension, "
-        <> (if fits then "`" <> comprehension <> "`" else "`[e | let x <- xs, …]`")
+        <> (if fits then "`" <> comprehension <> "`" else "`[e | let x in xs, …]`")
         <> ": a loop is for a body with statements, and builds its whole list before it gives it")
   | [l] <- [childNodes c], nodeKind l == KEFor
   , not (any ((== KError) . nodeKind) (universe c))

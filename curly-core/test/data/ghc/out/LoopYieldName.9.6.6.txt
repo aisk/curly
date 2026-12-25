@@ -3,7 +3,7 @@
 src/LoopYieldName.curly:7:23: error: [GHC-88464]
     Variable not in scope: yield :: Int -> IO a1
   |
-7 |   for (let x <- xs) { yield(x) }
+7 |   for (let x in xs) { yield(x) }
   |                       ^^^^^
 
 src/LoopYieldName.curly:13:19: error: [GHC-88464]

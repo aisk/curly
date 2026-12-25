@@ -11,7 +11,7 @@ export fn printed(n: Int): IO<Unit> {
 
 export fn count(names: [Text]): Int {
   var n = 0
-  for (let name <- names) {
+  for (let name in names) {
     if (name == 1) { continue }
     n = n + 1
   }

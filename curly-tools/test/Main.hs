@@ -144,7 +144,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
       let src = T.unlines
             [ "fn total(xs: [Int]): Int {"
             , "  var sum = 0"
-            , "  for (let x <- xs) {"
+            , "  for (let x in xs) {"
             , "    if (x < 0) { continue }"
             , "    if (x > 100) { break }"
             , "    sum = sum + x"
@@ -162,7 +162,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
           dropWhile (not . T.isPrefixOf "total ::") (T.lines (prText p)) @?= expectedLoop
   , testCase "a loop whose list is used: the list is a variable of the rounds, and the note says so" $ do
       let src = T.unlines
-            [ "fn evens(xs: [Int]): [Int] = for (let x <- xs) {"
+            [ "fn evens(xs: [Int]): [Int] = for (let x in xs) {"
             , "  if (odd(x)) { continue }"
             , "  yield x * 2"
             , "}" ]
@@ -340,7 +340,7 @@ deepProgram functions steps = T.unlines $
     step :: Int -> [Text]
     step k =
       let i = T.pack (show k)
-      in [ "  for (let i" <> i <> " <- [1 .. 3]) {"
+      in [ "  for (let i" <> i <> " in [1 .. 3]) {"
          , "    if (v > " <> i <> " + i" <> i <> ") { break }"
          , "    let t" <> i <> " = (try {"
          , "      if (v == " <> i <> ") { throwIO(Boom(v)) }"

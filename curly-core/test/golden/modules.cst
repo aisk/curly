@@ -382,7 +382,7 @@ KModule
                 TkKeyword "let"
                 KPVar
                   TkVarId "x"
-                TkReservedOp "<-"
+                TkKeyword "in"
                 KEField
                   KEVar
                     TkVarId "q"
@@ -414,7 +414,7 @@ KModule
                 TkKeyword "let"
                 KPVar
                   TkVarId "x"
-                TkReservedOp "<-"
+                TkKeyword "in"
                 KEField
                   KEVar
                     TkVarId "q"

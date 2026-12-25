@@ -3,7 +3,7 @@ export module LoopWarn
 import Control.Exception { ErrorCall(..), throwIO }
 
 fn picked(xs: [Int]): [Int] {
-  let ys = for (let x <- xs) {
+  let ys = for (let x in xs) {
     match (x > 2) {
       True -> { yield x }
       False -> { continue }

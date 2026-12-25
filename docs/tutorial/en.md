@@ -653,7 +653,7 @@ fn toList<a>(tree: Tree<a>): [a] = match (tree) {
   Node(left, x, right) -> toList(left) ++ [x] ++ toList(right)
 }
 
-fn winners(scores: Scores): [UserId] = [user | let (user, points) <- scores, points >= 50]
+fn winners(scores: Scores): [UserId] = [user | let (user, points) in scores, points >= 50]
 
 let main: IO<Unit> = do {
   print(toList(foldr(insert, Leaf, [5, 2, 8, 2, 1])))
@@ -1228,14 +1228,14 @@ it returns a list of possible results, each with the rest of the input, and
 
 ```curly
 fn firstLong(limit: Int, items: [String]): Maybe<String> {
-  for (let w <- items) {
+  for (let w in items) {
     if (length(w) > limit) { return Just(w) }
   }
   Nothing
 }
 
 fn printTable(entries: [(String, Maybe<Int>)]): IO<Unit> {
-  for (let (name, value) <- entries, let Just(n) = value, n > 0) {
+  for (let (name, value) in entries, let Just(n) = value, n > 0) {
     if (name == "skip") { continue }
     if (name == "stop") { break }
     putStrLn("${name} #{n}")
@@ -1247,7 +1247,7 @@ let main: IO<Unit> = do {
   print(firstLong(4, ["a", "bb", "ccccc", "dddddd"]))
   printTable([("a", Just(1)), ("b", Nothing), ("c", Just(0)), ("skip", Just(5)), ("d", Just(2)),
     ("stop", Just(1)), ("e", Just(9))])
-  for (let i <- [1 .. 2], let c <- "xy") {
+  for (let i in [1 .. 2], let c in "xy") {
     putStrLn("#{i}${[c]}")
   }
 }
@@ -1264,7 +1264,7 @@ end
 2y
 ```
 
-`let pattern <- collection` is the generator. The collection can be a list, a
+`let pattern in collection` is the generator. The collection can be a list, a
 range such as `[1 .. 2]`, a `Maybe`, a set, or a map (its values); there is
 no counting loop in three parts. Elements that do not fit the pattern are
 skipped. After commas more parts can follow: conditions like the guards of
@@ -1302,7 +1302,7 @@ fn collatz(start: Int): Int {
 fn stats(xs: [Int]): (Int, Int) {
   var total = 0
   var largest = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x < 0) { continue }
     total = total + x
     if (x > largest) { largest = x }
@@ -1378,7 +1378,7 @@ own, and there is neither `+=` nor an increment `i++`:
 ```curly-error
 fn total(xs: [Int]): Int {
   var sum = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     sum += x
   }
   sum
@@ -1440,7 +1440,7 @@ to that list.
 ```curly
 import Data.Char { isDigit }
 
-fn spread(xs: [Int]): [Int] = for (let x <- xs) {
+fn spread(xs: [Int]): [Int] = for (let x in xs) {
   if (x < 0) { continue }
   yield x
   if (even(x)) { yield x * 10 }
@@ -1448,7 +1448,7 @@ fn spread(xs: [Int]): [Int] = for (let x <- xs) {
 
 fn digitsOf(text: String): ([Int], Int) {
   var others = 0
-  let digits = for (let c <- text) {
+  let digits = for (let c in text) {
     if (c == '#') { break }
     if (not(isDigit(c))) {
       others = others + 1
@@ -1469,7 +1469,7 @@ fn collatz(start: Int): [Int] {
 }
 
 fn greetAll(names: [String]): IO<[Int]> {
-  let sizes = (for (let name <- names) {
+  let sizes = (for (let name in names) {
     putStrLn("hello, ${name}")
     yield length(name)
   })?
@@ -1482,7 +1482,7 @@ let main: IO<Unit> = do {
   print(collatz(6))
   let sizes = greetAll(["ann", "bo"])?
   print(sizes)
-  print(sum(for (let n <- sizes) { if (odd(n)) { yield n * n } }))
+  print(sum(for (let n in sizes) { if (odd(n)) { yield n * n } }))
 }
 ```
 
@@ -1520,7 +1520,7 @@ writing one where the loop runs no action:
 
 ```curly-error
 fn sizes(names: [String]): IO<[Int]> {
-  let out = for (let name <- names) {
+  let out = for (let name in names) {
     putStrLn(name)
     yield length(name)
   }
@@ -1532,7 +1532,7 @@ fn sizes(names: [String]): IO<[Int]> {
 sizes.curly:2:13: error: [syntax/action-in-let]
     this loop runs actions, so its list comes out of an action: write `let ys = (for (…) { … })?`
   |
-2 |   let out = for (let name <- names) {
+2 |   let out = for (let name in names) {
   |             ^^^
 ```
 
@@ -1543,7 +1543,7 @@ assignment cannot. A loop that is a statement has no list to add to:
 
 ```curly-error
 fn evens(xs: [Int]): [Int] {
-  for (let x <- xs) {
+  for (let x in xs) {
     if (even(x)) { yield x }
   }
 }
@@ -1558,12 +1558,12 @@ evens.curly:3:20: error: [syntax/yield-outside-loop]
 ```
 
 Here the loop is the last statement of a block, and a loop in that place
-is still a statement. `fn evens(xs: [Int]): [Int] = for (let x <- xs) { ... }` is the
+is still a statement. `fn evens(xs: [Int]): [Int] = for (let x in xs) { ... }` is the
 function that was meant. Outside of such a loop `yield` is an ordinary name,
 which matters for libraries that have a function of that name.
 
 The loop builds the whole list before it gives it. Chapter 8 shows the list
-comprehension, `[x * x | let x <- xs, odd(x)]`, which is the shorter
+comprehension, `[x * x | let x in xs, odd(x)]`, which is the shorter
 notation when the body would be a single `yield`, and functions like `map`
 and `filter`. The loop is for a body with statements: several values in a
 turn, variables, `break`, actions.
@@ -1582,7 +1582,7 @@ data Command { Add(Int), Reset, Comment(String) }
 
 fn run(commands: [Command]): Int {
   var acc = 0
-  for (let c <- commands) {
+  for (let c in commands) {
     match (c) {
       Add(k) -> { acc = acc + k }
       Reset -> { acc = 0 }
@@ -1632,7 +1632,7 @@ let main: IO<Unit> = do {
   print(partition(even, xs))
   print([0, ...xs] ++ [10, 11])
   print(([1 .. 5], [2, 4 .. 10], zip("ab", [1 ..])))
-  print([x * x | let x <- xs, odd(x)])
+  print([x * x | let x in xs, odd(x)])
   print(foldl'((acc, x) => acc * 10 + x, 0, [1, 2, 3]))
   putStrLn(intercalate(", ", sortOn(length, ["ccc", "a", "bb"])))
   print((words("to be  or not"), unwords(["to", "be"]), lines("a\nb")))
@@ -1654,7 +1654,7 @@ a, bb, ccc
 - `[0, ...xs]` is `xs` with `0` in front, the same notation as the pattern.
 - `[1 .. 5]` is a range and `[2, 4 .. 10]` one with a step. Keep the spaces
   around `..`.
-- `[x * x | let x <- xs, odd(x)]` is a list comprehension: the values of the
+- `[x * x | let x in xs, odd(x)]` is a list comprehension: the values of the
   expression for every odd `x` of `xs`. The parts after `|` are those of a
   `for`. Where one expression is not enough, the loop with `yield` of
   chapter 7 builds the list from a body with statements.
@@ -1677,7 +1677,7 @@ import Data.Set as Set
 
 fn wordCounts(text: String): Map<String, Int> {
   var counts = Map.empty
-  for (let w <- words(text)) {
+  for (let w in words(text)) {
     counts = Map.insertWith((+), w, 1, counts)
   }
   counts
@@ -1691,7 +1691,7 @@ let main: IO<Unit> = do {
   print(Map.toList(Map.adjust(n => n - 2, "bolts", more)))
   let counts = wordCounts("the cat and the hat and the bat")
   print(counts)
-  for (let (word, n) <- Map.toList(counts), n > 1) {
+  for (let (word, n) in Map.toList(counts), n > 1) {
     putStrLn("${word}: #{n}")
   }
   print((sum(counts), fmap(n => n * 2, stock)))
@@ -1978,7 +1978,7 @@ fn order(fields: [(String, String)]): Either<String, Order> {
 
 fn quantities(orders: [[(String, String)]]): Either<String, Int> {
   var sum = 0
-  for (let fields <- orders) {
+  for (let fields in orders) {
     sum = sum + number("quantity", field("quantity", fields)?)?
   }
   pure(sum)
@@ -2353,7 +2353,7 @@ let main: IO<Unit> = do {
   let bank = Map.fromList([("ann", ann), ("bob", open("bob"))])
   let attempts = [transfer(200, "ann", "bob", bank), transfer(900, "ann", "bob", bank),
     transfer(1, "ann", "cy", bank), transfer(0, "ann", "bob", bank)]
-  for (let attempt <- attempts) {
+  for (let attempt in attempts) {
     match (attempt) {
       Right(after) -> print(Map.toList(fmap(balance, after)))
       Left(problem) -> putStrLn("refused: ${problem}")
@@ -2877,7 +2877,7 @@ fn parseRequest(line: String): Either<String, Request> {
 fn parseLog(text: String): ([Request], [String]) {
   var requests = []
   var problems = []
-  for (let (number, line) <- zip([(1 : Int) ..], lines(text))) {
+  for (let (number, line) in zip([(1 : Int) ..], lines(text))) {
     if (null(words(line)) || isPrefixOf("#", line)) { continue }
     match (parseRequest(line)) {
       Right(request) -> { requests = [request, ...requests] }
@@ -2896,7 +2896,7 @@ fn statsOf(request: Request): Stats = Stats {
 
 fn summarize(requests: [Request]): Map<String, Stats> {
   var table = Map.empty
-  for (let r <- requests) {
+  for (let r in requests) {
     table = Map.insertWith((<>), r.path, statsOf(r), table)
   }
   table
@@ -2941,7 +2941,7 @@ let main: IO<Unit> = do {
   mapM_(putStrLn, report(requests))
   if (null(problems)) { return putStrLn("every line was understood") }
   putStrLn("#{length(problems)} lines skipped:")
-  for (let p <- problems) { putStrLn("  ${p}") }
+  for (let p in problems) { putStrLn("  ${p}") }
 }
 ```
 

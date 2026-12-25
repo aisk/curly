@@ -2,7 +2,7 @@ module Scope
 
 export fn loop(items: [Int]): Int {
   var total = 0
-  for (let item <- items) {
+  for (let item in items) {
     total = totl + item
   }
   total

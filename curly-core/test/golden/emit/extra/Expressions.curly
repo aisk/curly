@@ -76,7 +76,7 @@ let function: Maybe<Int> -> Int = match {
   Nothing -> 0
 }
 
-fn comprehension(xs: [Int]): [Int] = [y | let x <- xs, even(x), let y = x * x]
+fn comprehension(xs: [Int]): [Int] = [y | let x in xs, even(x), let y = x * x]
 
 data P deriving Show { x: Int, y: Int, inner: Maybe<P> }
 

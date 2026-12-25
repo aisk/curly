@@ -45,7 +45,7 @@ fn io(s: Shape): IO<Unit> {
   match (s) {
     Dot -> putStrLn("dot")
   }
-  for (let x <- [s]) {
+  for (let x in [s]) {
     match (x) {
       Circle(_) -> putStrLn("c")
     }

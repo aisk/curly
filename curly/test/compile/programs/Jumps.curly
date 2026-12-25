@@ -60,7 +60,7 @@ fn matchArms(m: Maybe<Int>, e: Either<String, Int>): Int {
 // 5: continue of a while inside a for; break out of the inner only
 fn inner(n: Int): [(Int, Int)] {
   var out = []
-  for (let i <- [1 .. n]) {
+  for (let i in [1 .. n]) {
     var j = 0
     while (j < 10) {
       j = j + 1
@@ -82,7 +82,7 @@ fn deep(xss: [[Int]]): (Int, Int) {
     rounds = rounds + 1
     let [xs, ...more] = rest else { break }
     rest = more
-    for (let x <- xs) {
+    for (let x in xs) {
       match (compare(x, 0)) {
         LT -> break
         EQ -> continue
@@ -112,7 +112,7 @@ fn trailing(xs: [Int]): IO<Int> {
 // 8: let-else with continue and break
 fn letElse(items: [String]): [Int] {
   var out = []
-  for (let s <- items) {
+  for (let s in items) {
     let [(n, "")] = reads(s) else { continue }
     let True = n < 100 else { break }
     out = [n, ...out]
@@ -123,7 +123,7 @@ fn letElse(items: [String]): [Int] {
 // 9: several generators, conditions and patterns
 fn gens(ps: [(Int, Maybe<Int>)]): [Int] {
   var out = []
-  for (let (a, Just(b)) <- ps, a > 0, let c <- [a .. b], let d = c * c, odd(d)) {
+  for (let (a, Just(b)) in ps, a > 0, let c in [a .. b], let d = c * c, odd(d)) {
     if (d > 50) { continue }
     out = [d, ...out]
   }
@@ -133,7 +133,7 @@ fn gens(ps: [(Int, Maybe<Int>)]): [Int] {
 // 10: a variable of the loop body starts again in every turn
 fn perTurn(n: Int): [Int] {
   var out = []
-  for (let i <- [1 .. n]) {
+  for (let i in [1 .. n]) {
     var local = i
     local = local * 2
     if (even(i)) { local = local + 1 }
@@ -163,21 +163,21 @@ fn swapGood(a0: Int, b0: Int): (Int, Int) {
 // 12: loops over other containers
 let containers: (Int, Int, Int, String) = do {
   var a = 0
-  for (let x <- Just(5)) { a = a + x }
-  for (let x <- (Nothing : Maybe<Int>)) { a = a + x }
+  for (let x in Just(5)) { a = a + x }
+  for (let x in (Nothing : Maybe<Int>)) { a = a + x }
   var b = 0
-  for (let v <- M.fromList([('a', 10), ('b', 20)])) { b = b + v }
+  for (let v in M.fromList([('a', 10), ('b', 20)])) { b = b + v }
   var c = 0
-  for (let v <- S.fromList([3, 3, 4])) { c = c + v }
+  for (let v in S.fromList([3, 3, 4])) { c = c + v }
   var s = ""
-  for (let ch <- "abc") { s = [ch, ...s] }
+  for (let ch in "abc") { s = [ch, ...s] }
   (a, b, c, s)
 }
 
 // 13: the right side of a let leaves
 fn rhs(xs: [Int]): Int {
   var total = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     let y = match (x) {
       0 -> continue
       n | n < 0 -> break
@@ -198,7 +198,7 @@ fn order(n: Int): IO<Int> {
     i = i + 1
     if (i == 2) { putStr("skip "); continue }
     if (i > n) { putStrLn("stop"); break }
-    for (let k <- [1 .. i]) {
+    for (let k in [1 .. i]) {
       if (k == 3) { putStrLn("ret"); return pure(-i) }
       putStr("k${show(k)} ")
     }
@@ -246,7 +246,7 @@ class Total<a> { fn total(x: a): Int }
 instance Total<[Int]> {
   fn total(xs) {
     var t = 0
-    for (let x <- xs) {
+    for (let x in xs) {
       if (x < 0) { return t }
       t = t + x
     }
@@ -256,14 +256,14 @@ instance Total<[Int]> {
 
 let countEven: [Int] -> Int = (xs: [Int]) => {
   var n = 0
-  for (let x <- xs) { if (even(x)) { n = n + 1 } }
+  for (let x in xs) { if (even(x)) { n = n + 1 } }
   n
 }
 
 // 19: if without else whose branch returns, in the middle of assignments
 fn early(xs: [Int]): String {
   var seen: Int = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     seen = seen + 1
     if (x == 0) { return "zero at ${show(seen)}" }
   }
@@ -275,10 +275,10 @@ fn matrix(rows: [[Int]]): (Int, Int, Int) {
   var r = 0
   var cells = 0
   var total = 0
-  for (let row <- rows) {
+  for (let row in rows) {
     r = r + 1
     if (null(row)) { continue }
-    for (let v <- row) {
+    for (let v in row) {
       cells = cells + 1
       if (v < 0) { break }
       total = total + v

@@ -3,49 +3,49 @@ module LoopFor
 import Data.Map as M { Map }
 
 export fn notCollection(n: Int): Int {
-  for (let x <- n) {
+  for (let x in n) {
     if (x > 3) { return x }
   }
   0
 }
 
 export fn wrongPattern(xs: [Int]): Int {
-  for (let Just(x) <- xs) {
+  for (let Just(x) in xs) {
     if (x > 3) { return x }
   }
   0
 }
 
 export fn wrongCondition(xs: [Int]): Int {
-  for (let x <- xs, x + 1) {
+  for (let x in xs, x + 1) {
     if (x > 3) { return x }
   }
   0
 }
 
 export fn wrongMatch(xs: [Int]): Int {
-  for (let x <- xs, let Just(y) = x) {
+  for (let x in xs, let Just(y) = x) {
     if (y > 3) { return y }
   }
   0
 }
 
 export fn wrongInner(xs: [Int]): Int {
-  for (let x <- xs, let y <- x) {
+  for (let x in xs, let y in x) {
     if (y > 3) { return y }
   }
   0
 }
 
 export fn wrongReturn(xs: [Int]): Maybe<Int> {
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x > 3) { return x }
   }
   Nothing
 }
 
 export fn wrongIf(xs: [Int]): Int {
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x) { return x }
   }
   0
@@ -53,7 +53,7 @@ export fn wrongIf(xs: [Int]): Int {
 
 export fn wrongAssign(xs: [Int]): Int {
   var total = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     total = total ++ x
   }
   total
@@ -61,14 +61,14 @@ export fn wrongAssign(xs: [Int]): Int {
 
 export fn wrongRest(xs: [Int]): Int {
   var total = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     total = total + x
   }
   show(total)
 }
 
 export fn wrongStatement(xs: [Int]): IO<Unit> {
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x > 3) { continue }
     show(x)
   }
@@ -76,7 +76,7 @@ export fn wrongStatement(xs: [Int]): IO<Unit> {
 }
 
 export fn wrongAfter(xs: [Int]): IO<Int> {
-  for (let x <- xs) {
+  for (let x in xs) {
     if (x > 3) { break }
     print(x)
   }
@@ -85,7 +85,7 @@ export fn wrongAfter(xs: [Int]): IO<Int> {
 
 export fn wrongLocal(xs: [Int]): Int {
   var total = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     let y: String = x
     total = total + length(y)
   }
@@ -94,7 +94,7 @@ export fn wrongLocal(xs: [Int]): Int {
 
 export fn overMap(m: Map<String, Int>): Int {
   var total = 0
-  for (let (k, v) <- m) {
+  for (let (k, v) in m) {
     total = total + v + length(k)
   }
   total
@@ -102,8 +102,8 @@ export fn overMap(m: Map<String, Int>): Int {
 
 export fn nested(xss: [[Int]]): Int {
   var total = 0
-  for (let xs <- xss) {
-    for (let x <- xs) {
+  for (let xs in xss) {
+    for (let x in xs) {
       if (x == "stop") { break }
       total = total + x
     }

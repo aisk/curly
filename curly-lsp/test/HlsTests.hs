@@ -500,7 +500,7 @@ session hls ghc cabal = do
           , ("a field in a string interpolation", inMain, swap line "    TIO.putStrLn(\"${c.word}: ${tshow(c.ti¦)}\")", ["times"])
           , ("a parameter at the end of the file", inCount, append "fn total(counts: M.Map<Text, Int>): Int = sum(M.elems(cou¦", ["counts"])
           , ("the parameter of a lambda", inCount, swap ", w, 1, seen), M.empty, tokens(text))" ", w, 1, se¦", ["seen"])
-          , ("a loop variable", inMain, swap ("  forM_(top(3, counts)) { c =>\n" <> line) "  for (let entry <- top(3, counts)) {\n    TIO.putStrLn(ent¦", ["entry"])
+          , ("a loop variable", inMain, swap ("  forM_(top(3, counts)) { c =>\n" <> line) "  for (let entry in top(3, counts)) {\n    TIO.putStrLn(ent¦", ["entry"])
           , ("a constraint", inCount, swap "where Show<a> = T.pack(show(x))" "where Sh¦", ["Show"])
           , ("damage elsewhere in the file", inCount, swap "  take(n, sortBy(comparing" "fn broken(: Int = 1\n  take(n, sortB¦y(comparing", ["sortBy"])
           , ("a local function", inCount, swap "  take(n, sortBy(comparing(c => (Down(c.times), c.word)), counted))" "  fn score(c: Count): Int = c.times\n  take(n, sortBy(comparing(sco¦", ["score"])

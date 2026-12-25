@@ -10,7 +10,7 @@ src/LoopFor.curly:6:17: error: [GHC-83865]
             = (curly'for
                  n (\ x curly'next1 -> if (x > 3) then x else curly'next1) (0))
   |
-6 |   for (let x <- n) {
+6 |   for (let x in n) {
   |                 ^
 
 src/LoopFor.curly:13:12: error: [GHC-83865]
@@ -23,7 +23,7 @@ src/LoopFor.curly:13:12: error: [GHC-83865]
           Just x | null [] -> if (x > 3) then x else curly'next1
           _ -> curly'next1
    |
-13 |   for (let Just(x) <- xs) {
+13 |   for (let Just(x) in xs) {
    |            ^^^^^^
 
 src/LoopFor.curly:20:21: error: [GHC-83865]
@@ -33,7 +33,7 @@ src/LoopFor.curly:20:21: error: [GHC-83865]
       In the expression:
         if x + 1 then if (x > 3) then x else curly'next1 else curly'next1
    |
-20 |   for (let x <- xs, x + 1) {
+20 |   for (let x in xs, x + 1) {
    |                     ^
 
 src/LoopFor.curly:27:25: error: [GHC-83865]
@@ -46,7 +46,7 @@ src/LoopFor.curly:27:25: error: [GHC-83865]
           Just y | null [] -> if (y > 3) then y else curly'next1
           _ -> curly'next1
    |
-27 |   for (let x <- xs, let Just(y) = x) {
+27 |   for (let x in xs, let Just(y) = x) {
    |                         ^^^^^^
 
 src/LoopFor.curly:34:30: error: [GHC-83865]
@@ -62,7 +62,7 @@ src/LoopFor.curly:34:30: error: [GHC-83865]
                  x (\ y curly'next2 -> if (y > 3) then y else curly'next2)
                  curly'next1)’
    |
-34 |   for (let x <- xs, let y <- x) {
+34 |   for (let x in xs, let y in x) {
    |                              ^
 
 src/LoopFor.curly:42:25: error: [GHC-83865]
@@ -212,7 +212,7 @@ src/LoopFor.curly:97:12: error: [GHC-83865]
                           !total -> curly'next1 total))
           (\ !total -> total) total
    |
-97 |   for (let (k, v) <- m) {
+97 |   for (let (k, v) in m) {
    |            ^^^^^^
 
 src/LoopFor.curly:107:16: error: [GHC-83865]

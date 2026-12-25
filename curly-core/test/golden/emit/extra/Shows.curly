@@ -47,7 +47,7 @@ fn plain(n: Int): String = "\#{n} # #1 a#b ##{n} $#{n} #${show(n)} {#{n}} \\#{n}
 
 // 7: strings inside the expression, and insertions in them
 fn nested(xs: [Int], name: String): String =
-  "#{length("a ${name}")} #{map(x => "<#{x}>", xs)} ${concat(["#{x};" | let x <- xs])}"
+  "#{length("a ${name}")} #{map(x => "<#{x}>", xs)} ${concat(["#{x};" | let x in xs])}"
 
 // 8: `if`, `match` and a block inside the braces
 fn choice(n: Int): String =
@@ -72,7 +72,7 @@ fn counted(counter: IORef<Int>): IO<Unit> {
 }
 
 // 11: in a loop that gives a list, in a guard and in a comprehension
-fn rows(names: [String]): [String] = for (let (i, name) <- zip([1 ..], names)) {
+fn rows(names: [String]): [String] = for (let (i, name) in zip([1 ..], names)) {
   if (i == 2) { continue }
   yield "#{(i : Int)}: ${name}"
 }

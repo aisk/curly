@@ -152,7 +152,7 @@ fn report(e: Expr): String =
 let main: IO<Unit> = do {
   forM_(examples, e => putStrLn(report(e)))
   let results = map(e => runExpr(M.empty, e), examples)
-  let total = sum([s.steps | let Right((_, s)) <- results])
+  let total = sum([s.steps | let Right((_, s)) in results])
   when(total > 0) {
     putStrLn("total steps: " ++ show(total))
   }

@@ -10,7 +10,7 @@ export fn joined(a: Text, b: String): Text = "${a} and ${b}"
 
 export fn loop(names: [Text]): Text {
   var all = ""
-  for (let name <- names) {
+  for (let name in names) {
     all = all ++ name
   }
   all
@@ -23,7 +23,7 @@ export let printed: IO<Unit> = do {
 
 export fn count(names: [Text]): Int {
   var n = 0
-  for (let name <- names) {
+  for (let name in names) {
     if (name == 1) { continue }
     n = n + T.length("x${name}")
   }
@@ -32,7 +32,7 @@ export fn count(names: [Text]): Int {
 
 export fn shownAll(xs: [Int]): String {
   var s = ""
-  for (let x <- xs) {
+  for (let x in xs) {
     s = "${s}${x}"
   }
   s

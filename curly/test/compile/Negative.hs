@@ -113,9 +113,9 @@ negativeCases =
   , Negative "n43" "undefined name in a `yield`" "Yield"
       "yield map(toUpper, w)" "yield map(toUpper, ww)" 19
   , Negative "n44" "values that are not what the list of the loop holds: the position of the loop" "Yield"
-      "  Line(n) -> (for (let i <- [0 .. n - 1]) { yield (i, 0) })" "  Line(n) -> (for (let i <- [0 .. n - 1]) { yield i })" 14
+      "  Line(n) -> (for (let i in [0 .. n - 1]) { yield (i, 0) })" "  Line(n) -> (for (let i in [0 .. n - 1]) { yield i })" 14
   , Negative "n45" "the list of a loop as an argument of another type" "Yield"
-      "let s = sum(for (let x <- xs) {" "let s = not(for (let x <- xs) {" 12
+      "let s = sum(for (let x in xs) {" "let s = not(for (let x in xs) {" 12
   , Negative "n46" "a string in a show insertion: the position of the `#`" "Shows"
       "\"${name} is #{age}; next" "\"#{name} is #{age}; next" 1
   , Negative "n47" "a character in a show insertion" "Shows"
@@ -141,10 +141,10 @@ negativeCases =
   , Negative "n57" "a block whose value is of another type than that of the `try`" "Tries"
       "      _ -> pure(\"no exception\")" "      _ -> pure(n)" 16
   , Negative "n58" "a loop as the last statement of a function that gives a value: the `}` of the loop" "Leaves"
-      "fn each(xs: [Int]): IO<Unit> {\n  for (let x <- xs) {\n    if (x > 2) { break }\n    putStrLn(\"  turn \" ++ show(x))\n  }"
-      "fn each(xs: [Int]): IO<Int> {\n  for (let x <- xs) {\n    putStrLn(\"  turn \" ++ show(x))\n  }" 89
+      "fn each(xs: [Int]): IO<Unit> {\n  for (let x in xs) {\n    if (x > 2) { break }\n    putStrLn(\"  turn \" ++ show(x))\n  }"
+      "fn each(xs: [Int]): IO<Int> {\n  for (let x in xs) {\n    putStrLn(\"  turn \" ++ show(x))\n  }" 89
   , Negative "n59" "the same with a `break` in the loop: the `break`" "Leaves"
-      "IO<Unit> {\n  for (let x <- xs) {\n    if (x > 2) { break }" "IO<Int> {\n  for (let x <- xs) {\n    if (x > 2) { break }" 49
+      "IO<Unit> {\n  for (let x in xs) {\n    if (x > 2) { break }" "IO<Int> {\n  for (let x in xs) {\n    if (x > 2) { break }" 49
   ]
 
 -- | The mutated program and the expected @(line, column)@.  Columns count

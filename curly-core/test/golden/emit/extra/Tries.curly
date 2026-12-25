@@ -47,7 +47,7 @@ fn way(n: Int): IO<String> {
 }
 
 let first: IO<Unit> = do {
-  for (let n <- [0 .. 4]) {
+  for (let n in [0 .. 4]) {
     putStrLn("way #{n}")
     let r = try(way(n))?
     match (r) {
@@ -63,7 +63,7 @@ let second: IO<Unit> = do {
   var done = 0
   var turns = 0
   let closed = newIORef(0)?
-  for (let n <- [1 .. 6]) {
+  for (let n in [1 .. 6]) {
     turns = turns + 1
     try {
       if (n == 2) { continue }
@@ -151,7 +151,7 @@ fn only(n: Int): IO<Unit> {
 }
 
 let fourth: IO<Unit> = do {
-  for (let n <- [0 .. 4]) {
+  for (let n in [0 .. 4]) {
     let r = try(pick(n))?
     match (r) {
       Right(s) -> say(s)
@@ -191,11 +191,11 @@ fn nested(n: Int): IO<String> {
 }
 
 let fifth: IO<Unit> = do {
-  for (let n <- [0 .. 3]) {
+  for (let n in [0 .. 3]) {
     say(nested(n)?)
   }
   var count = 0
-  for (let n <- [1 .. 4]) {
+  for (let n in [1 .. 4]) {
     try {
       try {
         if (n == 2) { continue }
@@ -216,7 +216,7 @@ let fifth: IO<Unit> = do {
 // it; a clause can `yield` and assign
 fn parseAll(inputs: [String]): IO<([Int], Int)> {
   var bad = 0
-  let ns = (for (let w <- inputs) {
+  let ns = (for (let w in inputs) {
     let n = (try { evaluate(read<Int>(w)) } catch (_: ErrorCall) {
       bad = bad + 1
       if (w == "skip") { continue }
@@ -373,7 +373,7 @@ fn total(inputs: [String]): IO<Int> {
   var sum = 0
   let part = (try {
     var t = 0
-    for (let s <- inputs) {
+    for (let s in inputs) {
       t = t + evaluate(read<Int>(s))?
     }
     pure(t)
@@ -435,7 +435,7 @@ fn logged(act: IO<Unit>): IO<Unit> {
 
 fn thrower(xs: [Int]): IO<Int> {
   var seen = 0
-  for (let x <- xs) {
+  for (let x in xs) {
     try {
       if (x == 0) { continue }
       say("at #{x}")
@@ -463,8 +463,8 @@ fn deep(n: Int): IO<Unit> {
     risky(n)
     say("nothing thrown")
   } catch (Boom(a)) {
-    for (let Pair(p, q) <- [Pair(a, 0), Pair(a, 1)]) {
-      for (let Pair(r, s) <- [Pair(p, q)], let Pair(t, u) = Pair(r + s, 0)) {
+    for (let Pair(p, q) in [Pair(a, 0), Pair(a, 1)]) {
+      for (let Pair(r, s) in [Pair(p, q)], let Pair(t, u) = Pair(r + s, 0)) {
         try {
           risky(t + u - 1)
           say("inner: nothing thrown")
@@ -509,7 +509,7 @@ let main: IO<Unit> = do {
   print(total(["1", "2", "3"])?)
   print(total(["1", "x", "3"])?)
   putStrLn("12")
-  for (let n <- [0 .. 3]) {
+  for (let n in [0 .. 3]) {
     say(choose(n)?)
   }
   putStrLn("13")

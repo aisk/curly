@@ -27,7 +27,7 @@ export fn area(s: Shape): Double = match (s) {
 export fn describe<a>(label: String, x: a): String where Show<a> = "${label}: #{x}"
 
 export fn firstLarge(limit: Double, shapes: [Shape]): Maybe<Shape> {
-  for (let s <- sortOn(area, shapes)) {
+  for (let s in sortOn(area, shapes)) {
     if (area(s) > limit) { return Just(s) }
   }
   Nothing

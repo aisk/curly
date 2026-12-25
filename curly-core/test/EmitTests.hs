@@ -153,7 +153,7 @@ emitTests examples cellList extras = testGroup "emitter"
   , testCase "`let _ <- e` and `let _ = e?` at the end of a block: the bind, and then what follows the block" $ do
       let binds src = length (T.splitOn "_ <-" (emitText PositionsFull "a.curly" src)) - 1
       binds "fn f(c: Bool): IO<Unit> {\n  if (c) { let _ = g(c)? }\n  h\n}\n" @?= 1
-      binds "fn f(xs: [Int]): IO<Unit> {\n  for (let x <- xs) {\n    let _ = g(x)?\n  }\n}\n" @?= 1
+      binds "fn f(xs: [Int]): IO<Unit> {\n  for (let x in xs) {\n    let _ = g(x)?\n  }\n}\n" @?= 1
   , testGroup "--positions=header: output (golden)"
       [ goldenVsString name (goldenDir </> "header" </> (name -<.> "hs")) (pure (bytes (emitText PositionsHeader name src)))
       | (name, src) <- headerInputs ]
