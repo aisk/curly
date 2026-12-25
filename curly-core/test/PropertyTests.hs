@@ -177,6 +177,7 @@ endsStatement condParen inFixity t = case tokKind t of
   TkThClose -> True
   TkBacktick -> True
   TkBindMark -> True
+  TkKeyword -> tokText t == "return"
   k | isSymbolKind k -> inFixity
   _ -> False
 

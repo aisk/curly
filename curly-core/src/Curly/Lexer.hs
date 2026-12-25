@@ -646,6 +646,8 @@ endsStatement st a = case tokKind a of
   TkCloseBracket -> True; TkCloseBrace -> True; TkCloseAngle -> True
   TkPragma -> True; TkQuasiQuote -> True; TkThClose -> True
   TkBindMark -> True
+  -- the value of a `return` stands on its line
+  TkKeyword -> tokText a == "return"
   TkBacktick -> lsFixity st || not (backtickIsOperator (tokText a))
   TkVarSym -> lsFixity st || increment; TkConSym -> lsFixity st
   TkQVarSym -> lsFixity st; TkQConSym -> lsFixity st

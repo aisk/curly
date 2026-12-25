@@ -27,6 +27,7 @@ grammarCaseTests file = testGroup "grammar cases"
     wrap cat body = case cat of
       "E" -> "let v = " <> body <> "\n"
       "T" -> "let v: " <> body <> " = v\n"
+      "P" | "!" `T.isPrefixOf` body -> "fn f(v) {\n  let " <> body <> " = v\n  v\n}\n"
       "P" -> "let " <> body <> " = v\n"
       _ -> body <> "\n"
     check expect cat body = do

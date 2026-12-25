@@ -199,6 +199,8 @@ cases =
   , only "syntax/misplaced-return" 2 15 "fn f(x) {\n  let y = 1 + return 2\n  y\n}\n"
   , only "syntax/misplaced-return" 2 7 "fn f(x) {\n  g({ return 2 })\n}\n"
   , only "syntax/return-value" 2 12 "fn f(x) {\n  if (x) { return }\n  g(x)\n}\n"
+  , only "syntax/return-value" 2 10 "fn f(x) {\n  if (x) return\n  g(x)\n}\n"
+  , only "syntax/top-level-bang" 1 5 "let !x = 1\n"
   , only "syntax/break-outside-loop" 2 3 "fn f(x) {\n  break\n}\n"
   , only "syntax/break-outside-loop" 2 32 "fn f(x) {\n  for (let y <- x) { g(() => { continue }) }\n  y\n}\n"
   , only "syntax/break-outside-loop" 2 38 "fn f(x) {\n  for (let y <- x) { forM_(y) { z => break } }\n  y\n}\n"

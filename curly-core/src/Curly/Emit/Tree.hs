@@ -475,10 +475,34 @@ letDecl place n = do
       withTyVars vs $ forM_ (firstKind [KEqRhs] n) $ \r -> do
         trail ";"
         mapM_ (\t -> anchoredAt (tokenPos t) (nameText p)) (firstToken p)
-        rhs r
+        named r
     _ -> do
       mapM_ (annotated (firstKind [KTypeAnn] n)) pat
-      mapM_ rhs (kindsOf [KEqRhs] n)
+      mapM_ (if maybe False ((== KPVar) . nodeKind) pat then named else rhs) (kindsOf [KEqRhs] n)
+
+-- What follows the name of a definition.  A lambda gives the definition the
+-- form a `fn` has: GHC does not generalise the type of `f = \x -> e` over a
+-- class, and that of `f x = e` it does.
+--
+-- > let f = (x, y) => e
+-- > f x y = e
+named :: Node -> E ()
+named r = case childNodes r of
+  [l] | nodeKind l == KELambda, (ps@(_ : _), body) <- lambdaParts l -> do
+    dropTokens r
+    mapM_ dropTokens (kindsOf [KParamList] l)
+    vs <- newTyVars [t | p <- ps, a <- kindsOf [KTypeAnn] p, t <- childNodes a]
+    lambdaParams ps
+    mapM_ (tokAs "=") (childTokens l)
+    withTyVars vs (mapM_ ownScope body)
+  _ -> rhs r
+
+-- The parameters of a lambda and its body.
+lambdaParts :: Node -> ([Node], [Node])
+lambdaParts l = case childNodes l of
+  (ps : body) | nodeKind ps == KParamList -> (childNodes ps, body)
+              | otherwise -> ([ps], body)
+  [] -> ([], [])
 
 -- The names of a tuple pattern, each with its part of the type of the
 -- tuple: for a pattern that is a tuple of names, `_` and such tuples, and a

@@ -201,8 +201,8 @@ curly'b44 <-{-# COLUMN 7 #-}doesFileExist files  p; if{-# COLUMN 7 #-}curly'b44 
 
 
    lambdas :: IO ();{-# COLUMN 4 #-}lambdas = do {
- let {double = \({-# COLUMN 17 #-}x::Int) -> do { curly'b46 <-{-# COLUMN 33 #-}say "double"  x;{-# COLUMN 28 #-}pure(curly'b46         * 2) };
-      twice = \({-# COLUMN 16 #-}x::Int) -> do {
+ let {double   (x::Int) = do { curly'b46 <-{-# COLUMN 33 #-}say "double"  x;{-# COLUMN 28 #-}pure(curly'b46         * 2) };
+      twice   (x::Int) = do {
 curly'b47 <-double x; let {{-# COLUMN 9 #-}y = curly'b47  + 1 };
 curly'b48 <-{-# COLUMN 10 #-}double y;{-# COLUMN 5 #-}pure(curly'b48  - 1)
   };

@@ -1912,6 +1912,8 @@ fn check(x: Int): String =
 - A `?` that takes the result of an action can end a line, and the
   statement ends there, as it does after the operand in front of it. A
   `.field` on the next line still continues it.
+- The value of a `return` starts on its line: a `return` at the end of a line
+  does not take the next one.
 - `catch` and `finally` do not continue a line the way `else` does: the
   clause of a [`try`](#try) begins on the line of the `}` in front of it.
 - `as` and `hiding` and the list of an import stay on its line.

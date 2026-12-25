@@ -79,7 +79,7 @@ import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (Effects (..), blockStatements, effects, ends, isPlain, leavesAfter, markOperand, markedLet, rightSide, tryClauses)
+import Curly.Control (Effects (..), blockStatements, effects, ends, isPlain, leavesAfter, markOperand, markedLet, marksOf, rightSide, tryClauses)
 import Curly.Cst hiding (freeUses)
 import Curly.Diagnostic
 import Curly.Parser
@@ -1024,7 +1024,9 @@ shadowingLet ctx = go
       , not (null binders)
       , let wanted = S.fromList (map tokText binders)
       , rhs <- childNodes d, nodeKind rhs == KEqRhs
-      , use <- freeUses wanted rhs
+        -- the action of a `?` runs before the definition and sees the earlier name
+      , let before = S.fromList (map tokIndex (concatMap nodeTokens (marksOf rhs)))
+      , use <- freeUses wanted rhs, not (S.member (tokIndex use) before)
       ]
 
 -- The parameters in front of the statements of a trailing block.

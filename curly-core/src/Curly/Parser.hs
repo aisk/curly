@@ -685,6 +685,11 @@ pLet place m = do
   bump
   walrus <- walrusAhead <$> lookahead
   pPat
+  pat <- lastNode
+  case pat of
+    Just p | nodeKind p == KPBang, place /= InBlock, Just sp <- nodeSpan p -> softError "syntax/top-level-bang" sp
+      "`let !x` evaluates a value when a block gets to it, and this definition is not in a block: remove the `!`"
+    _ -> pure ()
   t <- cur
   when (isSym ":" t) $ node KTypeAnn (bump >> pType)
   checkAnnotation

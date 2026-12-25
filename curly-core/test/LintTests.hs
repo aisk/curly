@@ -82,6 +82,8 @@ ruleCases =
       , ("fn f(xs) = match (xs) {\n  [y, ...ys] -> { let ys = tail(ys); ys }\n  _ -> []\n}\n", [(2, 33)])
       , ("fn f(r) {\n  let (a, r) = split(r)\n  a\n}\n", [(2, 22)])
       , ("fn f(x) {\n  let p = P { x }\n  let x = P { x }\n  p\n}\n", [(3, 15)])
+      , ("fn f(x) {\n  let x = h(g(x)?, x)\n  pure(x)\n}\n", [(2, 20)])
+      , ("fn f(x) {\n  let x = y => { let z = g(x)?; pure(z) }\n  x\n}\n", [(2, 28)])
       ]
       [ -- a recursive definition: nothing was bound before
         block ["let xs = [1, ...xs]", "pure(xs)"]
@@ -99,6 +101,9 @@ ruleCases =
       , block ["let a = b + 1", "tick()", "let b = 2", "pure(a)"]
         -- a field name is not a use
       , "fn f(x) {\n  let x = P { x = 1 }\n  x\n}\n"
+        -- the action of a `?` runs before the definition
+      , "fn f(x) {\n  let x = g(x)?\n  pure(x)\n}\n"
+      , "fn f(x) {\n  let x = h(g(x)?)\n  pure(x)\n}\n"
       ]
   , RuleCase "pure-not-last"
       [ (block ["pure(1)", "pure(2)"], [(2, 3)])

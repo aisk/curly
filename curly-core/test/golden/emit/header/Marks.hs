@@ -169,8 +169,8 @@ curly'b44 <- doesFileExist files p; if curly'b44 then do {
 
 
    lambdas = do {
- let {double = \(x :: Int) -> do { curly'b46 <- say "double" x; pure (curly'b46 * 2) };
-      twice = \(x :: Int) -> do {
+ let {double   (x::Int) = do { curly'b46 <- say "double" x; pure (curly'b46 * 2) };
+      twice   (x::Int) = do {
 curly'b47 <-double x; let { y = curly'b47 + 1 };
 curly'b48 <- double y; pure (curly'b48 - 1)
   };

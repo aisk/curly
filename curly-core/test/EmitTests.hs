@@ -138,6 +138,13 @@ emitTests examples cellList extras = testGroup "emitter"
       signatures "let (a, Just(b)): (Int, Maybe<Int>) = p\n" @?= []
       signatures "let (_, _): (Int, Bool) = p\n" @?= []
       signatures "fn f(p) {\n  let (a, b): (Int, Bool) = p\n  a\n}\n" @?= []
+  , testCase "a lambda with a name is written like a function" $ do
+      let out src = T.concat (T.words (emitText PositionsHeader "a.curly" src))
+          has part src = assertBool (T.unpack (out src)) (T.concat (T.words part) `T.isInfixOf` out src)
+      has "same x y = " "let same = (x, y) => x == y\n"
+      has "same x y = " "let same: (Int, Int) -> Bool = (x, y) => x == y\n"
+      has "g x = " "fn f(n) {\n  let g = x => x + n\n  g(1)\n}\n"
+      has "f = g (" "let f = g(x => x)\n"
   , testCase "a tuple of names whose type has a variable: the pattern has no signature of its own" $ do
       let out = emitText PositionsFull "a.curly"
       assertBool "the pattern signature is kept" ("(lo, hi)::(Int, Bool))" `T.isInfixOf` out "let (lo, hi): (Int, Bool) = p\n")
