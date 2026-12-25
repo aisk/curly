@@ -15,6 +15,7 @@ checker and lint. It depends on GHC's boot libraries only.
 | `Curly.Syntax` | typed view of the tree |
 | `Curly.Emit`, `Curly.Emit.*` | translation to Haskell source text |
 | `Curly.HsLex` | lexer for the subset of Haskell the emitter and the checker need |
+| `Curly.ToHs.Pretty` | the emitter's output as Haskell with layout, for readers |
 | `Curly.Check` | checker of the emission invariants (E1–E11, see [docs/tooling.md](../docs/tooling.md)) |
 | `Curly.Lint` | lint: rules L1–L8, L10, L13–L16 and the line break rules |
 | `Curly.Ghc.Output` | parser for the diagnostics in the output of a build with GHC (text and JSON) |

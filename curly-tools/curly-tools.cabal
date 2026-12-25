@@ -22,7 +22,6 @@ library
         Curly.ToHs
         Curly.ToHs.Parse
         Curly.ToHs.Compare
-        Curly.ToHs.Pretty
     build-depends:
         base        >=4.17 && <5,
         text,

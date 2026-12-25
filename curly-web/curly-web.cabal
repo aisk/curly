@@ -1,0 +1,22 @@
+cabal-version:      2.4
+name:               curly-web
+version:            0.1.0.0
+synopsis:           The curly translator as a WebAssembly module, for the playground
+description:
+  One function for JavaScript: curly source in, Haskell, diagnostics and
+  highlighting out.  It builds with GHC's WebAssembly backend only; build.sh
+  makes the static site from it.
+build-type:         Simple
+
+executable curly-web
+    default-language: Haskell2010
+    ghc-options:      -Wall -Wcompat
+                      -no-hs-main -optl-mexec-model=reactor
+                      "-optl-Wl,--export=hs_init"
+    hs-source-dirs:   app
+    main-is:          Main.hs
+    build-depends:
+        base,
+        text,
+        ghc-experimental,
+        curly-core

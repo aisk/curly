@@ -1,0 +1,5 @@
+-- For wasm32-wasi-cabal; not part of the cabal.project of the repository,
+-- which is built with a native compiler.
+packages:
+  .
+  ../curly-core

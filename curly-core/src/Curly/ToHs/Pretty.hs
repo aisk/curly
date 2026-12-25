@@ -32,6 +32,7 @@
 module Curly.ToHs.Pretty
   ( prettyLayout
   , faithful
+  , readerLexOptions
   ) where
 
 import Data.Array (Array, bounds, listArray, (!))
@@ -45,6 +46,14 @@ import qualified Data.Text.Lazy.Builder as B
 
 import Curly.HsLex
 import Curly.Lexer (isSymChar)
+
+-- | How to lex a text of the emitter: quotes and quasi-quotes are only read as
+-- such when its header has the extensions for them.
+readerLexOptions :: Text -> HsLexOptions
+readerLexOptions hs = defaultHsLexOptions { hsQuasiQuotes = named "QuasiQuotes", hsThQuotes = named "TemplateHaskell" }
+  where
+    header = T.unwords (map hsText (takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex defaultHsLexOptions hs)))
+    named e = e `elem` T.split (\c -> c == ',' || c == ' ') header
 
 -- | The tokens that are written: everything but the position pragmas and
 -- the line directives that stand for them in a file with preprocessor lines.

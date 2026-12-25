@@ -44,6 +44,7 @@ library
         Curly.Lint
         Curly.Format
         Curly.Analyse
+        Curly.ToHs.Pretty
         Curly.Json
         Curly.Ghc.Output
         Curly.Ghc.Hint

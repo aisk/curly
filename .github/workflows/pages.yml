@@ -1,0 +1,69 @@
+name: pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "curly-core/**"
+      - "curly-tools/**"
+      - "curly-web/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.6.6"
+          cabal-version: "3.14"
+
+      - name: curly-tools, to compare with
+        run: |
+          cabal update
+          cabal build curly-tools:exe:curly-tools
+          echo "CURLY_TOOLS=$(cabal list-bin curly-tools:exe:curly-tools)" >> "$GITHUB_ENV"
+
+      - name: GHC's WebAssembly backend
+        run: |
+          git init -q "$RUNNER_TEMP/ghc-wasm-meta"
+          cd "$RUNNER_TEMP/ghc-wasm-meta"
+          git fetch -q --depth 1 https://github.com/haskell-wasm/ghc-wasm-meta f82e579926cf0933eeaa094787b6a7a6cfc3c369
+          git checkout -q FETCH_HEAD
+          FLAVOUR=9.12 ./setup.sh
+
+      - name: build and compare
+        run: |
+          source ~/.ghc-wasm/env
+          curly-web/build.sh
+          node curly-web/test/compare.mjs "$CURLY_TOOLS"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: curly-web/dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

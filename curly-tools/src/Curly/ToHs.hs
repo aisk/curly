@@ -15,7 +15,6 @@ import qualified Data.Text as T
 
 import Curly.Diagnostic
 import Curly.Emit
-import Curly.HsLex
 import Curly.ToHs.Compare
 import Curly.ToHs.Parse
 import Curly.ToHs.Pretty
@@ -51,9 +50,7 @@ toHsPretty opts src = pretty <$> toHs opts { eoPositions = PositionsHeader } src
   where
     path = T.unpack (eoLinePath opts)
     pretty hs =
-      let lexOptions = defaultHsLexOptions { hsQuasiQuotes = named "QuasiQuotes", hsThQuotes = named "TemplateHaskell" }
-          header = T.unwords (map hsText (takeWhile (\t -> hsKind t == HsPragma || hsIsTrivia t) (hsLex defaultHsLexOptions hs)))
-          named e = e `elem` T.split (\c -> c == ',' || c == ' ') header
+      let lexOptions = readerLexOptions hs
           difference = haskellDifference path hs
           braces why rejected = let text = faithful lexOptions hs in Pretty text (PrettyBraces why) (isNothing (difference text)) rejected
       in case prettyLayout lexOptions hs of

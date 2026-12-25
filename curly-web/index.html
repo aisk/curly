@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>curly playground</title>
+<meta name="description" content="Write curly, a surface syntax for Haskell with braces, and see the Haskell it stands for.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text x='1' y='13' font-size='14' font-family='monospace' fill='%237c5cbf'>{}</text></svg>">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #1b1c20);
+    --bar: light-dark(#f4f4f6, #24262b);
+    --line: light-dark(#dcdce2, #383b43);
+    --text: light-dark(#22242a, #dcdee4);
+    --dim: light-dark(#62656f, #9a9eaa);
+    --accent: light-dark(#6a45b8, #b49af0);
+    --error: light-dark(#c0232c, #ff8087);
+    --warning: light-dark(#8a5a00, #e6b455);
+    --string: light-dark(#1d7338, #93cf95);
+    --number: light-dark(#a04a00, #eaa670);
+    --type: light-dark(#14639c, #7fc0ee);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 16px; }
+  header a { color: var(--accent); }
+  .space { flex: 1; }
+  label { display: inline-flex; align-items: center; gap: 6px; }
+  select, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+  section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  section + section { border-left: 1px solid var(--line); }
+  .title { display: flex; justify-content: space-between; padding: 4px 14px; color: var(--dim); font-size: 12px; border-bottom: 1px solid var(--line); }
+  .editor { flex: 1; min-height: 0; }
+  .stale { opacity: .5; }
+  .cm-editor { height: 100%; }
+  .cm-editor.cm-focused { outline: none; }
+  .problems { list-style: none; margin: 0; padding: 4px 0; max-height: 30%; overflow: auto; border-top: 1px solid var(--line); background: var(--bar); }
+  .problems button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 3px 14px; }
+  .problems button:hover { background: var(--line); }
+  .problems .where { color: var(--dim); font-size: 12px; }
+  .error { color: var(--error); }
+  .warning { color: var(--warning); }
+  .info { color: var(--dim); }
+  #fallback { padding: 20px; }
+  .tok-keyword { color: var(--accent); }
+  .tok-string { color: var(--string); }
+  .tok-number { color: var(--number); }
+  .tok-type { color: var(--type); }
+  .tok-comment, .tok-meta { color: var(--dim); }
+  .tok-comment { font-style: italic; }
+  .tok-function { font-weight: 600; }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    section + section { border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+
+<!-- Every package is pinned. The * keeps esm.sh from choosing versions of the
+     dependencies, so that all of CodeMirror shares one @codemirror/state. -->
+<script type="importmap">
+{ "imports": {
+  "preact": "https://esm.sh/preact@11.3.0",
+  "preact/hooks": "https://esm.sh/*preact@11.3.0/hooks",
+  "htm": "https://esm.sh/htm@3.1.1",
+  "htm/preact": "https://esm.sh/*htm@3.1.1/preact",
+  "@codemirror/state": "https://esm.sh/*@codemirror/state@6.7.6",
+  "@codemirror/view": "https://esm.sh/*@codemirror/view@6.44.5",
+  "@codemirror/language": "https://esm.sh/*@codemirror/language@6.13.1",
+  "@codemirror/commands": "https://esm.sh/*@codemirror/commands@6.11.2",
+  "@codemirror/lint": "https://esm.sh/*@codemirror/lint@6.9.8",
+  "@codemirror/streamparser": "https://esm.sh/*@codemirror/streamparser@6.0.0",
+  "@lezer/common": "https://esm.sh/*@lezer/common@1.5.7",
+  "@lezer/highlight": "https://esm.sh/*@lezer/highlight@1.2.5",
+  "@lezer/lr": "https://esm.sh/*@lezer/lr@1.4.14",
+  "@marijn/find-cluster-break": "https://esm.sh/@marijn/find-cluster-break@1.0.4",
+  "crelt": "https://esm.sh/crelt@1.0.7",
+  "style-mod": "https://esm.sh/style-mod@4.1.5",
+  "w3c-keyname": "https://esm.sh/w3c-keyname@2.2.8",
+  "@bjorn3/browser_wasi_shim": "https://esm.sh/@bjorn3/browser_wasi_shim@0.4.2"
+} }
+</script>
+
+<!-- The examples; test/compare.mjs checks that each translates without a finding. -->
+<script type="text/curly" data-name="Shapes">
+module Shapes
+
+import Data.List { sortOn }
+
+export data Shape deriving Show, Eq {
+  Circle(Double),
+  Rect { width: Double, height: Double },
+}
+
+export fn area(s: Shape): Double = match (s) {
+  Circle(r) -> pi * r * r
+  Rect { width, height } -> width * height
+}
+
+export fn describe<a>(label: String, x: a): String where Show<a> = "${label}: #{x}"
+
+export fn firstLarge(limit: Double, shapes: [Shape]): Maybe<Shape> {
+  for (let s <- sortOn(area, shapes)) {
+    if (area(s) > limit) { return Just(s) }
+  }
+  Nothing
+}
+
+export fn totalArea(shapes: [Shape]): IO<Double> {
+  let sorted = shapes |> sortOn(area)
+  mapM_(s => putStrLn(describe("shape", s)), sorted)
+  pure(sum(map(area, sorted)))
+}
+</script>
+<script type="text/curly" data-name="Loops and variables">
+module Loops
+
+// Loops and variables work in pure functions: they become folds and recursion.
+export fn collatz(start: Int): Int {
+  var n = start
+  var steps = 0
+  while (n != 1) {
+    n = if (even(n)) div(n, 2) else 3 * n + 1
+    steps = steps + 1
+  }
+  steps
+}
+
+// A loop whose value is used gives the list of what it yields.
+export fn squaresOfOdd(xs: [Int]): [Int] =
+  for (let x <- xs) {
+    if (even(x)) { continue }
+    yield x * x
+  }
+</script>
+<script type="text/curly" data-name="Actions with ?">
+module Main
+
+import System.IO { hFlush, stdout }
+import Text.Read { readMaybe }
+
+fn ask(question: String): IO<String> {
+  putStr("${question} ")
+  hFlush(stdout)
+  getLine
+}
+
+// `e?` is the result of the action `e`.
+let main: IO<Unit> = do {
+  let name = ask("Your name?")?
+  let Just(age) = readMaybe<Int>(ask("Your age?")?) else {
+    putStrLn("That is not a number.")
+    return
+  }
+  putStrLn("Hello ${name}, next year you will be #{age + 1}.")
+}
+</script>
+<script type="text/curly" data-name="Classes and instances">
+module Containers
+
+export class Container<f> {
+  let empty: f<a>
+  fn insert<a>(x: a, xs: f<a>): f<a>
+  fn toList<a>(xs: f<a>): [a]
+}
+
+export newtype Stack<a>([a])
+export data Queue<a> { Queue { front: [a], back: [a] } }
+
+instance Container<Stack> {
+  let empty = Stack([])
+  fn insert(x, Stack(xs)) = Stack([x, ...xs])
+  fn toList(Stack(xs)) = xs
+}
+
+instance Container<Queue> {
+  let empty = Queue { front = [], back = [] }
+  fn insert(x, q) = { ...q, back = [x, ...q.back] }
+  fn toList(Queue { front, back }) = front ++ reverse(back)
+}
+</script>
+</head>
+<body>
+<div id="fallback">Loading…</div>
+
+<script type="module">
+  import { render } from "preact"
+  import { useEffect, useRef, useState } from "preact/hooks"
+  import { html } from "htm/preact"
+  import { EditorState, StateEffect, StateField } from "@codemirror/state"
+  import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view"
+  import { bracketMatching, indentUnit } from "@codemirror/language"
+  import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
+  import { lintGutter, setDiagnostics } from "@codemirror/lint"
+  import { ConsoleStdout, File, OpenFile, WASI } from "@bjorn3/browser_wasi_shim"
+  import jsffi from "./jsffi.js"
+
+  // ---- the translator ----
+
+  const compiled = WebAssembly.compileStreaming(fetch("./curly.wasm"))
+
+  async function startTranslator() {
+    const module = await compiled
+    const log = ConsoleStdout.lineBuffered(line => console.warn(line))
+    // GHC's runtime exits at once when it has no program name.
+    const wasi = new WASI(["curly"], [], [new OpenFile(new File([])), log, log], { debug: false })
+    const exports = {}
+    const instance = await WebAssembly.instantiate(module, {
+      wasi_snapshot_preview1: wasi.wasiImport,
+      ghc_wasm_jsffi: jsffi(exports),
+    })
+    Object.assign(exports, instance.exports)
+    wasi.initialize(instance)
+    return exports
+  }
+
+  /** Offsets in code points, as curly counts, to offsets in a JavaScript string. */
+  function offsetsOf(source) {
+    if (!/[\ud800-\udfff]/.test(source)) return n => n
+    const table = [0]
+    for (const c of source) table.push(table[table.length - 1] + c.length)
+    return n => table[n]
+  }
+
+  function marksOf(tokens, at) {
+    const marks = []
+    for (let i = 0; i < tokens.length; i += 3) {
+      marks.push(Decoration.mark({ class: "tok-" + tokens[i + 2] }).range(at(tokens[i]), at(tokens[i + 1])))
+    }
+    return Decoration.set(marks)
+  }
+
+  function translate(translator, source, overloaded) {
+    const result = JSON.parse(translator.translate(source, overloaded))
+    const at = offsetsOf(source)
+    return {
+      haskell: result.haskell,
+      haskellMarks: marksOf(result.haskellTokens, offsetsOf(result.haskell ?? "")),
+      marks: marksOf(result.tokens, at),
+      diagnostics: result.diagnostics.map(d => ({ ...d, from: at(d.from), to: at(d.to) })),
+    }
+  }
+
+  // ---- links ----
+
+  async function pipe(bytes, stream) {
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())
+  }
+
+  async function toHash(source, overloaded) {
+    const bytes = await pipe(new TextEncoder().encode(source), new CompressionStream("deflate-raw"))
+    const code = btoa(Array.from(bytes, b => String.fromCharCode(b)).join("")).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
+    return "#code=" + code + (overloaded ? "&overloaded-strings" : "")
+  }
+
+  async function fromHash(hash) {
+    const params = new URLSearchParams(hash.slice(1))
+    if (!params.has("code")) return null
+    try {
+      const bytes = Uint8Array.from(atob(params.get("code").replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0))
+      const source = new TextDecoder().decode(await pipe(bytes, new DecompressionStream("deflate-raw")))
+      return { source, overloaded: params.has("overloaded-strings") }
+    } catch {
+      return null
+    }
+  }
+
+  // ---- the editors ----
+
+  const setMarks = StateEffect.define()
+  const marksField = StateField.define({
+    create: () => Decoration.none,
+    update(marks, tr) {
+      marks = marks.map(tr.changes)
+      for (const e of tr.effects) if (e.is(setMarks)) marks = e.value
+      return marks
+    },
+    provide: field => EditorView.decorations.from(field),
+  })
+
+  const look = EditorView.theme({
+    "&": { fontSize: "13px" },
+    ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "1.55" },
+    ".cm-gutters": { background: "transparent", color: "var(--dim)", border: "0" },
+    ".cm-content": { caretColor: "var(--text)" },
+    ".cm-cursor": { borderLeftColor: "var(--text)" },
+    ".cm-activeLine": { background: "color-mix(in srgb, var(--line) 35%, transparent)" },
+    ".cm-tooltip": { background: "var(--bar)", color: "var(--text)", border: "1px solid var(--line)" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "color-mix(in srgb, var(--accent) 30%, transparent) !important" },
+  })
+
+  const sourceExtensions = [
+    lineNumbers(), lintGutter(), history(), drawSelection(), highlightActiveLine(), bracketMatching(), indentUnit.of("  "),
+    keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+    marksField, look, EditorView.contentAttributes.of({ "aria-label": "curly source" }),
+  ]
+  const outputExtensions = [
+    lineNumbers(), EditorState.readOnly.of(true), marksField, look, EditorView.contentAttributes.of({ "aria-label": "Haskell translation" }),
+  ]
+
+  function replaceText(view, text) {
+    if (view.state.doc.toString() !== text) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, scrollIntoView: false })
+  }
+
+  /** A CodeMirror editor; `view` is a ref that gets the EditorView. */
+  function Editor({ view, extensions, onChange, stale }) {
+    const host = useRef()
+    const changed = useRef()
+    changed.current = onChange
+    useEffect(() => {
+      const listener = EditorView.updateListener.of(u => { if (u.docChanged) changed.current?.(u.state.doc.toString()) })
+      view.current = new EditorView({ parent: host.current, extensions: [extensions, listener] })
+      return () => view.current.destroy()
+    }, [])
+    return html`<div class=${"editor" + (stale ? " stale" : "")} ref=${host}></div>`
+  }
+
+  // ---- the page ----
+
+  const examples = Array.from(document.querySelectorAll("script[type='text/curly']"), s => ({ name: s.dataset.name, source: s.textContent.trimStart() }))
+
+  function App({ initial }) {
+    const [source, setSource] = useState(initial.source)
+    const [overloaded, setOverloaded] = useState(initial.overloaded)
+    const [translator, setTranslator] = useState(null)
+    const [diagnostics, setProblems] = useState([])
+    const [stale, setStale] = useState(false)
+    const [failure, setFailure] = useState(null)
+    const [shared, setShared] = useState("Share")
+    const input = useRef()
+    const output = useRef()
+
+    const start = () => startTranslator().then(t => setTranslator(t), e => setFailure("The translator could not be loaded: " + e))
+    const load = program => { replaceText(input.current, program.source); setOverloaded(program.overloaded) }
+
+    useEffect(() => {
+      start()
+      replaceText(input.current, initial.source)
+      const onHash = async () => { const program = await fromHash(location.hash); if (program) load(program) }
+      addEventListener("hashchange", onHash)
+      return () => removeEventListener("hashchange", onHash)
+    }, [])
+
+    useEffect(() => {
+      if (!translator) return
+      const timer = setTimeout(() => {
+        const view = input.current
+        const text = view.state.doc.toString()
+        try {
+          const result = translate(translator, text, overloaded)
+          view.dispatch({ effects: setMarks.of(result.marks) })
+          view.dispatch(setDiagnostics(view.state, result.diagnostics.map(d => ({ from: d.from, to: d.to, severity: d.severity, message: d.message, source: d.rule }))))
+          setProblems(result.diagnostics)
+          setStale(result.haskell === null)
+          if (result.haskell !== null) {
+            replaceText(output.current, result.haskell)
+            output.current.dispatch({ effects: setMarks.of(result.haskellMarks) })
+          }
+          setFailure(null)
+        } catch (e) {
+          // The instance cannot be used after a crash.
+          console.error(e)
+          setFailure("The translator crashed on this input.")
+          setStale(true)
+          setTranslator(null)
+          startTranslator().then(t => { translatorAfterCrash.current = t })
+        }
+      }, 150)
+      return () => clearTimeout(timer)
+    }, [source, overloaded, translator])
+
+    // After a crash the new instance waits for the next change of the text.
+    const translatorAfterCrash = useRef(null)
+    const onChange = text => {
+      setSource(text)
+      setShared("Share")
+      if (translatorAfterCrash.current) {
+        setTranslator(translatorAfterCrash.current)
+        translatorAfterCrash.current = null
+      }
+    }
+
+    const share = async () => {
+      window.history.replaceState(null, "", await toHash(input.current.state.doc.toString(), overloaded))
+      try {
+        await navigator.clipboard.writeText(location.href)
+        setShared("Link copied")
+      } catch {
+        setShared("Link is in the address bar")
+      }
+    }
+    const goTo = d => { input.current.dispatch({ selection: { anchor: d.from }, scrollIntoView: true }); input.current.focus() }
+
+    return html`
+      <header>
+        <h1>curly playground</h1>
+        <label>Example
+          <select onChange=${e => load({ source: examples[e.target.value].source, overloaded: false })}>
+            ${initial.shared && html`<option value="" disabled selected>shared program</option>`}
+            ${examples.map((e, i) => html`<option value=${i}>${e.name}</option>`)}
+          </select>
+        </label>
+        <label title="overloaded-strings in curly.toml: string literals can be Text">
+          <input type="checkbox" checked=${overloaded} onChange=${e => setOverloaded(e.target.checked)} /> overloaded strings
+        </label>
+        <button onClick=${share}>${shared}</button>
+        <span class="space"></span>
+        <a href="https://github.com/aisk/curly/blob/main/docs/language.md">Language guide</a>
+        <a href="https://github.com/aisk/curly">GitHub</a>
+      </header>
+      <main>
+        <section>
+          <div class="title"><span>curly</span></div>
+          <${Editor} view=${input} extensions=${sourceExtensions} onChange=${onChange} />
+          ${diagnostics.length > 0 && html`
+            <ul class="problems" aria-label="Problems">
+              ${diagnostics.map(d => html`<li><button onClick=${() => goTo(d)}>
+                <span class=${d.severity}>${d.severity}</span> ${d.message} <span class="where">${d.line}:${d.col} ${d.rule}</span>
+              </button></li>`)}
+            </ul>`}
+        </section>
+        <section>
+          <div class="title">
+            <span>Haskell</span>
+            <span role="status" class=${failure ? "error" : ""}>${failure ?? (translator ? (stale ? "last version without errors" : "") : "loading the translator…")}</span>
+          </div>
+          <${Editor} view=${output} extensions=${outputExtensions} stale=${stale} />
+        </section>
+      </main>`
+  }
+
+  const linked = await fromHash(location.hash)
+  document.getElementById("fallback").remove()
+  render(html`<${App} initial=${linked ? { ...linked, shared: true } : { source: examples[0].source, overloaded: false }} />`, document.body)
+</script>
+<script>
+  // Without the modules from the CDN nothing above runs.
+  addEventListener("error", e => {
+    const fallback = document.getElementById("fallback")
+    if (fallback) fallback.textContent = "The page could not be loaded: " + (e.message || "a script is missing") + "."
+  }, true)
+</script>
+</body>
+</html>

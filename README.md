@@ -1,5 +1,7 @@
 # curly
 
+[Try it in the browser](https://aisk.github.io/curly/).
+
 curly is a surface syntax for Haskell that looks like the languages with
 braces: `fn`, `f(x, y)` calls, `x => e` lambdas, `Map<k, v>` type arguments,
 blocks instead of layout. A `.curly` file is translated to ordinary Haskell
@@ -214,6 +216,7 @@ Golden files live in `curly-core/test/golden`; run the suite with
     curly-lsp/    the `curly-lsp` language server; test-suite `lsp`
     curly-tools/  `curly-tools to-hs`, which needs GHC's parser;
                   test-suite `heavy`
+    curly-web/    the playground: curly-core as WebAssembly and a static page
     editors/      editor configuration for curly-lsp, the VS Code extension,
                   the tree-sitter grammar
     examples/     minimal packages built with curly, one for each way
