@@ -86,7 +86,7 @@
 </script>
 
 <!-- The examples; test/compare.mjs checks that each translates without a finding. -->
-<script type="text/curly" data-name="Shapes">
+<script type="text/curly" data-group="Basics" data-name="Shapes">
 module Shapes
 
 import Data.List { sortOn }
@@ -116,7 +116,40 @@ export fn totalArea(shapes: [Shape]): IO<Double> {
   pure(sum(map(area, sorted)))
 }
 </script>
-<script type="text/curly" data-name="Loops and variables">
+<script type="text/curly" data-group="Basics" data-name="Quicksort">
+module Quicksort
+
+export fn quicksort<a>(xs: [a]): [a] where Ord<a> = match (xs) {
+  [] -> []
+  [pivot, ...rest] -> {
+    let smaller = [x | let x <- rest, x < pivot]
+    let larger = [x | let x <- rest, x >= pivot]
+    quicksort(smaller) ++ [pivot] ++ quicksort(larger)
+  }
+}
+
+export let main: IO<Unit> = do {
+  print(quicksort([3, 1, 4, 1, 5, 9, 2, 6]))
+  putStrLn(quicksort("haskell"))
+}
+</script>
+<script type="text/curly" data-group="Basics" data-name="FizzBuzz">
+module FizzBuzz
+
+fn fizzBuzz(n: Int): String {
+  if (mod(n, 15) == 0) { return "FizzBuzz" }
+  if (mod(n, 5) == 0) { return "Buzz" }
+  if (mod(n, 3) == 0) { return "Fizz" }
+  show(n)
+}
+
+export let main: IO<Unit> = do {
+  for (let n <- [1..20]) {
+    putStrLn(fizzBuzz(n))
+  }
+}
+</script>
+<script type="text/curly" data-group="Basics" data-name="Loops and variables">
 module Loops
 
 // Loops and variables work in pure functions: they become folds and recursion.
@@ -137,29 +170,41 @@ export fn squaresOfOdd(xs: [Int]): [Int] =
     yield x * x
   }
 </script>
-<script type="text/curly" data-name="Actions with ?">
-module Main
+<script type="text/curly" data-group="Basics" data-name="Binary tree">
+module Tree
 
-import System.IO { hFlush, stdout }
-import Text.Read { readMaybe }
-
-fn ask(question: String): IO<String> {
-  putStr("${question} ")
-  hFlush(stdout)
-  getLine
+export data Tree<a> deriving Show {
+  Leaf,
+  Node(Tree<a>, a, Tree<a>),
 }
 
-// `e?` is the result of the action `e`.
-let main: IO<Unit> = do {
-  let name = ask("Your name?")?
-  let Just(age) = readMaybe<Int>(ask("Your age?")?) else {
-    putStrLn("That is not a number.")
-    return
+export fn insert<a>(x: a, tree: Tree<a>): Tree<a> where Ord<a> = match (tree) {
+  Leaf -> Node(Leaf, x, Leaf)
+  Node(left, y, right)
+    | x < y -> Node(insert(x, left), y, right)
+    | x > y -> Node(left, y, insert(x, right))
+    | otherwise -> tree
+}
+
+export fn toList<a>(tree: Tree<a>): [a] = match (tree) {
+  Leaf -> []
+  Node(left, x, right) -> toList(left) ++ [x] ++ toList(right)
+}
+
+instance Functor<Tree> {
+  fn fmap(f, tree) = match (tree) {
+    Leaf -> Leaf
+    Node(left, x, right) -> Node(fmap(f, left), f(x), fmap(f, right))
   }
-  putStrLn("Hello ${name}, next year you will be #{age + 1}.")
+}
+
+export let main: IO<Unit> = do {
+  let tree = foldr(insert, Leaf, [5, 2, 8, 1, 9, 3])
+  print(toList(tree))
+  print(toList(fmap(x => x * 10, tree)))
 }
 </script>
-<script type="text/curly" data-name="Classes and instances">
+<script type="text/curly" data-group="Basics" data-name="Classes and instances">
 module Containers
 
 export class Container<f> {
@@ -181,6 +226,135 @@ instance Container<Queue> {
   let empty = Queue { front = [], back = [] }
   fn insert(x, q) = { ...q, back = [x, ...q.back] }
   fn toList(Queue { front, back }) = front ++ reverse(back)
+}
+</script>
+<script type="text/curly" data-group="Basics" data-name="Actions with ?">
+module Main
+
+import System.IO { hFlush, stdout }
+import Text.Read { readMaybe }
+
+fn ask(question: String): IO<String> {
+  putStr("${question} ")
+  hFlush(stdout)
+  getLine
+}
+
+// `e?` is the result of the action `e`.
+let main: IO<Unit> = do {
+  let name = ask("Your name?")?
+  let Just(age) = readMaybe<Int>(ask("Your age?")?) else {
+    putStrLn("That is not a number.")
+    return
+  }
+  putStrLn("Hello ${name}, next year you will be #{age + 1}.")
+}
+</script>
+<script type="text/curly" data-group="Basics" data-name="Files and exceptions">
+module Files
+
+import Control.Exception { IOException }
+
+fn countLines(path: FilePath): IO<Int> {
+  try {
+    let text = readFile(path)?
+    pure(length(lines(text)))
+  } catch (e: IOException) {
+    putStrLn("cannot read ${path}: #{e}")
+    pure(0)
+  }
+}
+
+export let main: IO<Unit> = do {
+  writeFile("notes.txt", "first\nsecond\n")
+  var total = 0
+  for (let path <- ["notes.txt", "missing.txt"]) {
+    total = total + countLines(path)?
+  }
+  putStrLn("#{total} lines")
+}
+</script>
+<script type="text/curly" data-group="Libraries" data-name="Word count (containers)">
+module WordCount
+
+import Data.Char { isAlpha, toLower }
+import Data.List { sortOn }
+import Data.Map.Strict as Map { Map }
+import Data.Ord { Down(..) }
+
+export fn wordCount(text: String): Map<String, Int> {
+  var counts = Map.empty
+  for (let word <- words(map(toLower, text))) {
+    counts = Map.insertWith((+), filter(isAlpha, word), 1, counts)
+  }
+  counts
+}
+
+export let main: IO<Unit> = do {
+  let counts = wordCount("The quick fox jumps over the lazy dog. The dog sleeps.")
+  let top = Map.toList(counts) |> sortOn(entry => Down(snd(entry))) |> take(3)
+  for (let (word, n) <- top) {
+    putStrLn("${word}: #{n}")
+  }
+}
+</script>
+<script type="text/curly" data-group="Libraries" data-name="State monad (mtl)">
+module Counter
+
+import Control.Monad.State { State, evalState, get, put }
+
+fn fresh(prefix: String): State<Int, String> {
+  let n = get?
+  put(n + 1)
+  pure("${prefix}#{n}")
+}
+
+let names: State<Int, [String]> = do {
+  let a = fresh("x")?
+  let b = fresh("y")?
+  let c = fresh("x")?
+  pure([a, b, c])
+}
+
+export let main: IO<Unit> = print(evalState(names, 0))
+</script>
+<script type="text/curly" data-group="Libraries" data-name="HTTP request (request)">
+module Main
+
+// The package `request`: https://hackage.haskell.org/package/request
+import Network.HTTP.Request { Response(..), get }
+
+let main: IO<Unit> = do {
+  let response = (get("https://httpbin.org/uuid") : IO<Response<String>>)?
+  putStrLn("status: #{response.status}")
+  if (response.status == 200) {
+    putStrLn(response.body)
+  }
+}
+</script>
+<script type="text/curly" data-group="Libraries" data-name="JSON API (request, aeson)">
+module Main
+
+import Data.Aeson { FromJSON, ToJSON }
+import GHC.Generics { Generic }
+import Network.HTTP.Request { Response(..), post }
+
+data User deriving Show, Generic deriving anyclass ToJSON, FromJSON {
+  name: String,
+  age: Int,
+}
+
+// httpbin answers with the JSON it was sent.
+data Echo deriving Show, Generic deriving anyclass FromJSON { json: User }
+
+fn echo(user: User): IO<User> {
+  let response = (post("https://httpbin.org/post", user) : IO<Response<Echo>>)?
+  pure(response.body.json)
+}
+
+let main: IO<Unit> = do {
+  let user = echo(User { name = "Ada", age = 36 })?
+  putStrLn("${user.name} is #{user.age}")
 }
 </script>
 </head>
@@ -321,7 +495,9 @@ instance Container<Queue> {
 
   // ---- the page ----
 
-  const examples = Array.from(document.querySelectorAll("script[type='text/curly']"), s => ({ name: s.dataset.name, source: s.textContent.trimStart() }))
+  const examples = Array.from(document.querySelectorAll("script[type='text/curly']"), s => ({ group: s.dataset.group, name: s.dataset.name, source: s.textContent.trimStart() }))
+
+  const groups = [...new Set(examples.map(e => e.group))]
 
   function App({ initial }) {
     const [source, setSource] = useState(initial.source)
@@ -401,7 +577,9 @@ instance Container<Queue> {
         <label>Example
           <select onChange=${e => load({ source: examples[e.target.value].source, overloaded: false })}>
             ${initial.shared && html`<option value="" disabled selected>shared program</option>`}
-            ${examples.map((e, i) => html`<option value=${i}>${e.name}</option>`)}
+            ${groups.map(g => html`<optgroup label=${g}>
+              ${examples.map((e, i) => e.group === g && html`<option value=${i}>${e.name}</option>`)}
+            </optgroup>`)}
           </select>
         </label>
         <label title="overloaded-strings in curly.toml: string literals can be Text">

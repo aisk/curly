@@ -64,7 +64,7 @@ await Promise.all(Array.from({ length: availableParallelism() }, async () => {
   }
 }))
 
-const examples = [...readFileSync(join(web, "index.html"), "utf8").matchAll(/<script type="text\/curly" data-name="([^"]*)">([^]*?)<\/script>/g)]
+const examples = [...readFileSync(join(web, "index.html"), "utf8").matchAll(/<script type="text\/curly"[^>]* data-name="([^"]*)">([^]*?)<\/script>/g)]
 for (const [, name, source] of examples) {
   const result = JSON.parse(exports.translate(source.trimStart(), false))
   if (result.haskell === null || result.diagnostics.length > 0) failures.push(`example ${name}: ${JSON.stringify(result.diagnostics)}`)
