@@ -916,7 +916,7 @@ fn t() { let ys <- for (let p <- ps) { if (ok(p)?) { yield size(p)? } }; g(ys) }
 fn t() { let (a, b) = pair()?; let x = one()?; g(a, b, x) }
 ---- haskell
 {-# LINE 1 "cell.curly" #-}
-{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns -Wno-name-shadowing #-}{{-# COLUMN 4 #-}t = do {curly'b1 <-pair; let {{-# COLUMN 14 #-}(a, b) = curly'b1 };  x <-one;    g a  b  x  }
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns -Wno-name-shadowing #-}{{-# COLUMN 4 #-}t = do {  (a, b) <-pair;        x <-one;    g a  b  x  }
 }
 ==== results of actions: fn t() { var n = count()?; n = n + more()?; return g(n, last()?) }
 fn t() { var n = count()?; n = n + more()?; return g(n, last()?) }

@@ -32,7 +32,7 @@ import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (blockStatements, loopRunsActions, markOperand, markedLet, marksOf)
+import Curly.Control (bindMark, blockStatements, loopRunsActions, markOperand, marksOf)
 import Curly.Cst
 import Curly.Ghc.Output
 import Curly.Ghc.Rewrite (curlyType)
@@ -190,7 +190,7 @@ markAtSite :: Site -> Maybe (Node, Node)
 markAtSite s = listToMaybe
   [ (m, e)
   | m <- sitePath s, nodeKind m == KEBind, Just e <- [markOperand m], startsAtSite s e
-  , runs || any (\d -> nodeKind d == KDLet && markedLet d == Just e) (sitePath s) ]
+  , runs || any (\d -> (bindMark d >>= markOperand) == Just e) (sitePath s) ]
   where
     -- the first item of the context is the bind of the result
     runs = case [T.strip l | l <- T.lines (message s), "In " `T.isPrefixOf` T.dropWhile (\c -> isSpace c || c == '•') l] of

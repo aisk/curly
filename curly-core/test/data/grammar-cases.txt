@@ -412,7 +412,28 @@ no D fn f ( x ) = g ( match ( x ) { A -> { return 1 } ; B -> 2 } )
 no D fn f ( x ) = 1 + match ( x ) { A -> return 1 ; B -> 2 }
 no D fn f ( c ) = if ( c ) g ( c )                             // an `if` without `else` is a statement of a block
 no D fn f ( xs ) = match ( xs ) { A -> break ; B -> 2 }
-no E x => match ( x ) { A -> return 1 ; B -> 2 }
+ok E x => match ( x ) { A -> return 1 ; B -> 2 }
+ok E ( x ) => if ( x ) { return 1 } else 2
+no E x => 1 + match ( x ) { A -> return 1 ; B -> 2 }
+
+# ---- `do`: a block that is a value ----
+ok E do { a }
+ok E do { return a }
+ok E f ( do { a ; b } , [ do { c } ] )
+ok E ( do { a } : IO<Int> )
+ok E x => ( do { a } )
+no E x => do { a }
+no E do a
+no E do { }
+no E do { a }?
+no D fn f ( x ) = do { a }
+ok D fn f ( x ) { if ( x ) { return } ; a }
+no D fn f ( x ) { if ( x ) do { return } ; a }
+ok D fn f ( x ) { let y = ( if ( x ) return a else b )? ; c }
+ok D let x : a where Num<a> , Show<a> = 0
+ok D let ( <+> ) = f
+no D let ( a , b ) : c where Num<c> = f
+no D let ( = ) = f
 no D let v = match ( x ) { A -> { return 1 } ; B -> 2 }
 
 # ---- `?` and compound assignments ----

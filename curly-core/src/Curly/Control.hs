@@ -67,7 +67,8 @@ module Curly.Control
   , qualifierMarks
   , hasMarks
   , markOperand
-  , markedLet
+  , bindMark
+  , isDoBlock
   , dropsResult
   , endsWithDrop
   , isDeclaration
@@ -103,11 +104,28 @@ branchStatements n
 altBranches :: Node -> [Node]
 altBranches alt = concat [take 1 (reverse (childNodes r)) | r <- childNodes alt, nodeKind r `elem` [KArrowRhs, KGuardAlt]]
 
--- | The right side of a @let@ or a bind statement.
+-- | The @e?@ of a bind statement that is written with one.
+bindMark :: Node -> Maybe Node
+bindMark n = listToMaybe [m | nodeKind n == KSBind, r <- childNodes n, nodeKind r == KEqRhs, m <- childNodes r]
+
+-- | An @if@, a @match@, a loop or a @try@ without the parentheses it needs in
+-- front of a @?@.
+asStatement :: Node -> Node
+asStatement e = case childNodes e of
+  [x] | nodeKind e == KEParen, nodeKind x `elem` [KEIf, KEMatch, KECollect, KETry] -> x
+  _ -> e
+
+-- | Is a block the value @do { … }@?
+isDoBlock :: Node -> Bool
+isDoBlock n = nodeKind n == KEBlock && any (tokIsKw "do") (take 1 (childTokens n))
+
+-- | The right side of a @let@ or a bind statement: for a bind statement, the
+-- action.
 rightSide :: Node -> Maybe Node
 rightSide n = case nodeKind n of
   KDLet -> listToMaybe [e | r <- childNodes n, nodeKind r == KEqRhs, e <- childNodes r]
   KSLetElse -> listToMaybe [e | r <- childNodes n, nodeKind r == KEqRhs, e <- childNodes r]
+  KSBind | Just m <- bindMark n -> asStatement <$> markOperand m
   _ -> listToMaybe [e | e <- reverse (childNodes n), isExprKind (nodeKind e)]
 
 -- ---------------------------------------------------------------------------
@@ -134,6 +152,7 @@ marksOf n = case nodeKind n of
   KEWhile -> []
   KETry -> []
   KSLetElse -> maybe [] marksOf (rightSide n)
+  KSBind -> maybe [] marksOf (rightSide n)
   KEListComp -> []
   KEQuote -> []
   KESplice -> []
@@ -155,22 +174,12 @@ hasMarks = not . null . marksOf
 markOperand :: Node -> Maybe Node
 markOperand m = listToMaybe [e | nodeKind m == KEBind, e <- childNodes m]
 
--- | @let x = e?@, with a variable or @_@ on the left: the same as
--- @let x <- e@.
--- Gives the action @e@.
-markedLet :: Node -> Maybe Node
-markedLet d = case (nodeKind d, filter (isPatKind . nodeKind) (childNodes d), rightSide d) of
-  (KDLet, [p], Just m) | variable p -> markOperand m
-  _ -> Nothing
-  where
-    variable p = isVarPat p || nodeKind p == KPWild || nodeKind p == KPBang && all isVarPat (childNodes p)
-
--- | @let _ <- e@, and @let _ = e?@, which is the same: an action that is run
+-- | @let _ = e?@: an action that is run
 -- for what it does.  It is no value, and can be the last statement only of a
 -- block whose value is not used.
 dropsResult :: Node -> Bool
 dropsResult s = case filter (isPatKind . nodeKind) (childNodes s) of
-  [p] | nodeKind p == KPWild -> nodeKind s == KSBind || markedLet s /= Nothing
+  [p] | nodeKind p == KPWild -> nodeKind s == KSBind
   _ -> False
 
 -- | Does a sequence of statements end with such a statement?
@@ -346,11 +355,14 @@ hasEmptyBranch s = case nodeKind s of
 -- | The body of @fn f(x) = match (x) { … }@, of
 -- @fn f(x) = if (c) … else …@ and of @fn f(x) = try { … } catch …@: the
 -- @match@, the @if@ or the @try@, which is then the one statement of the
--- function, as in @fn f(x) { match (x) { … } }@.
+-- function, as in @fn f(x) { match (x) { … } }@.  The body of a lambda is
+-- given as it is, without a @=@.
 bodyStatement :: Node -> Maybe Node
 bodyStatement r = case childNodes r of
-  [e] | nodeKind r == KEqRhs, nodeKind e `elem` [KEMatch, KETry] || nodeKind e == KEIf && length (childNodes e) == 3 -> Just e
-  _ -> Nothing
+  [e] | nodeKind r == KEqRhs, statementLike e -> Just e
+  _ | statementLike r -> Just r
+    | otherwise -> Nothing
+  where statementLike e = nodeKind e `elem` [KEMatch, KETry] || nodeKind e == KEIf && length (childNodes e) == 3
 
 -- | At how many places does control reach the end of the statements?  Zero:
 -- every path leaves.
@@ -445,13 +457,19 @@ definedNames root = S.fromList (concatMap names (universe root))
 -- and a pair are monads, `String` is a list, and a type of the program can
 -- be a synonym of one.
 plainResult :: S.Set Text -> Node -> Maybe Text
-plainResult defined f = case [t | a <- childNodes f, nodeKind a == KTypeAnn, t <- childNodes a] of
-  [t] | nodeKind f == KDFn, not (S.member "Prelude" defined) -> case (nodeKind t, nodeTokens t) of
+plainResult defined f = case [t | a <- childNodes f, nodeKind a == KTypeAnn, t0 <- childNodes a, Just t <- [resultOf t0]] of
+  [t] | not (S.member "Prelude" defined) -> case (nodeKind t, nodeTokens t) of
     (KTUnit, _) -> Just "()"
     (KTCon, [c]) | tokKind c == TkConId, tokText c `elem` plain, not (S.member (tokText c) defined) -> Just (tokText c)
     _ -> Nothing
   _ -> Nothing
-  where plain = ["Int", "Integer", "Word", "Double", "Float", "Bool", "Char", "Ordering"]
+  where
+    -- of `let f: A -> B = x => …` that is what the arrow gives
+    resultOf t
+      | nodeKind f == KDFn = Just t
+      | nodeKind f == KDLet, nodeKind t == KTFun = listToMaybe (reverse (childNodes t))
+      | otherwise = Nothing
+    plain = ["Int", "Integer", "Word", "Double", "Float", "Bool", "Char", "Ordering"]
 
 inPlainFunction :: Text -> (Text, Text)
 inPlainFunction ty = ("syntax/bind-mark-pure", "`?` takes the result of an action, and this function gives `" <> ty <> "`, which is no action: a function that is not an action cannot run one. Give it the type of an action, `IO<" <> ty <> ">`, or let the caller run the action and pass the result")
@@ -603,14 +621,18 @@ expression cx n = case nodeKind n of
   KESplice -> concatMap (expression cx { cxMark = Just inQuotation }) (childNodes n)
   KDSplice -> concatMap (expression cx { cxMark = Just inQuotation }) (childNodes n)
   KDFn -> concatMap (functionBody True (inPlainFunction <$> plainResult (cxNames cx) n)) (childNodes n)
-  KELambda -> concatMap (functionBody False Nothing) (childNodes n)
+  KDLet | Just l <- rightSide n, nodeKind l == KELambda ->
+    concatMap (expression cx) [c | c <- childNodes n, nodeKind c /= KEqRhs]
+    ++ concatMap (functionBody True (inPlainFunction <$> plainResult (cxNames cx) n)) (childNodes l)
+  KELambda -> concatMap (functionBody True Nothing) (childNodes n)
   KETrailing -> case childNodes n of
     [f, b] -> callee cx f ++ block (trailingCtx f) Result b
     cs -> concatMap (expression cx) cs
   KECall -> concatMap (callee cx) (take 1 (childNodes n)) ++ concatMap (expression cx) (drop 1 (childNodes n))
   KETypeApp -> concatMap (callee cx) (take 1 (childNodes n)) ++ concatMap (expression cx) (drop 1 (childNodes n))
   KEVar | jumpName n == Just "continue" -> jumpValue cx n
-  KEBlock -> block (inner cx { cxReturn = Just blockInExpression }) Result n
+  KEBlock | isDoBlock n -> block (inner cx) { cxReturn = Nothing } Result n
+          | otherwise -> block (inner cx { cxReturn = Just blockInExpression }) Result n
   KETry -> try_ False cx Result n
   KEReturn -> at n "syntax/misplaced-return" inExpression ++ below
   KEIf ->
@@ -817,7 +839,9 @@ statement cx0 need s = case nodeKind s of
       Value False -> "this branch is an action, so the `let` has to take its value out of an action: use `<-`, and remove the `?`"
       Value True -> "the `<-` takes the result of the branch already: remove the `?`") s
     ++ concatMap (expression cx) (childNodes s)
-  KEReturn -> [d | Just why <- [cxReturn cx], d <- at s (if why == "`return` " <> leavesFinally then "syntax/finally-leaves" else "syntax/misplaced-return") why]
+  KEReturn -> [ d | Nothing <- [cxReturn cx], null (childNodes s), Just _ <- [cxPure cx]
+                  , d <- at s "syntax/return-value" "`return` without a value gives `pure(())`, and the result of this function is no action: write the result, `return e`" ]
+    ++ [d | Just why <- [cxReturn cx], d <- at s (if why == "`return` " <> leavesFinally then "syntax/finally-leaves" else "syntax/misplaced-return") why]
     ++ concatMap (wholeMark "the result of the function is the action itself, and `return e?` would run it and then give its result back as the action: write `return e`") (childNodes s)
     ++ below
   KEVar | Just j <- jumpName s ->
@@ -854,9 +878,9 @@ statement cx0 need s = case nodeKind s of
   KEMatch -> concat [if nodeKind c /= KAlt then expression cx c else alternatives cx branch c | c <- childNodes s]
   KEFor -> generatorFirst ++ loop
   KEWhile -> loop
-  k | k `elem` [KDLet, KSBind], Just e <- rightSide s, nodeKind e `elem` [KEIf, KEMatch] -> statement cx (Value (k == KSBind)) e ++ selfReference e
+  k | k `elem` [KDLet, KSBind], Just e <- rightSide s, nodeKind e `elem` [KEIf, KEMatch] -> takes ++ statement cx (Value (k == KSBind)) e ++ selfReference e
   k | Just e <- tryOf s ->
-    concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs, c /= e] ++ try_ True cx (Value True) e ++ selfReference e
+    takes ++ concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs, c /= e] ++ try_ True cx (Value True) e ++ selfReference e
     ++ [d | k == KDLet, d <- atStart e "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: use `let x <- try …`"]
   KEOpSeq | CNode v : CTok op : _ <- nodeChildren s, nodeKind v == KEVar, [x] <- childTokens v, tokKind x == TkVarId
           , tokKind op == TkConSym, tokText op == ":=", M.member (tokText x) (cxVars cx) ->
@@ -874,11 +898,13 @@ statement cx0 need s = case nodeKind s of
     concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs] ++ collecting True cx l ++ selfReference l
     ++ [d | loopRunsActions l, not (misreadYield cx l), d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: use `<-`"]
   KSBind | Just l <- collected s ->
-    concatMap (expression cx) [c | c <- childNodes s, c /= l] ++ collecting True cx l ++ selfReference l
+    takes ++ concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs, c /= l] ++ collecting True cx l ++ selfReference l
     ++ [d | not (loopRunsActions l), d <- atStart l "syntax/pure-loop-bind" "this loop runs no action and its value is the list itself: use `=`"]
   _ -> expression cx s
   where
     cx = ownMarks cx0
+    -- the `?` of a statement that is looked at without it
+    takes = [d | Just m <- [bindMark s], Just (rule, why) <- [cxMark cx], d <- atMark m rule why]
     below = expression' (childNodes s)
     isValue v = case v of { Value _ -> True; _ -> False }
     selfReference e =

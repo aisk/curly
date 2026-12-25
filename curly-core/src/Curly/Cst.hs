@@ -82,7 +82,7 @@ data NodeKind
   -- declarations
   | KModifiers         -- ^ attributes, @export@ and @opaque@ in front of a declaration
   | KAttribute         -- ^ @\@name@ or @\@name(args)@
-  | KDLet              -- ^ @let pat [: type] [= expr]@
+  | KDLet              -- ^ @let pat [: type [where ctx]] [= expr]@
   | KDFn               -- ^ @fn name [generics] ( params ) [: type [where ctx]] [body]@
   | KDFixity           -- ^ @infixl 6 ops@
   | KDSplice           -- ^ a declaration splice: @$(e)@ or a quasi-quote at declaration level
@@ -111,7 +111,7 @@ data NodeKind
   | KFieldDecl         -- ^ @name : field@
   | KDeriving          -- ^ @deriving [strategy] classes@ or @deriving ( classes ) via type@
   -- statements and qualifiers
-  | KSBind             -- ^ @let pat [: type] <- expr@
+  | KSBind             -- ^ @let pat [: type] = expr?@, or @let pat [: type] <- expr@
   | KSVar              -- ^ @var pat [: type] = expr@
   | KSAssign           -- ^ @name = expr@
   | KSLetElse          -- ^ @let pat [: type] = expr else block@
@@ -130,7 +130,7 @@ data NodeKind
   | KEFor              -- ^ @for (quals) block@
   | KEWhile            -- ^ @while (quals) block@
   | KECollect          -- ^ a @for@ or a @while@ whose value is used: the list of what its body yields
-  | KEReturn           -- ^ @return expr@
+  | KEReturn           -- ^ @return [expr]@
   | KECall             -- ^ @f(args)@
   | KArgList
   | KETrailing         -- ^ @f(args) { block }@: call with a trailing block argument
@@ -139,7 +139,7 @@ data NodeKind
   | KERecordCon        -- ^ @Con { fields }@
   | KFieldBind         -- ^ @name [= expr]@
   | KERecordUpdate     -- ^ @{ ...e, fields }@
-  | KEBlock            -- ^ @{ [params =>] stmts; expr }@
+  | KEBlock            -- ^ @[do] { [params =>] stmts; expr }@
   | KBlockParams       -- ^ @x =>@ or @(params) =>@ at the start of a trailing block
   | KEMatch            -- ^ @match (es) { alts }@
   | KEMatchLambda      -- ^ @match { alts }@
@@ -275,7 +275,8 @@ declName d = case nodeKind d of
 -- occurrences), in source order.
 patBinders :: Node -> [Token]
 patBinders p = case nodeKind p of
-  KPVar -> [t | t <- childTokens p, tokKind t `elem` [TkVarId, TkBacktick]]
+  -- `let (<+>) = …` names an operator
+  KPVar -> [t | t <- childTokens p, tokKind t `elem` [TkVarId, TkBacktick, TkVarSym]]
   KPSig -> concatMap patBinders (take 1 (childNodes p))
   KPConApp -> concatMap patBinders (concat [childNodes l | l <- childNodes p, nodeKind l == KPatList])
   KPRecord -> concatMap field [f | f <- childNodes p, nodeKind f == KFieldPat]

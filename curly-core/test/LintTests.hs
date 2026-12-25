@@ -126,12 +126,14 @@ ruleCases =
       [ (block ["step()", "return pure(1)"], [(3, 3)])
       , ("let v = f(x => { return x })\n", [(1, 18)])
       , (block ["forM_(xs) { x => return x }", "y"], [(2, 20)])
+      , (block ["return"], [(2, 3)])
+      , ("let step = do { g(); return }\n", [(1, 22)])
       ]
       [ block ["if (c) { return 1 }", "2"]
       , block ["if (c) { return 1 } else { return 2 }"]
-        -- the parser reports these two itself
+      , block ["if (c) { return }", "x"]
+        -- the parser reports this itself
       , block ["when(c) { return pure(1) }", "x"]
-      , block ["return"]
       ]
   , RuleCase "empty-parens"
       [ ("let v = f()()\n", [(1, 12)])
@@ -348,32 +350,6 @@ ruleCases =
         -- a comprehension runs no actions
       , block ["let ys <- for (let x <- xs) { yield g(x)? }", "pure(ys)"]
       ]
-  , RuleCase "bind-mark-let"
-      [ (block ["let x = getLine()?", "pure(x)"], [(2, 20)])
-      , (block ["let n: Int = count()?", "pure(n)"], [(2, 23)])
-      , (block ["let !s = g()?", "pure(s)"], [(2, 15)])
-        -- a result that is dropped
-      , (block ["let _ = save()?", "pure(1)"], [(2, 17)])
-      , (block ["for (let x <- xs) {", "  let _ = save(x)?", "}", "pure(1)"], [(3, 20)])
-      ]
-      [ block ["let x <- getLine()", "pure(x)"]
-      , block ["let _ <- save()", "pure(1)"]
-        -- the result is used inside a larger expression
-      , block ["let x = length(getLine()?)", "pure(x)"]
-        -- a pattern: the parts of the result
-      , block ["let (a, b) = pair()?", "pure(a)"]
-      ]
-  , RuleCase "bind-mark-pattern"
-      [ (block ["let Just(x) = find()?", "pure(x)"], [(2, 7)])
-      , (block ["let [a, b] = g()?", "pure(a + b)"], [(2, 7)])
-      ]
-      [ block ["let Just(x) <- find()", "pure(x)"]
-      , block ["let Just(x) = find()? else { return pure(0) }", "pure(x)"]
-        -- a pattern that always matches
-      , block ["let (a, b) = pair()?", "pure(a)"]
-        -- an ordinary definition whose right side uses a result
-      , block ["let Just(x) = h(find()?)", "pure(x)"]
-      ]
   , RuleCase "show-insert-string"
       [ ("fn greet(name: String): String = \"hello #{name}\"\n", [(1, 43)])
       , ("fn f(c: Char, t: Text, u: T.Text): Text = \"#{c} #{t} #{(u)}\"\n", [(1, 46), (1, 51), (1, 57)])
@@ -513,7 +489,6 @@ lintTests examples programs = testGroup "lint"
         , ("L22", "return-nothing", SevWarning), ("L23", "return-last", SevWarning)
         , ("L24", "lowercase-type", SevWarning), ("L25", "literal-guard", SevWarning)
         , ("L26", "loop-without-yield", SevWarning), ("L27", "loop-as-comprehension", SevInfo)
-        , ("L28", "bind-mark-let", SevInfo), ("L29", "bind-mark-pattern", SevWarning)
         , ("L30", "show-insert-string", SevWarning), ("L31", "clause-on-new-line", SevWarning)
         , ("L32", "unreachable-catch", SevWarning), ("L33", "catch-all", SevInfo)
         , ("L34", "yield-before-return", SevWarning) ]
@@ -531,7 +506,7 @@ lintTests examples programs = testGroup "lint"
       [ testCase "the advice is written with the names of the source" $ do
           let msgs src = map diagMessage (lintSource defaultLintConfig src)
           msgs (block ["let line = getLine()", "pure(line)"]) @?=
-            ["if `getLine` is an action and you want its result, write `let line <- getLine()`; `=` only gives the action itself another name"]
+            ["if `getLine` is an action and you want its result, write `let line = getLine()?`; without the `?` the `let` only gives the action itself another name"]
           msgs "let v = p { age }\n" @?= ["this passes `age` to `p`; a record update is written `{ ...p, age }`"]
       , testCase "code that spans lines is not joined into one" $ do
           let msgs src = map diagMessage (lintSource defaultLintConfig src)
@@ -544,8 +519,6 @@ lintTests examples programs = testGroup "lint"
           assertBool (T.unpack m1) ("`[e | let x <- xs, …]`" `T.isInfixOf` m1 && not ("match" `T.isInfixOf` m1))
           m2 <- one "lint/pure-not-last" (block (["pure({"] ++ inner ++ ["})", "pure(())"]))
           assertBool (T.unpack m2) ("write `return pure(…)`" `T.isSuffixOf` m2)
-          m3 <- one "lint/bind-mark-let" (block (["let v = foo({"] ++ inner ++ ["})?", "pure(v)"]))
-          assertBool (T.unpack m3) ("`let v = e?` is `let v <- e`" `T.isPrefixOf` m3)
           m4 <- one "lint/show-insert-string" (block (["putStrLn(\"#{show({"] ++ inner ++ ["})}\")"]))
           assertBool (T.unpack m4) ("write `#{e}`" `T.isSuffixOf` m4)
           m5 <- one "lint/piped-division" (block (["let q = 5 |> div({"] ++ inner ++ ["})", "pure(q)"]))

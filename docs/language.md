@@ -358,7 +358,10 @@ tau = 6.283185307179586
   are bound implicitly.
 - Constraints follow the result type: `where C1, C2`.
 - `let` defines a value, or takes one apart with a pattern. `let !x = e`
-  evaluates it first.
+  evaluates it first. The value can be a lambda:
+  `let twice: Int -> Int = x => x * 2` is the function
+  `fn twice(x: Int): Int = x * 2`, and constraints stand behind its type in
+  the same way, `let zero: a where Num<a> = 0`.
 - A tuple of names takes the type of the tuple behind it,
   `let (lo, hi): (Int, Bool) = bounds`, and not a type for each part inside
   it. At the top level each name then has a signature of its own, `lo :: Int`
@@ -543,6 +546,52 @@ assignment; the lint rule `shadowing-let` reports it.
 A block of nothing but definitions and a last expression, like `area`, needs
 no monad.
 
+### A block as a value
+
+`do { … }` is a block that is a value: it can be named, passed to a function
+or put in a list.
+
+```curly
+import System.Directory { doesFileExist }
+
+let greet: IO<()> = do {
+  let name = getLine()?
+  if (null(name)) return
+  putStrLn("hello, " ++ name)
+}
+
+fn both(path: String): IO<()> {
+  let check = do {
+    if (not(doesFileExist(path)?)) { return }
+    putStrLn("found")
+  }
+  sequence_([greet, check])
+}
+```
+
+```haskell
+greet :: IO ()
+greet = do
+  name <- getLine
+  if null name then pure () else
+    putStrLn ("hello, " ++ name)
+
+both :: String -> IO ()
+both path = do
+  let check = do
+        t <- doesFileExist path
+        if not t then pure () else
+          putStrLn "found"
+  sequence_ [greet, check]
+```
+
+It stands for itself, as a function without parameters would: a `return` in
+it ends this block, and a `?` runs when the block does. The block of a
+function, a lambda, a branch or a loop is a part of what it belongs to and
+has no `do` (`syntax/do-block`). Where a branch is meant to be a block of its
+own the `do` goes in parentheses, `if (c) (do { … }) else e`, and so it does
+in front of a `?`, `(do { … })?`.
+
 ### Results inside an expression
 
 `e?` is the result of the action `e` inside a larger expression. The action
@@ -676,18 +725,15 @@ is an error, since the branch runs an action (`syntax/action-in-let`). A loop
 whose list is used is an action as soon as a statement of its body has a
 `?`.
 
-`let x = e?` is `let x <- e`, and the lint says so (`bind-mark-let`). With
-another pattern, `let (a, b) = e?` defines the parts of the result. Such a
-pattern is checked where its names are used, as in every `let p = …`, so for
-one that can fail the lint points to `let Just(x) <- e` and to `let Just(x) =
-e? else { … }` (`bind-mark-pattern`).
+`let p = e?` as a statement is `let p <- e`, with every pattern: the action
+runs, and its result is taken apart there. Where a pattern that can fail does
+not match, as in `let Just(x) = find()?`, the block fails, and with
+`let Just(x) = find()? else { … }` it goes on in the `else`.
 
-Three things have no form with `?` and stay with `<-`: a right side that is
-an `if` or a `match` whose branches leave or run actions of their own, `let t
-<- if (c) return pure(0) else readFile(p)`; a loop that gives a list and
-leaves the function or assigns to a variable, `let ys <- for …`; and a
-pattern that makes the block fail where it does not match, `let Just(x) <-
-find()`.
+An `if`, a `match`, a loop or a `try` goes in parentheses in front of the
+`?`: `let t = (if (c) return pure(0) else readFile(p))?`. As the whole right
+side of a `let` it is a part of the statements around it, so its blocks can
+leave the function or the loop and assign to variables.
 
 Two things a `?` is not. It is not the `?` of Rust: it takes the result of an
 action of the kind of its block and knows nothing about errors. In a block of
@@ -771,9 +817,9 @@ describe m = case m of
 - `return e` gives the result of the function as it is. In a function of type
   `IO<Int>` the result is an action: `return pure(0)`, where Haskell has
   `return 0`. A function of type `IO<()>` leaves early with
-  `return pure(())`.
-- There is no value after `return` that could be left out
-  (`syntax/return-value`).
+  `return`, which is `return pure(())`.
+- A function whose result is no action has no `return` without a value
+  (`syntax/return-value`). The value starts on the line of the `return`.
 - Statements that can never run are an error (`syntax/unreachable`).
 - An `if` without `else` whose branch does not leave is an action, and needs
   a block that is one: it is Haskell's `when`.
@@ -1819,7 +1865,7 @@ An attribute stands in front of a declaration, before `export`:
 | `@overlapping`, `@overlappable`, `@overlaps` | on an instance |
 | `@role(nominal, _)` | on a data type |
 | `@unpack` | in front of the type of a strict field: `x: @unpack !Int` |
-| `@foreign("header.h name")` | a C function |
+| `@foreign("header.h name")` | a C function, as a `fn` or as a `let` with a type |
 
 ### Foreign functions
 

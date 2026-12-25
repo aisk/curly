@@ -765,7 +765,7 @@ fn main(): IO<()> {
 
 ```diagnostic
 ask.curly:7:14: warning: [lint/let-call-unit]
-    if `askName` is an action and you want its result, write `let name <- askName()`; `=` only gives the action itself another name
+    if `askName` is an action and you want its result, write `let name = askName()?`; without the `?` the `let` only gives the action itself another name
   |
 7 |   let name = askName()
   |              ^^^^^^^^^
@@ -906,7 +906,7 @@ reading empty.txt
 
 `return` 可以用在纯函数里，如 `fee`；也可以用在充当函数体的 `match` 的分支里，如 `describe`。
 
-在本身是动作的函数里，有一点需要掌握。`firstLine` 的结果是一个类型为 `IO<String>` 的动作，而 `return` 接受的是函数结果本身。所以要写 `return pure("(empty)")`，即产生这个字符串的动作，而不是 `return "(empty)"`。类型为 `IO<()>` 的函数用 `return pure(())` 提前离开。`return` 从不单独出现：它后面总有一个值。在函数末尾也不需要它，那里最后一个表达式本来就是结果；如果你在那里写了它，curly 会给出警告。
+在本身是动作的函数里，有一点需要掌握。`firstLine` 的结果是一个类型为 `IO<String>` 的动作，而 `return` 接受的是函数结果本身。所以要写 `return pure("(empty)")`，即产生这个字符串的动作，而不是 `return "(empty)"`。类型为 `IO<()>` 的函数用 `return pure(())` 提前离开，单独写一个 `return` 也是这个意思。在函数末尾不需要它，那里最后一个表达式本来就是结果；如果你在那里写了它，curly 会给出警告。
 
 `return` 离开的是它所在的函数，而尾随块自身就是一个函数。`forM_(xs) { x => ... }` 的块里的 `return` 只是结束这个块针对当前元素的这一次运行。在 `when(c) { return ... }` 中，这从来不是本意，所以 curly 拒绝这种写法：
 
@@ -2399,14 +2399,12 @@ path           hits   failed     mean  slowest
 | `xs.map(f)`、`s.length` | `map(f, xs)`、`length(s)` | 由 GHC 报告 |
 | `{ name: "x", age: 1 }` | `Person { name = "x", age = 1 }`，或者元组 | `syntax/object-literal` |
 | `null` | `Maybe` 中的 `Nothing` | |
-| `return;` | `return pure(())` | `syntax/return-value` |
 | 在动作中写 `return x` | `return pure(x)` | 由 GHC 报告 |
 | `let x = x + 1` | 起一个新名字，或者用 `var` | `lint/shadowing-let` |
 | `let line = getLine()` | `let line <- getLine()` | `lint/let-call-unit` |
 | `putStrLn(getLine())` | `putStrLn(getLine()?)` | 由 GHC 报告 |
 | `ok && check()?` | 用 `if (ok) { ... }` 把使用 `check()?` 的地方包起来 | `syntax/bind-mark-short-circuit` |
 | 在 `IO` 里对 `Either` 或 `Maybe` 写 `parse(s)?`，对 `Maybe` 写 `user?.name` | `match`，或者 `let ... else` | 由 GHC 报告 |
-| `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | 在结果为 `Int` 的函数里写 `readFile(p)?` | 把函数的类型改成动作的类型 `IO<Int>` | `syntax/bind-mark-pure` |
 | `n = if (x < 0) continue else x` | 先写 `if (x < 0) { continue }`，然后 `n = x` | `syntax/misplaced-jump` |
 | 有结果的函数以循环结尾 | 把结果写在循环后面的一行 | 由 GHC 报告（`hint/loop-end`） |

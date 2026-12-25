@@ -49,7 +49,6 @@ fn load(path: String): IO<Config> = pure(Config { log = path ++ ".log", level = 
 fn first(input: IORef<[String]>, files: Files): IO<()> {
   print(parse(readLine(input)?)?)
   let n = length(readLine(input)?) + 1
-  // curly-ignore: bind-mark-let
   let cfg = load("app")?
   if (doesFileExist(files, cfg.log)?) { putStrLn("exists") }
   print((n, cfg.level))
@@ -261,9 +260,7 @@ fn divide(a: Int, b: Int): IO<(Int, Int)> = pure(divMod(a, b))
 
 fn parts(): IO<()> {
   let (q, r) = divide(17, 5)?
-  // curly-ignore: bind-mark-let
   let whole: Int = say("whole", q * 5 + r)?
-  // curly-ignore: bind-mark-let
   let !strict = say("strict", whole + 1)?
   print((q, r, whole, strict))
 }

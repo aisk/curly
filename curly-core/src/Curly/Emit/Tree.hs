@@ -444,7 +444,8 @@ classLike n = do
       trail "#-}"
 
 -- `let pat [: type] = e`.  With an annotation, a variable becomes a
--- signature followed by the binding; any other pattern becomes a pattern
+-- signature followed by the binding, with the constraints in front of the
+-- type as in the signature of a function; any other pattern becomes a pattern
 -- signature.
 --
 -- At the top level a tuple of names with the type of a tuple also gets a
@@ -470,8 +471,11 @@ letDecl place n = do
         else mapM_ dropNode (firstKind [KTypeAnn] n) >> pattern_ PatAny p
       mapM_ rhs (kindsOf [KEqRhs] n)
     (Just p, Just ty) | nodeKind p == KPVar -> do
-      vs <- newTyVars [ty]
-      inSignature (pattern_ PatAny p >> trail "::" >> forall_ vs >> mapM_ typeOnly (firstKind [KTypeAnn] n))
+      let wheres = kindsOf [KWhereConstraints] n
+      vs <- newTyVars (ty : concatMap childNodes wheres)
+      inSignature $ do
+        foreignImport n
+        pattern_ PatAny p >> trail "::" >> forall_ vs >> context wheres >> mapM_ typeOnly (firstKind [KTypeAnn] n)
       withTyVars vs $ forM_ (firstKind [KEqRhs] n) $ \r -> do
         trail ";"
         mapM_ (\t -> anchoredAt (tokenPos t) (nameText p)) (firstToken p)
@@ -525,6 +529,11 @@ tupleParts p0 t0
       (KPTuple, ps) | u <- bareType t, nodeKind u == KTTuple, ts <- childNodes u, length ps == length ts ->
         concat <$> sequence (zipWith go ps ts)
       _ -> Nothing
+
+-- `@foreign("math.h sin")` in front of a definition.
+foreignImport :: Node -> E ()
+foreignImport n = forM_ [t | ("foreign", a) <- attributes n, t <- childTokens a, tokKind t == TkString] $ \t ->
+  trail ("foreign import ccall " <> respell t)
 
 forall_ :: [Text] -> E ()
 forall_ vs = unless (null vs) (emitPiece (trailPiece ("forall " <> T.unwords vs <> ".")) { pcSepNext = True })
@@ -596,8 +605,7 @@ fnDecl place n = do
           kindVars = maybe [] (\g -> [v | v <- freeTyVars [k | b <- childNodes g, k <- drop 1 (childNodes b)], v `notElem` own]) generics
       extra <- filterFree kindVars
       inSignature $ do
-        forM_ [t | ("foreign", a) <- attributes n, t <- childTokens a, tokKind t == TkString] $ \t ->
-          trail ("foreign import ccall " <> respell t)
+        foreignImport n
         mapM_ emitName name
         trail "::"
         case generics of
@@ -781,7 +789,7 @@ groups ss = case ss of
   [] -> []
   (s : rest)
     | isDeclStmt s -> let (g, more) = span isDeclStmt ss in letGroup g : groups more
-    | otherwise -> flat (statementMarks s) (statement s) : groups rest
+    | otherwise -> flat (marksOf s) (statement s) : groups rest
 
 blockParams :: Node -> E ()
 blockParams b = case childNodes b of
@@ -799,8 +807,7 @@ letGroup ds = do
 statement :: Node -> E ()
 statement s = case nodeKind s of
   KSBind -> bindLike s
-  KDLet | Just e <- markedLet s -> markLet s e
-        | otherwise -> letGroup [s]
+  KDLet -> letGroup [s]
   _ -> expr s
 
 -- ---------------------------------------------------------------------------
@@ -835,22 +842,6 @@ flat marks e
   | null marks = e
   | otherwise = hoisting marks $ \binds -> semicolons (binds ++ [e])
 
--- The marks whose actions run before a statement.  `let x = e?` is
--- `x <- e`: the mark on the right is the bind itself.
-statementMarks :: Node -> [Node]
-statementMarks s = maybe (marksOf s) marksOf (markedLet s)
-
--- > let x: T = e?        (x :: T) <- e
-markLet :: Node -> Node -> E ()
-markLet d e = do
-  dropTokens d
-  mapM_ dropNode (kindsOf [KModifiers] d)
-  mapM_ (annotated (firstKind [KTypeAnn] d)) (take 1 (filter (isPatKind . nodeKind) (childNodes d)))
-  forM_ (kindsOf [KEqRhs] d) $ \r -> do
-    mapM_ (tokAs "<-") (childTokens r)
-    mapM_ dropTokens (childNodes r)
-    expr e
-
 -- The name of a result, where the mark stands.  It is written at the place
 -- of the action, so that GHC reports a result of the wrong type there.
 markName :: Node -> E ()
@@ -875,7 +866,9 @@ markNameWith receiver n = do
     -- only in a place where the mark is an error
     [] -> mapM_ dropTok question >> mapM_ expr (childNodes n)
 
--- `let pat [: type] <- e`: Haskell has no keyword there.
+-- `let pat [: type] = e?`: Haskell has no keyword there.
+--
+-- > let x: T = e?        (x :: T) <- e
 bindLike :: Node -> E ()
 bindLike n = do
   let ann = firstKind [KTypeAnn] n
@@ -883,7 +876,11 @@ bindLike n = do
     CTok t | tokIsKw "let" t -> dropTok t
            | otherwise -> tok t
     CNode m | nodeKind m == KTypeAnn -> pure ()
+            | nodeKind m == KModifiers -> dropNode m
             | isPatKind (nodeKind m) -> annotated ann m
+            | nodeKind m == KEqRhs -> do
+                mapM_ (tokAs "<-") (childTokens m)
+                forM_ (childNodes m) $ \q -> mapM_ expr (markOperand q) >> dropTokens q
             | otherwise -> expr m
 
 -- ---------------------------------------------------------------------------
@@ -946,7 +943,7 @@ chain end ss = case break (not . isPlain) ss of
   (plain, s : rest) -> after plain (special end s rest)
   (plain, []) -> case end of
     Result | null plain -> pureUnit
-           | otherwise -> afterWith (init plain) (statementMarks (last plain)) (statement (last plain))
+           | otherwise -> afterWith (init plain) (marksOf (last plain)) (statement (last plain))
     -- A branch that ends with `throwIO(e)` is followed by the rest of the
     -- block like every other, and GHC would report the result of the call,
     -- which is of any type, as one that is dropped; in the `if` or the
@@ -977,11 +974,11 @@ branchTo e b
 -- A statement that is not plain, with what follows it.  The actions of
 -- its marks run before it.
 special :: End -> Node -> [Node] -> E ()
-special end s rest = withMarks (statementMarks s) (special' end s rest)
+special end s rest = withMarks (marksOf s) (special' end s rest)
 
 special' :: End -> Node -> [Node] -> E ()
 special' end s rest = case nodeKind s of
-  KEReturn -> dropTokens s >> returning (childNodes s)
+  KEReturn -> returning s
   KETry -> withRest end s rest (ends [s] <= 1) (\e -> tryStatement e Nothing s)
   KEVar -> do
     dropTokens s
@@ -1176,6 +1173,10 @@ valueOf end s rest = do
       lambda_ more = do
         dropTokens s
         mapM_ dropTokens (kindsOf [KEqRhs] s)
+        -- the `?` and the parentheses in front of it
+        forM_ (bindMark s) $ \m -> do
+          dropTokens m
+          forM_ (markOperand m) $ \e -> unless (Just e == rightSide s) (dropTokens e)
         mapM_ dropNode (kindsOf [KModifiers] s)
         forM_ pat $ \p -> if bind && not (irrefutable p)
           then trail ("\\" <> value) >> more (annotated ann p >> trail ("<- Curly.pure " <> value))
@@ -1208,17 +1209,24 @@ irrefutable p = case nodeKind p of
 
 -- `return e`.  Inside a `try` the action `e` runs at that place, and its
 -- result leaves through every `try` around it.
-returning :: [Node] -> E ()
-returning es = do
+--
+-- A `return` without a value is `return pure(())`.
+returning :: Node -> E ()
+returning s = do
+  let es = childNodes s
+      value action
+        | null es = needHelper "pure" >> mapM_ (tokAs "Curly.pure ()") (childTokens s)
+        | otherwise = mapM_ action es
+  unless (null es) (dropTokens s)
   region <- asks envRegion
   protected <- asks envProtected
-  if region == 0 then mapM_ expr es else do
+  if region == 0 then value expr else do
     needHelper "pure"
     needHelper "fmap"
     trail "Curly.fmap"
     if region == 1 then trail "Curly.pure"
       else parens (trail ("\\curly'r -> " <> T.replicate region "Curly.pure (" <> "curly'r" <> T.replicate region ")"))
-    parens (mapM_ (if protected then evaluated else expr) es)
+    parens (value (if protected then evaluated else expr))
 
 -- The value of an action, evaluated to its outermost constructor before
 -- the action is over: an exception in it belongs to the block it is the
@@ -1744,7 +1752,9 @@ lambda n = case childNodes n of
 -- The body of a lambda that is an expression: one statement, a scope for
 -- the marks in it.
 ownScope :: Node -> E ()
-ownScope e = withMarks (marksOf e) (expr e)
+ownScope e = case bodyStatement e of
+  Just s | not (isPlain s) -> local ownStatements (chain Result [s])
+  _ -> withMarks (marksOf e) (expr e)
 
 -- E11: a first parameter named `cases` is parenthesised, or GHC reads
 -- `\cases`.

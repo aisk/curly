@@ -798,7 +798,7 @@ syntax error.
 | Code | Rule | Default | Finds |
 |---|---|---|---|
 | L1 | `cons-as-annotation` | error | a pattern signature `(x : xs)` whose type is a lone type variable that is not bound explicitly: cons is `::` |
-| L2 | `let-call-unit` | warning | `let x = action()` as a statement of a block: this names the action, `let x <- action()` runs it |
+| L2 | `let-call-unit` | warning | `let x = action()` as a statement of a block: this names the action, `let x = action()?` runs it |
 | L3 | `unit-call-pure` | error | `pure()`: that is the function itself; unit is `pure(())` |
 | L4 | `shadowing-let` | error | `let x = ... x ...` where an `x` was bound earlier in the same function: the new `x` refers to itself |
 | L5 | `pure-not-last` | warning | `pure(...)` as a statement that is not the last of its block: it does not leave the function, `return` does |
@@ -820,8 +820,6 @@ syntax error.
 | L25 | `literal-guard` | warning | a guard that is a literal, `0 \| 1 -> e`: several patterns for one branch are separated by commas, `0, 1 -> e` |
 | L26 | `loop-without-yield` | warning | a loop whose list is used, `let ys = for (…) { … }`, and no `yield` in its body belongs to it: the list is always empty |
 | L27 | `loop-as-comprehension` | info | a `for` over lists whose list is used and whose body is one `yield`, `for (let x <- xs, x > 0) { yield x * x }`: the list comprehension `[x * x \| let x <- xs, x > 0]` says the same. A comprehension takes its elements from lists only and a `for` from any `Foldable`, so the rule speaks only where every source is a list literal, a range, a comprehension, a string, a value annotated with a list type, or a name the function declares once with a list type (`xs: [Int]`, `String`); a `for` over any other name or call is left alone, and so is a body with a `?` |
-| L28 | `bind-mark-let` | info | `let x = e?`, with a variable on the left: it is `let x <- e`, and `<-` is the notation for naming the whole result of an action |
-| L29 | `bind-mark-pattern` | warning | `let Just(x) = e?`, with a pattern that can fail and no `else`: the pattern is checked where its names are used, as in every `let p = …`; `let Just(x) <- e` stops the block, and `else { … }` says what to do |
 | L30 | `show-insert-string` | warning | `#{e}` where `e` is a string literal, a character literal, a string with insertions, a call of `show`, or a name that the function declares as a `String`, a `Text` or a `Char`: it would be shown with its quotes, a string is inserted with `${e}`. GHC reports the same from the types; this rule also sees a `Text` in a project without `overloaded-strings` |
 | L31 | `clause-on-new-line` | warning | a statement that is a call of `catch` or `finally` with a trailing block, directly behind a statement `try { … }`: two calls of the functions of these names, not a `try` with a clause, which begins on the line of the `}`, `} catch (e: T) {` |
 | L32 | `unreachable-catch` | warning | a `catch` clause that is never reached: one behind `catch (e: SomeException)`, a second clause for the type of a clause above it whose pattern takes every exception of that type, or a second clause for a constructor behind one whose fields are all names, `catch (Failed(n))` and then `catch (Failed(m))` |

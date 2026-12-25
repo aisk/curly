@@ -198,8 +198,8 @@ cases =
   , only "syntax/misplaced-return" 1 9 "let y = return 1\n"
   , only "syntax/misplaced-return" 2 15 "fn f(x) {\n  let y = 1 + return 2\n  y\n}\n"
   , only "syntax/misplaced-return" 2 7 "fn f(x) {\n  g({ return 2 })\n}\n"
-  , only "syntax/return-value" 2 12 "fn f(x) {\n  if (x) { return }\n  g(x)\n}\n"
-  , only "syntax/return-value" 2 10 "fn f(x) {\n  if (x) return\n  g(x)\n}\n"
+  , only "syntax/return-value" 2 12 "fn f(x: Bool): Int {\n  if (x) { return }\n  3\n}\n"
+  , only "syntax/return-value" 2 10 "let f: Bool -> Int = x => {\n  if (x) return\n  3\n}\n"
   , only "syntax/top-level-bang" 1 5 "let !x = 1\n"
   , only "syntax/break-outside-loop" 2 3 "fn f(x) {\n  break\n}\n"
   , only "syntax/break-outside-loop" 2 32 "fn f(x) {\n  for (let y <- x) { g(() => { continue }) }\n  y\n}\n"
@@ -345,7 +345,7 @@ cases =
   , only "syntax/unexpected-token" 1 21 "let y = { ...p, a.b }\n"
   , only "syntax/alternative-variables" 1 27 "let y = match (x) { A(b), B(c) -> b }\n"
   , only "syntax/foreign-body" 1 41 "@foreign(\"sin\") fn s(x: Double): Double = x\n"
-  , only "syntax/misplaced-attribute" 1 1 "@foreign(\"sin\") let s = 1\n"
+  , only "syntax/misplaced-attribute" 1 10 "fn g() { @foreign(\"sin\") let s = 1; s }\n"
   , only "syntax/operator-name" 1 12 "import A { `+` }\n"
   , only "syntax/expected-pattern" 1 21 "let y = match (x) { \"a${b}\" -> 1 }\n"
   , only "syntax/expected-pattern" 1 21 "let y = match (x) { \"a#{b}\" -> 1 }\n"
@@ -358,7 +358,20 @@ cases =
   , only "syntax/name-quote" 1 9 "let x = ' f\n"
   , only "syntax/haskell-syntax" 1 9 "let f = \\x -> x\n"
   , only "syntax/haskell-syntax" 1 11 "fn f(x) = case x of { 1 -> 2 }\n"
-  , only "syntax/haskell-syntax" 1 10 "fn f() = do { pure(1) }\n"
+  , only "syntax/haskell-syntax" 1 9 "let v = do g(1)\n"
+  , only "syntax/do-block" 1 10 "fn f() = do { pure(1) }\n"
+  , only "syntax/do-block" 1 14 "let f = x => do { pure(x) }\n"
+  , only "syntax/do-block" 1 18 "fn f(c) { if (c) do { g() } else { h() } }\n"
+  , only "syntax/do-block" 1 38 "fn f(c) { if (c) { return g() } else do { h() } }\n"
+  , only "syntax/do-block" 1 34 "fn f(m) = match (m) { Just(_) -> do { g() }; _ -> h() }\n"
+  , only "syntax/bind-mark-operand" 1 35 "fn f() { let x = do { return g() }?; pure(x) }\n"
+  , only "syntax/bind-mark-pure" 1 39 "let f: Int -> Int = x => { let y = g()?; y }\n"
+  , only "syntax/bind-mark-pure" 1 59 "fn f(c: Bool): Int { let v = (if (c) { g() } else { h() })?; v }\n"
+  , only "syntax/operator-binding" 1 15 "fn f() { let (<+>) = g()?; pure(1) }\n"
+  , only "syntax/let-constraint" 1 19 "fn f() { let x: a where Num<a> = g()?; pure(x) }\n"
+  , only "syntax/let-constraint" 1 20 "let (a, b): (c, c) where Num<c> = (1, 2)\n"
+  , only "syntax/foreign-body" 2 28 "@foreign(\"math.h sin\")\nlet csin: Double -> Double = g\n"
+  , only "syntax/expected-type" 2 9 "@foreign(\"math.h sin\")\nlet csin\n"
   , only "syntax/lazy-pattern" 1 6 "fn f(~x) = x\n"
   , only "syntax/type-pattern" 1 6 "fn f(@a) = x\n"
   , only "syntax/view-pattern" 1 9 "fn f((g -> x)) = x\n"
@@ -367,7 +380,7 @@ cases =
   , only "syntax/operator-in-pattern" 1 8 "fn f(a ++ b) = a\n"
   , only "syntax/infix-definition" 1 8 "fn f(a `C` b) = a\n"
   , only "syntax/infix-definition" 1 6 "fn a <+> b = a + b\n"
-  , only "syntax/operator-binding" 1 6 "let (<+>) = (+)\n"
+  , only "syntax/operator-binding" 1 7 "fn f((<+>)) = 1\n"
   , only "syntax/arrow-chain" 1 10 "let x: A -> B -> C = 1\n"
   , only "syntax/unit-function-type" 1 8 "let x: () -> A = 1\n"
   , only "syntax/forall" 1 15 "let x: forall a. a = 1\n"
@@ -428,7 +441,7 @@ cases =
   , only "syntax/block-must-end-with-expression" 3 19 "fn f(n) {\n  var i = n\n  while (i > 0) { }\n  i\n}\n"
   , only "syntax/else-must-leave" 2 24 "fn f(m) {\n  let Just(x) = m else { }\n  x\n}\n"
   , only "syntax/misplaced-return" 1 32 "fn f(x) = 1 + match (x) { A -> return 1; B -> 2 }\n"
-  , only "syntax/misplaced-return" 1 33 "let f = x => match (x) { A -> { return 1 }; B -> 2 }\n"
+  , only "syntax/misplaced-return" 1 37 "let f = x => 1 + match (x) { A -> { return 1 }; B -> 2 }\n"
   , only "syntax/misplaced-return" 1 28 "let v = match (x) { A -> { return 1 }; B -> 2 }\n"
   , only "syntax/if-without-else" 1 11 "fn f(c) = if (c) g(c)\n"
   , only "syntax/break-outside-loop" 1 31 "fn f(xs) = match (xs) { [] -> break; _ -> 3 }\n"
@@ -574,7 +587,7 @@ wording =
   , ("fn (+=)(a, b) = a + b\n", "syntax/reserved-operator", "cannot be named `+=`")
   , ("let (-=) = 3\n", "syntax/reserved-operator", "cannot be named `-=`: compound assignments are not available")
   , ("let (-=) = 3\n", "syntax/reserved-operator", "defined with `fn`, as in `fn (<+>)(a, b) = …`")
-  , ("let (<+>) = (+)\n", "syntax/operator-binding", "`fn (<+>)(a, b) = …`")
+  , ("fn f((<+>)) = 1\n", "syntax/operator-binding", "`fn (<+>)(a, b) = …`")
   , ("fn f<T>(x: T): T = x\n", "syntax/type-variable-case", "lower case")
   , ("fn f(x) = g(x)\n  where g(y) = y\n", "syntax/where-block", "into the body")
   , ("fn f(x) = x where x > 0\n", "syntax/where-block", "into the body")
@@ -654,6 +667,16 @@ wording =
 -- Inputs that look like the cases above and are accepted.
 accepted :: [(String, Text)]
 accepted =
+  [ ("the last expression of a lambda can leave it, as that of a function"
+    , "let f = x => match (x) { A -> { return 1 }; B -> 2 }\nlet g = (x) => if (x) return 1 else 2\n")
+  , ("`return` without a value", "fn f(x: Bool): IO<()> {\n  if (x) return\n  if (g(x)) return else h()\n  g(x)\n}\n")
+  , ("a `do` is a value of its own, in parentheses also where a block stands"
+    , "let a = do { g(); return h() }\nfn f(x) = (do { return g(x) })\nfn k(x) { l(do { g(x) }, [do { return 1 }]) }\n")
+  , ("a statement in parentheses with a `?` is one of the block around it"
+    , "fn f(xs) {\n  var n = 0\n  for (let x <- xs) {\n    let y = (if (x) { n = n + 1; continue } else g(x))?\n    let z = (match (y) { A -> { return h(n) }; _ -> pure(1) })?\n    n = n + z\n  }\n  h(n)\n}\n")
+  , ("a `let` with constraints, an operator and an import"
+    , "let z: a where Num<a>, Show<a> = 0\nlet (<+>): (Int, Int) -> Int = (a, b) => a + b\n@foreign(\"math.h sin\")\nlet csin: Double -> Double\n")
+  ] ++
   [ ("`break` as the function of the Prelude in a loop: applied, passed on, and in a file that has the name"
     , "fn f(ls) {\n  var out = []\n  for (let l <- ls) {\n    let (a, b) = break(isSpace, l)\n    let h = uncurry(break)\n    let k = break<Char>(isSpace)\n    out = out ++ [a, snd(h((isSpace, b))), fst(k(l))]\n  }\n  out\n}\nfn g(break, xs) {\n  var d = 0\n  for (let x <- xs) { d = if (x) break else x }\n  d\n}\n")
   , ("`continue` as a name of the file in a loop"

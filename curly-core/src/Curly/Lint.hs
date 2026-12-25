@@ -33,8 +33,6 @@
 -- [@L25 literal-guard@]          @0 | 1 -> e@: a guard that is a literal
 -- [@L26 loop-without-yield@]     a loop whose list is used and whose body has no @yield@
 -- [@L27 loop-as-comprehension@]  (info) a @for@ over a list whose body is one @yield@
--- [@L28 bind-mark-let@]         (info) @let x = e?@, which is @let x <- e@
--- [@L29 bind-mark-pattern@]     @let Just(x) = e?@: the pattern is not checked where the @let@ stands
 -- [@L30 show-insert-string@]   @#{name}@ with a string, a character or a call of @show@
 -- [@L31 clause-on-new-line@]  a call of @catch@ or @finally@ with a block, on the line after a call @try { … }@
 -- [@L32 unreachable-catch@]    a @catch@ clause behind one that catches all it could
@@ -79,7 +77,7 @@ import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (Effects (..), blockStatements, effects, ends, isPlain, leavesAfter, markOperand, markedLet, marksOf, rightSide, tryClauses)
+import Curly.Control (Effects (..), blockStatements, effects, ends, isDoBlock, isPlain, leavesAfter, marksOf, tryClauses)
 import Curly.Cst hiding (freeUses)
 import Curly.Diagnostic
 import Curly.Parser
@@ -125,8 +123,6 @@ lintRules =
   , LintRule "L25" "literal-guard" SevWarning "0 | 1 -> e has the guard 1; several patterns are 0, 1 -> e"
   , LintRule "L26" "loop-without-yield" SevWarning "a loop whose list is used yields nothing: the list is empty"
   , LintRule "L27" "loop-as-comprehension" SevInfo "a for over a list whose body is one yield is a list comprehension"
-  , LintRule "L28" "bind-mark-let" SevInfo "let x = e? is let x <- e"
-  , LintRule "L29" "bind-mark-pattern" SevWarning "let Just(x) = e? does not stop the block when the pattern fails"
   , LintRule "L30" "show-insert-string" SevWarning "#{name} shows a string with its quotes; a string is inserted with ${name}"
   , LintRule "L31" "clause-on-new-line" SevWarning "catch or finally at the start of a line is a call, not a clause of the try above"
   , LintRule "L32" "unreachable-catch" SevWarning "a catch clause behind one that catches every exception is never reached"
@@ -366,7 +362,7 @@ localRules ctx n = case nodeKind n of
   KEReturn -> returnNothing n
   KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n ++ shownNames n ++ loopsOverDeclaredLists n
   KEInterp -> shownStrings n
-  KEBlock -> letCallUnit n ++ pureNotLast n ++ newlineStatements n ++ markedLets n ++ clauseOnNewLine n ++ yieldBeforeReturn n
+  KEBlock -> letCallUnit n ++ pureNotLast n ++ returnLast n ++ newlineStatements n ++ clauseOnNewLine n ++ yieldBeforeReturn n
   KETry -> unreachableCatch n ++ catchAll n
   KModule -> newlineStatements n
   KTVar -> lowercaseType n
@@ -560,8 +556,8 @@ loopsOverDeclaredLists fn =
 letCallUnit :: Node -> [Finding]
 letCallUnit block =
   [ Finding "let-call-unit" (spanOf call)
-      ("if `" <> tokText f <> "` is an action and you want its result, write `let " <> pat <> " <- " <> quoted (tokText f <> "(…)") call
-        <> "`; `=` only gives the action itself another name")
+      ("if `" <> tokText f <> "` is an action and you want its result, write `let " <> pat <> " = " <> quoted (tokText f <> "(…)") call
+        <> "?`; without the `?` the `let` only gives the action itself another name")
   | d <- childNodes block, nodeKind d == KDLet
   , Just rhs <- [firstOfKind KEqRhs d]
   , (call : _) <- [exprChildren rhs]
@@ -569,32 +565,6 @@ letCallUnit block =
   , (KEVar, (f : _)) <- [(nodeKind callee, childTokens callee)]
   , let pat = maybe "x" nodeText (listToMaybe [p | p <- childNodes d, isPatKind (nodeKind p)])
   ]
-
--- L28, L29: @let p = e?@ as a statement, where the mark is all of the right
--- side.  With a variable it is the bind, written the long way round; with a
--- pattern that can fail it is a definition, which is lazy, and no bind.
-markedLets :: Node -> [Finding]
-markedLets block = concat
-  [ case markedLet d of
-      Just e ->
-        [ Finding "bind-mark-let" (tokSpan q)
-            ("`let " <> nodeText p <> " = " <> short e <> "?` is `let " <> nodeText p <> " <- " <> short e
-              <> "`: `<-` names the whole result of an action, and `?` is for a result that is used inside a larger expression") ]
-      Nothing ->
-        [ Finding "bind-mark-pattern" (spanOf p)
-            "this pattern is checked where its names are used, as in every `let p = …`, and not here: to stop the block when the result does not match write `let Just(x) <- e`, or give the `let` an `else`"
-        | not (irrefutable p) ]
-  | d <- childNodes block, nodeKind d == KDLet
-  , Just m <- [rightSide d], Just _ <- [markOperand m]
-  , q <- take 1 (reverse (childTokens m))
-  , p <- take 1 [c | c <- childNodes d, isPatKind (nodeKind c)] ]
-  where
-    short e = let text = nodeText e in if T.length text <= 40 && not (spansLines e) then text else "e"
-    irrefutable p = case nodeKind p of
-      KPVar -> True
-      KPWild -> True
-      KPUnit -> True
-      k -> k `elem` [KPTuple, KPParen, KPBang, KPSig] && all irrefutable [c | c <- childNodes p, isPatKind (nodeKind c)]
 
 -- The expressions of the `#{…}` of a string.
 shownParts :: Node -> [Node]
@@ -673,10 +643,10 @@ returnNothing n =
 returnLast :: Node -> [Finding]
 returnLast fn =
   [ Finding "return-last" (spanOf s)
-      "the last statement of a block is its value already: remove `return`, whose operand is the result itself and not a value to be wrapped (that is `pure(…)`)"
-  | b <- childNodes fn, nodeKind b == KEBlock, s <- take 1 (reverse (childNodes b)), nodeKind s == KEReturn
+      (if null (childNodes s) then "nothing follows this `return`, so there is nothing to leave: an action that ends without a value ends with `pure(())`"
+       else "the last statement of a block is its value already: remove `return`, whose operand is the result itself and not a value to be wrapped (that is `pure(…)`)")
+  | b <- if nodeKind fn == KEBlock then [fn | isDoBlock fn] else childNodes fn, nodeKind b == KEBlock, s <- take 1 (reverse (childNodes b)), nodeKind s == KEReturn
     -- the parser has an error of its own for these two
-  , not (null (childNodes s))
   , not (nodeKind fn == KETrailing && fmap tokText (firstToken fn) `elem` map Just ["when", "unless"]) ]
 
 -- L24: a type variable that has the name of a type of another language.

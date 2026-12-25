@@ -165,7 +165,8 @@ dropped =
   , "Classes.curly:19:2 minimal"
   , "Jumps.curly:196:10 True", "Jumps.curly:244:27 x"
   , "Branches.curly:99:12 True", "Branches.curly:142:11 x"
-  , "Marks.curly:142:10 True"
+  , "Marks.curly:141:10 True"
+  , "Blocks.curly:52:10 \"math.h sin\"", "Blocks.curly:55:10 \"math.h cos\"", "Blocks.curly:56:9 x"
   , "Tries.curly:84:10 True", "Tries.curly:232:21 True"
   , "Endings.curly:24:15 x" ]
 

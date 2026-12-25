@@ -1171,3 +1171,112 @@ fn f(act: IO<Int>): IO<()> {
           (identifier))
         (arguments
           (identifier))))))
+
+================================================================================
+do, return without a value, and statements in parentheses with a mark
+================================================================================
+
+let main: IO<()> = do {
+  let step = do { g(); return }
+  if (c) return
+  let x = (if (c) { return } else f(x))?
+  return
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (unit_type)))
+    (do_expression
+      (block
+        (let_declaration
+          (identifier)
+          (do_expression
+            (block
+              (call_expression
+                (identifier)
+                (arguments))
+              (return_expression))))
+        (if_expression
+          (condition
+            (identifier))
+          (return_expression))
+        (let_declaration
+          (identifier)
+          (bind_expression
+            (parenthesized_expression
+              (if_expression
+                (condition
+                  (identifier))
+                (block
+                  (return_expression))
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier)))))))
+        (return_expression)))))
+
+================================================================================
+let with constraints and with the name of an operator
+================================================================================
+
+let zero: a where Num<a>, Show<a> = 0
+let (<+>): (Int, Int) -> Int = (a, b) => a + b
+
+@foreign("math.h sin")
+let csin: Double -> Double
+let y = 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (type_variable)
+    (where_clause
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable)))
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_variable))))
+    (integer))
+  (let_declaration
+    (operator_pattern
+      (operator))
+    (function_type
+      (tuple_type
+        (type_identifier)
+        (type_identifier))
+      (type_identifier))
+    (lambda_expression
+      (parameters
+        (parameter
+          (identifier))
+        (parameter
+          (identifier)))
+      (infix_expression
+        (identifier)
+        (operator)
+        (identifier))))
+  (let_declaration
+    (modifiers
+      (attribute
+        (identifier)
+        (attribute_arguments
+          (string
+            (string_content)))))
+    (identifier)
+    (function_type
+      (type_identifier)
+      (type_identifier)))
+  (let_declaration
+    (identifier)
+    (integer)))

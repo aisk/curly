@@ -1,0 +1,120 @@
+// Blocks that are values, `return` without a value, and statements in
+// parentheses with a `?` behind them.
+import Control.Exception { IOException }
+
+fn find(n: Int): IO<Maybe<Int>> = pure(if (n > 0) Just(n) else Nothing)
+
+let parse: Int -> Int = x => if (x < 0) { return 0 } else { x * 2 }
+
+let sign: Int -> String = x => match (x) {
+  0 -> { return "zero" }
+  n -> { if (n < 0) { return "neg" }; "pos" }
+}
+
+fn early(c: Bool): IO<()> {
+  if (c) return
+  putStrLn("not early")
+}
+
+fn loopTry(xs: [Int]): IO<Int> {
+  var n = 0
+  for (let x <- xs) {
+    let y: Int = (try {
+      if (x == 2) { ioError(userError("two")) } else { pure(x) }
+    } catch (_: IOException) { continue })?
+    n = n + y
+  }
+  pure(n)
+}
+
+fn pick(c: Bool): IO<Int> {
+  let v = (if (c) { return pure(7) } else { pure(1) })?
+  let w = (match (v) { 1 -> { print("one"); pure(v + 1) }; _ -> pure(0) })?
+  pure(w)
+}
+
+fn collect(xs: [Int]): IO<Int> {
+  let ys = (for (let x <- xs) { if (x > 9) { return pure(99) }; yield find(x)? })?
+  pure(length(ys))
+}
+
+fn failing(n: Int): IO<Int> {
+  let Just(x) = find(n)?
+  pure(x)
+}
+
+fn inTry(): IO<()> {
+  try { putStrLn("in"); return } catch (e: IOException) { print(e) }
+  putStrLn("never")
+}
+
+// Definitions with `let` that have constraints, or an operator for a name.
+@foreign("math.h sin")
+let csin: Double -> Double
+
+@foreign("math.h cos")
+fn ccos(x: Double): Double
+
+let zero: a where Num<a> = 0
+let same: (a, a) -> Bool where Eq<a>, Show<a> = (x, y) => show(x) == show(y) && x == y
+
+infixl 6 <+>
+let (<+>): (Int, Int) -> Int = (a, b) => a * 10 + b
+let (.+): (Int, Int) -> Int = (a, b) => a + b + 1
+
+class Shape<a> {
+  let area: a -> Double
+  let both: (a, b) -> (Double, String) where Show<b> = (x, y) => (area(x), show(y))
+  let (<=>): (a, a) -> Bool = (x, y) => area(x) == area(y)
+}
+instance Shape<Int> {
+  let area = x => fromIntegral(x)
+}
+let tick: m<Int> where Monad<m> = do {
+  let x = pure(1)?
+  if (x > (0 : Int)) { return pure(x) }
+  pure(2)
+}
+fn local(n: Int): Bool {
+  let eq: (a, a) -> Bool where Eq<a> = (x, y) => x == y
+  let (|+|) = (a, b) => a + b + n
+  eq(1 |+| 2, 3) && eq("a", "a")
+}
+fn all2(): IO<()> {
+  print((
+    csin(zero),
+    ccos(0),
+    same('c', 'c'),
+    same("a", "b"),
+    1 <+> 2,
+    1 .+ 2,
+    both((3 : Int), True),
+    (3 : Int) <=> 3,
+    local(0)
+  ))
+  let n: Int = tick?
+  print(n)
+}
+
+let main: IO<()> = do {
+  let step = do { putStrLn("step"); if (parse(1) == 2) { return }; putStrLn("unseen") }
+  step
+  early(True)
+  early(False)
+  print((parse(-1), parse(4), map(sign, [0, -1, 1])))
+  let total = loopTry([1, 2, 3])?
+  print(total)
+  print((pick(True)?, pick(False)?))
+  print((collect([1, 2])?, collect([1, 10])?))
+  let r = (try { failing(0) } catch (_: IOException) { pure(-5) })?
+  print(r)
+  let pureBlock: Int = do { let a = 1; if (r < 0) { return 40 }; a }
+  let (a, b): (Int, Int) = pure((1, 2))?
+  let !z = pure(3)?
+  inTry()
+  sequence_([do { print(a) }, do { print(b + z + pureBlock); return }])
+  let late: Int = (do { pure(5) })?
+  all2()
+  if (late == 5) { return }
+  putStrLn("unreached")
+}

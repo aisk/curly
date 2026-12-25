@@ -986,7 +986,7 @@ fn main(): IO<()> {
 
 ```diagnostic
 ask.curly:7:14: warning: [lint/let-call-unit]
-    if `askName` is an action and you want its result, write `let name <- askName()`; `=` only gives the action itself another name
+    if `askName` is an action and you want its result, write `let name = askName()?`; without the `?` the `let` only gives the action itself another name
   |
 7 |   let name = askName()
   |              ^^^^^^^^^
@@ -1163,10 +1163,9 @@ In a function that is an action there is one thing to learn. The result of
 `firstLine` is an action of type `IO<String>`, and `return` takes the result
 of the function as it is. So it is `return pure("(empty)")`, the action that
 yields the string, and not `return "(empty)"`. A function of type `IO<()>`
-leaves early with `return pure(())`. `return` never stands alone: there is
-always a value behind it. And it is not needed at the end of a function,
-where the last expression is the result already; curly warns if you write it
-there.
+leaves early with `return pure(())`, for which `return` alone is enough. It
+is not needed at the end of a function, where the last expression is the
+result already; curly warns if you write it there.
 
 `return` leaves the function in which it stands, and a trailing block is a
 function of its own. A `return` in the block of `forM_(xs) { x => ... }` only
@@ -2995,14 +2994,12 @@ The names in the third column are the rules that report them.
 | `xs.map(f)`, `s.length` | `map(f, xs)`, `length(s)` | reported by GHC |
 | `{ name: "x", age: 1 }` | `Person { name = "x", age = 1 }`, or a tuple | `syntax/object-literal` |
 | `null` | `Nothing`, in a `Maybe` | |
-| `return;` | `return pure(())` | `syntax/return-value` |
 | `return x` in an action | `return pure(x)` | reported by GHC |
 | `let x = x + 1` | a new name, or `var` | `lint/shadowing-let` |
 | `let line = getLine()` | `let line <- getLine()` | `lint/let-call-unit` |
 | `putStrLn(getLine())` | `putStrLn(getLine()?)` | reported by GHC |
 | `ok && check()?` | `if (ok) { ... }` around the use of `check()?` | `syntax/bind-mark-short-circuit` |
 | `parse(s)?` in `IO` for an `Either` or a `Maybe`, `user?.name` for a `Maybe` | `match`, or `let ... else` | reported by GHC |
-| `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | `readFile(p)?` in a function whose result is `Int` | give the function the type of an action, `IO<Int>` | `syntax/bind-mark-pure` |
 | `n = if (x < 0) continue else x` | `if (x < 0) { continue }`, then `n = x` | `syntax/misplaced-jump` |
 | a function with a result that ends with its loop | the result on a line behind the loop | reported by GHC (`hint/loop-end`) |

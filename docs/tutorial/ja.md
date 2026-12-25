@@ -765,7 +765,7 @@ fn main(): IO<()> {
 
 ```diagnostic
 ask.curly:7:14: warning: [lint/let-call-unit]
-    if `askName` is an action and you want its result, write `let name <- askName()`; `=` only gives the action itself another name
+    if `askName` is an action and you want its result, write `let name = askName()?`; without the `?` the `let` only gives the action itself another name
   |
 7 |   let name = askName()
   |              ^^^^^^^^^
@@ -906,7 +906,7 @@ reading empty.txt
 
 `return` は、`fee` のように純粋関数の中でも、`describe` のように関数の本体である `match` の分岐の中でも使えます。
 
-アクションである関数では、覚えておくべきことが一つあります。`firstLine` の結果は型 `IO<String>` のアクションであり、`return` は関数の結果をそのままの形で受け取ります。したがって、書くべきものは文字列をもたらすアクションである `return pure("(empty)")` であり、`return "(empty)"` ではありません。型 `IO<()>` の関数は、`return pure(())` で途中から抜けます。`return` を単独で書くことはなく、その後ろには必ず値があります。また、関数の末尾では必要ありません。そこでは最後の式がすでに結果だからです。末尾に書くと curly が警告を出します。
+アクションである関数では、覚えておくべきことが一つあります。`firstLine` の結果は型 `IO<String>` のアクションであり、`return` は関数の結果をそのままの形で受け取ります。したがって、書くべきものは文字列をもたらすアクションである `return pure("(empty)")` であり、`return "(empty)"` ではありません。型 `IO<()>` の関数は、`return pure(())` で途中から抜けます。`return` とだけ書いても同じ意味です。関数の末尾では必要ありません。そこでは最後の式がすでに結果だからです。末尾に書くと curly が警告を出します。
 
 `return` は、それが置かれている関数を抜けます。そして、末尾ブロックはそれ自体が一つの関数です。`forM_(xs) { x => ... }` のブロックの中の `return` は、現在の要素についてそのブロックを終えるだけです。`when(c) { return ... }` では、これが意図したものであることは決してないので、curly はこれを拒否します。
 
@@ -2399,14 +2399,12 @@ path           hits   failed     mean  slowest
 | `xs.map(f)`, `s.length` | `map(f, xs)`, `length(s)` | GHC が報告 |
 | `{ name: "x", age: 1 }` | `Person { name = "x", age = 1 }`、またはタプル | `syntax/object-literal` |
 | `null` | `Maybe` の `Nothing` | |
-| `return;` | `return pure(())` | `syntax/return-value` |
 | アクションの中の `return x` | `return pure(x)` | GHC が報告 |
 | `let x = x + 1` | 新しい名前、または `var` | `lint/shadowing-let` |
 | `let line = getLine()` | `let line <- getLine()` | `lint/let-call-unit` |
 | `putStrLn(getLine())` | `putStrLn(getLine()?)` | GHC が報告 |
 | `ok && check()?` | `check()?` を使う箇所を `if (ok) { ... }` で囲む | `syntax/bind-mark-short-circuit` |
 | `IO` の中で `Either` や `Maybe` に付けた `parse(s)?`、`Maybe` に対する `user?.name` | `match`、または `let ... else` | GHC が報告 |
-| `let Just(x) = find()?` | `let Just(x) = find()? else { ... }` | `lint/bind-mark-pattern` |
 | 結果が `Int` の関数の中の `readFile(p)?` | 関数にアクションの型 `IO<Int>` を与える | `syntax/bind-mark-pure` |
 | `n = if (x < 0) continue else x` | `if (x < 0) { continue }` の後に `n = x` | `syntax/misplaced-jump` |
 | 結果を持つ関数をループで終える | ループの後の行に結果を書く | GHC が報告（`hint/loop-end`） |

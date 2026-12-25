@@ -689,11 +689,16 @@ layout opts normalise eol pr
           , par `notElem` [KGenerics, KParenOp, KEOpRef, KTOpRef, KAttribute, KCatch]
           -- brackets around nothing but another pair of brackets stay with it: `f((`, `))`
           , not (isOpener (tokKind (toks ! (o + 1))) && tokMatch (toks ! (o + 1)) == c - 1)
+          , not (aroundBlocks o)
           , let rank = if par `elem` plainParens || tokKind t == TkTightLt then 3 else 1 :: Int
           , let items = [k | k <- [o + 1 .. c - 1], let sk = struct ! k, stOpen sk == o, stIsItem sk || qualifier k
                            , tokKind (toks ! k) `notElem` [TkSemi, TkComma, TkEOF]]
           ]
         qualifier k = qualifierBar k || qualifierStart k
+        -- `(try { … } catch … { … })?` is broken in its blocks
+        aroundBlocks o = tokKind (toks ! o) == TkOpenParen && cxPar (ctx ! o) == KEParen && tokMatch (toks ! o) > o + 1
+          && tokKind (toks ! (tokMatch (toks ! o) - 1)) == TkCloseBrace
+          && (any (`tokIsKw` (toks ! (o + 1))) ["if", "match", "while", "do"] || cxPar (ctx ! (o + 1)) `elem` [KEFor, KETry])
         plainParens = [KEParen, KETyped, KPParen, KTParen, KPSig, KTKindSig]
 
         chains =
@@ -758,7 +763,7 @@ layout opts normalise eol pr
           , let next = toks ! (k + 1)
           , tokKind next `notElem` [TkOpenBrace, TkSemi, TkEOF]
           , Just j <- [IM.lookup (k + 1) elemOf], j <= e
-          , rhsKind k `notElem` bracketed
+          , rhsKind k `notElem` bracketed, not (aroundBlocks (k + 1))
           , let rank = if fromMaybe 0 (IM.lookup i ends) <= width then 0 else 9 :: Int
           ]
         rhsTokens =

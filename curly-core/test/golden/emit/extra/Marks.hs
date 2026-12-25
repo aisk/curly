@@ -307,7 +307,7 @@ curly'b71 <-{-# COLUMN 9 #-}pop queue;{-# COLUMN 3 #-}print(curly'b71   ?? 0);
    divide :: Int ->  Int ->IO (Int, Int);{-# COLUMN 4 #-}divide a       b                       = pure(divMod a  b);
 
    parts :: IO ();{-# COLUMN 4 #-}parts = do {
-   curly'b72 <-divide 17  5; let {{-# COLUMN 7 #-}(q, r) = curly'b72 };
+      (q, r) <-divide 17  5;
 
      (whole::Int)<-say "whole" (q * 5 + r);
 
@@ -327,25 +327,25 @@ curly'b71 <-{-# COLUMN 9 #-}pop queue;{-# COLUMN 3 #-}print(curly'b71   ?? 0);
   print(total ["n=x"]  10);
   print(total ["n=5", "n=6", "n=7"]  10);
   putStrLn "3";
+curly'b72 <-{-# COLUMN 9 #-}count input;{-# COLUMN 3 #-}print curly'b72;
 curly'b73 <-{-# COLUMN 9 #-}count input;{-# COLUMN 3 #-}print curly'b73;
-curly'b74 <-{-# COLUMN 9 #-}count input;{-# COLUMN 3 #-}print curly'b74;
   putStrLn "4";
-curly'b75 <-{-# COLUMN 9 #-}sizes files  ["a.txt", "b.txt", "app.log", "c.txt"];{-# COLUMN 3 #-}print curly'b75;
+curly'b74 <-{-# COLUMN 9 #-}sizes files  ["a.txt", "b.txt", "app.log", "c.txt"];{-# COLUMN 3 #-}print curly'b74;
   putStrLn "5";
   order;
   putStrLn "6";
-curly'b76 <-{-# COLUMN 12 #-}classify(-1);{-# COLUMN 3 #-}putStrLn curly'b76;
-curly'b77 <-{-# COLUMN 12 #-}classify 5;{-# COLUMN 3 #-}putStrLn curly'b77;
+curly'b75 <-{-# COLUMN 12 #-}classify(-1);{-# COLUMN 3 #-}putStrLn curly'b75;
+curly'b76 <-{-# COLUMN 12 #-}classify 5;{-# COLUMN 3 #-}putStrLn curly'b76;
       queue <- newIORef [7, 1];
   branches queue  True;
   branches queue  False;
   branches queue  False;
   putStrLn "7";
-  curly'b78 <-newIORef [1, 2, 3]; curly'b79 <-{-# COLUMN 9 #-}drain curly'b78;{-# COLUMN 3 #-}print curly'b79;
-  curly'b80 <-newIORef [50, 60, 70]; curly'b81 <-{-# COLUMN 9 #-}drain curly'b80;{-# COLUMN 3 #-}print curly'b81;
-  curly'b82 <-newIORef [5, -1, 7, 8]; curly'b83 <-{-# COLUMN 9 #-}drain curly'b82;{-# COLUMN 3 #-}print curly'b83;
+  curly'b77 <-newIORef [1, 2, 3]; curly'b78 <-{-# COLUMN 9 #-}drain curly'b77;{-# COLUMN 3 #-}print curly'b78;
+  curly'b79 <-newIORef [50, 60, 70]; curly'b80 <-{-# COLUMN 9 #-}drain curly'b79;{-# COLUMN 3 #-}print curly'b80;
+  curly'b81 <-newIORef [5, -1, 7, 8]; curly'b82 <-{-# COLUMN 9 #-}drain curly'b81;{-# COLUMN 3 #-}print curly'b82;
   putStrLn "8";
-curly'b84 <-{-# COLUMN 9 #-}visible files  [["b.txt", "none"], [], ["c.txt"]];{-# COLUMN 3 #-}print curly'b84;
+curly'b83 <-{-# COLUMN 9 #-}visible files  [["b.txt", "none"], [], ["c.txt"]];{-# COLUMN 3 #-}print curly'b83;
   putStrLn "9";
   lambdas;
   putStrLn "10";
@@ -354,20 +354,20 @@ curly'b84 <-{-# COLUMN 9 #-}visible files  [["b.txt", "none"], [], ["c.txt"]];{-
   describe said;
   describe said;
       numbers <- newIORef [10];
-curly'b85 <-{-# COLUMN 10 #-}step numbers  0; curly'b86 <-{-# COLUMN 29 #-}step numbers  1; curly'b87 <-{-# COLUMN 48 #-}step numbers  2;{-# COLUMN 3 #-}print (curly'b85        , curly'b86        , curly'b87        );
+curly'b84 <-{-# COLUMN 10 #-}step numbers  0; curly'b85 <-{-# COLUMN 29 #-}step numbers  1; curly'b86 <-{-# COLUMN 48 #-}step numbers  2;{-# COLUMN 3 #-}print (curly'b84        , curly'b85        , curly'b86        );
   putStrLn "11";
   print(evalState labels    0);
-               curly'b88 <-newIORef [3, 4]; curly'b89 <-{-# COLUMN 9 #-}evalStateT(counted curly'b88)          0;{-# COLUMN 3 #-}print curly'b89;
-               curly'b90 <-newIORef [3, 0, 9]; curly'b91 <-{-# COLUMN 9 #-}evalStateT(counted curly'b90)             0;{-# COLUMN 3 #-}print curly'b91;
+               curly'b87 <-newIORef [3, 4]; curly'b88 <-{-# COLUMN 9 #-}evalStateT(counted curly'b87)          0;{-# COLUMN 3 #-}print curly'b88;
+               curly'b89 <-newIORef [3, 0, 9]; curly'b90 <-{-# COLUMN 9 #-}evalStateT(counted curly'b89)             0;{-# COLUMN 3 #-}print curly'b90;
       a <- newTVarIO 10;
       b <- newTVarIO 0;
+curly'b91 <-{-# COLUMN 9 #-}atomically(transfer a  b  7);{-# COLUMN 3 #-}print curly'b91;
 curly'b92 <-{-# COLUMN 9 #-}atomically(transfer a  b  7);{-# COLUMN 3 #-}print curly'b92;
-curly'b93 <-{-# COLUMN 9 #-}atomically(transfer a  b  7);{-# COLUMN 3 #-}print curly'b93;
-curly'b94 <-{-# COLUMN 10 #-}atomically(readTVar a); curly'b95 <-{-# COLUMN 36 #-}atomically(readTVar b);{-# COLUMN 3 #-}print (curly'b94               , curly'b95               );
+curly'b93 <-{-# COLUMN 10 #-}atomically(readTVar a); curly'b94 <-{-# COLUMN 36 #-}atomically(readTVar b);{-# COLUMN 3 #-}print (curly'b93               , curly'b94               );
   print(sumOf [("a", 1), ("b", 2)]  ["a", "skip", "b", "stop", "zzz"]);
   print(sumOf [("a", 1), ("b", 2)]  ["a", "c", "b"]);
   putStrLn "12";
-curly'b96 <-newIORef [9];{-# COLUMN 3 #-}operators curly'b96;
+curly'b95 <-newIORef [9];{-# COLUMN 3 #-}operators curly'b95;
   putStrLn "13";
   parts
 }; curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r; curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's; {-# INLINE curly'for #-}; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}; curly'while :: (r -> r) -> r; curly'while curly'f = let { curly'go = curly'f curly'go } in curly'go; {-# INLINE curly'while #-}; curly'set :: a -> a -> a; curly'set _ curly'x = curly'x; {-# INLINE curly'set #-}; curly'var :: a -> (a -> r) -> a -> r; curly'var _ curly'f = curly'f; {-# INLINE curly'var #-}; curly'yield :: [a] -> a -> [a]; curly'yield curly's curly'x = curly'x : curly's; {-# INLINE curly'yield #-}; curly'collect :: [a] -> [a]; curly'collect curly's = Curly.reverse curly's; {-# INLINE curly'collect #-}

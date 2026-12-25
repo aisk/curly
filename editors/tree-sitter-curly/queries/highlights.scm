@@ -35,6 +35,8 @@
 (function_declaration
   name: (parenthesized_operator (operator) @function))
 
+(operator_pattern (operator) @function)
+
 (call_expression
   function: (identifier) @function.call)
 
@@ -121,7 +123,7 @@
   "infixr"
 ] @keyword
 
-[ "let" "var" ] @keyword
+[ "let" "var" "do" ] @keyword
 
 "fn" @keyword.function
 

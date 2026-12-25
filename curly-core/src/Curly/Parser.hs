@@ -623,12 +623,12 @@ pCommonDecl place m mods = do
   t <- cur
   case () of
     _ | isKw "let" t -> do
-          checkMods (item "definition") valueAttrs (place == AtTop) False mods
-          void (pLet place m)
+          checkMods (item "definition") (["foreign" | place == AtTop] ++ valueAttrs) (place == AtTop) False mods
+          void (pLet (foreignPlace mods) m)
           pure True
       | isKw "fn" t -> do
           checkMods (item "function") (["foreign" | place == AtTop] ++ valueAttrs) (place == AtTop) False mods
-          pFn (if place == AtTop && any ((== "foreign") . fst) (mAttrs mods) then AtForeign else place) m
+          pFn (foreignPlace mods) m
           pure True
       | tokKind t == TkKeyword, tokText t `elem` ["infix", "infixl", "infixr"] -> do
           checkMods "a fixity declaration" [] False False mods
@@ -636,6 +636,7 @@ pCommonDecl place m mods = do
           pure True
       | otherwise -> pure False
   where
+    foreignPlace ms = if place == AtTop && any ((== "foreign") . fst) (mAttrs ms) then AtForeign else place
     valueAttrs | place == InClass = ["inline", "noinline", "inlinable"]
                | place `elem` [InInstance, InBlock] = ["inline", "noinline", "inlinable", "specialize"]
                | otherwise = ["inline", "noinline", "inlinable", "specialize", "deprecated"]
@@ -678,13 +679,18 @@ pFixity m = do
           when (isK TkComma t') (bump >> ops)
         else unexpected "an operator"
 
--- | @let pat [: type] ...@.  In a block the continuation may be
+-- | @let pat [: type [where ctx]] ...@, where the pattern can also be an
+-- operator in parentheses.  In a block the continuation may be
 -- @<-@ (a bind statement); returns True in that case.
 pLet :: Where -> Mark -> P Bool
 pLet place m = do
   bump
   walrus <- walrusAhead <$> lookahead
-  pPat
+  o <- cur
+  o1 <- peek 1
+  o2 <- peek 2
+  let operator = isK TkOpenParen o && isK TkVarSym o1 && isK TkCloseParen o2 && reservedOperatorMessage o1 == Nothing
+  if operator then node KPVar (bump >> bump >> bump) else pPat
   pat <- lastNode
   case pat of
     Just p | nodeKind p == KPBang, place /= InBlock, Just sp <- nodeSpan p -> softError "syntax/top-level-bang" sp
@@ -693,9 +699,21 @@ pLet place m = do
   t <- cur
   when (isSym ":" t) $ node KTypeAnn (bump >> pType)
   checkAnnotation
+  w <- cur
+  w1 <- peek 1
+  let constrained = isKw "where" w && isSym ":" t && not (isK TkOpenBrace w1)
+  when constrained $ do
+    pWhereConstraints
+    unless (maybe False isVarPat pat) $ softError "syntax/let-constraint" (tokSpan w)
+      "only a definition with one name can have constraints: `let x: T where C<a> = …`"
   t' <- cur
   case () of
-    _ | isSym "<-" t', place == InBlock -> do
+    _ | place == AtForeign, not (isSym "=" t') -> do
+          unless (isSym ":" t) $ syntaxError "syntax/expected-type" "a definition with `@foreign` needs its type: `let csin: Double -> Double`"
+          done
+      | place == AtForeign -> syntaxError "syntax/foreign-body"
+          "a function with `@foreign` is defined elsewhere and has no body here" >> done
+      | isSym "<-" t', place == InBlock -> do
           bump
           pExprAt PlaceRhs
           e <- cur
@@ -707,9 +725,17 @@ pLet place m = do
           syntaxError "syntax/bind-outside-block" "`let p <- e` may only appear in a block `{ … }`; a definition here uses `=`"
           done
       | isSym "=" t' -> do
-          node KEqRhs (bump >> pExprAt (if place == InBlock then PlaceRhs else PlaceExpr))
+          whole <- isStatementMark . drop 1 <$> lookahead
+          node KEqRhs $ bump >> if whole && place == InBlock then markedStatement else pExprAt (if place == InBlock then PlaceRhs else PlaceExpr)
           e <- cur
-          if isKw "else" e && place == InBlock then letElse else done
+          r <- lastNode
+          case r of
+            _ | isKw "else" e && place == InBlock -> letElse
+            Just (Node KEqRhs [_, CNode b]) | place == InBlock, nodeKind b == KEBind -> do
+              when operator $ softError "syntax/operator-binding" (tokSpan o1) "the result of an action cannot be given the name of an operator: take it under another name, and define the operator with it"
+              when constrained $ softError "syntax/let-constraint" (tokSpan w) "the result of an action has no constraints of its own: they belong to the function around it"
+              wrapFrom m KSBind >> pure True
+            _ -> done
       | isSym "|" t' -> syntaxError "syntax/definition-guard"
           "a definition has no guards: write `let x = if (c) a else b`" >> done
       | Just w <- walrus -> do
@@ -719,6 +745,15 @@ pLet place m = do
       | otherwise -> unexpected (if place == InBlock then "`=` or `<-`" else "`=`") >> done
   where
     done = wrapFrom m KDLet >> pure False
+    -- `let x = (if (c) return pure(0) else f(x))?`: the statement in the
+    -- parentheses is one of the block around it
+    markedStatement = do
+      p <- mark
+      group (unexpected "`)`") (pExprAt PlaceRhs)
+      wrapFrom p KEParen
+      bump
+      wrapFrom p KEBind
+      setLast LExpr
     letElse = do
       bump
       b <- cur
@@ -726,14 +761,25 @@ pLet place m = do
       else unexpected "`{`: the `else` of a `let` is a block"
       wrapFrom m KSLetElse
       pure True
-    -- the constraints of a value belong on a function without parameters
     checkAnnotation = do
       c <- lastNode
       case c of
         Just (Node KTypeAnn (_ : CNode ty : _)) | nodeKind ty == KTQual, place /= InClass, Just sp <- nodeSpan ty ->
           softError "syntax/let-constraint" sp
-            "a value with a constraint is written as a function without parameters: `fn x<a>(): T where C<a> = …`"
+            "constraints stand behind the type: `let x: T where C<a> = …`"
         _ -> pure ()
+
+-- Is all of what a `let` is given an `if`, a `match`, a loop or a `try` in
+-- parentheses with a `?` behind them?
+isStatementMark :: [Token] -> Bool
+isStatementMark ts = case ts of
+  (o : t : rest) | isK TkOpenParen o, tokMatch o > tokIndex o, any (`isKw` t) ["if", "match", "while"] || any (`isCtxKw` t) ["for", "try"] ->
+    case dropWhile ((<= tokMatch o) . tokIndex) rest of
+      (q : next) | isK TkBindMark q -> case next of
+        (n : _) -> tokKind n `elem` [TkSemi, TkCloseBrace, TkEOF]
+        [] -> True
+      _ -> False
+  _ -> False
 
 -- The `:=` of `let x := 3`, if a definition has one where its `=` belongs:
 -- outside of every bracket, with no `=` and no `<-` in the statement.  As a
@@ -793,7 +839,7 @@ pFn place m = do
               softError "syntax/equals-block" (tokSpan t)
                 "a function whose body is a block has no `=`: `fn f(x) { … }`"
               node KEqRhs (bump >> pExprAt PlaceRhs)
-          | isSym "=" t -> node KEqRhs (bump >> pExprAt PlaceRhs)
+          | isSym "=" t -> node KEqRhs (bump >> plainBody "a function" "fn f(x) { … }" >> pExprAt PlaceRhs)
           | isSym "|" t -> syntaxError "syntax/definition-guard"
               "a function has no guards: write `if (c) a else if (d) b else e`, or a `match` with guards"
           | opensHere TkOpenBrace t ->
@@ -1426,7 +1472,12 @@ data StmtTag = StExpr | StAssign | StField | StDrop | StOther
 
 -- @block ::= '{' [params '=>'] {';'} {stmt semis} expr [semis] '}'@; the cursor is on the @{@.
 pBlock :: BlockCtx -> P ()
-pBlock ctx = node KEBlock $ do
+pBlock = pBlockAfter (pure ())
+
+-- A block with something in front of its `{`.
+pBlockAfter :: P () -> BlockCtx -> P ()
+pBlockAfter start ctx = node KEBlock $ do
+  start
   open <- cur
   n0 <- diagnosticCount
   (count, lastTag) <- group (unexpected "`;`, a line break or `}`") $ do
@@ -1774,19 +1825,18 @@ pOperand place = do
   t1 <- peek 1
   case () of
     _ | (isVName t || isK TkUnderscore t), isSym "=>" t1 -> do
-          node KELambda (pLambdaParam t >> bump >> withYield intoFunction pExpr)
+          node KELambda (pLambdaParam t >> bump >> lambdaBody)
           pure True
       | isK TkOpenParen t, tokLam t -> do
           node KELambda $ do
             pParamList
             void (expectSym "=>")
-            withYield intoFunction pExpr
+            lambdaBody
           pure True
       | isKw "if" t -> pIf place >> pure True
       | isKw "return" t -> do
-          when (tokKind t1 `elem` [TkSemi, TkCloseBrace, TkEOF]) $ syntaxErrorAt "syntax/return-value" (tokSpan t)
-            "`return` needs the result of the function: `return e`; in an action that gives nothing, `return pure(())`"
-          node KEReturn (bump >> pExpr)
+          -- without a value it is `return pure(())`
+          node KEReturn (bump >> unless (tokKind t1 `elem` [TkSemi, TkCloseBrace, TkEOF] || isKw "else" t1) pExpr)
           pure True
       | isKw "while" t -> pLoop place KEWhile InCondition >> pure True
       | isCtxKw "for" t, isK TkOpenParen t1 -> do
@@ -1826,6 +1876,19 @@ pOperand place = do
           node KENeg (bump >> pPostfix)
           pure False
       | otherwise -> pPostfixAt place >> pure False
+
+lambdaBody :: P ()
+lambdaBody = plainBody "a lambda" "x => { … }" >> withYield intoFunction (pExprAt PlaceRhs)
+
+-- Where the grammar has a block in braces, a `do` in front of it would say
+-- nothing, or in a branch something else than it seems: a `return` in the
+-- block of a `do` ends that block only.
+plainBody :: Text -> Text -> P ()
+plainBody what example = do
+  t <- cur
+  t1 <- peek 1
+  when (isKw "do" t && opensHere TkOpenBrace t1) $ softError "syntax/do-block" (tokSpan t)
+    ("the block of " <> what <> " has no `do`: `" <> example <> "`; `do { … }` is a block that is a value, `let step = do { … }`")
 
 -- @'for' '(' quals ')' block@ and @'while' '(' quals ')' block@
 --
@@ -1938,6 +2001,7 @@ pBranch place = do
   m <- mark
   yields <- if place == PlaceBranch then pYield else pure False
   unless yields $ do
+    plainBody "a branch" "if (c) { … }"
     pExprAt place
     void (pAssignment m)
 
@@ -2239,6 +2303,11 @@ pPrimary place = do
       | otherwise -> withYield (if place == PlaceBranch then id else intoBlock) (pBlock BlockPlain)
     TkKeyword
       | isKw "match" t -> pMatch place
+      | isKw "do" t, opensHere TkOpenBrace t1 -> do
+          withYield intoFunction (pBlockAfter bump BlockPlain)
+          q <- cur
+          when (isK TkBindMark q) $ syntaxError "syntax/bind-mark-operand"
+            "a `?` cannot follow the block of a `do`: parenthesise it first, `(do { … })?`"
       | isKw "fn" t -> do
           syntaxError "syntax/fn-expression"
             "`fn` names a function; a function without a name is a lambda: `(x, y) => e`"
@@ -2295,7 +2364,7 @@ pPrimary place = do
       | isSym "\\" x, isKw "case" x1 = Just "Haskell's `\\case` is written `match { pat -> e }`"
       | isSym "\\" x = Just "a lambda is written with `=>`: `x => e`, or `(x, y) => e` for several parameters; `\\` is not used"
       | isKw "case" x = Just "Haskell's `case e of` is written `match (e) { pat -> e }`"
-      | isKw "do" x = Just "a `do` block is written as a block in braces, without the keyword: `{ a; b }`"
+      | isKw "do" x = Just "a `do` block has braces, which start on the line of the `do`: `do { a; b }`"
       | isKw "let" x = Just "Haskell's `let … in e` is written as a block: `{ let x = …; e }`"
       | isKw "then" x = Just "`then` is not used: a conditional is `if (c) a else b`"
       | otherwise = Nothing

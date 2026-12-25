@@ -232,8 +232,12 @@ module.exports = grammar({
     let_declaration: $ => seq(
       optional($.modifiers),
       'let',
-      field('pattern', $._pattern),
-      optional(seq(':', field('type', $._type))),
+      field('pattern', choice($._pattern, alias($.parenthesized_operator, $.operator_pattern))),
+      optional(seq(
+        ':',
+        field('type', $._type),
+        optional(choice($.where_clause, alias($._where_clause_comma, $.where_clause))),
+      )),
       optional(seq(
         '=',
         field('value', $._expression),
@@ -496,6 +500,9 @@ module.exports = grammar({
 
     block: $ => seq('{', optional($._statements), '}'),
 
+    // A block that is a value: `do { … }`.
+    do_expression: $ => seq('do', field('body', $.block)),
+
     // The block after a call; it can start with the parameters of a function.
     trailing_block: $ => seq(
       '{',
@@ -607,7 +614,7 @@ module.exports = grammar({
 
     _branch: $ => choice($._expression, $.assignment, $.yield_statement),
 
-    return_expression: $ => prec.right(seq('return', $._expression)),
+    return_expression: $ => prec.right(seq('return', optional($._expression))),
 
     while_expression: $ => seq('while', field('condition', $.condition), field('body', $.block)),
 
@@ -741,7 +748,7 @@ module.exports = grammar({
       repeat(seq(token.immediate('.'), alias($.identifier, $.field_identifier))),
     ),
 
-    _primary: $ => choice($._named, $.wildcard),
+    _primary: $ => choice($._named, $.do_expression, $.wildcard),
 
     _named: $ => choice(
       $.identifier,
