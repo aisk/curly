@@ -45,7 +45,7 @@ src/IfStmt.curly:14:7: error: [GHC-83865]
 14 |   if (x) { putStrLn("positive") }
    |       ^
 
-src/IfStmt.curly:19:44: error: [GHC-83865]
+src/IfStmt.curly:19:42: error: [GHC-83865]
     • Couldn't match type ‘()’ with ‘[Char]’
       Expected: String
         Actual: ()
@@ -53,8 +53,8 @@ src/IfStmt.curly:19:44: error: [GHC-83865]
       In the expression: pure ()
       In a stmt of a 'do' block: if (x > 0) then do getLine else pure ()
    |
-19 |   if (x > 0) { getLine() }
-   |                                            ^^
+19 |   if (x > 0) { getLine }
+   |                                          ^^
 
 src/IfStmt.curly:24:24: error: [GHC-83865]
     • Couldn't match expected type ‘Bool’ with actual type ‘Int’

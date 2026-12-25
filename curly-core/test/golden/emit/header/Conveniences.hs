@@ -37,11 +37,11 @@ data Shape = Circle Double | Square Double | Dot |Line Double  Double; foreign i
             zip = 7 }, street = "x" } }; mk :: IO Person;
 
 
-   mk               = pure
+    mk             = pure
   Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } }; main :: IO ();
 
 
-   main = do {
+    main         = do {
  let {who = "ann";
       n = 3 };
   putStrLn("hello " Curly.<> who Curly.<> ", " Curly.<> show (n + 1) Curly.<> ("!" ++ "?") Curly.<> " $5 ${x} $");
@@ -63,11 +63,11 @@ data Shape = Circle Double | Square Double | Dot |Line Double  Double; foreign i
                                           print ((\x -> x + 1) (sum ([1, 2] ++ [3])));
   print(kind 1);  print(kind 3);  print(kind 9);
   print [size(Circle 2) , size(Square 200) , size Dot , size(Line 1  2) ];
-      p <- mk;
+      p <-mk;
   print(older p);
   print (case older p of { curly'r1 -> curly'r1 { addr = curly'r1.addr { city = curly'r1.addr.city { zip = 99 } } } });
   print(csin 0);
-      a <- cabs(-4);
+      a <-cabs(-4);
   print a
 }; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}
 }

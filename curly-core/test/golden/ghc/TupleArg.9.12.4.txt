@@ -1,9 +1,9 @@
-src/TupleArg.curly:9:26-9:34 error GHC-83865 | • Couldn't match expected type ‘t1 -> Int’ with actual type ‘Int’
+src/TupleArg.curly:9:25-9:33 error GHC-83865 | • Couldn't match expected type ‘t1 -> Int’ with actual type ‘Int’
     hint/tuple-argument: `add(1, 2)` passes 2 arguments. An argument that is a tuple has parentheses of its own: `add((1, 2))`.
-src/TupleArg.curly:11:34-11:47 error GHC-83865 | • Couldn't match expected type: t0 -> (Int, Int)
+src/TupleArg.curly:11:33-11:46 error GHC-83865 | • Couldn't match expected type: t0 -> (Int, Int)
     hint/tuple-argument: `scale(2, 3, 4)` passes 3 arguments. An argument that is a tuple has parentheses of its own, as in `f(a, (b, c))`.
-src/TupleArg.curly:13:27-13:38 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’
+src/TupleArg.curly:13:26-13:37 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘Int -> Int’
     hint/tuple-argument: `plus((1, 2))` passes one argument, a tuple. The arguments of a function with several parameters are not in parentheses of their own: `plus(1, 2)`.
-src/TupleArg.curly:13:32-13:38 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘(a0, b0)’
+src/TupleArg.curly:13:31-13:37 error GHC-83865 | • Couldn't match expected type ‘Int’ with actual type ‘(a0, b0)’
 src/TupleArg.curly:15:49-15:53 error GHC-83865 | • Couldn't match type ‘Int -> Int’ with ‘Int’
 src/TupleArg.curly:15:55-15:57 error GHC-83865 | • Couldn't match type ‘(Int, Int)’ with ‘Int’

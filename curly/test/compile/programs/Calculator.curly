@@ -82,8 +82,8 @@ instance Functor<Parser> {
 instance Applicative<Parser> {
   fn pure(a) = Parser(ts => Right((a, ts)))
   fn (<*>)(pf, pa) = Parser(ts => {
-    let (f, r1) <- pf.runParser(ts)
-    let (a, r2) <- pa.runParser(r1)
+    let (f, r1) = pf.runParser(ts)?
+    let (a, r2) = pa.runParser(r1)?
     Right((f(a), r2))
   })
 }
@@ -95,18 +95,18 @@ instance Monad<Parser> {
   })
 }
 
-fn peek(): Parser<Maybe<Token>> = Parser(ts => match (ts) {
+let peek: Parser<Maybe<Token>> = Parser(ts => match (ts) {
   [] -> Right((Nothing, ts))
   [t, ..._] -> Right((Just(t), ts))
 })
 
-fn advance(): Parser<()> = Parser(ts => Right(((), drop(1, ts))))
+let advance: Parser<()> = Parser(ts => Right(((), drop(1, ts))))
 
 fn failP<a>(msg: String): Parser<a> = Parser(_ => Left(msg))
 
 fn expect(t: Token): Parser<()> {
-  let got <- peek()
-  if (got == Just(t)) advance() else failP("expected ${show(t)}, got ${show(got)}")
+  let got = peek?
+  if (got == Just(t)) advance else failP("expected ${show(t)}, got ${show(got)}")
 }
 
 fn prec(c: Char): Int = match (c) {
@@ -117,47 +117,47 @@ fn prec(c: Char): Int = match (c) {
 
 // precedence climbing; ^ is right associative
 fn parseExpr(minPrec: Int): Parser<Expr> {
-  let left <- parseUnary()
+  let left = parseUnary?
   climb(left, minPrec)
 }
 
 fn climb(left: Expr, minPrec: Int): Parser<Expr> {
-  let t <- peek()
+  let t = peek?
   match (t) {
     Just(TOp(c)) | prec(c) >= minPrec -> {
-      advance()
+      advance
       let next = if (c == '^') prec(c) else prec(c) + 1
-      let right <- parseExpr(next)
+      let right = parseExpr(next)?
       climb(BinOp { op = c, lhs = left, rhs = right }, minPrec)
     }
     _ -> pure(left)
   }
 }
 
-fn parseUnary(): Parser<Expr> {
-  let t <- peek()
+let parseUnary: Parser<Expr> = do {
+  let t = peek?
   match (t) {
-    Just(TOp('-')) -> { advance(); Neg <$> parseUnary() }
-    _ -> parseAtom()
+    Just(TOp('-')) -> { advance; Neg <$> parseUnary }
+    _ -> parseAtom
   }
 }
 
-fn parseAtom(): Parser<Expr> {
-  let t <- peek()
+let parseAtom: Parser<Expr> = do {
+  let t = peek?
   match (t) {
-    Just(TNum(n)) -> { advance(); pure(Num(n)) }
+    Just(TNum(n)) -> { advance; pure(Num(n)) }
     Just(TIdent(name)) -> {
-      advance()
-      let next <- peek()
+      advance
+      let next = peek?
       if (next != Just(TLParen)) { return pure(Var(name)) }
-      advance()
-      let args <- parseArgs()
+      advance
+      let args = parseArgs?
       expect(TRParen)
       pure(Call(name, args))
     }
     Just(TLParen) -> {
-      advance()
-      let e <- parseExpr(1)
+      advance
+      let e = parseExpr(1)?
       expect(TRParen)
       pure(e)
     }
@@ -165,25 +165,25 @@ fn parseAtom(): Parser<Expr> {
   }
 }
 
-fn parseArgs(): Parser<[Expr]> {
-  let t <- peek()
+let parseArgs: Parser<[Expr]> = do {
+  let t = peek?
   if (t == Just(TRParen)) { return pure([]) }
-  let first <- parseExpr(1)
-  let more <- peek()
+  let first = parseExpr(1)?
+  let more = peek?
   match (more) {
-    Just(TComma) -> { advance(); (rest => [first, ...rest]) <$> parseArgs() }
+    Just(TComma) -> { advance; (rest => [first, ...rest]) <$> parseArgs }
     _ -> pure([first])
   }
 }
 
-fn parseStmt(): Parser<Stmt> {
-  let t <- peek()
+let parseStmt: Parser<Stmt> = do {
+  let t = peek?
   match (t) {
     Just(TLet) -> {
-      advance()
-      let next <- peek()
+      advance
+      let next = peek?
       let Just(TIdent(name)) = next else { return failP("name expected after let") }
-      advance()
+      advance
       expect(TAssign)
       Assign(name) <$> parseExpr(1)
     }
@@ -196,8 +196,8 @@ fn eval(env: Env, e: Expr): Either<String, Double> = match (e) {
   Var(v) -> maybe(Left("unbound: " ++ v), Right, Map.lookup(v, env))
   Neg(x) -> negate <$> eval(env, x)
   BinOp { op, lhs, rhs } -> {
-    let a <- eval(env, lhs)
-    let b <- eval(env, rhs)
+    let a = eval(env, lhs)?
+    let b = eval(env, rhs)?
     match (op) {
       '+' -> Right(a + b)
       '-' -> Right(a - b)
@@ -209,7 +209,7 @@ fn eval(env: Env, e: Expr): Either<String, Double> = match (e) {
     }
   }
   Call(f, args) -> {
-    let vs <- mapM(eval(env), args)
+    let vs = mapM(eval(env), args)?
     match ((f, vs)) {
       ("max", [_, ..._]) -> Right(maximum(vs))
       ("sqrt", [x]) -> Right(sqrt(x))
@@ -224,7 +224,7 @@ fn runLine(env: Env, line: String): (Env, String) {
     Left(e) -> return (env, "lex error: " ++ e)
     Right(ts) -> ts
   }
-  let (stmt, rest) = match (runParser(parseStmt(), toks)) {
+  let (stmt, rest) = match (runParser(parseStmt, toks)) {
     Left(e) -> return (env, "parse error: " ++ e)
     Right(r) -> r
   }
@@ -238,7 +238,7 @@ fn runLine(env: Env, line: String): (Env, String) {
   }
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let inputs = [
     "1 + 2 * 3",
     "(1 + 2) * 3",

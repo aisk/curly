@@ -1,6 +1,6 @@
-let calls = [f(), f(a), f(a, b), M.f(a), (g)(x), x.f(y).z, read<Int>(s), maxBound<Word>]
+let calls = [f, f(a), f(a, b), M.f(a), (g)(x), x.f(y).z, read<Int>(s), maxBound<Word>]
 let operators = -x + a * b - (-c) == d && not(e) || `match`(f)
-let lambdas = (x => x + 1, (x, y) => x, ((a, b)) => a, (x: Int) => x, _ => 0, { (k, v) => k })
+let lambdas = (x => x + 1, (x, y) => x, ((a, b)) => a, (x: Int) => x, _ => 0, do { (k, v) => k })
 let data' = (
   [1, 2, ...xs],
   [1 .. 3],
@@ -32,12 +32,12 @@ let alternatives = match (a, b) {
 let function = match { 0 -> "zero"; _ -> "many" }
 
 fn block(xs: [Int]): IO<Int> {
-  let first <- readLn()
+  let first = readLn?
   let a = b + 1
   let b = 2
   fn go(n) = n + 1
   forM_(xs) { x => print(x); print(first) }
-  forever { step() }
+  forever { step }
   when(a > b) {
     print(a)
   }

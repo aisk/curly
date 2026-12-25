@@ -118,7 +118,7 @@ fn ins(x: Int, t: Tree<Int>): Tree<Int> = match (t) {
                 | otherwise -> t
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn(describe(Sq))
   putStrLn(describe([1, 2, (3 : Int)]))
   putStrLn(label((Proxy : Proxy<Shape>)) ++ "/" ++ label((Proxy : Proxy<[()]>)))
@@ -137,7 +137,7 @@ fn main(): IO<()> {
   print(sum(t))
   print(depth(t))
   print(fmap(x => x * 2, t) |> foldr((x, acc) => [x, ...acc], []))
-  let _ <- traverse(x => if (x > 8) print(x) else pure(()), t)
+  let _ = traverse(x => if (x > 8) print(x) else pure(()), t)?
   print(Wrap(Just('c')))
   print((flipOpen(3), unwrapMax(MaxI(7))))
   putStrLn(report(t) ++ " " ++ report(Pent))

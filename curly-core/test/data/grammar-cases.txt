@@ -9,10 +9,10 @@
 
 # ---- calls, trailing blocks, record construction ----
 ok E f ( a , b )
-ok E f ( ) ( a ).x ( b )
+ok E f ( c ) ( a ).x ( b )
 no E f x                                                     // juxtaposition is not application
-ok E when ( c ) { step ( ) ; loop ( n - 1 ) }
-ok E forever { tick ( ) }
+ok E when ( c ) { step ; loop ( n - 1 ) }
+ok E forever { tick }
 ok E C { x = 1 , y = 2 }
 ok E M.C { x = 1 , }
 ok E C { }
@@ -31,7 +31,7 @@ no E f ( a ) { x }@Int
 ok E ( f ( a ) { x } ).y
 no E f ( k ) { ... s , n = 1 }                               // a record update cannot be in trailing position
 ok E f ( k , { ... s , n = 1 } )
-ok E Just ( { a ; b } )
+ok E Just ( do { a ; b } )
 ok E f ( a ) ( b ).x
 ok E f ( x ) { ( k , v ) => g ( k ) ; h ( v ) }              // a trailing lambda whose body is the rest of the block
 ok E f { _ => a ; b }
@@ -44,18 +44,18 @@ no E f<Int> { a }.b
 no E f@Int ( x )
 
 # ---- `{` at the start of an operand: block or record update ----
-ok E { let y = f ( x ) ; y + 1 }
+ok E do { let y = f ( x ) ; y + 1 }
 ok E { ... p , age = 2 }
 ok E { ... f ( x ) , age = 2 , name = "b" , }
 ok E { ... p.addr , city = "x" }
 no E { ... p }
 no E { ... p , }
-no E { a = 1 , ... p }
+no E do { a = 1 , ... p }
 no E { ... a , ... b }
 no E { ... }
 no E C { ... p , age = 2 }
 no E { ... p , .. }
-no E { }
+no E do { }
 
 # ---- if, lambdas, match ----
 ok E if ( c ) a else b
@@ -73,7 +73,7 @@ ok E x => y => x + y
 ok E `rec` => 1                                              // escaped name as a lambda parameter
 ok E ( x => a ) + b
 ok E ( x , y ) => x + y
-ok E ( ) => e
+ok E e
 ok E ( ( a , b ) ) => a
 ok E ( x : Int , !y ) => x
 ok E ( x , y ) => x
@@ -169,22 +169,22 @@ no P $( p )
 
 # ---- blocks ----
 no E $( mk ( ''T ) ) + $x
-ok E { let v <- g ( t ) ; h ( t , v + 1 ) }
-ok E { ( + ) ( a , b ) }
-ok E { fn g ( y ) = y ; g }
-no E { let ?x = 1 ; y }
-ok E { ; ; a ; ; b ; }
-ok E { f ( x ) ; { g ( y ) } }
-no E { let x }
-ok E { let a = 1 ; fn f ( x ) = x ; infixl 6 <+> ; f ( a ) }
-ok E { a ; let x : Int = 1 ; x }
-ok E { let ( a , b ) : T <- p ; a }
-no E { a ; let x = 1 }                                       // a block ends with an expression
-no E { let x = 1 ; let x = 2 ; x }
-ok E { let x = 1 ; a ; let x = 2 ; x }                       // two groups
-no E { x : Int ; x }
-no E { data T { A } ; x }
-no E { x => a ; b }
+ok E do { let v = g ( t )? ; h ( t , v + 1 ) }
+ok E do { ( + ) ( a , b ) }
+ok E do { fn g ( y ) = y ; g }
+no E do { let ?x = 1 ; y }
+ok E do { ; ; a ; ; b ; }
+ok E do { f ( x ) ; do { g ( y ) } }
+no E do { let x }
+ok E do { let a = 1 ; fn f ( x ) = x ; infixl 6 <+> ; f ( a ) }
+ok E do { a ; let x : Int = 1 ; x }
+ok E do { let ( a , b ) : T = p? ; a }
+no E do { a ; let x = 1 }                                         // a block ends with an expression
+no E do { let x = 1 ; let x = 2 ; x }
+ok E do { let x = 1 ; a ; let x = 2 ; x }                         // two groups
+no E do { x : Int ; x }
+no E do { data T { A } ; x }
+no E do { x => a ; b }
 
 # ---- types ----
 ok T Map<k , Maybe<v>>
@@ -249,7 +249,7 @@ no P a :: b
 no P ( f -> y )
 
 # ---- functions and values ----
-ok D fn f ( ) = 1
+ok D let f  = 1
 ok D fn f ( x , ) = x
 ok D fn f ( ( a , b ) , Just ( c ) , _ , !d ) = a
 ok D fn f ( x : A ) : T where C<a> = e
@@ -262,7 +262,7 @@ ok D fn f ( x : A , y ) = e
 no D fn f ( x , y : A ) : T = e
 no D fn f ( x ) | c = a
 no D fn f ( x ) = a where { }
-no D fn f ( x ) = { a }
+no D fn f ( x ) = do { a }
 no D fn f ( 0 ) = 1 ; fn f ( x ) = x                         // one definition
 no D fn f ( x ) ( y ) = x
 ok D let x : Int = 1 ; let ( a , b ) = p
@@ -371,7 +371,7 @@ no D import M as N hiding { a }
 ok D import M as N { a }
 ok D export import M { a }
 no D export import M as N
-ok D export fn f ( ) = 1 ; export let x = 1 ; export data T ; export class C<a> ; export type S = Int
+ok D export fn f ( x ) = 1 ; export let x = 1 ; export data T ; export class C<a> ; export type S = Int
 ok D export opaque data T { A }
 no D opaque data T { A }
 no D export instance C<Int>
@@ -399,7 +399,7 @@ no E if ( c ) { } else 1
 no E match ( c ) { A -> { } ; B -> 1 }
 no E x => { }
 no E f ( x ) { }
-no D fn f ( ) { }
+no D fn f ( u ) { }
 no D fn f ( xs ) { for ( let x <- xs ) { } ; xs }             // the body of a loop
 no D fn f ( n ) { var i = n ; while ( i > 0 ) { } ; i }
 
@@ -464,7 +464,7 @@ ok D export { ( += ) }
 # ---- loops whose list is used, and `yield` ----
 ok D fn f ( xs ) = for ( let x <- xs , x > 0 ) { yield x * x }
 ok D fn f ( xs ) { let ys = for ( let x <- xs ) { yield x } ; ys }
-ok D fn f ( xs ) { let ys <- for ( let x <- xs ) { g ( x ) ; yield x } ; h ( ys ) }
+ok D fn f ( xs ) { let ys = (for ( let x <- xs ) { g ( x ) ; yield x })? ; h ( ys ) }
 ok D fn f ( xs ) { var ys = while ( c ) { yield 1 ; break } ; ys }
 ok D fn f ( xs ) = g ( for ( let x <- xs ) { yield x } , 1 )
 ok D fn f ( xs ) = xs ++ for ( let x <- xs ) { yield x }
@@ -491,7 +491,7 @@ no D fn f ( xs ) = for ( let x <- xs ) { fn h ( y ) { yield y } ; yield h }
 no D fn f ( xs ) = for ( let x <- xs ) { yield x } ++ xs       // no operator after a loop
 no D fn f ( xs ) { for ( let x <- xs ) { g ( x ) } + 1 }
 no D fn f ( xs ) { let ys = for ( let x <- xs ) { g ( x ) ; yield x } ; ys }   // an action: `<-`
-no D fn f ( xs ) { let ys <- for ( let x <- xs ) { yield x } ; g ( ys ) }       // no action: `=`
+no D fn f ( xs ) { let ys = (for ( let x <- xs ) { yield x })? ; g ( ys ) } // no action: `=`
 no D fn f ( xs ) = g ( for ( let x <- xs ) { if ( x ) { return 1 } ; yield x } )
 no D fn f ( xs ) { var n = 0 ; g ( for ( let x <- xs ) { n = 1 ; yield x } , n ) }
 
@@ -507,44 +507,59 @@ no P "a #{x}"                                                // a string with an
 no E "a #{x"
 
 # ---- `try` with `catch` clauses and `finally` ----
-ok D fn f ( ) { try { g ( ) } catch ( e : T ) { h ( e ) } }
-ok D fn f ( ) { try { g ( ) } finally { h ( ) } }
-ok D fn f ( ) { try { g ( ) } catch ( e : T ) { h ( e ) } catch ( Con ( x ) ) { h ( x ) } catch ( _ : M.U<Int> ) { k ( ) } finally { k ( ) } }
-ok D fn f ( ) { let x <- try { g ( ) } catch ( e : T ) { h ( e ) } ; k ( x ) }
-ok D fn f ( ) = try { g ( ) } catch ( e : T ) { h ( e ) }
-ok E try { g ( ) } finally { h ( ) }
-ok E k ( try { g ( ) } catch ( e : T ) { h ( e ) } , 1 )
-ok E ( try { g ( ) } catch ( e : T ) { h ( e ) } ) . field
-ok D fn f ( xs ) { for ( let x <- xs ) { try { if ( x ) { break } ; g ( x ) } catch ( e : T ) { if ( e ) { return 1 } ; continue } finally { h ( ) } } ; pure ( 0 ) }
-ok D fn f ( ) { var n = 0 ; try { g ( n ) } catch ( e : T ) { n = n + 1 } ; pure ( n ) }
-ok D fn f ( ) { try { g ( ) } catch ( _ : T ) { } ; h ( ) }     // an exception that is dropped
-ok D fn f ( ) { try { try { g ( ) } finally { h ( ) } } catch ( e : T ) { try { g ( ) } catch ( _ : U ) { h ( ) } } }
-ok E try ( g ( ) )                                              // the functions of these names
-ok E try<IOException> ( g ( ) )
-ok E try { g ( ) }
-ok E catch ( g ( ) ) { e => h ( e ) }
-ok E catch ( g ( ) , h )
-ok E finally ( g ( ) ) { h ( ) }
-ok E g ( ) . catch { e => h ( e ) }
+ok D fn f ( u ) { try { g } catch ( e : T ) { h ( e ) } }
+ok D fn f ( u ) { try { g } finally { h } }
+ok D fn f ( u ) { try { g } catch ( e : T ) { h ( e ) } catch ( Con ( x ) ) { h ( x ) } catch ( _ : M.U<Int> ) { k } finally { k } }
+ok D fn f ( u ) { let x = (try { g } catch ( e : T ) { h ( e ) })? ; k ( x ) }
+ok D fn f ( u ) = try { g } catch ( e : T ) { h ( e ) }
+ok E try { g } finally { h }
+ok E k ( try { g } catch ( e : T ) { h ( e ) } , 1 )
+ok E ( try { g } catch ( e : T ) { h ( e ) } ) . field
+ok D fn f ( xs ) { for ( let x <- xs ) { try { if ( x ) { break } ; g ( x ) } catch ( e : T ) { if ( e ) { return 1 } ; continue } finally { h } } ; pure ( 0 ) }
+ok D fn f ( u ) { var n = 0 ; try { g ( n ) } catch ( e : T ) { n = n + 1 } ; pure ( n ) }
+ok D fn f ( u ) { try { g } catch ( _ : T ) { } ; h }     // an exception that is dropped
+ok D fn f ( u ) { try { try { g } finally { h } } catch ( e : T ) { try { g } catch ( _ : U ) { h } } }
+ok E try ( g )                                              // the functions of these names
+ok E try<IOException> ( g )
+ok E try { g }
+ok E catch ( g ) { e => h ( e ) }
+ok E catch ( g , h )
+ok E finally ( g ) { h }
+ok E g . catch { e => h ( e ) }
 ok D let try = catch + finally
 ok D import M { try , catch , finally }
-no D fn f ( ) { try { g ( ) } catch ( e ) { h ( ) } }           // a clause names a type or a constructor
-no D fn f ( ) { try { g ( ) } catch ( _ ) { h ( ) } }
-no D fn f ( ) { try { g ( ) } catch ( ) { h ( ) } }
-no D fn f ( ) { try { g ( ) } catch ( e : T , x ) { h ( ) } }
-no D fn f ( ) { try { g ( ) } catch ( e : T ) h ( ) }
-no D fn f ( ) { try { } catch ( e : T ) { h ( ) } }
-no D fn f ( ) { try { x => g ( x ) } catch ( e : T ) { h ( ) } }
-no D fn f ( ) { try { g ( ) } finally { h ( ) } catch ( e : T ) { h ( ) } }
-no D fn f ( ) { try { g ( ) } finally { h ( ) } finally { h ( ) } }
-no D fn f ( ) { try { g ( ) } finally { return 1 } }
-no D fn f ( ) { let x = try { g ( ) } catch ( e : T ) { h ( ) } ; x }
-no D fn f ( ) { var x = try { g ( ) } catch ( e : T ) { h ( ) } ; pure ( x ) }
-no D fn f ( ) { var n = 0 ; try { n = 1 } catch ( e : T ) { h ( ) } ; pure ( n ) }
-no D fn f ( ) { var n = 0 ; try { g ( ) } finally { n = 1 } ; pure ( n ) }
-no D fn f ( xs ) = for ( let x <- xs ) { try { yield x } catch ( e : T ) { h ( ) } }
-no D fn f ( ) = try { g ( ) } catch ( e : T ) { h ( ) } + 1      // no operator after a `try`
-no D fn f ( ) = try { g ( ) } finally { h ( ) } . field
-no D fn f ( ) = k ( try { g ( ) } catch ( e : T ) { h ( ) } ? )
-no D fn f ( ) = E.try { g ( ) } catch ( e : T ) { h ( ) }
-no D fn f ( ) = try ( x ) { g ( ) } catch ( e : T ) { h ( ) }
+no D fn f ( u ) { try { g } catch ( e ) { h } }           // a clause names a type or a constructor
+no D fn f ( u ) { try { g } catch ( _ ) { h } }
+no D fn f ( u ) { try { g } catch ( ) { h } }
+no D fn f ( u ) { try { g } catch ( e : T , x ) { h } }
+no D fn f ( u ) { try { g } catch ( e : T ) h }
+no D fn f ( u ) { try { } catch ( e : T ) { h } }
+no D fn f ( u ) { try { x => g ( x ) } catch ( e : T ) { h } }
+no D fn f ( u ) { try { g } finally { h } catch ( e : T ) { h } }
+no D fn f ( u ) { try { g } finally { h } finally { h } }
+no D fn f ( u ) { try { g } finally { return 1 } }
+no D fn f ( u ) { let x = try { g } catch ( e : T ) { h } ; x }
+no D fn f ( u ) { var x = try { g } catch ( e : T ) { h } ; pure ( x ) }
+no D fn f ( u ) { var n = 0 ; try { n = 1 } catch ( e : T ) { h } ; pure ( n ) }
+no D fn f ( u ) { var n = 0 ; try { g } finally { n = 1 } ; pure ( n ) }
+no D fn f ( xs ) = for ( let x <- xs ) { try { yield x } catch ( e : T ) { h } }
+no D fn f ( u ) = try { g } catch ( e : T ) { h } + 1      // no operator after a `try`
+no D fn f ( u ) = try { g } finally { h } . field
+no D fn f ( u ) = k ( try { g } catch ( e : T ) { h } ? )
+no D fn f ( u ) = E.try { g } catch ( e : T ) { h }
+no D fn f ( u ) = try ( x ) { g } catch ( e : T ) { h }
+
+# ---- a function, a call and a lambda have something in their parentheses ----
+no D fn f ( ) = 1
+no D fn f ( ) { g }
+no D class C<a> { fn f ( ) : a }
+no E f ( )
+no E ( ) => e
+ok E f ( ( ) )
+ok E ( ( ) ) => e
+
+# ---- the result of an action, and a block that is a value ----
+no D fn f ( x ) { let y <- g ( x ) ; y }
+ok D fn f ( x ) { let y = g ( x )? ; y }
+no E { a ; b }
+no E f ( { a } )

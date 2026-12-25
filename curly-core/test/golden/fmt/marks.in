@@ -1,16 +1,16 @@
 // The mark that takes the result of an action: nothing in front of it.
-fn main(): IO<()> {
-  print( parse( readLine()? )? )
-  let n=length(getLine()?)+1
+let main: IO<()> = do {
+  print( parse( readLine? )? )
+  let n=length(getLine?)+1
   let cfg = load( path )?
     .log
   if(doesFileExist(cfg)?){ putStrLn("exists") }
   let a = x ?? y
   let b = m ?. name
   let c = p?.Name
-  let long = combine(firstAction(argumentNumberOne)?, secondAction(argumentNumberTwo)?, thirdAction(argumentNumberThree)?.field, fourth()?(1))
-  let sum = firstAction(argumentNumberOne)? + secondAction(argumentNumberTwo)? + thirdAction(argumentNumberThree)? + fourth()?
-  step(one()?)   // a comment behind a mark
-  let v = w.run()?.field.more()?.last
+  let long = combine(firstAction(argumentNumberOne)?, secondAction(argumentNumberTwo)?, thirdAction(argumentNumberThree)?.field, fourth?(1))
+  let sum = firstAction(argumentNumberOne)? + secondAction(argumentNumberTwo)? + thirdAction(argumentNumberThree)? + fourth?
+  step(one?)   // a comment behind a mark
+  let v = w.run?.field.more?.last
   while (not(atEnd(h)?)) { use(nextLine(h)?) }
 }

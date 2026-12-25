@@ -1,3 +1,3 @@
-src/TextAmbig.curly:5:25-5:31 error | • Ambiguous type variable ‘t0’ arising from a use of ‘length’
-src/TextAmbig.curly:5:32-5:37 error | • Ambiguous type variables ‘t0’,
+src/TextAmbig.curly:5:24-5:30 error | • Ambiguous type variable ‘t0’ arising from a use of ‘length’
+src/TextAmbig.curly:5:31-5:36 error | • Ambiguous type variables ‘t0’,
 src/TextAmbig.curly:15:17-15:18 error | • No instance for (Num Text) arising from the literal ‘1’

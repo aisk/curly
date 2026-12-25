@@ -7,7 +7,7 @@ import Data.Map as M
 import Data.Set as S
 
 // 1: a closure sees the value at its point
-fn closure(): (Int, Int, Int) {
+let closure: (Int, Int, Int) = do {
   var x = 1
   let f = y => x + y
   x = 10
@@ -17,11 +17,11 @@ fn closure(): (Int, Int, Int) {
 }
 
 // 2: a local function sees the value at its point
-fn localFn(): (Int, Int) {
+let localFn: (Int, Int) = do {
   var x = 1
-  fn g(): Int = x
+  let g: Int = x
   x = 2
-  (g(), x)
+  (g, x)
 }
 
 // 3: assignments in both arms, nested
@@ -96,16 +96,16 @@ fn deep(xss: [[Int]]): (Int, Int) {
 
 // 7: return in a trailing block ends that block only
 fn trailing(xs: [Int]): IO<Int> {
-  let ref <- newIORef(0)
+  let ref = newIORef(0)?
   forM_(xs) { x =>
     if (x < 0) { return pure(()) }
     modifyIORef(ref, n => n + x)
   }
-  let rs <- forM(xs) { x =>
+  let rs = (forM(xs) { x =>
     if (x == 2) { return pure(0) }
     pure(x * 10)
-  }
-  let n <- readIORef(ref)
+  })?
+  let n = readIORef(ref)?
   pure(n + sum(rs))
 }
 
@@ -161,7 +161,7 @@ fn swapGood(a0: Int, b0: Int): (Int, Int) {
 }
 
 // 12: loops over other containers
-fn containers(): (Int, Int, Int, String) {
+let containers: (Int, Int, Int, String) = do {
   var a = 0
   for (let x <- Just(5)) { a = a + x }
   for (let x <- (Nothing : Maybe<Int>)) { a = a + x }
@@ -210,12 +210,12 @@ fn order(n: Int): IO<Int> {
 
 // 15: a block as a value, and variables inside it
 fn blockValue(n: Int): Int {
-  let a = {
+  let a = do {
     var t = n
     t = t * 2
     t + 1
   }
-  let b = { let c = a; c * c }
+  let b = do { let c = a; c * c }
   a + b
 }
 
@@ -289,9 +289,9 @@ fn matrix(rows: [[Int]]): (Int, Int, Int) {
   (r, cells, total)
 }
 
-fn main(): IO<()> {
-  print(closure())
-  print(localFn())
+let main: IO<()> = do {
+  print(closure)
+  print(localFn)
   print(map(arms, [20, 5, 0, -3]))
   print([
     matchArms(Just(7), Left("")),
@@ -307,13 +307,13 @@ fn main(): IO<()> {
   print(gens([(1, Just(4)), (0, Just(9)), (2, Nothing), (5, Just(9))]))
   print(perTurn(4))
   print((swapBad(1, 2), swapGood(1, 2)))
-  print(containers())
+  print(containers)
   print((rhs([1, 0, 2, 7, 3]), rhs([1, -1, 5]), rhs([4, 200, 1])))
   order(3) >>= print
   order(1) >>= print
   print(blockValue(3))
   print(strict(0))
-  let r <- try(evaluate(strict(1)))
+  let r = try(evaluate(strict(1)))?
   match (r) {
     Left(ErrorCall(msg)) -> putStrLn("error: " ++ msg)
     Right(v) -> print(v)

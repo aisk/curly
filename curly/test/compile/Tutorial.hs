@@ -107,7 +107,7 @@ programModule name overloaded src output
     -- a module that marks its exports keeps them, and exports `main` too
     marks = any (\l -> "export " `T.isPrefixOf` l && not (isHeader l)) ls
     header = (if marks then "module " else "export module ") <> T.pack name
-    exported l = if marks && not listed && "fn main(" `T.isPrefixOf` l then "export " <> l else l
+    exported l = if marks && not listed && any (`T.isPrefixOf` l) ["let main:", "let main "] then "export " <> l else l
     -- an export list names `main` itself
     listed = any ("export {" `T.isPrefixOf`) ls
 

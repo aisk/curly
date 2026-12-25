@@ -15,7 +15,7 @@ src/IfStmt.curly:14:7: error: [GHC-83865]
     • Couldn't match expected type ‘Bool’ with actual type ‘Int’
     • In the expression: x
 
-src/IfStmt.curly:19:44: error: [GHC-83865]
+src/IfStmt.curly:19:42: error: [GHC-83865]
     • Couldn't match type ‘()’ with ‘[Char]’
       Expected: String
         Actual: ()

@@ -1,5 +1,5 @@
 fn compute(alpha: Int, beta: Int, gamma: Int): Int = alpha * beta + gamma * alpha - beta * gamma + alpha * alpha + beta * beta + gamma
-fn caller(): IO<()> = traverse_(print, zipWith3(compute, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11, 12, 13, 14, 15, 16, 17, 18, 19], [21, 22, 23]))
+let caller: IO<()> = traverse_(print, zipWith3(compute, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11, 12, 13, 14, 15, 16, 17, 18, 19], [21, 22, 23]))
 fn combine<a, b, c>(first: Map<String, a>, second: Map<String, b>, third: Map<String, c>): [(String, String)] where Show<a>, Show<b>, Show<c> = undefined
 let pipeline: (Map<String, Int>, Map<String, Double>, Map<String, Bool>) -> Either<String, Map<String, (Int, Double, Bool)>> = undefined
 fn pick(n) = if (n > 100000000000) "a very large number indeed, larger than most" else "a small number, or at least not a large one"

@@ -6,15 +6,15 @@ fn parseInt(s: String): Either<String, Int> = if (null(s)) Left("empty") else Ri
 
 fn find(s: String): Maybe<User> = if (null(s)) Nothing else Just(User { name = s })
 
-fn count(): IO<Int> = pure(3)
+let count: IO<Int> = pure(3)
 
 fn value(xs: [Int]): IO<()> {
   print(length(xs?) + 1)
 }
 
-fn missing(): IO<()> {
-  putStrLn(getLine())
-  putStrLn("n = ${getLine()}")
+let missing: IO<()> = do {
+  putStrLn(getLine)
+  putStrLn("n = ${getLine}")
 }
 
 fn other(s: String): IO<()> {
@@ -24,10 +24,10 @@ fn other(s: String): IO<()> {
   putStrLn(x)
 }
 
-fn plain(x: Size): Size = count()? + x
+fn plain(x: Size): Size = count? + x
 
-fn number(): IO<()> {
-  putStrLn(count()?)
+let number: IO<()> = do {
+  putStrLn(count?)
 }
 
 type Size = Int

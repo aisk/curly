@@ -84,7 +84,7 @@ type NatTrans f  g  = forall a. f a  -> g a;
   Proxy
 );
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   print (toList'(Cons 'a' (Cons 'b'  Nil)) , headV(Cons (1 ::Int)  Nil) );
   print(showH((1 ::Int) :& True :& "x" :& HNil));
   putStrLn(concatMap showSome  [Some (1 ::Int) , Some 'c' ]);

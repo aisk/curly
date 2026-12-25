@@ -33,12 +33,12 @@ instance Show Celsius where {
 ];
 
 
-   open :: String;{-# COLUMN 4 #-}open           =("" Curly.<>{-# COLUMN 22 #-}curly'show{-# COLUMN 24 #-}([] ::[Int]) Curly.<>{-# COLUMN 36 #-}" " Curly.<>{-# COLUMN 38 #-}curly'show{-# COLUMN 40 #-}(Nothing ::Maybe Bool ) Curly.<>{-# COLUMN 63 #-}" " Curly.<>{-# COLUMN 65 #-}curly'show ({-# COLUMN 67 #-}1 + 2) Curly.<>{-# COLUMN 72 #-}" " Curly.<>{-# COLUMN 74 #-}curly'show ({-# COLUMN 76 #-}2 ^ 70) Curly.<>{-# COLUMN 82 #-}" " Curly.<>{-# COLUMN 84 #-}curly'show ({-# COLUMN 86 #-}7 / 2));
+    open ::{-# COLUMN 11 #-}String;{-# COLUMN 5 #-}open         =("" Curly.<>{-# COLUMN 21 #-}curly'show{-# COLUMN 23 #-}([] ::[Int]) Curly.<>{-# COLUMN 35 #-}" " Curly.<>{-# COLUMN 37 #-}curly'show{-# COLUMN 39 #-}(Nothing ::Maybe Bool ) Curly.<>{-# COLUMN 62 #-}" " Curly.<>{-# COLUMN 64 #-}curly'show ({-# COLUMN 66 #-}1 + 2) Curly.<>{-# COLUMN 71 #-}" " Curly.<>{-# COLUMN 73 #-}curly'show ({-# COLUMN 75 #-}2 ^ 70) Curly.<>{-# COLUMN 81 #-}" " Curly.<>{-# COLUMN 83 #-}curly'show ({-# COLUMN 85 #-}7 / 2));
 
 
    label :: forall{-# COLUMN 10 #-}a.                     Show a =>{-# COLUMN 16 #-}a ->String;{-# COLUMN 4 #-}label    x                           =("<" Curly.<>{-# COLUMN 45 #-}curly'show{-# COLUMN 47 #-}x Curly.<>{-# COLUMN 48 #-}">");
 
-   labels :: [String];{-# COLUMN 4 #-}labels             = [label 3 , label "ann" , label 'c' , label [Red] ];
+    labels ::{-# COLUMN 13 #-}[String];{-# COLUMN 5 #-}labels           = [label 3 , label "ann" , label 'c' , label [Red] ];
 
 
    quoted ::    String ->  Char ->String;{-# COLUMN 4 #-}quoted name          c                =("" Curly.<>{-# COLUMN 47 #-}name Curly.<>{-# COLUMN 51 #-}" " Curly.<>{-# COLUMN 55 #-}show name Curly.<>{-# COLUMN 65 #-}" " Curly.<>{-# COLUMN 69 #-}[c] Curly.<>{-# COLUMN 72 #-}" " Curly.<>{-# COLUMN 76 #-}show c);
@@ -52,7 +52,7 @@ instance Show Celsius where {
 
 
    choice :: Int ->String;{-# COLUMN 4 #-}choice n               =
- ("" Curly.<>{-# COLUMN 4 #-}curly'show ({-# COLUMN 6 #-}if (n > 0) then{-# COLUMN 17 #-}n else 0) Curly.<>{-# COLUMN 25 #-}" " Curly.<>{-# COLUMN 27 #-}curly'show ({-# COLUMN 29 #-}case  (n) of {{-# COLUMN 41 #-}0 -> Red; _ -> Green }) Curly.<>{-# COLUMN 63 #-}" " Curly.<>{-# COLUMN 65 #-}curly'show (let {{-# COLUMN 73 #-}m = n * 2 } in{-# COLUMN 84 #-}m + 1 ));
+ ("" Curly.<>{-# COLUMN 4 #-}curly'show ({-# COLUMN 6 #-}if (n > 0) then{-# COLUMN 17 #-}n else 0) Curly.<>{-# COLUMN 25 #-}" " Curly.<>{-# COLUMN 27 #-}curly'show ({-# COLUMN 29 #-}case  (n) of {{-# COLUMN 41 #-}0 -> Red; _ -> Green }) Curly.<>{-# COLUMN 63 #-}" " Curly.<>{-# COLUMN 65 #-}curly'show (let {{-# COLUMN 76 #-}m = n * 2 } in{-# COLUMN 87 #-}m + 1 ));
 
 
    card :: Order ->String;{-# COLUMN 4 #-}card o                 =("item:  " Curly.<>
@@ -88,7 +88,7 @@ instance Show Celsius where {
   _ -> "other"
 };
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   putStrLn "1";
   putStrLn(line "Ada"  36);
   putStrLn(sizes [3, 1, 2]);
@@ -110,7 +110,7 @@ instance Show Celsius where {
   putStrLn "9";
   putStrLn(card Order { item = "tea", count = 2 });
   putStrLn "10";
-      counter <- newIORef 0;
+      counter <-newIORef 0;
   counted counter;
   putStrLn "11";
   mapM_ putStrLn (rows ["ann", "bob", "cy"]);

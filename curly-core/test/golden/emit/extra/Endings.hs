@@ -63,12 +63,12 @@ instance (                           Show a,  Show b) =>{-# COLUMN 10 #-}Describ
 
    loops ::  [String] ->IO ();{-# COLUMN 4 #-}loops xs = (do { curly'for
                 xs (\{-# COLUMN 12 #-}x curly'next1 -> do {
-        _ <- note x; curly'next1 })
+        _ <-note x; curly'next1 })
  (Curly.pure{-# COLUMN 3 #-}()); case
           0 of {{-# COLUMN 6 #-}!n -> curly'while (\curly'next1 -> curly'var n (\ !n -> if
         (n < 2) then case curly'set n
        (n + 1) of {{-# COLUMN 4 #-}!n -> do {
-        _ <- note("turn " Curly.<>{-# COLUMN 25 #-}curly'show{-# COLUMN 27 #-}n); curly'next1 n } } else
+        _ <-note("turn " Curly.<>{-# COLUMN 24 #-}curly'show{-# COLUMN 26 #-}n); curly'next1 n } } else
 
   putStrLn "loops done")) n } }
 );
@@ -90,18 +90,18 @@ instance (                           Show a,  Show b) =>{-# COLUMN 10 #-}Describ
  (putStrLn "branches done") (\curly'k1 ->
 {-# LINE 73 "Endings.curly" #-}
   case  (n) of {
-    0 -> do {  _ <- note "zero"; curly'k1 };
+    0 -> do {  _ <-note "zero"; curly'k1 };
     _ -> do {{-# COLUMN 10 #-}putStrLn "not zero"; curly'k1 }
   })) (\curly'k1 ->
 {-# LINE 67 "Endings.curly" #-}
   if (c) then do {
     putStrLn "then";
-        _ <- note "and then"; curly'k1 }
+        _ <-note "and then"; curly'k1 }
     else do {
-        _ <- note "else"; curly'k1 })) (\curly'k1 ->
+        _ <-note "else"; curly'k1 })) (\curly'k1 ->
 {-# LINE 64 "Endings.curly" #-}
   if (c) then do {
-        _ <- note "yes"; curly'k1 } else curly'k1)
+        _ <-note "yes"; curly'k1 } else curly'k1)
 
 
 
@@ -129,16 +129,16 @@ instance (                           Show a,  Show b) =>{-# COLUMN 10 #-}Describ
 {-# LINE 81 "Endings.curly" #-}
   Curly.join ({-# COLUMN 3 #-}curly'try (Curly.fmap Curly.Right (do {
     if (c) then do {{-# COLUMN 14 #-}throwIO(ErrorCall "stop")  } else Curly.pure ();
-        _ <- note "tried"; Curly.pure (curly'k1) })
+        _ <-note "tried"; Curly.pure (curly'k1) })
     `curly'catch` (\curly'e2 -> case curly'e2 of {{-# COLUMN 12 #-}ErrorCall m | Curly.null [] -> Curly.Just (do {
-       (_::Int)<- note("caught " ++ m); Curly.pure (curly'k1) }); _ -> Curly.Nothing }))
+       (_::Int)<-note("caught " ++ m); Curly.pure (curly'k1) }); _ -> Curly.Nothing }))
     `Curly.finally` (do {
-        _ <- note "finally"; Curly.pure () })))
+        _ <-note "finally"; Curly.pure () })))
 
 
 );
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   print (lo, hi, first, second, third, size);
   print (count(none ++ "ab"), (nothing ::Maybe Int ), length (none ::[Int]) );
   putStrLn(describe(Pair lo  hi));

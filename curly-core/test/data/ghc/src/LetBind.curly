@@ -1,7 +1,7 @@
 export module LetBind
 
-fn main(): IO<()> {
-  let line = getLine()
+let main: IO<()> = do {
+  let line = getLine
   putStrLn(line)
   let n = length(line)
   print(n)

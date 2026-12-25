@@ -18,12 +18,12 @@ fn (^)(a: Int, b: Int): Int = a + b
 fn lookup(a: Int): Int = a
 fn same<a, b: Type>(x: a, _: b): a where a ~~ b = x
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(sortOn(O.Down, [C.ord('a'), 2]))
   print(runIdentity(Identity(1 ^ lookup(2))) & (x => x + 1))
   print(NE.head((1 : Int) NE.:| []) + on((+), negate, 1, 2))
   print(fromMaybe((1 : Int), Nothing))
-  let units <- for([1, (2 : Int)]) { n => print(n) }
+  let units = (for([1, (2 : Int)]) { n => print(n) })?
   print(length(units))
   print(same('a', 'b'))
 }

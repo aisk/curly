@@ -43,7 +43,7 @@ fn failing(n: Int): IO<Int> {
   pure(x)
 }
 
-fn inTry(): IO<()> {
+let inTry: IO<()> = do {
   try { putStrLn("in"); return } catch (e: IOException) { print(e) }
   putStrLn("never")
 }
@@ -80,7 +80,7 @@ fn local(n: Int): Bool {
   let (|+|) = (a, b) => a + b + n
   eq(1 |+| 2, 3) && eq("a", "a")
 }
-fn all2(): IO<()> {
+let all2: IO<()> = do {
   print((
     csin(zero),
     ccos(0),
@@ -111,10 +111,10 @@ let main: IO<()> = do {
   let pureBlock: Int = do { let a = 1; if (r < 0) { return 40 }; a }
   let (a, b): (Int, Int) = pure((1, 2))?
   let !z = pure(3)?
-  inTry()
+  inTry
   sequence_([do { print(a) }, do { print(b + z + pureBlock); return }])
   let late: Int = (do { pure(5) })?
-  all2()
+  all2
   if (late == 5) { return }
   putStrLn("unreached")
 }

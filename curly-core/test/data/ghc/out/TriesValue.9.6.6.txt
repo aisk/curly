@@ -9,7 +9,7 @@ src/TriesValue.curly:6:63: error: [GHC-83865]
       In the second argument of ‘curly'catch’, namely
         ‘(\ (_ :: IOException) -> Just (putStrLn "none"))’
   |
-6 |   let text <- try { readFile(path) } catch (_: IOException) { putStrLn("none") }
+6 |   let text = (try { readFile(path) } catch (_: IOException) { putStrLn("none") })?
   |                                                               ^^^^^^^^^^^^^^^
 
 src/TriesValue.curly:12:5: error: [GHC-83865]

@@ -64,5 +64,5 @@ type S = Int;
 
            h ::{-# COLUMN 15 #-}S;{-# COLUMN 12 #-}h    = 1;{-# NOINLINE h #-};
 
-   main :: IO ();{-# COLUMN 4 #-}main           = print(f(meth (1 ::Int))  True  + h)
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = print(f(meth (1 ::Int))  True  + h)
 }

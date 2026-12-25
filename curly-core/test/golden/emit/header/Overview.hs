@@ -36,14 +36,14 @@ import qualified Data.Char as Char;
     _ -> "other"
   }; tick :: forall m. MonadState Int m => m ();
 
-          tick                                      = modify' (\n -> n + 1); report :: [Shape] -> IO ();
+           tick                                 = modify' (\n -> n + 1); report :: [Shape] -> IO ();
 
           report shapes = do {
  let {total = shapes & map area  & sum };
   when(total /= 0) (do {
     putStrLn("total: " ++ show total)
   });
-      name <- pure "x";
+      name <-pure "x";
   putStrLn("bye, " ++ name)
 };
 
@@ -115,11 +115,11 @@ infixl 6 <+>; cond :: Maybe Int -> Int -> String;
    cond m              k               = case () of { _ |
           Just x <- m, x > k -> "big" ++ show x; _ -> if (k == 0) then "zero" else "no" }; main :: IO ();
 
-   main = do {
+    main         = do {
   report [Circle 1 , Rect { width = 2, height = 3 }];
   print(largest [Circle 1 , Circle 2 ]);
   putStrLn(bucket(Map.fromList [("a", 11)])  "a");
-  evalStateT (do { tick;tick   } ::StateT Int  IO  () )  0;
+  evalStateT (do { tick; tick } ::StateT Int  IO  () )  0;
   putStrLn(both [(1 ::Int)]  'c');
   print(eval(If(BoolE True) (IntE 3) (IntE 4)));
   print(Age 1  + Age 2);

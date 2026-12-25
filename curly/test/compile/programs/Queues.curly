@@ -14,7 +14,7 @@ fn describe<a>(q: Queue<a>): String where Show<a> = match (Q.lookup(0, q)) {
   Nothing -> "empty"
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn(describe((Q.empty : Queue<Int>)))
   putStrLn(describe(Q.filter((x: Int) => x > 1, Q.empty)))
   print((one, two))

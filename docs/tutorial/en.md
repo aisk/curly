@@ -53,7 +53,7 @@ be called by its name.
 Save this as `hello.curly`:
 
 ```curly
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn("hello, world")
 }
 ```
@@ -62,16 +62,17 @@ fn main(): IO<()> {
 hello, world
 ```
 
-A program starts at the function `main`. Its type, `IO<()>`, says that it is
-an action that does input and output and has no interesting result; chapter 6
-explains what that means. `putStrLn` prints a line.
+A program starts at `main`. Its type, `IO<()>`, says that it is an action
+that does input and output and has no interesting result, and `do { ... }`
+holds the steps of the action; chapter 6 explains what that means. `putStrLn`
+prints a line.
 
 `curly check hello.curly` reads the file and reports what is wrong with it,
 without writing anything. For a file that is right it prints nothing. Now
 leave out the parentheses of the call, as Haskell would write it:
 
 ```curly-error
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn "hello, world"
 }
 ```
@@ -98,7 +99,7 @@ put one line in front of it:
 
 ```text
 {-# OPTIONS_GHC -F -pgmF curly #-}
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn("hello, world")
 }
 ```
@@ -147,7 +148,7 @@ file that either method runs.
 let width = 4
 let height: Int = 3
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let area = width * height
   let ratio: Double = 4 / 3
   print((area, width > height, 'x'))
@@ -208,7 +209,7 @@ which one is meant. `print` prints any value that has a text form.
 ### Strings
 
 ```curly
-fn main(): IO<()> {
+let main: IO<()> = do {
   let name = "Ada"
   let age: Int = 36
   putStrLn("name: " ++ name)
@@ -260,7 +261,7 @@ fn hypotenuse(a: Double, b: Double): Double {
 fn describe(name: String, n: Int): String =
   if (n < 0) "${name} is negative" else "${name} squared is #{square(n)}"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn(describe("seven", 7))
   print(hypotenuse(3, 4))
 }
@@ -295,7 +296,7 @@ function without a name is written with `=>`.
 ```curly
 fn twice(f: Int -> Int, x: Int): Int = f(f(x))
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let addTen = x => x + 10
   print(twice(addTen, 1))
   print(map(f => f(5), [addTen, negate, x => x * 2]))
@@ -332,7 +333,7 @@ Giving fewer is not an error: it yields a function that waits for the rest.
 ```curly
 fn add(x: Int, y: Int): Int = x + y
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let increment = add(1)
   print(increment(41))
   print(map(add(100), [1, 2, 3]))
@@ -377,7 +378,7 @@ import Data.List { sortOn }
 
 fn shout(s: String): String = map(toUpper, s) ++ "!"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let scores = [("ann", 82), ("bob", 55), ("cy", 91), ("di", 67)]
   let best = scores
     |> filter(((_, s)) => s > 60)
@@ -414,7 +415,7 @@ fn largest<a>(x: a, y: a, z: a): a where Ord<a> = max(x, max(y, z))
 
 fn label<a>(name: String, x: a): String where Show<a> = "${name} = #{x}"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(swap((1, "one")))
   print(largest(3, 9, 4))
   putStrLn(largest("pear", "apple", "quince"))
@@ -462,7 +463,7 @@ fn area(shape: Shape): Double = match (shape) {
   Dot -> 0
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let shapes = [Circle(1), Rect(2, 3), Dot]
   print(shapes)
   print(map(area, shapes))
@@ -504,7 +505,7 @@ fn area(shape: Shape): Double = match (shape) {
   Rect(w, h) -> w * h
 }
 
-fn main(): IO<()> = print(area(Dot))
+let main: IO<()> = print(area(Dot))
 ```
 
 ```curly-diag
@@ -546,7 +547,7 @@ fn classify(point: (Int, Int)): String = match (point) {
   _ -> "somewhere"
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn(unwords(map(describe, [0, 2, -5, 10, 11])))
   print(total([1, 2, 3, 4]))
   putStrLn(classify((3, 0)) ++ "; " ++ classify((4, 4)))
@@ -597,7 +598,7 @@ fn sign(m: Maybe<Int>): String = if (let Just(n) = m, n > 0) "positive" else "ot
 fn half(n: Int): Either<String, Int> =
   if (even(n)) Right(div(n, 2)) else Left("#{n} is odd")
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let ages = [("ann", 31), ("bob", 27)]
   print((safeDiv(7, 2), safeDiv(7, 0)))
   print((lookup("bob", ages), lookup("cy", ages)))
@@ -654,7 +655,7 @@ fn toList<a>(tree: Tree<a>): [a] = match (tree) {
 
 fn winners(scores: Scores): [UserId] = [user | let (user, points) <- scores, points >= 50]
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(toList(foldr(insert, Leaf, [5, 2, 8, 2, 1])))
   print(insert("b", insert("a", Leaf)))
   print(winners([(UserId(1), 40), (UserId(2), 70)]))
@@ -696,7 +697,7 @@ fn isAdult(p: Person): Bool = match (p) {
   _ -> False
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let address = Address { street = "1 Main St", town = "Bern" }
   let ann = Person { name = "Ann", age = 17, address }
   putStrLn(greeting(ann))
@@ -751,7 +752,7 @@ fn label(c: City, k: Country): String = "${c.name} (${k.name})"
 
 fn rename(c: City, new: String): City = City { name = new, zip = c.zip }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let bern = City { name = "Bern", zip = 3000 }
   putStrLn(label(bern, Country { name = "Switzerland", code = "CH" }))
   print(rename(bern, "Berne"))
@@ -793,12 +794,11 @@ interest. Computing `putStrLn("hi")` prints nothing. It is a value of type
 `IO<()>`, and it prints when it is run.
 
 An action runs in one way only: as a step of a block that is itself run.
-A step is a statement, the right side of a `let ... <-`, or an action with a
-`?` behind it inside a statement; the last two are the subject of the next
-sections. The program runs `main`, `main` runs its statements, and so on.
+A step is a statement, or an action with a `?` behind it inside a statement;
+the `?` is the subject of the next sections. The program runs `main`, `main` runs its statements, and so on.
 
 ```curly
-fn main(): IO<()> {
+let main: IO<()> = do {
   let hello = putStrLn("hello")
   putStrLn("start")
   hello
@@ -830,19 +830,19 @@ The compiler enforces it: an action can only be run from another action.
 
 ### The result of an action
 
-In a block, `let x <- action` runs the action and names what it yields.
+In a block, `let x = action?` runs the action and names what it yields.
 
 ```curly
 fn countLines(path: String): IO<Int> {
-  let text <- readFile(path)
+  let text = readFile(path)?
   let n = length(lines(text))
   pure(n)
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   writeFile("notes.txt", "milk\neggs\n")
   appendFile("notes.txt", "tea\n")
-  let n <- countLines("notes.txt")
+  let n = countLines("notes.txt")?
   putStrLn("#{n} lines")
 }
 ```
@@ -851,9 +851,9 @@ fn main(): IO<()> {
 3 lines
 ```
 
-There are two kinds of `let` in a block, and the difference matters.
-`let n = length(lines(text))` names a value; nothing happens.
-`let text <- readFile(path)` runs an action and names its result:
+The `?` makes a difference that matters. `let n = length(lines(text))` names
+a value; nothing happens. `let text = readFile(path)?` runs an action and
+names its result:
 `readFile(path)` is an `IO<String>`, and `text` is a `String`.
 
 The last statement of a block is its result. The block of `countLines` has to
@@ -861,13 +861,13 @@ be an `IO<Int>`, and `n` is only an `Int`; `pure(n)` is the action that does
 nothing and yields `n`. In `main` the last statement is a `putStrLn`, which
 is an `IO<()>` already.
 
-> *In Haskell:* a block is a `do` block, `let x <- e` is `x <- e`, and
+> *In Haskell:* a block is a `do` block, `let x = e?` is `x <- e`, and
 > `pure(n)` is what Haskell programs often write as `return n`. curly's
 > `return` is something else: see chapter 7.
 
 ### A result inside an expression
 
-`let x <- action` gives the result a name. Often that name is used once, in
+`let x = action?` gives the result a name. Often that name is used once, in
 the next line, and says nothing. An action with a `?` directly behind it
 stands for its result, anywhere inside a statement:
 
@@ -877,7 +877,7 @@ fn measure(what: String, value: Int): IO<Int> {
   pure(value)
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   writeFile("notes.txt", "milk\neggs\ntea\n")
   let n = length(lines(readFile("notes.txt")?))
   putStrLn("#{n} lines")
@@ -902,12 +902,12 @@ text of the file, a `String`. The line with it is short for these two, with a
 name that nobody sees:
 
 ```text
-let text <- readFile("notes.txt")
+let text = readFile("notes.txt")?
 let n = length(lines(text))
 ```
 
-That is all a `?` does: its action becomes a `let ... <-` in front of the
-statement it is in. So every action that has a `?` runs before its statement
+That is all a `?` does: its action becomes a `let` of its own in front of
+the statement it is in. So every action that has a `?` runs before its statement
 does anything else. Those of one statement run from left to right, and one
 that is inside the arguments of another runs first, as the output shows. It
 is the order in which the languages you know compute the arguments of a
@@ -916,11 +916,6 @@ call.
 The `?` touches the action, without a space: `readFile(path)?`. A statement
 that is nothing but an action runs as it is and takes no `?`.
 
-The two notations divide the work between them. `let x <- action` names the
-whole result of an action, and `?` uses a result inside a larger expression.
-`let x = action()?` is accepted and means `let x <- action()`; curly remarks
-that the arrow says it better.
-
 Since the action of a `?` runs before the statement, a `?` is an error in a
 place where the action is meant to run only in some cases. The right side of
 `&&` is such a place:
@@ -928,7 +923,7 @@ place where the action is meant to run only in some cases. The right side of
 ```curly-error
 fn exists(path: String): IO<Bool> = pure(path == "notes.txt")
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let path = ""
   if (not(null(path)) && exists(path)?) { putStrLn("found") }
 }
@@ -936,7 +931,7 @@ fn main(): IO<()> {
 
 ```diagnostic
 exists.curly:5:38: error: [syntax/bind-mark-short-circuit]
-    `?` after `&&`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x <- e`
+    `?` after `&&`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x = e?`
   |
 5 |   if (not(null(path)) && exists(path)?) { putStrLn("found") }
   |                                      ^
@@ -956,45 +951,53 @@ reports the `?` itself and says what to do: give the function the type of an
 action, `IO<Int>`, or let the caller run the action and pass the result. For
 other result types GHC reports the type, and `curly diag` names the `?`.
 
-> *In Haskell:* `f(g()?)` as a statement is `do { x <- g; f x }`, with a name
+> *In Haskell:* `f(g?)` as a statement is `do { x <- g; f x }`, with a name
 > the translator makes up.
 
-### What `f()` means
+### Actions are not functions
 
-A function without parameters is declared and used with empty parentheses, as
-`main` is. The parentheses do nothing: `f()` is `f`. In particular they do
-not run anything. `getLine`, the action that reads a line from the standard
-input, is written `getLine()` only by the convention that actions carry
-parentheses, and it runs when it is a statement, the right side of a `let
-... <-`, or has a `?` behind it.
+`fn` defines a function, and a function has parameters. `main` and `getLine`,
+the action that reads a line from the standard input, take none. They are
+values, so they are defined with `let` and used without parentheses. The
+`do { ... }` behind the `=` is a block that is a value: an action made of
+several steps. `getLine()` and `fn main() { ... }`, which other languages
+have, are errors that say what to write instead.
 
-From other languages one expects `let name = askName()` to call the function
-and keep the answer. It gives the action a second name instead. curly knows
-that this is a likely slip and warns:
+A name alone does not run anything. In other languages one expects `let name
+= askName()` to call a function and keep the answer. Its nearest relative in
+curly gives the action a second name, and GHC rejects the program where a
+string is needed and an action is found:
 
 ```curly-error
-fn askName(): IO<String> {
+let askName: IO<String> = do {
   putStrLn("What is your name?")
-  getLine()
+  getLine
 }
 
-fn main(): IO<()> {
-  let name = askName()
+let main: IO<()> = do {
+  let name = askName
   putStrLn("hello, ${name}")
 }
 ```
 
-```diagnostic
-ask.curly:7:14: warning: [lint/let-call-unit]
-    if `askName` is an action and you want its result, write `let name = askName()?`; without the `?` the `let` only gives the action itself another name
+```curly-diag
+ask.curly:8:22: error: [GHC-83865]
+    • Couldn't match type: IO<String>
+                     with: [Char]
+      Expected: String
+        Actual: IO<String>
+    • In the second argument of ‘(<>)’, namely ‘name’
+      In the first argument of ‘putStrLn’, namely ‘("hello, " <> name)’
+      In the expression: putStrLn ("hello, " <> name)
+    curly: `name` is bound with `let name = askName`, which names the action without running it. To run it and bind its result write `let name = askName?`.
   |
-7 |   let name = askName()
-  |              ^^^^^^^^^
+8 |   putStrLn("hello, ${name}")
+  |                      ^^^^
 ```
 
-It is a warning because naming an action is sometimes intended. This program
-is wrong all the same, and GHC rejects it at `${name}`, where a string is
-needed and an action is found.
+With `let name = askName?` the program asks and greets. Naming an action
+without running it is allowed because it is useful, as `hello` at the
+beginning of this chapter showed.
 
 ### Trailing blocks
 
@@ -1016,7 +1019,7 @@ fn report(verbose: Bool, items: [(String, Int)]): IO<()> {
   unless(verbose) { putStrLn("done") }
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   report(True, [("nuts", 4), ("bolts", 0)])
   report(False, [])
   mapM_(print, [1, 2])
@@ -1059,7 +1062,7 @@ fn priceWithTax(net: Double, rate: Double): Double {
   roundTo(net + tax)
 }
 
-fn main(): IO<()> = print(priceWithTax(19.99, 7.7))
+let main: IO<()> = print(priceWithTax(19.99, 7.7))
 ```
 
 ```output
@@ -1086,7 +1089,7 @@ its value.
 ```curly
 fn pick(useIt: Bool, value: Int): Int = if (useIt) value else 0
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let huge = sum([1 .. 10 ^ 12])
   let broken = div(1, 0)
   print((pick(False, huge), pick(False, broken)))
@@ -1136,12 +1139,12 @@ fn describe(m: Maybe<Int>): String = match (m) {
 
 fn firstLine(path: String, verbose: Bool): IO<String> {
   if (verbose) { putStrLn("reading ${path}") } else { putStrLn("...") }
-  let text <- readFile(path)
+  let text = readFile(path)?
   if (null(text)) { return pure("(empty)") }
   pure(takeWhile(c => c != '\n', text))
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(map(a => fee(a, True), [3, 12, 40]))
   putStrLn(describe(Just(-1)) ++ ", " ++ describe(Just(7)))
   writeFile("empty.txt", "")
@@ -1176,7 +1179,7 @@ never what was meant, so curly refuses it:
 import Control.Monad { when }
 
 fn firstLine(path: String): IO<String> {
-  let text <- readFile(path)
+  let text = readFile(path)?
   when(null(text)) { return pure("(empty)") }
   pure(takeWhile(c => c != '\n', text))
 }
@@ -1205,7 +1208,7 @@ fn parseEntry(line: String): Either<String, (String, Int)> {
   Right((key, n))
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(map(parseEntry, ["apples 3", "apples", "apples three", "apples -3"]))
 }
 ```
@@ -1240,7 +1243,7 @@ fn printTable(entries: [(String, Maybe<Int>)]): IO<()> {
   putStrLn("end")
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(firstLong(4, ["a", "bb", "ccccc", "dddddd"]))
   printTable([("a", Just(1)), ("b", Nothing), ("c", Just(0)), ("skip", Just(5)), ("d", Just(2)),
     ("stop", Just(1)), ("e", Just(9))])
@@ -1317,7 +1320,7 @@ fn countdown(from: Int): IO<()> {
   putStrLn("lift-off")
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print((collatz(27), stats([3, -1, 10, 4])))
   countdown(2)
 }
@@ -1405,7 +1408,7 @@ the condition of a `while` runs before every turn:
 ```curly
 fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   writeFile("log.txt", "")
   var turns = 0
   while (size("log.txt")? < 3) {
@@ -1466,18 +1469,18 @@ fn collatz(start: Int): [Int] {
 }
 
 fn greetAll(names: [String]): IO<[Int]> {
-  let sizes <- for (let name <- names) {
+  let sizes = (for (let name <- names) {
     putStrLn("hello, ${name}")
     yield length(name)
-  }
+  })?
   pure(sizes)
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(spread([3, -1, 4, 6]))
   print(digitsOf("a1b22#9"))
   print(collatz(6))
-  let sizes <- greetAll(["ann", "bo"])
+  let sizes = greetAll(["ann", "bo"])?
   print(sizes)
   print(sum(for (let n <- sizes) { if (odd(n)) { yield n * n } }))
 }
@@ -1495,7 +1498,7 @@ hello, bo
 
 Where a loop stands decides whether it gives a list. A `for` or a `while` gives its list where a
 value is expected: as the whole body of a function behind `=`, like `spread`;
-on the right side of `let`, `let ... <-` or `var`; and inside an expression,
+on the right side of `let` or `var`; and inside an expression,
 like the argument of `sum` in the last line of `main`. A loop that is a
 statement, as in the sections before, gives none.
 
@@ -1510,9 +1513,10 @@ list is dropped with everything else.
 `spread`, `digitsOf` and `collatz` are pure functions, and their loops are
 written with `=`. The body of the loop in `greetAll` runs an action in every
 turn. Such a loop is an action that gives the list, and its result is taken
-with `<-`. curly reads this from the body: an expression statement, a `let
-... <-` or a `?` makes the loop an action. Using `=` where `<-` is needed, or
-the other way round, is an error:
+with a `?` like that of every action, behind parentheses around the loop.
+curly reads this from the body: an expression statement or a `?` makes the
+loop an action. Leaving out the `?` where it is needed is an error, and so is
+writing one where the loop runs no action:
 
 ```curly-error
 fn sizes(names: [String]): IO<[Int]> {
@@ -1526,7 +1530,7 @@ fn sizes(names: [String]): IO<[Int]> {
 
 ```diagnostic
 sizes.curly:2:13: error: [syntax/action-in-let]
-    this loop runs actions, so its list comes out of an action: use `<-`
+    this loop runs actions, so its list comes out of an action: write `let ys = (for (…) { … })?`
   |
 2 |   let out = for (let name <- names) {
   |             ^^^
@@ -1588,7 +1592,7 @@ fn run(commands: [Command]): Int {
   acc
 }
 
-fn main(): IO<()> = print(run([Add(2), Comment("again"), Add(2), Reset, Add(5), Add(1)]))
+let main: IO<()> = print(run([Add(2), Comment("again"), Add(2), Reset, Add(5), Add(1)]))
 ```
 
 ```output
@@ -1621,7 +1625,7 @@ are not.
 ```curly
 import Data.List { foldl', intercalate, nub, partition, sort, sortOn }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let xs = [5, 3, 8, 1, 9, 3]
   print((length(xs), sum(xs), maximum(xs), elem(8, xs), any(x => x > 8, xs)))
   print((sort(xs), nub(xs), take(2, xs), drop(4, xs), xs !! 2))
@@ -1679,7 +1683,7 @@ fn wordCounts(text: String): Map<String, Int> {
   counts
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let stock = Map.fromList([("nuts", 40), ("bolts", 12)])
   let more = Map.insert("gears", 3, stock)
   print((Map.lookup("nuts", more), Map.lookup("cogs", more), Map.findWithDefault(0, "cogs", more)))
@@ -1745,7 +1749,7 @@ fn initials(name: Text): Text = T.words(name) |> map(T.take(1)) |> T.concat |> T
 
 fn describe(name: Text, age: Int): Text = "${name} (#{age})"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let name: Text = "grace brewster hopper"
   TIO.putStrLn(initials(name))
   TIO.putStrLn(describe(T.toTitle(name), 85))
@@ -1814,7 +1818,7 @@ data Suit deriving Show, Eq, Ord, Enum, Bounded { Clubs, Diamonds, Hearts, Spade
 
 data Card deriving Show, Eq, Ord { rank: Int, suit: Suit }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print([minBound<Suit> .. maxBound])
   print((Hearts > Clubs, succ(Clubs), compare(3, 5)))
   let hand = [Card { rank = 10, suit = Hearts }, Card { rank = 3, suit = Spades },
@@ -1858,7 +1862,7 @@ instance Shape<Square> {
 fn larger<a, b>(x: a, y: b): String where Shape<a>, Shape<b> =
   if (area(x) >= area(y)) name(x) else name(y)
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn(describe(Circle { radius = 1 }))
   putStrLn(describe(Square { side = 2 }))
   putStrLn(larger(Circle { radius = 1 }, Square { side = 2 }))
@@ -1903,7 +1907,7 @@ fn pad(n: Int): String = if (n < 10) "0#{n}" else show(n)
 
 newtype Metres(Double) deriving Show, Eq, Ord deriving newtype Num
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let prices = [Money { cents = 250 }, Money { cents = 1999 }, Money { cents = 5 }]
   print(prices)
   print(mconcat(prices))
@@ -1931,7 +1935,7 @@ containers whose contents can be transformed with `fmap`, which works on a
 list, a `Maybe` and a map alike. `Foldable` is the class of containers that
 can be walked through: `sum`, `length`, `elem` and the `for` statement work
 for all of them. The third of the family is `Monad`, the class of the types
-that a block with `let x <- e` and `?` works for. `IO` is one, and the next
+that a block with `?` works for. `IO` is one, and the next
 chapter uses two more.
 
 ## 10. Errors
@@ -1943,7 +1947,7 @@ there is; exceptions, for failures of the outside world.
 ### `Maybe` and `Either` in sequence
 
 A block is not only for `IO`. In a function that returns an `Either`, `let x
-<- e` takes the value out of a `Right`, and if `e` is a `Left`, the whole
+= e?` takes the value out of a `Right`, and if `e` is a `Left`, the whole
 block is that `Left`. With `Maybe` it is the same: the first `Nothing` is the
 result.
 
@@ -1965,10 +1969,10 @@ fn number<a>(name: String, text: String): Either<String, a> where Read<a> =
   }
 
 fn order(fields: [(String, String)]): Either<String, Order> {
-  let item <- field("item", fields)
-  let quantity <- number("quantity", field("quantity", fields)?)
+  let item = field("item", fields)?
+  let quantity = number("quantity", field("quantity", fields)?)?
   if (quantity <= 0) { return Left("nothing ordered") }
-  let price <- number("price", field("price", fields)?)
+  let price = number("price", field("price", fields)?)?
   pure(Order { item, quantity, price })
 }
 
@@ -1982,11 +1986,11 @@ fn quantities(orders: [[(String, String)]]): Either<String, Int> {
 
 fn ratio(xs: [Int]): Maybe<Int> {
   let [a, b, ..._] = xs else { return Nothing }
-  let q <- if (b == 0) Nothing else Just(div(a, b))
+  let q = (if (b == 0) Nothing else Just(div(a, b)))?
   pure(q + 1)
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(order([("item", "tea"), ("quantity", "2"), ("price", "3.5")]))
   print(order([("item", "tea"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "two"), ("price", "3.5")]))
@@ -2008,8 +2012,8 @@ Left "missing field: quantity"
 ```
 
 `order` reads like code with exceptions, yet it is a pure function whose type
-says exactly how it can fail. Each `let ... <-` and each `?` is a point where
-it may stop with a `Left`: `field("quantity", fields)?` is the text of the
+says exactly how it can fail. Each `?` is a point where it
+may stop with a `Left`: `field("quantity", fields)?` is the text of the
 field if there is one, and otherwise the function ends there, before `number`
 is called. In `quantities` that ends the loop as well, in its second turn.
 
@@ -2022,7 +2026,7 @@ errors: curly does not have Rust's `?`. In an `IO` block a `?` behind a
 ```curly-error
 import Text.Read { readMaybe }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let text = "12"
   let n: Int = readMaybe(text)? + 1
   print(n)
@@ -2083,28 +2087,28 @@ fn withdraw(balance: Int, amount: Int): IO<Int> {
   }
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   try {
     putStr(readFile("no-such-file.txt")?)
   } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
   }
-  let left <- try { withdraw(100, 300) } catch (InsufficientFunds(missing)) {
+  let left = (try { withdraw(100, 300) } catch (InsufficientFunds(missing)) {
     putStrLn("refused: #{missing} missing")
     pure(0)
-  }
+  })?
   print(left)
-  let q <- try { pure(div(1, 0)) } catch (e: ArithException) {
+  let q = (try { pure(div(1, 0)) } catch (e: ArithException) {
     putStrLn("arithmetic: #{e}")
     pure(0)
-  }
+  })?
   print((q : Int))
-  let xs <- try { pure([1, 2, error("boom")]) } catch (ErrorCall(message)) {
+  let xs = (try { pure([1, 2, error("boom")]) } catch (ErrorCall(message)) {
     putStrLn("never printed: ${message}")
     pure([])
-  }
+  })?
   putStrLn("a list of #{length(xs)} elements")
-  let total <- try(evaluate(sum(xs)))
+  let total = try(evaluate(sum(xs)))?
   match (total) {
     Left(ErrorCall(message)) -> putStrLn("no sum: ${message}")
     Right(n) -> print((n : Int))
@@ -2167,7 +2171,7 @@ line `catch` is the name of a function, as it is everywhere else:
 ```curly-error
 import Control.Exception { IOException }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   try {
     putStr(readFile("no-such-file.txt")?)
   }
@@ -2191,10 +2195,10 @@ outside:
 ```curly-error
 import Control.Exception { IOException }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   var count = 0
   try {
-    let text <- readFile("no-such-file.txt")
+    let text = readFile("no-such-file.txt")?
     count = length(lines(text))
   } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
@@ -2205,7 +2209,7 @@ fn main(): IO<()> {
 
 ```diagnostic
 count.curly:7:5: error: [syntax/outer-variable]
-    `count` cannot be assigned to here: it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v <- try { … } catch …` and then `count = v`, or declare the variable inside the block; a `catch` clause can assign to it
+    `count` cannot be assigned to here: it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v = (try { … } catch …)?` and then `count = v`, or declare the variable inside the block; a `catch` clause can assign to it
   |
 7 |     count = length(lines(text))
   |     ^^^^^
@@ -2220,12 +2224,12 @@ let the `try` give the value:
 ```curly
 import Control.Exception { IOException }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   var count = 0
-  let found <- try { pure(length(lines(readFile("no-such-file.txt")?))) } catch (e: IOException) {
+  let found = (try { pure(length(lines(readFile("no-such-file.txt")?))) } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
     pure(0)
-  }
+  })?
   count = count + found
   print(count)
 }
@@ -2332,8 +2336,8 @@ fn transfer(
 ): Either<String, Account.Bank> {
   let Just(source) = Map.lookup(from, bank) else { return Left("no account: ${from}") }
   let Just(target) = Map.lookup(to, bank) else { return Left("no account: ${to}") }
-  let source' <- explain(from, withdraw(amount, source))
-  let target' <- explain(to, deposit(amount, target))
+  let source' = explain(from, withdraw(amount, source))?
+  let target' = explain(to, deposit(amount, target))?
   pure(Map.insert(from, source', Map.insert(to, target', bank)))
 }
 
@@ -2344,7 +2348,7 @@ fn explain(who: String, result: Either<Problem, Account>): Either<String, Accoun
     Left(NotPositive) -> Left("the amount must be positive")
   }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let Right(ann) = deposit(500, open("ann")) else { return putStrLn("no deposit") }
   let bank = Map.fromList([("ann", ann), ("bob", open("bob"))])
   let attempts = [transfer(200, "ann", "bob", bank), transfer(900, "ann", "bob", bank),
@@ -2467,17 +2471,17 @@ says so.
 import Data.IORef { IORef, modifyIORef', newIORef, readIORef, writeIORef }
 
 fn nextId(counter: IORef<Int>): IO<Int> {
-  let n <- readIORef(counter)
+  let n = readIORef(counter)?
   writeIORef(counter, n + 1)
   pure(n)
 }
 
-fn main(): IO<()> {
-  let counter <- newIORef(100)
-  let a <- nextId(counter)
-  let b <- nextId(counter)
+let main: IO<()> = do {
+  let counter = newIORef(100)?
+  let a = nextId(counter)?
+  let b = nextId(counter)?
   print((a, b))
-  let journal <- newIORef([])
+  let journal = newIORef([])?
   mapM_(word => modifyIORef'(journal, seen => [word, ...seen]), words("to be or not"))
   print(reverse(readIORef(journal)?))
 }
@@ -2515,17 +2519,17 @@ import Control.Concurrent.STM { STM, TVar, atomically, newTVarIO, readTVar, read
 import Control.Monad { forM_, replicateM_ }
 
 fn transfer(amount: Int, from: TVar<Int>, to: TVar<Int>): STM<Bool> {
-  let available <- readTVar(from)
+  let available = readTVar(from)?
   if (available < amount) { return pure(False) }
   writeTVar(from, available - amount)
   writeTVar(to, readTVar(to)? + amount)
   pure(True)
 }
 
-fn main(): IO<()> {
-  let a <- newTVarIO(1000)
-  let b <- newTVarIO(0)
-  let done <- newEmptyMVar()
+let main: IO<()> = do {
+  let a = newTVarIO(1000)?
+  let b = newTVarIO(0)?
+  let done = newEmptyMVar?
   forM_([1 .. 4]) { (worker: Int) =>
     forkIO {
       replicateM_(100, atomically(transfer(2, a, b)))
@@ -2533,8 +2537,8 @@ fn main(): IO<()> {
     }
   }
   replicateM_(4, takeMVar(done))
-  let left <- readTVarIO(a)
-  let moved <- readTVarIO(b)
+  let left = readTVarIO(a)?
+  let moved = readTVarIO(b)?
   print((left, moved, left + moved))
   print(atomically(transfer(5000, a, b))?)
 }
@@ -2583,7 +2587,7 @@ curly: gen is not up to date; run `curly build`
 ```text
 fn   area(w:Double,h:Double):Double=w*h
 
-fn main():IO<()>{
+let main:IO<()> =do{
   let sizes=[(1,2),(3,4)]
   print(map(((w,h))=>area(w,h),sizes))
 }
@@ -2594,7 +2598,7 @@ fn main():IO<()>{
 ```curly
 fn area(w: Double, h: Double): Double = w * h
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let sizes = [(1, 2), (3, 4)]
   print(map(((w, h)) => area(w, h), sizes))
 }
@@ -2631,7 +2635,7 @@ are worded for Haskell programmers. This chapter shows how to read them.
 A misspelt name is the simplest case:
 
 ```curly-error
-fn main(): IO<()> {
+let main: IO<()> = do {
   let total = sum([1, 2, 3])
   print(totl)
 }
@@ -2655,7 +2659,7 @@ Most messages are about types that do not fit:
 ```curly-error
 fn average(total: Double, count: Int): Double = total / count
 
-fn main(): IO<()> = print(average(10, 4))
+let main: IO<()> = print(average(10, 4))
 ```
 
 ```diagnostic
@@ -2680,7 +2684,7 @@ The remaining messages of this chapter are shown as `curly diag` prints
 them. A number in the `${}` of a string:
 
 ```curly-error
-fn main(): IO<()> {
+let main: IO<()> = do {
   let n: Int = 3
   putStrLn("n is ${n}")
 }
@@ -2707,7 +2711,7 @@ to: `[Char]` is `String`, and `<>` is what joins the parts of a string with
 The other way round, a string in `#{}`:
 
 ```curly-error
-fn main(): IO<()> {
+let main: IO<()> = do {
   let name = "Ada"
   putStrLn("hello #{name}")
 }
@@ -2730,12 +2734,12 @@ A plain value where an action is needed, after `return`:
 
 ```curly-error
 fn count(path: String): IO<Int> {
-  let text <- readFile(path)
+  let text = readFile(path)?
   if (null(text)) { return 0 }
   pure(length(lines(text)))
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(count("notes.txt")?)
 }
 ```
@@ -2767,18 +2771,18 @@ A call with too few arguments is reported where its result is used:
 ```curly-error
 fn add(x: Int, y: Int): Int = x + y
 
-fn main(): IO<()> = print(add(1))
+let main: IO<()> = print(add(1))
 ```
 
 ```curly-diag
-add.curly:3:21: error: [GHC-39999]
+add.curly:3:20: error: [GHC-39999]
     • No instance for ‘Show<Int -> Int>’ arising from a use of ‘print’
         (maybe you haven't applied a function to enough arguments?)
     • In the expression: print (add 1)
       In an equation for ‘main’: main = print (add 1)
   |
-3 | fn main(): IO<()> = print(add(1))
-  |                     ^^^^^
+3 | let main: IO<()> = print(add(1))
+  |                    ^^^^^
 ```
 
 Nothing is wrong with `print`. Its argument is a function, `add` waiting for
@@ -2792,17 +2796,17 @@ A type of your own that lacks an instance gives the same kind of message:
 ```curly-error
 data Shape { Circle(Double), Dot }
 
-fn main(): IO<()> = print([Circle(1), Dot])
+let main: IO<()> = print([Circle(1), Dot])
 ```
 
 ```curly-diag
-shape.curly:3:21: error: [GHC-39999]
+shape.curly:3:20: error: [GHC-39999]
     • No instance for ‘Show<Shape>’ arising from a use of ‘print’
     • In the expression: print [Circle 1, Dot]
       In an equation for ‘main’: main = print [Circle 1, Dot]
   |
-3 | fn main(): IO<()> = print([Circle(1), Dot])
-  |                     ^^^^^
+3 | let main: IO<()> = print([Circle(1), Dot])
+  |                    ^^^^^
 ```
 
 The cure is `deriving Show` in the declaration of `Shape`.
@@ -2862,10 +2866,10 @@ fn parseNumber(what: String, word: String): Either<String, Int> {
 
 fn parseRequest(line: String): Either<String, Request> {
   let [m, path, code, time] = words(line) else { return Left("four fields expected") }
-  let method <- parseMethod(m)
+  let method = parseMethod(m)?
   if (not(isPrefixOf("/", path))) { return Left("not a path: ${path}") }
-  let status <- parseNumber("the status", code)
-  let millis <- parseNumber("the time", time)
+  let status = parseNumber("the status", code)?
+  let millis = parseNumber("the time", time)?
   pure(Request { method, path, status, millis })
 }
 
@@ -2928,11 +2932,11 @@ let sample = """
   GET /index 404
   """
 
-fn main(): IO<()> {
-  let text <- try { readFile("access.log") } catch (_: IOException) {
+let main: IO<()> = do {
+  let text = (try { readFile("access.log") } catch (_: IOException) {
     putStrLn("no access.log here, using the built-in sample")
     pure(sample)
-  }
+  })?
   let (requests, problems) = parseLog(text)
   mapM_(putStrLn, report(requests))
   if (null(problems)) { return putStrLn("every line was understood") }
@@ -2957,8 +2961,8 @@ path           hits   failed     mean  slowest
 Some things to notice when reading it:
 
 - The parsing functions are pure and return `Either`. `parseRequest` mixes
-  the three ways to leave early: a `let ... else` for a pattern, a `let ...
-  <-` for a function that can fail itself, and an `if` with `return`.
+  the three ways to leave early: a `let ... else` for a pattern, a `?`
+  for a function that can fail itself, and an `if` with `return`.
 - `parseLog` collects two lists in one loop, one more than a loop with
   `yield` gives. It adds at the front, which is cheap for a list, and
   reverses at the end. `zip([(1 : Int) ..], ...)` numbers the lines with an
@@ -2996,9 +3000,12 @@ The names in the third column are the rules that report them.
 | `null` | `Nothing`, in a `Maybe` | |
 | `return x` in an action | `return pure(x)` | reported by GHC |
 | `let x = x + 1` | a new name, or `var` | `lint/shadowing-let` |
-| `let line = getLine()` | `let line <- getLine()` | `lint/let-call-unit` |
-| `putStrLn(getLine())` | `putStrLn(getLine()?)` | reported by GHC |
-| `ok && check()?` | `if (ok) { ... }` around the use of `check()?` | `syntax/bind-mark-short-circuit` |
+| `fn main() { ... }` | `let main: IO<()> = do { ... }` | `syntax/no-parameters` |
+| `getLine()`, `() => e` | `getLine`, `e` | `syntax/empty-arguments` |
+| `let line = getLine` | `let line = getLine?` | reported by GHC |
+| `let line <- getLine` | `let line = getLine?` | `syntax/bind-arrow` |
+| `putStrLn(getLine)` | `putStrLn(getLine?)` | reported by GHC |
+| `ok && check(x)?` | `if (ok) { ... }` around the use of `check(x)?` | `syntax/bind-mark-short-circuit` |
 | `parse(s)?` in `IO` for an `Either` or a `Maybe`, `user?.name` for a `Maybe` | `match`, or `let ... else` | reported by GHC |
 | `readFile(p)?` in a function whose result is `Int` | give the function the type of an action, `IO<Int>` | `syntax/bind-mark-pure` |
 | `n = if (x < 0) continue else x` | `if (x < 0) { continue }`, then `n = x` | `syntax/misplaced-jump` |
@@ -3007,15 +3014,15 @@ The names in the third column are the rules that report them.
 | `{` on a line of its own | `{` at the end of the line before | `syntax/brace-on-new-line` |
 | `catch (e) { ... }` | `catch (e: IOException) { ... }` | `syntax/catch-type` |
 | `}` and `catch (...) {` on the next line | `} catch (...) {` | `syntax/clause-on-new-line` |
-| `total = ...` inside `try { }` | `let v <- try { ... } catch ...`, then `total = v` | `syntax/outer-variable` |
+| `total = ...` inside `try { }` | `let v = (try { ... } catch ...)?`, then `total = v` | `syntax/outer-variable` |
 | `x: int` | `x: Int` | `lint/lowercase-type` |
 | `(a, b) => ...` for a pair | `((a, b)) => ...` | reported by GHC |
 | `-- comment` | `// comment` | `lex/dash-comment` |
 
 Traps that no rule can catch, because the program means something:
 
-- `f()` does not run `f`. An action runs when it is a statement of a block,
-  the right side of `let ... <-`, or has a `?` behind it (chapter 6).
+- A name does not run its action. An action runs when it is a statement of a
+  block or has a `?` behind it (chapter 6).
 - Every `?` of a statement runs its action, from left to right, before the
   statement. An operator of a library that does not always look at its right
   side does not hold back a `?` there (chapter 6).

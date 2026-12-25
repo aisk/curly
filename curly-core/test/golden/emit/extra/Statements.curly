@@ -4,8 +4,8 @@ module Main
 import Control.Monad { forM_, when, unless }
 import Data.IORef
 
-fn counter(): IO<Int> {
-  let ref <- newIORef((0 : Int))
+let counter: IO<Int> = do {
+  let ref = newIORef((0 : Int))?
   forM_([1 .. 10]) { i =>
     modifyIORef'(ref, n => n + i)
   }
@@ -42,28 +42,28 @@ fn loop(n: Int): IO<()> {
   putStrLn("")
 }
 
-fn binds(): IO<Int> {
-  let n: Int <- pure(41)
-  let (a, _) <- pure((n, 'x'))
+let binds: IO<Int> = do {
+  let n: Int = pure(41)?
+  let (a, _) = pure((n, 'x'))?
   let Just(m): Maybe<Int> = Just(a + 1)
   pure(m)
 }
 
 fn withValue<a>(x: Int, k: (Int, Int) -> IO<a>): IO<a> = k(x, x + 1)
 
-fn main(): IO<()> {
-  let c <- counter()
+let main: IO<()> = do {
+  let c = counter?
   print(c)
-  let g <- groups(4)
+  let g = groups(4)?
   print(g)
   loop(5)
-  let b <- binds()
+  let b = binds?
   print(b)
   withValue(1) { (x, y) =>
     print(x)
     print(y)
   }
-  let result = {
+  let result = do {
     let x = 20
     let y = 22
     x + y

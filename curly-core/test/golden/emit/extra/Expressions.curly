@@ -13,7 +13,7 @@ fn (<+>)(a: Int, b: Int): Int = a + b
 fn add3(a: Int, b: Int, c: Int): Int = a + b + c
 
 /// Curried application and partial application.
-fn calls(): [Int] = [
+let calls: [Int] = [
   add3(1, 2, 3),
   // curly-ignore: curried-call
   add3(1, 2)(3),
@@ -21,7 +21,7 @@ fn calls(): [Int] = [
   (add3)(1, 2, 3),
 ]
 
-fn lambdas(): [Int] = [
+let lambdas: [Int] = [
   (x => x + 1)(1),
   ((x, y) => x * y)(2, 3),
   (((a, b)) => a - b)((5, 3)),
@@ -39,7 +39,7 @@ fn pureBlock(x: Int): Int {
 }
 
 fn `match`(`fn`: Int): Int = `fn` + 1
-fn escaped(): Int = `match`(1) + `match`(2)
+let escaped: Int = `match`(1) + `match`(2)
 
 fn ifs(n: Int): String =
   if (n < 0) "neg" else if (n == 0) "zero" else "pos"
@@ -71,7 +71,7 @@ fn lists(xs: [Int]): Int = match (xs) {
   [x, y, ...rest] -> x * y + lists(rest)
 }
 
-fn function(): Maybe<Int> -> Int = match {
+let function: Maybe<Int> -> Int = match {
   Just(x) -> x
   Nothing -> 0
 }
@@ -80,31 +80,31 @@ fn comprehension(xs: [Int]): [Int] = [y | let x <- xs, even(x), let y = x * x]
 
 data P deriving Show { x: Int, y: Int, inner: Maybe<P> }
 
-fn records(): [P] {
+let records: [P] = do {
   let x = 1
   let p = P { x, y = 2, inner = Nothing }
   [p, { ...p, x = p.y + 1 }, { ...p, y = 5, inner = Just(p) }]
 }
 fn sumP(p: P): Int = match (p) { P { x, y = 2 } -> x; P { x = a, y = b } -> a + b }
 
-fn typed(): Int = (3 : Int) + read<Int>("4") + fromIntegral(maxBound<Word> - maxBound)
+let typed: Int = (3 : Int) + read<Int>("4") + fromIntegral(maxBound<Word> - maxBound)
 
 fn pipeline(xs: [Int]): [Int] =
   xs & filter(even) & map(x => x * 2) & sortOn(negate)
 
-fn composed(): Int -> Int = (x => x + 1) . (x => x * 2) . negate
+let composed: Int -> Int = (x => x + 1) . (x => x * 2) . negate
 
-fn main(): IO<()> {
-  print((calls(), lambdas(), pureBlock(3), escaped()))
+let main: IO<()> = do {
+  print((calls, lambdas, pureBlock(3), escaped))
   print(map(ifs, [-1, 0, 3]))
   print(map(patternIf, [Just(5), Just(1), Nothing]))
   print(map(matches, [Just(12), Just(1), Just(-3), Nothing]))
   print((several(0, Just(1)), several(2, Just(3)), several(2, Nothing)))
   print(([(0 : Int), ...[1, 2]], lists([2, 3, 4])))
-  print(map(function(), [Just(1), Nothing]))
+  print(map(function, [Just(1), Nothing]))
   print(comprehension([1, 2, 3, 4]))
-  print((records(), map(sumP, records())))
-  print((typed(), pipeline([3, 1, 4, 1, 5, 9, 2, 6])))
-  print(composed()(5))
+  print((records, map(sumP, records)))
+  print((typed, pipeline([3, 1, 4, 1, 5, 9, 2, 6])))
+  print(composed(5))
   print(1 <+> 2 <+> 3)
 }

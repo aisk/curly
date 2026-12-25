@@ -74,6 +74,7 @@ module Curly.Control
   , isDeclaration
     -- * Checks
   , controlChecks
+  , formChecks
   ) where
 
 import qualified Data.Map.Strict as M
@@ -434,6 +435,50 @@ data Need
 controlChecks :: Node -> [Diagnostic]
 controlChecks root = expression (Ctx (Just inExpression) (Just noLoop) M.empty (Just noCollecting) (Just outsideBlock) Nothing (definedNames root)) root
 
+-- | Forms that look right and are not in the language, each with what is
+-- written in its place: a function, a call or a lambda without arguments,
+-- the statement @let p <- e@, and a block that is a value without @do@.
+formChecks :: Node -> [Diagnostic]
+formChecks root0 = go Nothing root0
+  where
+    go parent n = here parent n ++ concatMap (go (Just n)) (childNodes n)
+    here parent n = case nodeKind n of
+      KDFn | (ps : _) <- [c | c <- childNodes n, nodeKind c == KParamList, null (childNodes c)] ->
+        at ps "syntax/no-parameters"
+          ("a function has at least one parameter, and a value without one is defined with `let`: `" <> definition n <> "`")
+      KELambda | (ps : e : _) <- childNodes n, nodeKind ps == KParamList, null (childNodes ps) ->
+        at ps "syntax/no-parameters"
+          ("a lambda has at least one parameter: "
+            <> (if nodeKind e == KEBlock then "a block that is a value is `do { … }`" else "without one it is the expression behind the `=>`")
+            <> ", and nothing runs before it is used; a function of the unit value is `(()) => …`")
+      KECall | [f, as] <- childNodes n, nodeKind as == KArgList, null (childNodes as) ->
+        at as "syntax/empty-arguments" $ case short f of
+          "pure" -> "`pure` needs the value: the action that does nothing is `pure(())`"
+          name -> "a call has at least one argument: `" <> name <> "` alone is the value or the action, `" <> name
+            <> "?` is the result of the action, and the unit value is passed as `" <> name <> "(())`"
+      KSBind | Nothing <- bindMark n, Just e <- rightSide n, nodeKind e /= KECollect || loopRunsActions e, (a : _) <- [t | t <- childTokens n, tokText t == "<-"] ->
+        [mkError "syntax/bind-arrow" (tokSpan a)
+          ("the result of an action is taken with `=` and a `?` behind the action: `let " <> maybe "x" short (listToMaybe (childNodes n)) <> " = " <> marked e <> "`")]
+      KEBlock | not (isDoBlock n), Just p <- parent, not (braced p n), nodeSpan n `notElem` map nodeSpan equalsBlocks ->
+        atStart n "syntax/block-value" "a block that is a value starts with `do`: `do { … }`"
+      _ -> []
+    -- `fn f(x) = { … }` has an error of its own
+    equalsBlocks = [b | f <- universe root0, nodeKind f == KDFn, r <- childNodes f, nodeKind r == KEqRhs, b <- childNodes r, nodeKind b == KEBlock]
+    -- the places where the grammar has a block in braces
+    braced p b = case nodeKind p of
+      KEIf -> Just b /= listToMaybe (childNodes p)
+      k -> k `elem` [KDFn, KELambda, KArrowRhs, KGuardAlt, KEFor, KEWhile, KETry, KCatch, KFinally, KSLetElse, KETrailing, KError]
+    definition n = T.concat
+      [ "let ", maybe "x" tokText (declName n), T.concat [short c | c <- childNodes n, nodeKind c == KTypeAnn]
+      , if any ((== KEBlock) . nodeKind) (childNodes n) then " = do { … }" else if any ((== KEqRhs) . nodeKind) (childNodes n) then " = …" else "" ]
+    marked e
+      | nodeKind e == KECall, [f, as] <- childNodes e, null (childNodes as) = short f <> "?"
+      | nodeKind e `elem` [KEVar, KECall, KEField, KETypeApp, KEParen] = short e <> "?"
+      | nodeKind e == KEBlock, not (isDoBlock e) = "(do { … })?"
+      | otherwise = "(" <> (if nodeKind e `elem` [KEIf, KEMatch, KETry, KECollect] then maybe "" tokText (firstToken e) <> " …" else short e) <> ")?"
+    -- what is written there, if it is short
+    short e = let text = T.strip (nodeSource e) in if T.length text <= 40 && not (T.any (== '\n') text) then text else "…"
+
 -- The names a file gives a meaning of its own: what its patterns and
 -- parameters bind, its functions, and what its import lists name.
 definedNames :: Node -> S.Set Text
@@ -493,26 +538,26 @@ blockInExpression = "this block is part of an expression, and `return` leaves a 
 
 -- The block of a `try` and a `finally` block.
 inTryBlock :: Text -> Text
-inTryBlock x = "it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v <- try { … } catch …` and then `" <> x <> " = v`, or declare the variable inside the block; a `catch` clause can assign to it"
+inTryBlock x = "it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v = (try { … } catch …)?` and then `" <> x <> " = v`, or declare the variable inside the block; a `catch` clause can assign to it"
 
 inFinally, leavesFinally :: Text
 inFinally = "a `finally` block also runs when an exception passes through, and nothing after it could see the new value then"
 leavesFinally = "cannot stand in a `finally` block: the block runs when the `try` is left, and does not decide where control goes"
 
 yieldInTry :: (Text, Text)
-yieldInTry = ("syntax/yield-in-try", "`yield` in the block of a `try`: an exception would take back what the block has added to the list. Let the `try` give the value and yield it after it: `let x <- try { … } catch (e: T) { continue }`, then `yield x`")
+yieldInTry = ("syntax/yield-in-try", "`yield` in the block of a `try`: an exception would take back what the block has added to the list. Let the `try` give the value and yield it after it: `let x = (try { … } catch (e: T) { continue }`, then `yield x`")
 
 -- Why the result of an action cannot be taken in a place.
 outsideBlock, inComprehension, inQuotation, laterCondition, inGuard :: (Text, Text)
-outsideBlock = ("syntax/bind-mark-outside-block", "`?` takes the result of an action inside a block, and this definition is not in one: an action is defined with `fn name() = …` or `fn name() { … }`")
-inComprehension = ("syntax/bind-mark-comprehension", "a list comprehension runs no actions: write a loop, `let ys <- for (…) { yield … }`")
-inQuotation = ("syntax/bind-mark-outside-block", "`?` takes the result of an action inside a block, and a quotation or a splice is not a statement of one: take the result first with `let x <- e`")
-laterCondition = ("syntax/bind-mark-condition", "only the first condition can take the result of an action: the others are tested only if those before them hold. Nest a second `if`, or take the result first with `let x <- e`")
-inGuard = ("syntax/bind-mark-condition", "a guard is tested without running anything: take the result before the `match`, `let x <- e`")
+outsideBlock = ("syntax/bind-mark-outside-block", "`?` takes the result of an action inside a block, and this definition is not in one: an action is `let name = do { … }`")
+inComprehension = ("syntax/bind-mark-comprehension", "a list comprehension runs no actions: write a loop, `let ys = (for (…) { yield … })?`")
+inQuotation = ("syntax/bind-mark-outside-block", "`?` takes the result of an action inside a block, and a quotation or a splice is not a statement of one: take the result first with `let x = e?`")
+laterCondition = ("syntax/bind-mark-condition", "only the first condition can take the result of an action: the others are tested only if those before them hold. Nest a second `if`, or take the result first with `let x = e?`")
+inGuard = ("syntax/bind-mark-condition", "a guard is tested without running anything: take the result before the `match`, `let x = e?`")
 
 inBranch, afterOperator :: Text -> (Text, Text)
 inBranch kw = ("syntax/bind-mark-branch", "`?` in a branch of " <> (if kw == "if" then "an `if`" else "a `match`") <> " that is part of an expression: its action would run before the choice is made. Make the `" <> kw <> "` a statement, or the right side of a `let … <-`, where each branch runs its own actions")
-afterOperator op = ("syntax/bind-mark-short-circuit", "`?` after `" <> op <> "`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x <- e`")
+afterOperator op = ("syntax/bind-mark-short-circuit", "`?` after `" <> op <> "`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x = e?`")
 
 -- At the `?` of a mark.
 atMark :: Node -> Text -> Text -> [Diagnostic]
@@ -707,7 +752,7 @@ block cx need b = case blockStatements b of
 noValue :: Need -> Node -> [Diagnostic]
 noValue need b =
   [ mkError "syntax/block-must-end-with-expression" (tokSpan t)
-      "the last statement of a block must be an expression, which is the block's value: after `let _ <- …` that is `pure(())`, the action that does nothing"
+      "the last statement of a block must be an expression, which is the block's value: after `let _ = …?` that is `pure(())`, the action that does nothing"
   | need /= Nothing_, endsWithDrop (blockStatements b), t <- take 1 (reverse (childTokens b)) ]
 
 -- A `try`.  One that is a part of the statements around it (@open@) can
@@ -794,7 +839,7 @@ statements cx1 need ss0 = earlier ss0 ++ go cx0 ss0
       ++ shadowed s rest
       ++ [ d | Value False <- [need], null rest, ends [s] > 0
              , d <- if any isAction (init ss0)
-                      then at s "syntax/action-in-let" "this branch runs an action before it gives a value, so the `let` has to take the value out of an action as well: use `<-`, and `pure(…)` for the value"
+                      then at s "syntax/action-in-let" "this branch runs an action before it gives a value, so the `let` has to take the value out of an action as well: put the right side in parentheses with a `?` behind them, `let x = (…)?`, and write `pure(…)` for the value"
                       else concat [atMark m "syntax/action-in-let" markInLet | nodeKind s /= KEBind, m <- take 1 (concatMap marksOf ss0)] ]
       ++ go (declare s cx) rest
     declare s cx = cx { cxVars = M.union (M.fromList [(v, Nothing) | v <- variables s]) (cxVars cx) }
@@ -829,15 +874,15 @@ statements cx1 need ss0 = earlier ss0 ++ go cx0 ss0
       (_ : rest) -> earlier rest
 
 markInLet :: Text
-markInLet = "this branch takes the result of an action with `?`, so the `let` has to take its value out of an action as well: use `<-`, and `pure(…)` for the value"
+markInLet = "this branch takes the result of an action with `?`, so the `let` has to take its value out of an action as well: put the right side in parentheses with a `?` behind them, `let x = (…)?`, and write `pure(…)` for the value"
 
 statement :: Ctx -> Need -> Node -> [Diagnostic]
 statement cx0 need s = case nodeKind s of
   KEBind -> wholeMark (case need of
       Nothing_ -> "`e?` is all of this statement: a statement runs its action as it is, remove the `?`"
       Result -> wholeBody
-      Value False -> "this branch is an action, so the `let` has to take its value out of an action: use `<-`, and remove the `?`"
-      Value True -> "the `<-` takes the result of the branch already: remove the `?`") s
+      Value False -> "this branch is an action, so the `let` has to take its value out of an action: put the right side in parentheses, `let x = (…)?`, and remove the `?` in the branch"
+      Value True -> "the `?` behind the parentheses takes the result of the branch already: remove this one") s
     ++ concatMap (expression cx) (childNodes s)
   KEReturn -> [ d | Nothing <- [cxReturn cx], null (childNodes s), Just _ <- [cxPure cx]
                   , d <- at s "syntax/return-value" "`return` without a value gives `pure(())`, and the result of this function is no action: write the result, `return e`" ]
@@ -850,7 +895,7 @@ statement cx0 need s = case nodeKind s of
                else at s "syntax/break-outside-loop" ("`" <> j <> "`: " <> why) ]
   KSAssign -> case childNodes s of
     (v : e) -> expression' e ++ concatMap (breakValue cx) e ++ concat
-        [ atStart r "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: take it with `let v <- try …` and assign `x = v`"
+        [ atStart r "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: take it with `let v = (try …)?` and assign `x = v`"
         | r <- e, nodeKind r == KETry ]
       ++ case assignment v of
       [] | need /= Nothing_ -> at s "syntax/block-must-end-with-expression"
@@ -862,7 +907,7 @@ statement cx0 need s = case nodeKind s of
             | Just l <- collected s -> collecting True cx l ++ listOfAction l ++ selfReference l
             | otherwise -> expression' e ++ concatMap (breakValue cx) e ++ concat
                 [ atStart r "syntax/variable-bind"
-                    ("a variable is declared with a value: take the result of the `try` with a `let` first, `let first <- try …`, and write `var " <> T.concat (map tokText (take 1 (nodeTokens p))) <> " = first`")
+                    ("a variable is declared with a value: take the result of the `try` with a `let` first, `let first = (try …)?`, and write `var " <> T.concat (map tokText (take 1 (nodeTokens p))) <> " = first`")
                 | r <- e, nodeKind r == KETry ]
     _ -> []
   KSLetElse -> letElse
@@ -881,7 +926,7 @@ statement cx0 need s = case nodeKind s of
   k | k `elem` [KDLet, KSBind], Just e <- rightSide s, nodeKind e `elem` [KEIf, KEMatch] -> takes ++ statement cx (Value (k == KSBind)) e ++ selfReference e
   k | Just e <- tryOf s ->
     takes ++ concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs, c /= e] ++ try_ True cx (Value True) e ++ selfReference e
-    ++ [d | k == KDLet, d <- atStart e "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: use `let x <- try …`"]
+    ++ [d | k == KDLet, d <- atStart e "syntax/action-in-let" "a `try` runs actions, so its value comes out of an action: write `let x = (try …)?`"]
   KEOpSeq | CNode v : CTok op : _ <- nodeChildren s, nodeKind v == KEVar, [x] <- childTokens v, tokKind x == TkVarId
           , tokKind op == TkConSym, tokText op == ":=", M.member (tokText x) (cxVars cx) ->
     mkError "syntax/walrus" (tokSpan op)
@@ -896,10 +941,10 @@ statement cx0 need s = case nodeKind s of
   -- assigns, what follows the statement is a function of the list
   KDLet | Just l <- collected s ->
     concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs] ++ collecting True cx l ++ selfReference l
-    ++ [d | loopRunsActions l, not (misreadYield cx l), d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: use `<-`"]
+    ++ [d | loopRunsActions l, not (misreadYield cx l), d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: write `let ys = (for (…) { … })?`"]
   KSBind | Just l <- collected s ->
     takes ++ concatMap (expression cx) [c | c <- childNodes s, nodeKind c /= KEqRhs, c /= l] ++ collecting True cx l ++ selfReference l
-    ++ [d | not (loopRunsActions l), d <- atStart l "syntax/pure-loop-bind" "this loop runs no action and its value is the list itself: use `=`"]
+    ++ [d | not (loopRunsActions l), d <- atStart l "syntax/pure-loop-bind" "this loop runs no action and its value is the list itself: write `let ys = for (…) { … }`"]
   _ -> expression cx s
   where
     cx = ownMarks cx0
@@ -930,7 +975,7 @@ statement cx0 need s = case nodeKind s of
       [] -> []
     -- a list that is needed as a value, where the loop gives an action
     listOfAction l =
-      [d | loopRunsActions l, not (misreadYield cx l), d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: take the list first, `let ys <- for (…) { … }`"]
+      [d | loopRunsActions l, not (misreadYield cx l), d <- atStart l "syntax/action-in-let" "this loop runs actions, so its list comes out of an action: take the list first, `let ys = (for (…) { … })?`"]
     letElse =
       let pat = take 1 (childNodes s)
           blocks = [b | b <- drop 1 (childNodes s), nodeKind b == KEBlock]

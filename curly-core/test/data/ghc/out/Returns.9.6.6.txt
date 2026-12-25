@@ -92,7 +92,7 @@ src/Returns.curly:50:76: error: [GHC-83865]
         do curly'v1 <- readFile path
            curly'k1 (curly'v1)
    |
-50 |   let text <- if (null(path)) return pure(0) else readFile(path)
+50 |   let text = (if (null(path)) return pure(0) else readFile(path))?
    |                                                                            ^^^^^^^^
 
 src/Returns.curly:57:3: error: [GHC-83865]

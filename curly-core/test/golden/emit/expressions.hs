@@ -1,7 +1,7 @@
 {-# LINE 1 "expressions.curly" #-}
-{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns -Wno-name-shadowing #-}{{-# COLUMN 5 #-}calls = [f  , f a , f a  b , M.f a , (g) x ,(x.f y).z, read{-# COLUMN 64 #-}@({-# COLUMN 65 #-}Int) s , maxBound{-# COLUMN 82 #-}@({-# COLUMN 83 #-}Word)];
+{-# LANGUAGE GHC2021, LambdaCase, GADTs, TypeFamilies, DataKinds, RoleAnnotations, DerivingStrategies, DerivingVia, DeriveAnyClass, UndecidableInstances, AllowAmbiguousTypes, NoStarIsType, LexicalNegation, OverloadedRecordDot, DuplicateRecordFields, NamedFieldPuns, NoStrict, NoStrictData, NoRebindableSyntax, NoOverloadedLists, NoApplicativeDo, NoMagicHash, NoOverloadedStrings #-}{-# OPTIONS_GHC -Wincomplete-uni-patterns -Wno-name-shadowing #-}{{-# COLUMN 5 #-}calls = [f, f a , f a  b , M.f a , (g) x ,(x.f y).z, read{-# COLUMN 62 #-}@({-# COLUMN 63 #-}Int) s , maxBound{-# COLUMN 80 #-}@({-# COLUMN 81 #-}Word)];
     operators = -x + a * b - (-c) == d && not e  || match   f;
-    lambdas = (\{-# COLUMN 16 #-}x -> x + 1, \x  y ->  x, \(a, b) ->  a,\(x::Int) -> x,\_ -> 0, do { \{-# COLUMN 82 #-}k  v ->  k });
+    lambdas = (\{-# COLUMN 16 #-}x -> x + 1, \x  y ->  x, \(a, b) ->  a,\(x::Int) -> x,\_ -> 0, do { \k  v ->  k });
     data' = (
   (1 :2 :   xs),
   [1 .. 3],
@@ -33,12 +33,12 @@
     function = \case { 0 -> "zero"; _ -> "many" };
 
    block ::  [Int] ->IO Int;{-# COLUMN 4 #-}block xs = do {
-      first <- readLn;
+      first <-readLn;
  let {a = b + 1;
       b = 2;
      go n  = n + 1 };
   forM_ xs  (\x -> do {{-# COLUMN 20 #-}print x;  print first  });
-  forever (do {{-# COLUMN 13 #-}step   });
+  forever (do {{-# COLUMN 13 #-}step });
   when(a > b) (do {
     print a
   });

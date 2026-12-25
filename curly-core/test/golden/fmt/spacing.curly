@@ -23,7 +23,7 @@ class C<a> where Show<a> { type F<a> : K; fn m(x: a): Int }
 type family G<a>: Type { G<Int> = Bool }
 fn run(n, xs) {
   when(n > 0) {
-    step()
+    step
     run(n - 1, xs);
   }
   forM_(xs) { x =>

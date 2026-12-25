@@ -83,13 +83,13 @@ instance Scorer [b] where {
  (putStrLn "lift off") (\curly'k1 -> curly'while (\curly'next2 -> curly'var i (\ !i -> if (i <= 0) then curly'k1 else do { putStr (show i ++ " "); case curly'set i (i - 1) of { !i -> curly'next2 i } })) i) }
 ); main :: IO ();
 
-   main = (do {
+    main         = (do {
   print (capture 3  True , capture 6  True , capture 6  False );
   print(run [Add 2 , Mul 3 ]);
   print(run [Add 2 , Mul 101 , Add 1 , Stop, Add 5 ]);
   print(run [Add 2 , Mul 0 , Add 1 ]);
   print(grid 6);
-      r <- firstPair [Just 0 , Just 5 ];
+      r <-firstPair [Just 0 , Just 5 ];
   print r;
   print(score "abcd");
   putStrLn(letElse Nothing);

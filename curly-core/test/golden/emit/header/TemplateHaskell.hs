@@ -26,7 +26,7 @@ banner :: String; banner ={-# COLUMN 22 #-}[text|== a banner // not a comment,
 
    size s                        = length s  + answer; main :: IO ();
 
-   main = do {
+    main         = do {
   print (seven, Green);
   print(cube 3);
   print names;

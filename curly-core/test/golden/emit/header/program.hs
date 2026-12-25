@@ -42,8 +42,8 @@ instance Functor Eval where {
 instance Applicative Eval where {
      pure a  = Eval (\s -> Right (a, s));
      (<*>) mf  ma = do {
-        f <- mf;
-        a <- ma;
+        f <-mf;
+        a <-ma;
     pure(f a)
   }
 };
@@ -82,7 +82,7 @@ instance Pretty EvalError; showAll :: forall a. Pretty a => [a] -> String;
 
    showAll    xs                               = prettyList xs; tick :: Eval ();
 
-   tick             = Eval (\s -> Right ((),    s {steps = s.steps + 1 })); throwE :: forall a. EvalError -> Eval a;
+    tick           = Eval (\s -> Right ((),    s {steps = s.steps + 1 })); throwE :: forall a. EvalError -> Eval a;
 
    throwE    e                      = Eval (\_ -> Left e); withDepth :: forall a. Int -> Eval a -> Eval a;
 
@@ -107,12 +107,12 @@ instance Pretty EvalError; showAll :: forall a. Pretty a => [a] -> String;
   };
   BinOp op  l  r  -> withDepth d (do {
     tick;
-        x <- eval env (d + 1) l;
-        y <- eval env (d + 1) r;
+        x <-eval env (d + 1) l;
+        y <-eval env (d + 1) r;
     applyOp op  x  y
   });
   Let x  e  body  -> do {
-        v <- eval env (d + 1) e;
+        v <-eval env (d + 1) e;
    let {env1 = M.insert x  v  env };
     eval env1 (d + 1) body
   }
@@ -150,7 +150,7 @@ instance Pretty EvalError; showAll :: forall a. Pretty a => [a] -> String;
     )
   }; main :: IO ();
 
-   main = do {
+    main         = do {
   forM_ examples(\e -> putStrLn(report e));
  let {results = map (\e -> runExpr M.empty e) examples;
       total = sum [s.steps |     Right (_, s)  <- results] };

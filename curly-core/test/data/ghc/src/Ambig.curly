@@ -2,7 +2,7 @@ module Ambig
 
 export fn ambiguous(n: Int): Int = length("${mempty}") + n
 
-export fn loopAmbiguous(): String {
+export let loopAmbiguous: String = do {
   var acc = 0
   for (let x <- []) {
     acc = acc + x
@@ -10,7 +10,7 @@ export fn loopAmbiguous(): String {
   show(acc)
 }
 
-export fn whileDefault(): String {
+export let whileDefault: String = do {
   var i = 0
   while (i < 10) {
     i = i + 1

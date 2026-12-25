@@ -22,14 +22,13 @@ file header and the [helper functions](#control-flow).
 | curly | Haskell |
 |---|---|
 | `f(a, b)` | `f a b` |
-| `f()` | `f` |
 | `x => x + 1`, `(x, y) => x + y` | `\x -> x + 1`, `\x y -> x + y` |
 | `fn add(x: Int, y: Int): Int = x + y` | `add :: Int -> Int -> Int; add x y = x + y` |
 | `(Int, String) -> Bool` | `Int -> String -> Bool` |
 | `Map<k, [v]>` | `Map k [v]` |
-| `{ s1; s2; e }` | `do { s1; s2; e }` |
-| `let x <- e`, `let x = e` (statements) | `x <- e`, `let { x = e }` |
-| `f(g()?)` (a statement) | `do { x <- g; f x }` |
+| `do { s1; s2; e }`, `fn f(x) { s1; s2; e }` | `do { s1; s2; e }`, `f x = do { s1; s2; e }` |
+| `let x = e?`, `let x = e` (statements) | `x <- e`, `let { x = e }` |
+| `f(g?)` (a statement) | `do { x <- g; f x }` |
 | `match (e) { p -> a }` | `case e of { p -> a }` |
 | `if (c) a else b` | `if c then a else b` |
 | `data T deriving Show { A(Int), B }` | `data T = A Int \| B deriving stock (Show)` |
@@ -315,7 +314,7 @@ fn lookupOr<k, v>(def: v, key: k, entries: [(k, v)]): v where Eq<k> =
     Nothing -> def
   }
 
-fn main(): IO<()> = greet("ann")
+let main: IO<()> = greet("ann")
 
 let tau: Double = 6.283185307179586
 let (one, two) = (1, 2)
@@ -347,9 +346,10 @@ tau = 6.283185307179586
 - The body is `= expression` or a [block](#blocks). A function is defined
   once; cases are told apart with `match` in its body. The order of the
   definitions in a file does not matter.
-- A function without parameters is a plain value. By convention `fn main()`
-  is used for actions, which are then also written with parentheses where
-  they are used, and `let` for pure values.
+- `fn` defines a function and has at least one parameter
+  (`syntax/no-parameters`). Everything else is a value and is defined with
+  `let`, an action too: `let main: IO<()> = do { … }`, with a
+  [block as a value](#a-block-as-a-value) where it has several statements.
 - Types are optional. A function with a result type is annotated completely:
   all parameters and the result (`syntax/partial-annotation`). Without a
   result type, some of the parameters can be annotated.
@@ -389,16 +389,15 @@ function of the rest.
 | `map(f)` | `map f` | partial application |
 | `f((a, b))` | `f (a, b)` | one argument that is a pair |
 | `f(g(x))` | `f (g x)` | |
-| `f()` | `f` | nothing is applied |
 | `f(())` | `f ()` | the argument is the unit value |
 | `read<Int>(s)`, `maxBound<Word>` | `read @Int s`, `maxBound @Word` | type arguments |
 
 - `f x` is an error (`syntax/juxtaposition`).
-- `f()` is `f`: empty parentheses do not "run" anything. `getLine()` is the
-  action `getLine`, and an action runs when it is a statement of a block or
-  when `let x <- getLine()` takes its result. The lint reports the mistakes
-  this invites: `pure()` (`unit-call-pure`) and `let x = getLine()` in a
-  block (`let-call-unit`).
+- A call has at least one argument: `f()` is an error
+  (`syntax/empty-arguments`), and so is a lambda `() => e`. A name alone is
+  the value, `getLine` the action that reads a line. It does not run by being
+  named: an action runs when it is a statement of a block or has a `?` behind
+  it, as in `let x = getLine?`.
 - The `(` of a call has to be on the line of the function. The `<` of type
   arguments follows the name directly; a comparison has a space in front of
   it: `a < b`.
@@ -461,7 +460,7 @@ fn run(counter, names) {
     putStrLn("done")
   }
   atomically {
-    let n <- readTVar(counter)
+    let n = readTVar(counter)?
     writeTVar(counter, n + 1)
   }
 }
@@ -497,8 +496,8 @@ breaks or `;`, and the last one is an expression, whose value is that of the
 block.
 
 ```curly
-fn greet(): IO<()> {
-  let name <- getLine()
+let greet: IO<()> = do {
+  let name = getLine?
   let message = "hi, " ++ name
   putStrLn(message)
 }
@@ -531,7 +530,7 @@ area w h =
 
 | Statement | |
 |---|---|
-| `let p <- e` | run the action `e` and take its result apart |
+| `let p = e?` | run the action `e` and take its result apart |
 | a statement with `e?` in it | run the action `e` first and use its result in the statement, see [below](#results-inside-an-expression) |
 | `let p = e`, `fn f(x) = e` | local definitions |
 | `let p = e else { ... }`, `var x = e`, `x = e` | see [Control flow](#control-flow) |
@@ -555,7 +554,7 @@ or put in a list.
 import System.Directory { doesFileExist }
 
 let greet: IO<()> = do {
-  let name = getLine()?
+  let name = getLine?
   if (null(name)) return
   putStrLn("hello, " ++ name)
 }
@@ -585,17 +584,18 @@ both path = do
   sequence_ [greet, check]
 ```
 
-It stands for itself, as a function without parameters would: a `return` in
+It stands for itself, as a function does: a `return` in
 it ends this block, and a `?` runs when the block does. The block of a
 function, a lambda, a branch or a loop is a part of what it belongs to and
-has no `do` (`syntax/do-block`). Where a branch is meant to be a block of its
+has no `do` (`syntax/do-block`), and a `{` anywhere else begins only a record
+update (`syntax/block-value`). Where a branch is meant to be a block of its
 own the `do` goes in parentheses, `if (c) (do { … }) else e`, and so it does
 in front of a `?`, `(do { … })?`.
 
 ### Results inside an expression
 
 `e?` is the result of the action `e` inside a larger expression. The action
-runs before the statement that the `?` is in: `s[e?]` means `let t <- e;
+runs before the statement that the `?` is in: `s[e?]` means `let t = e?;
 s[t]`, with a name `t` that nothing else sees.
 
 ```curly
@@ -608,7 +608,7 @@ fn load(path: String): IO<Config> = pure(Config { log = path ++ ".log" })
 
 fn report(path: String): IO<()> {
   print(length(lines(readFile(path)?)))
-  let n = length(getLine()?) + 1
+  let n = length(getLine?) + 1
   if (doesFileExist(load(path)?.log)?) { putStrLn("a log, and #{n}") }
 }
 
@@ -619,9 +619,9 @@ fn count(h: Handle): IO<Int> {
 }
 
 fn sizes(paths: [String]): IO<[Int]> {
-  let found <- for (let p <- paths, doesFileExist(p)?) {
+  let found = (for (let p <- paths, doesFileExist(p)?) {
     yield length(lines(readFile(p)?))
-  }
+  })?
   pure(found)
 }
 ```
@@ -663,13 +663,10 @@ sizes paths = do
         else go acc rest
 ```
 
-The two notations divide the work: `<-` names the whole result of an action,
-and `?` uses a result inside a larger expression.
-
 - The `?` touches what is in front of it, a name, a literal or a closing
   bracket, and no other symbol follows it. It binds tighter than every
-  operator and than a prefix `-`. `f()?.name` is a field of the result,
-  `f()?(x)` the result applied to `x`, and `(f()?)?` runs the action that the
+  operator and than a prefix `-`. `e?.name` is a field of the result,
+  `e?(x)` the result applied to `x`, and `(e?)?` runs the action that the
   first action gives. After a trailing block, a record construction or a loop
   the expression goes in parentheses first, `(f(x) { … })?`
   (`syntax/bind-mark-operand`).
@@ -701,7 +698,7 @@ and `?` uses a result inside a larger expression.
 |---|---|
 | an argument, an operand, a side of a pipe, an element of a list, a tuple or a range, a field of a record, `"${…}"`, `"#{…}"`, `(e : T)` | before the statement |
 | the condition of an `if` or the value of a `match`, also inside an expression | before the statement |
-| a branch of a statement `if` or `match`; `else if (c()?)` | in that branch |
+| a branch of a statement `if` or `match`; `else if (c?)` | in that branch |
 | the first condition of a `while` | before every turn |
 | the collection of the first generator of a `for` | once, before the loop |
 | the other conditions, definitions and generators of a `for` | for every element that gets that far |
@@ -719,16 +716,18 @@ statement to run it before, a `?` is an error and never moves silently:
 | in a `let` at the top of a file or in an instance, in a quotation or a splice | `syntax/bind-mark-outside-block` |
 | `e?` as a whole statement, after `return`, or as a whole body: the action itself is what is wanted there | `syntax/bind-mark-whole` |
 
-A branch that is a block is a place of its own, so `let v <- if (c) {
-pure(f(g()?)) } else { pure(0) }` is fine; with `=` in the place of `<-` it
-is an error, since the branch runs an action (`syntax/action-in-let`). A loop
+A branch that is a block is a place of its own, so `let v = (if (c) {
+pure(f(g?)) } else { pure(0) })?` is fine; without the `?` at the end it is an
+error, since the branch runs an action (`syntax/action-in-let`). A loop
 whose list is used is an action as soon as a statement of its body has a
 `?`.
 
-`let p = e?` as a statement is `let p <- e`, with every pattern: the action
-runs, and its result is taken apart there. Where a pattern that can fail does
-not match, as in `let Just(x) = find()?`, the block fails, and with
-`let Just(x) = find()? else { … }` it goes on in the `else`.
+`let p = e?` as a statement takes every pattern: the action runs, and its
+result is taken apart there. An arrow, `let p <- e`, is an error
+(`syntax/bind-arrow`): it stands for the elements of a collection, in a `for`
+and a list comprehension, and for the patterns of a guard. Where a pattern that can fail does
+not match, as in `let Just(x) = find(k)?`, the block fails, and with
+`let Just(x) = find(k)? else { … }` it goes on in the `else`.
 
 An `if`, a `match`, a loop or a `try` goes in parentheses in front of the
 `?`: `let t = (if (c) return pure(0) else readFile(p))?`. As the whole right
@@ -780,7 +779,7 @@ fn fee(age: Int, member: Bool): Int {
 
 fn report(path: String, verbose: Bool): IO<Int> {
   if (verbose) { putStrLn("reading " ++ path) }
-  let text <- readFile(path)
+  let text = readFile(path)?
   if (null(text)) { return pure(0) }
   pure(length(lines(text)))
 }
@@ -847,20 +846,19 @@ describe m = case m of
 - A branch that leaves and a branch that goes on can end with actions of
   different types where statements follow the `if` or `match`: the value of
   a branch that goes on is dropped. GHC's `-Wunused-do-bind` asks for
-  `let _ <- e` where such a branch ends with an action that gives something
+  `let _ = e?` where such a branch ends with an action that gives something
   other than `()`. A branch that ends with a call of a function that never
   comes back needs none: `throwIO`, `throw`, `throwM`, `throwError`,
   `throwSTM`, `throwE`, `ioError`, `error`, `errorWithoutStackTrace`,
   `exitWith`, `exitFailure`, `exitSuccess`, `die` and `fail`, under any
   qualifier, so `if (ok) { return pure(v) } else { throwIO(e) }` in front of
   other statements compiles without a warning.
-- `let _ <- e` can be the last statement of a block whose value is not used:
+- `let _ = e?` can be the last statement of a block whose value is not used:
   the body of a `for` or a `while`, and a branch of an `if` or a `match` that
   is a statement with other statements behind it. So
-  `if (c) { let _ <- forkIO(work) }` runs the action and goes on, where
+  `if (c) { let _ = forkIO(work)? }` runs the action and goes on, where
   `if (c) { forkIO(work) }` is a type error: without an `else` the other
-  branch gives `()`. Only `_` can stand there, and `let _ = e?` is the same
-  statement. Where the value of the block is used, in the body of a function,
+  branch gives `()`. Only `_` can stand there. Where the value of the block is used, in the body of a function,
   a lambda or a trailing block and in a branch that gives a value, the block
   ends with an expression as always
   (`syntax/block-must-end-with-expression`).
@@ -1085,7 +1083,7 @@ import System.IO { Handle, hFlush, hPutStr }
 
 fn summary(path: FilePath): IO<Int> {
   try {
-    let text <- readFile(path)
+    let text = readFile(path)?
     putStr(text)
     pure(length(lines(text)))
   } catch (e: IOException) {
@@ -1102,7 +1100,7 @@ fn summary(path: FilePath): IO<Int> {
 fn copyAll(paths: [FilePath], out: Handle): IO<Int> {
   var copied = 0
   for (let p <- paths) {
-    let text <- try { readFile(p) } catch (_: IOException) { continue } finally { hFlush(out) }
+    let text = (try { readFile(p) } catch (_: IOException) { continue } finally { hFlush(out) })?
     hPutStr(out, text)
     copied = copied + 1
   }
@@ -1172,7 +1170,7 @@ exception that a clause throws away from the clauses next to it.
 - `return e` in the block runs the action `e` there, inside the `try`, so a
   clause still catches what it throws; the result then leaves the function
   through the `finally` block.
-- A `try` has a value where one is used: `let v <- try { ... } catch ...`, the
+- A `try` has a value where one is used: `let v = (try { ... } catch ...)?`, the
   last statement of a function, an argument. It is the value of the block or of
   the clause that ran, so they end with actions of one type; a clause that
   leaves, or throws, needs none. Where statements follow the `try`, its value
@@ -1185,7 +1183,7 @@ exception that a clause throws away from the clauses next to it.
   (`syntax/outer-variable`), and no `yield` in it adds to a loop around the
   `try` (`syntax/yield-in-try`): an exception would take the change back,
   because an assignment is a new binding and not a change in memory. Let
-  the `try` give the value, `let v <- try { ... } catch ...`, and assign or
+  the `try` give the value, `let v = (try { ... } catch ...)?`, and assign or
   yield it behind the `try`; a clause may do both. What has to survive an
   exception in the middle of the block goes into an `IORef`. A variable
   that is declared inside the block is assigned to as anywhere else. A
@@ -1219,11 +1217,11 @@ fn positives(xs: [Int]): [Int] = for (let x <- xs) {
 }
 
 fn contents(paths: [String]): IO<[String]> {
-  let texts <- for (let path <- paths) {
-    let text <- readFile(path)
+  let texts = (for (let path <- paths) {
+    let text = readFile(path)?
     if (null(text)) { continue }
     yield text
-  }
+  })?
   pure(texts)
 }
 
@@ -1278,7 +1276,7 @@ runs xs limit =
 ```
 
 - The place decides. A loop gives its list where a value is expected: as the
-  whole right side of `let p = …`, `let p <- …` or `var x = …`, as the whole
+  whole right side of `let p = …`, `let p = (…)?` or `var x = …`, as the whole
   body of a function behind `=`, and inside an expression: as an argument,
   `sum(for (…) { … })`, as the right operand of an operator, or in
   parentheses. A loop that is a statement gives none, and that includes the
@@ -1306,7 +1304,7 @@ runs xs limit =
   before in a loop that is a statement. In a loop that gives a list such a
   function is called with backticks or its module, `` `yield`(x) ``,
   `C.yield(x)`. `yield e` where no loop takes the value is an error that says
-  so (`syntax/yield-outside-loop`), and so is `yield()`, which yields nothing
+  so (`syntax/yield-outside-loop`), and so is `yield()`, which has no value
   (`syntax/yield-unit`): the unit value is `yield (())`.
 - The value begins directly behind the word. `yield -x` yields the negated
   `x`, as `return -x` returns it; with a space on both sides, `yield - x`,
@@ -1316,16 +1314,16 @@ runs xs limit =
   an error (`syntax/yield-operator`) that asks for `yield -x` or
   `yield (-x)`.
 - Whether the loop is an action is read from its body. If a statement of the
-  body is an expression or a `let p <- e`, or has a `?` in it, the loop runs
-  these actions and is an action that gives the list: `let ys <- for …`, or a
+  body is an expression or has a `?` in it, the loop runs these actions and is
+  an action that gives the list: `let ys = (for … { … })?`, or a
   function of type `IO<[a]>`. If the body consists of definitions, assignments,
   jumps and `yield`, the value of the loop is the list itself: `let ys = for
   …`. A loop that is a statement of the body, an `if` and a `match` count as
   what the statements in them are, so a `for` with a `break` in it, or an `if`
-  that assigns to a variable of its own block, runs no action. `=` where `<-`
-  is needed, and the other way round, are errors (`syntax/action-in-let`,
+  that assigns to a variable of its own block, runs no action. A missing `?`,
+  and one too many, are errors (`syntax/action-in-let`,
   `syntax/pure-loop-bind`).
-- On the right side of a `let`, a `let <-` or a `var`, and as the body of a
+- On the right side of a `let` or a `var`, also in `(…)?`, and as the body of a
   function, the loop is part of the block around it: it can assign to the
   variables of that block, and `return` leaves the function. What was yielded
   up to then is dropped, and the lint rule `yield-before-return` reports a
@@ -1550,14 +1548,14 @@ around them:
 | `r.name` | field access, no spaces |
 | `f . g` | composition, spaces on both sides |
 | `xs@[x, ..._]` | as-pattern, no spaces |
-| `f()?`, `x?`, `f()?.name` | the result of an action: no space in front, and behind it nothing or the dot of a field |
+| `f(x)?`, `x?`, `f(x)?.name` | the result of an action: no space in front, and behind it nothing or the dot of a field |
 | `a ?? b`, `m ?. f`, `m?.Name`, `xs ^? l` | operators of a library |
 
 What can be misread is an error: `a -b` (`syntax/prefix-minus-after-operand`),
 `f .g` (`syntax/operator-spacing`), `-x ^ 2` (`syntax/negated-power`: write
 `(-x) ^ 2` or `-(x ^ 2)`). Symbols next to each other form one operator, so
-`x=>-x` needs a space behind the arrow, and `f()?+1` has the operator `?+`:
-write `f()? + 1`. The lint rule `glued-operator` reports both. `a ? b` with
+`x=>-x` needs a space behind the arrow, and `x?+1` has the operator `?+`:
+write `x? + 1`. The lint rule `glued-operator` reports both. `a ? b` with
 spaces is the `syntax/ternary` error, also in `c? a : b`.
 
 ## Data types
@@ -1754,8 +1752,9 @@ eval e = case (e) of
 | `(e : T)` | `(e :: T)` | an expression with its type |
 
 - `a -> b -> c` is an error (`syntax/arrow-chain`): write `(a, b) -> c`, or
-  `a -> (b -> c)`. Both mean the same to GHC. A function without parameters
-  is its result: `() -> c` is `c`.
+  `a -> (b -> c)`. Both mean the same to GHC. `() -> c` is an error
+  (`syntax/unit-function-type`): there is no function without parameters, and
+  a function that takes the unit value is `(()) -> c`.
 - A `<` directly after a name opens type arguments. In an expression that
   makes `a<b` an error; write `a < b`.
 - Constraints of a function or an instance go in `where`.
@@ -1976,10 +1975,10 @@ What a Haskell programmer looks for and does not find, with what is there:
 | `x : xs` | `[x, ...xs]` |
 | multi-way `if` | `if (a) ... else if (b) ... else ...` |
 | `return x` in a monad | `pure(x)`; `return` leaves the function |
-| `f <$> g <*> h`, `g >>= f` for the sake of one line | `f(g()?, h()?)`, `f(g()?)`, as statements |
+| `f <$> g <*> h`, `g >>= f` for the sake of one line | `f(g?, h?)`, `f(g?)`, as statements |
 | `when c $ return ()` to skip the rest | `if (c) { return pure(()) }` |
 | `"n = " ++ show n` | `"n = #{n}"` |
-| `mapM`, `forM`, `concatMap` or a recursion with an accumulator, to build a list with a body of statements | `let ys <- for (...) { ... yield e ... }`, or `let ys = for` where the body runs no action; a comprehension where the body is one value |
+| `mapM`, `forM`, `concatMap` or a recursion with an accumulator, to build a list with a body of statements | `let ys = (for (...) { ... yield e ... })?`, or `let ys = for` where the body runs no action; a comprehension where the body is one value |
 | `catch`, `handle`, `finally` around an `IO` action | the statement `try { ... } catch (e: T) { ... } finally { ... }`; the functions are still there, and `bracket` stays a function |
 | lazy patterns, view patterns, `RecordWildCards` | a `let`, a guard, the fields by name |
 | pattern synonyms, functional dependencies, data families, arrows, CPP, implicit parameters, `MagicHash` | a Haskell module |

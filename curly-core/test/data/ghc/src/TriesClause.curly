@@ -2,11 +2,11 @@ export module TriesClause
 
 data Oops deriving Show { Oops }
 
-fn oops(): IO<Int> {
+let oops: IO<Int> = do {
   try { pure(1) } catch (_: Oops) { pure(0) }
 }
 
-fn pair(): IO<Int> {
+let pair: IO<Int> = do {
   try {
     pure(1)
   } catch (Oops) {

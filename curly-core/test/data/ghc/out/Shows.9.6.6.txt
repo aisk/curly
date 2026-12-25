@@ -24,7 +24,7 @@ src/Shows.curly:12:41: error: [GHC-39999]
 12 | fn apply(f: Int -> Int): String = "f is #{f}, f(1) is #{f(1)}"
    |                                         ^^^^^^^^^^
 
-src/Shows.curly:14:32: error: [GHC-39999]
+src/Shows.curly:14:31: error: [GHC-39999]
     • Ambiguous type variable ‘a0’ arising from a use of ‘curly'show’
       prevents the constraint ‘(Show a0)’ from being solved.
       Probable fix: use a type annotation to specify what ‘a0’ should be.
@@ -43,10 +43,10 @@ src/Shows.curly:14:32: error: [GHC-39999]
       In the expression:
         "empty: " <> curly'show [] <> " and " <> curly'show Nothing
    |
-14 | fn nothing(): String = "empty: #{[]} and #{Nothing}"
-   |                                ^^^^^^^^^^
+14 | let nothing: String = "empty: #{[]} and #{Nothing}"
+   |                               ^^^^^^^^^^
 
-src/Shows.curly:14:42: error: [GHC-39999]
+src/Shows.curly:14:41: error: [GHC-39999]
     • Ambiguous type variable ‘a1’ arising from a use of ‘curly'show’
       prevents the constraint ‘(Show a1)’ from being solved.
       Probable fix: use a type annotation to specify what ‘a1’ should be.
@@ -65,8 +65,8 @@ src/Shows.curly:14:42: error: [GHC-39999]
       In the second argument of ‘(<>)’, namely
         ‘curly'show [] <> " and " <> curly'show Nothing’
    |
-14 | fn nothing(): String = "empty: #{[]} and #{Nothing}"
-   |                                          ^^^^^^^^^^
+14 | let nothing: String = "empty: #{[]} and #{Nothing}"
+   |                                         ^^^^^^^^^^
 
 src/Shows.curly:22:5: error: [GHC-39999]
     • No instance for ‘Show Token’ arising from a use of ‘curly'show’

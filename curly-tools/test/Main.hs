@@ -152,7 +152,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , "  sum"
             , "}"
             , ""
-            , "fn main(): IO<()> {"
+            , "let main: IO<()> = do {"
             , "  print(total([1, 2, -3, 4, 500, 6]))"
             , "}" ]
       case toHsPretty (defaultEmitOptions "Loop.curly") src of
@@ -179,7 +179,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , ""
             , "fn report(path: String): IO<()> {"
             , "  let n = length(lines(readFile(path)?))"
-            , "  if (null(load(path)?.log)) { print(n + length(getLine()?)) }"
+            , "  if (null(load(path)?.log)) { print(n + length(getLine?)) }"
             , "}" ]
       case toHsPretty (defaultEmitOptions "Report.curly") src of
         Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
@@ -222,7 +222,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , ""
             , "fn load(path: FilePath): IO<Int> {"
             , "  try {"
-            , "    let text <- readFile(path)"
+            , "    let text = readFile(path)?"
             , "    pure(length(text))"
             , "  } catch (e: IOException) {"
             , "    print(e)"
@@ -334,7 +334,7 @@ deepProgram functions steps = T.unlines $
   ++ concat
        [ ["fn f" <> n <> "(x: Int): IO<Int> {", "  var v = x"] ++ concatMap step [0 .. steps - 1] ++ ["  pure(v)", "}", ""]
        | n <- numbers ]
-  ++ ["fn main(): IO<()> {"] ++ ["  print(f" <> n <> "(" <> n <> ")?)" | n <- numbers] ++ ["}"]
+  ++ ["let main: IO<()> = do {"] ++ ["  print(f" <> n <> "(" <> n <> ")?)" | n <- numbers] ++ ["}"]
   where
     numbers = map (T.pack . show) [0 .. functions - 1]
     step :: Int -> [Text]
@@ -342,12 +342,12 @@ deepProgram functions steps = T.unlines $
       let i = T.pack (show k)
       in [ "  for (let i" <> i <> " <- [1 .. 3]) {"
          , "    if (v > " <> i <> " + i" <> i <> ") { break }"
-         , "    let t" <> i <> " <- try {"
+         , "    let t" <> i <> " = (try {"
          , "      if (v == " <> i <> ") { throwIO(Boom(v)) }"
          , "      pure(v + i" <> i <> ")"
          , "    } catch (Boom(k)) {"
          , "      return pure(k)"
-         , "    }"
+         , "    })?"
          , "    v = v + t" <> i
          , "  }"
          , "  if (v == " <> T.pack (show (k + 7)) <> ") { return pure(v) }" ]

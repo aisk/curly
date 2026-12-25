@@ -276,8 +276,8 @@ sourceMaps =
       , "fn count(h: Handle, paths: [String]): IO<Int> {"
       , "  var n = 0"
       , "  while (not(atEnd(h)?)) { n = n + length(nextLine(h)?) }"
-      , "  let sizes <- for (let p <- paths, exists(p)?) { yield length(readText(p)?.body) }"
-      , "  print(sum(sizes) + n + parse(input()?)?)"
+      , "  let sizes = (for (let p <- paths, exists(p)?) { yield length(readText(p)?.body) })?"
+      , "  print(sum(sizes) + n + parse(input?)?)"
       , "  pure(n)"
       , "}"
       ]
@@ -288,12 +288,12 @@ sourceMaps =
       , "fn load(out: Handle, paths: [String]): IO<Int> {"
       , "  var n = 0"
       , "  for (let p <- paths) {"
-      , "    let text <- try { readText(p) } catch (e: IOException) {"
+      , "    let text = (try { readText(p) } catch (e: IOException) {"
       , "      report(e)"
       , "      continue"
       , "    } finally {"
       , "      flush(out)"
-      , "    }"
+      , "    })?"
       , "    n = n + length(text)"
       , "  }"
       , "  try { finish(n) } catch (Failed(why)) { report(why) } catch (_: Other) { pure(()) }"
@@ -523,18 +523,18 @@ diagnostics :: [TestTree]
 diagnostics =
   [ testCase "published under the curly URI, together with curly's own, columns converted" $ do
       -- a lint warning of curly's, and a smiley in front of the place GHC complains about
-      let text = aText <> "\nfn noisy(): IO<()> {\n  let line = getLine()\n  putStrLn(\"😀\" ++ line)\n}\n"
+      let text = aText <> "\nlet noisy: IO<()> = do {\n  let line = getLine; g(x => { return x })\n  putStrLn(\"😀\" ++ line)\n}\n"
       (driver, generation, _) <- ready (hlsOn []) modules text
       (out, _) <- server driver generation (publishFor aGen
         [diagnostic (generated text (10, 18)) (generated text (10, 22)) "• Couldn't match type: IO String\n                 with: [Char]\n  Expected: String\n    Actual: IO String\n• In the second argument of ‘(++)’, namely ‘line’"])
       -- GHC's column 19 is the 18th code point; the smiley before it is two UTF-16 units
-      shown aUri out @?= Just [(9, 13, 9, 22, "curly"), (10, 19, 10, 23, "typecheck")]
+      shown aUri out @?= Just [(9, 31, 9, 39, "curly"), (10, 19, 10, 23, "typecheck")]
       let message = [m | d <- fromMaybe [] (field "diagnostics" (last (published aUri out)) >>= asArray)
                        , field "source" d == Just (JString "typecheck"), Just m <- [field "message" d >>= asText]]
       case message of
         [m] -> do
           assertBool ("types in curly notation: " ++ T.unpack m) ("IO<String>" `T.isInfixOf` m)
-          assertBool ("the hint: " ++ T.unpack m) ("let line <- getLine()" `T.isInfixOf` m)
+          assertBool ("the hint: " ++ T.unpack m) ("let line = getLine?" `T.isInfixOf` m)
         other -> assertFailure (show other)
   , testCase "a tab counts as GHC counts it" $ do
       let text = "module A\nexport { v }\nlet v: Int =\n\t1 + nope\n"
@@ -595,7 +595,7 @@ diagnostics =
       (outB, _) <- server driver generation (publishFor bGen [])
       fmap (map fifth) (shown bUri outB) @?= Just ["curly"]
   , testCase "with raw messages the text is GHC's" $ do
-      let text = aText <> "\nfn noisy(): IO<()> {\n  let line = getLine()\n  putStrLn(line)\n}\n"
+      let text = aText <> "\nlet noisy: IO<()> = do {\n  let line = getLine\n  putStrLn(line)\n}\n"
       driver <- newDriver
       _ <- client driver (initializeHls (JObject [("curly", JObject
         [("hls", JObject [("enable", JBool True)]), ("build", JObject [("rawMessages", JBool True)])])]))
@@ -1095,8 +1095,8 @@ failures =
         other -> assertFailure (show other)
       effects @?= []
       -- curly's own diagnostics as ever, and no new attempt
-      (diag, later) <- client driver (didChange aUri 2 "module A\nexport { a }\nfn a(): Int = f x\n")
-      (fmap (map (\(l, c, _, _, source) -> (l, c, source))) (shown aUri diag), later) @?= (Just [(2, 16, "curly")], [])
+      (diag, later) <- client driver (didChange aUri 2 "module A\nexport { a }\nlet a: Int = f x\n")
+      (fmap (map (\(l, c, _, _, source) -> (l, c, source))) (shown aUri diag), later) @?= (Just [(2, 15, "curly")], [])
       (saved', quiet) <- client driver (didSave aUri)
       (messages "window/showMessage" saved', quiet) @?= ([], [])
       (hover, _) <- client driver (request 2 "textDocument/hover" (at aUri 2 3))

@@ -6,7 +6,7 @@ fn f(x) {
   ;;
   m(x);;; n(x) ;; // the last ones
   let v = match (x) { 0 -> 1;; _ -> 2 };;
-  { p(x);; q(x) };
+  do { p(x);; q(x) };
   v;;
 }
 

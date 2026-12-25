@@ -80,7 +80,7 @@ let proxies: (Proxy<'(Int, Bool)>, Proxy<"sym">, Proxy<3>, Proxy<'[Int]>) = (
   Proxy
 )
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print((toList'(Cons('a', Cons('b', Nil))), headV(Cons((1 : Int), Nil))))
   print(showH((1 : Int) :& True :& "x" :& HNil))
   putStrLn(concatMap(showSome, [Some((1 : Int)), Some('c')]))

@@ -17,14 +17,14 @@ fn a(path: FilePath): IO<()> {
 fn b(path: FilePath): IO<String> = try { readFile(path) } catch (_ : IOException) { pure("") }
 
 fn c(path: FilePath): IO<Int> {
-  let text <- try {readFile(path)} catch (_: IOException) {pure("")} finally {putStrLn("closed")}
+  let text = (try {readFile(path)} catch (_: IOException) {pure("")} finally {putStrLn("closed")})?
   pure(length(text))
 }
 
 // a line that is too wide is broken inside the blocks, never in front of a clause
 fn d(path: FilePath, other: FilePath): IO<Int> {
-  let text <- try { readFile(path) } catch (e: IOException) { putStrLn("cannot read ${path}: #{e}"); readFile(other) } finally { putStrLn("closed") }
-  let size <- try { let first <- readFile(path); let second <- readFile(other); pure(length(first) + length(second)) } catch (_: IOException) { pure(0) }
+  let text = (try { readFile(path) } catch (e: IOException) { putStrLn("cannot read ${path}: #{e}"); readFile(other) } finally { putStrLn("closed") })?
+  let size = (try { let first = readFile(path)?; let second = readFile(other)?; pure(length(first) + length(second)) } catch (_: IOException) { pure(0) })?
   pure(length(text) + size)
 }
 
@@ -48,7 +48,7 @@ fn f(path: FilePath): IO<()> {
 
 // the functions of these names
 fn g(path: FilePath): IO<()> {
-  let r <- try  { readFile(path) }
+  let r = (try  { readFile(path) })?
   catch( print(r) )  { (e : SomeException) => throwIO(e) }
   finally( print(1) )  { print(2) }
 }

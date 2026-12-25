@@ -95,8 +95,8 @@ src/Tries.curly:17:3: error: [GHC-83865]
                  (fmap Right (Curly.evaluate =<< get)
                     `curly'catch` (\ (_ :: IOException) -> Just (pure 0))))
    |
-17 |   try { get() } catch (_: IOException) { pure(0) }
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+17 |   try { get } catch (_: IOException) { pure(0) }
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 src/Tries.curly:20:32: error: [GHC-83865]
     • Couldn't match expected type: Maybe Int

@@ -209,20 +209,20 @@ data Shape = Dot |Line Int | Box Int  Int;
 
 
    echo ::     [String] ->IO [Int];{-# COLUMN 4 #-}echo names = do {
-      lengths <- case [] of { !curly'acc16 -> curly'for{-# COLUMN 35 #-}names (\{-# COLUMN 27 #-}name curly'next1 -> curly'var curly'acc16 (\ !curly'acc16 -> do {
+      lengths <-(case [] of { !curly'acc16 -> curly'for{-# COLUMN 35 #-}names (\{-# COLUMN 27 #-}name curly'next1 -> curly'var curly'acc16 (\ !curly'acc16 -> do {
     putStrLn("hello " ++ name); case
     curly'yield curly'acc16 ({-# COLUMN 11 #-}length name) of { !curly'acc16 -> curly'next1 curly'acc16 } })) (\ !curly'acc16 ->
 {-# LINE 124 "Yield.curly" #-}
-                 Curly.pure{-# COLUMN 18 #-}({-# COLUMN 18 #-}curly'collect{-# COLUMN 18 #-}curly'acc16)) curly'acc16 };
+                 Curly.pure{-# COLUMN 18 #-}({-# COLUMN 18 #-}curly'collect{-# COLUMN 18 #-}curly'acc16)) curly'acc16 }
 
 
-
+   );
   pure lengths
 };
 
 
    readUntil ::    Int ->   [Int] ->IO ([Int], Int);{-# COLUMN 4 #-}readUntil stop       xs = (do {
-      ref <- newIORef 0; case
+      ref <-newIORef 0; case
              0 of {{-# COLUMN 6 #-}!seen -> curly'join (\
       taken -> curly'var seen (\ !seen -> do {
 
@@ -231,7 +231,7 @@ data Shape = Dot |Line Int | Box Int  Int;
 
 
 
-      r <- readIORef ref;
+      r <-readIORef ref;
   pure (taken ++ [r], seen) })) (\curly'k1 -> case [] of { !curly'acc17 -> curly'for
 {-# LINE 135 "Yield.curly" #-}
                              xs (\{-# COLUMN 25 #-}x curly'next2 -> curly'var curly'acc17 (\ !curly'acc17 -> curly'var seen (\ !seen -> case curly'set seen
@@ -254,31 +254,31 @@ data Shape = Dot |Line Int | Box Int  Int;
 
 
    labels ::     [String] ->State Int  [String];{-# COLUMN 4 #-}labels names = do {
-      out <- case [] of { !curly'acc18 -> curly'for{-# COLUMN 31 #-}names (\{-# COLUMN 23 #-}name curly'next1 -> curly'var curly'acc18 (\ !curly'acc18 -> do {
-        n <- get;
+      out <-(case [] of { !curly'acc18 -> curly'for{-# COLUMN 31 #-}names (\{-# COLUMN 23 #-}name curly'next1 -> curly'var curly'acc18 (\ !curly'acc18 -> do {
+        n <-get;
     put(n + 1);
     if (null name ) then curly'next1 curly'acc18 else case
     curly'yield curly'acc18 ({-# COLUMN 11 #-}show n  ++ ":" ++ name) of { !curly'acc18 -> curly'next1 curly'acc18 } })) (\ !curly'acc18 ->
 {-# LINE 148 "Yield.curly" #-}
-             Curly.pure{-# COLUMN 14 #-}({-# COLUMN 14 #-}curly'collect{-# COLUMN 14 #-}curly'acc18)) curly'acc18 };
+             Curly.pure{-# COLUMN 14 #-}({-# COLUMN 14 #-}curly'collect{-# COLUMN 14 #-}curly'acc18)) curly'acc18 }
 
 
 
 
-
+   );
   pure out
 };
 
 
    halves ::  [Int] ->Maybe [Int];{-# COLUMN 4 #-}halves xs = do {
-      hs <- case [] of { !curly'acc19 -> curly'for{-# COLUMN 27 #-}xs (\{-# COLUMN 22 #-}x curly'next1 -> curly'var curly'acc19 (\ !curly'acc19 -> do {
-        h <- if (even x ) then{-# COLUMN 27 #-}Just(div x  2)  else Nothing; case
+      hs <-(case [] of { !curly'acc19 -> curly'for{-# COLUMN 27 #-}xs (\{-# COLUMN 22 #-}x curly'next1 -> curly'var curly'acc19 (\ !curly'acc19 -> do {
+        h <-(if (even x ) then{-# COLUMN 27 #-}Just(div x  2)  else Nothing); case
     curly'yield curly'acc19{-# COLUMN 11 #-}h of { !curly'acc19 -> curly'next1 curly'acc19 } })) (\ !curly'acc19 ->
 {-# LINE 159 "Yield.curly" #-}
-            Curly.pure{-# COLUMN 13 #-}({-# COLUMN 13 #-}curly'collect{-# COLUMN 13 #-}curly'acc19)) curly'acc19 };
+            Curly.pure{-# COLUMN 13 #-}({-# COLUMN 13 #-}curly'collect{-# COLUMN 13 #-}curly'acc19)) curly'acc19 }
 
 
-
+   );
   Just hs
 };
 
@@ -287,14 +287,14 @@ data Shape = Dot |Line Int | Box Int  Int;
 
    library ::  [Int] ->IO [Int];{-# COLUMN 4 #-}library xs = do { curly'for
                 xs (\{-# COLUMN 12 #-}x curly'next1 -> do { _ <-{-# COLUMN 23 #-}yield x; curly'next1 }) ({-# COLUMN 32 #-}Curly.pure{-# COLUMN 32 #-}());
-      out <- case [] of { !curly'acc20 -> curly'for{-# COLUMN 28 #-}xs (\{-# COLUMN 23 #-}x curly'next1 -> curly'var curly'acc20 (\ !curly'acc20 -> do {
+      out <-(case [] of { !curly'acc20 -> curly'for{-# COLUMN 28 #-}xs (\{-# COLUMN 23 #-}x curly'next1 -> curly'var curly'acc20 (\ !curly'acc20 -> do {
     yield  (x + 1); case
     curly'yield curly'acc20 ({-# COLUMN 11 #-}x + 2) of { !curly'acc20 -> curly'next1 curly'acc20 } })) (\ !curly'acc20 ->
 {-# LINE 171 "Yield.curly" #-}
-             Curly.pure{-# COLUMN 14 #-}({-# COLUMN 14 #-}curly'collect{-# COLUMN 14 #-}curly'acc20)) curly'acc20 };
+             Curly.pure{-# COLUMN 14 #-}({-# COLUMN 14 #-}curly'collect{-# COLUMN 14 #-}curly'acc20)) curly'acc20 }
 
 
-
+   );
   pure out
 };
 
@@ -435,7 +435,7 @@ data Shape = Dot |Line Int | Box Int  Int;
 
 
    noisy :: Int ->IO [Int];{-# COLUMN 4 #-}noisy x = (do {
-      ys <- case [] of { !curly'acc26 -> curly'for{-# COLUMN 27 #-}[1 .. x] (\{-# COLUMN 22 #-}i curly'next1 -> curly'var curly'acc26 (\ !curly'acc26 -> curly'join (do {
+      ys <-(case [] of { !curly'acc26 -> curly'for{-# COLUMN 27 #-}[1 .. x] (\{-# COLUMN 22 #-}i curly'next1 -> curly'var curly'acc26 (\ !curly'acc26 -> curly'join (do {
 
 
 
@@ -445,13 +445,13 @@ data Shape = Dot |Line Int | Box Int  Int;
                   [1 .. 3 * i] (\{-# COLUMN 14 #-}j curly'next4 ->
       if (j == 2) then curly'k3 else curly'next4) (curly'k3)))) (\ !curly'acc26 ->
 {-# LINE 246 "Yield.curly" #-}
-            Curly.pure{-# COLUMN 13 #-}({-# COLUMN 13 #-}curly'collect{-# COLUMN 13 #-}curly'acc26)) curly'acc26 }; curly'join
+            Curly.pure{-# COLUMN 13 #-}({-# COLUMN 13 #-}curly'collect{-# COLUMN 13 #-}curly'acc26)) curly'acc26 }
 
 
 
 
 
-
+   ); curly'join
 
 
 
@@ -505,7 +505,7 @@ data Shape = Dot |Line Int | Box Int  Int;
 
 );
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   print(squares [3, -1, 0, 2]);
   print(pairs 3);
   print(spread [1, 0, 2, 3]);
@@ -519,16 +519,16 @@ data Shape = Dot |Line Int | Box Int  Int;
   print(total [1, 2, 3]);
   print(map cells  [Dot, Line 2 , Box 2  2 ]);
   print(evens [Just 3 , Nothing, Just 4 , Just 5 ]);
-      ls <- echo ["ann", "bo"];
+      ls <-echo ["ann", "bo"];
   print ls;
-      r1 <- readUntil 3  [1, 2, 3, 4];
+      r1 <-readUntil 3  [1, 2, 3, 4];
   print r1;
-      r2 <- readUntil 3  [1, -2, 3];
+      r2 <-readUntil 3  [1, -2, 3];
   print r2;
   print(evalState(labels ["a", "", "b"])  1);
   print(halves [2, 4]);
   print(halves [2, 3]);
-      o <- library [1, 2];
+      o <-library [1, 2];
   print o;
   print(nothing [1, 2]);
   print(nothing [1, 2, 3]);

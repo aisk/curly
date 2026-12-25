@@ -6,6 +6,6 @@ fn initial(name: String): String = "starts with #{head(name)}"
 
 fn label<a>(x: a): String where Show<a> = "<#{x}>"
 
-fn labels(): [String] = [label("ann"), label('c'), label(3)]
+let labels: [String] = [label("ann"), label('c'), label(3)]
 
 fn inside(name: String): String = "it is #{Just(name)} or #{words(name)}"

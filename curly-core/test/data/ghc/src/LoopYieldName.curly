@@ -9,10 +9,10 @@ export fn statement(xs: [Int]): IO<()> {
 
 // a function inside a loop whose list is used
 export fn function(xs: [[Int]]): IO<[Int]> {
-  let ys <- for (let x <- xs) {
+  let ys = (for (let x <- xs) {
     forM_(x, y => yield(y))
     yield 0
-  }
+  })?
   pure(ys)
 }
 
@@ -21,9 +21,9 @@ export fn alone(x: Int): IO<()> = yield(x)
 
 // the name without a value in a loop whose list is used
 export fn bare(xs: [Int]): IO<[Int]> {
-  let ys <- for (let x <- xs) {
+  let ys = (for (let x <- xs) {
     yield
     yield x
-  }
+  })?
   pure(ys)
 }

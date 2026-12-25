@@ -49,7 +49,7 @@ negativeCases =
   , Negative "n11" "constructor misspelt in a match pattern" "Shapes"
       "Circle(r) -> pi" "Circl(r) -> pi" 0
   , Negative "n12" "wrong argument of a call" "Shapes"
-      "evalStateT(({ tick(); tick() } : StateT<Int, IO, ()>), 0)" "evalStateT(({ tick(); tick() } : StateT<Int, IO, ()>), 'c')" 55
+      "evalStateT((do { tick; tick } : StateT<Int, IO, ()>), 0)" "evalStateT((do { tick; tick } : StateT<Int, IO, ()>), 'c')" 54
   , Negative "n13" "undefined name in a lambda with two parameters" "Shapes"
       "(a, b) => a + b, ((1" "(a, b) => a + bb, ((1" 14
   , Negative "n14" "type mismatch in a let of a block" "Statements"

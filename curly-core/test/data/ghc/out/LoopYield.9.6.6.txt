@@ -117,7 +117,7 @@ src/LoopYield.curly:34:13: error: [GHC-83865]
         ‘(curly'collect curly'acc7)’
       In the expression: curly'k1 (curly'collect curly'acc7) n
    |
-34 |   let ys <- for (let x <- xs) {
+34 |   let ys = (for (let x <- xs) {
    |             ^^^^^^^^^^
 
 src/LoopYield.curly:46:19: error: [GHC-83865]

@@ -30,7 +30,7 @@ source = T.unlines
   , "data P { n: Int }"
   , "export fn h(p: P, q: P): (P, P) = ({ ...k(p), n = 1 }, { ...q, n = 2 })"
   , "fn k(p: P): P = p"
-  , "export fn c(): Int -> Int = (cases => cases)"
+  , "export let c: Int -> Int = (cases => cases)"
   , "export fn m(x: Int): Int {"
   , "  let y = x"
   , "  match (y) { 0 -> 1; _ | y > 0 -> 2 | otherwise -> 3 }"
@@ -82,7 +82,7 @@ injections =
   , ("E9/record-update", "an update that became a construction",
      " q {n = 2 }", " Q {n = 2 }")
   , ("E11/cases", "a lambda parameter `cases` directly after the backslash",
-     "(\\({-# COLUMN 30 #-}cases) ->", "(\\cases ->")
+     "(\\({-# COLUMN 29 #-}cases) ->", "(\\cases ->")
   ]
 
 headerInjections :: [(Text, String, Text, Text)]

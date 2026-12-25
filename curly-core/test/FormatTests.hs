@@ -157,12 +157,12 @@ formatTests sources guides = do
           [mixed, crlf unix, crlf mixed, "let a = 1\r\n" <> gap]
     , testCase "a semicolon behind another one is dropped" $ do
         let fmt = formatSource defaultFormatOptions
-        fmt "fn f() { a();; b() }\n" @?= Right "fn f() { a(); b() }\n"
-        fmt "fn f() {\n  a();;\n  b(); ; ;\n  ;\n  c()\n}\n" @?= Right "fn f() {\n  a()\n  b()\n  c()\n}\n"
+        fmt "let f = do { a;; b }\n" @?= Right "let f = do { a; b }\n"
+        fmt "let f = do {\n  a;;\n  b; ; ;\n  ;\n  c\n}\n" @?= Right "let f = do {\n  a\n  b\n  c\n}\n"
         fmt "let a = 1;;\n;;let b = 2\n" @?= Right "let a = 1\nlet b = 2\n"
         -- the parser takes the empty statement, and it means nothing
-        [d | d <- parseDiagnostics (parseModule "fn f() { a();; b() }\n")] @?= []
-        emittedTokens "fn f() { a();; b();;; c() }\n" @?= emittedTokens "fn f() { a(); b(); c() }\n"
+        [d | d <- parseDiagnostics (parseModule "let f = do { a;; b }\n")] @?= []
+        emittedTokens "let f = do { a;; b;;; c }\n" @?= emittedTokens "let f = do { a; b; c }\n"
     , testGroup "`deriving` stands in a `newtype` as in a `data`"
         [ testCase ("width " ++ show w) $ do
             let fmt = either (T.pack . show) id . formatSource defaultFormatOptions { fmtWidth = w }

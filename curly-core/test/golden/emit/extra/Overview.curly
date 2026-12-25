@@ -35,14 +35,14 @@ export fn bucket(env: Map<String, Int>, k: String): String =
     _ -> "other"
   }
 
-export fn tick<m>(): m<()> where MonadState<Int, m> = modify'(n => n + 1)
+export let tick: m<()> where MonadState<Int, m> = modify'(n => n + 1)
 
 export fn report(shapes: [Shape]): IO<()> {
   let total = shapes & map(area) & sum
   when(total != 0) {
     putStrLn("total: " ++ show(total))
   }
-  let name <- pure("x")
+  let name = pure("x")?
   putStrLn("bye, " ++ name)
 }
 
@@ -114,11 +114,11 @@ infixl 6 <+>
 fn cond(m: Maybe<Int>, k: Int): String =
   if (let Just(x) = m, x > k) "big" ++ show(x) else if (k == 0) "zero" else "no"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   report([Circle(1), Rect { width = 2, height = 3 }])
   print(largest([Circle(1), Circle(2)]))
   putStrLn(bucket(Map.fromList([("a", 11)]), "a"))
-  evalStateT(({ tick(); tick() } : StateT<Int, IO, ()>), 0)
+  evalStateT((do { tick; tick } : StateT<Int, IO, ()>), 0)
   putStrLn(both([(1 : Int)], 'c'))
   print(eval(If(BoolE(True), IntE(3), IntE(4))))
   print(Age(1) + Age(2))

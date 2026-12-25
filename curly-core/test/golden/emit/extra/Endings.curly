@@ -50,28 +50,28 @@ fn note(s: String): IO<Int> {
 
 fn loops(xs: [String]): IO<()> {
   for (let x <- xs) {
-    let _ <- note(x)
+    let _ = note(x)?
   }
   var n = 0
   while (n < 2) {
     n = n + 1
-    let _ <- note("turn #{n}")
+    let _ = note("turn #{n}")?
   }
   putStrLn("loops done")
 }
 
 fn branches(c: Bool, n: Int): IO<()> {
   if (c) {
-    let _ <- note("yes")
+    let _ = note("yes")?
   }
   if (c) {
     putStrLn("then")
-    let _ <- note("and then")
+    let _ = note("and then")?
   } else {
-    let _ <- note("else")
+    let _ = note("else")?
   }
   match (n) {
-    0 -> { let _ <- note("zero") }
+    0 -> { let _ = note("zero")? }
     _ -> putStrLn("not zero")
   }
   putStrLn("branches done")
@@ -80,16 +80,16 @@ fn branches(c: Bool, n: Int): IO<()> {
 fn guarded(c: Bool): IO<()> {
   try {
     if (c) { throwIO(ErrorCall("stop")) }
-    let _ <- note("tried")
+    let _ = note("tried")?
   } catch (ErrorCall(m)) {
-    let _: Int <- note("caught " ++ m)
+    let _: Int = note("caught " ++ m)?
   } finally {
-    let _ <- note("finally")
+    let _ = note("finally")?
   }
   putStrLn("guarded done")
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print((lo, hi, first, second, third, size))
   print((count(none ++ "ab"), (nothing : Maybe<Int>), length((none : [Int]))))
   putStrLn(describe(Pair(lo, hi)))

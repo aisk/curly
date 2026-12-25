@@ -39,13 +39,13 @@ src/Missing.curly:20:8: warning: [GHC-62161] [-Wincomplete-uni-patterns]
 20 |   let [x, ..._] = xs
    |        ^^^^^^^^^^^^^
 
-src/Missing.curly:25:11: warning: [GHC-62161] [-Wincomplete-uni-patterns]
+src/Missing.curly:25:7: warning: [GHC-62161] [-Wincomplete-patterns]
     Pattern match(es) are non-exhaustive
-    In a lambda abstraction:
+    In an equation for ‘f’:
         Patterns of type ‘Maybe a’ not matched: Nothing
    |
 25 |   let f = (Just(x)) => x
-   |           ^^^^^^^^^^^^^^
+   |       ^^^^^^^^^^^^^^^^^^
 
 src/Missing.curly:29:42: warning: [GHC-62161] [-Wincomplete-patterns]
     Pattern match(es) are non-exhaustive

@@ -26,7 +26,7 @@ $(mkConst "seven"  7 );
 
    size :: String ->[named|Int|];{-# COLUMN 4 #-}size s                        = length s  + answer;
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   print (seven, Green);
   print(cube 3);
   print names;

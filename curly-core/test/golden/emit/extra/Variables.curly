@@ -47,7 +47,7 @@ fn grid(n: Int): [(Int, Int)] {
 
 fn firstPair(xs: [Maybe<Int>]): IO<Int> {
   for (let i <- [0..3]) {
-    let Just(v) <- if (i > 2) { return pure(0) } else { pure(xs !! i) }
+    let Just(v) = (if (i > 2) { return pure(0) } else { pure(xs !! i) })?
     putStrLn("v " ++ show(v))
     if (v > 1) { return pure(v) }
   }
@@ -82,13 +82,13 @@ fn down(n: Int): IO<()> {
   putStrLn("lift off")
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print((capture(3, True), capture(6, True), capture(6, False)))
   print(run([Add(2), Mul(3)]))
   print(run([Add(2), Mul(101), Add(1), Stop, Add(5)]))
   print(run([Add(2), Mul(0), Add(1)]))
   print(grid(6))
-  let r <- firstPair([Just(0), Just(5)])
+  let r = firstPair([Just(0), Just(5)])?
   print(r)
   print(score("abcd"))
   putStrLn(letElse(Nothing))

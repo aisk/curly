@@ -17,7 +17,7 @@ fn say<a>(name: String, value: a): IO<a> {
 
 // The first element of a queue, which is taken out of it.
 fn pop<a>(queue: IORef<[a]>): IO<Maybe<a>> {
-  let xs <- readIORef(queue)
+  let xs = readIORef(queue)?
   match (xs) {
     [] -> pure(Nothing)
     [x, ...more] -> {
@@ -94,9 +94,9 @@ fn count(h: Handle): IO<Int> {
 
 // 4: a loop whose list is used; only the marks make it an action
 fn sizes(files: Files, paths: [String]): IO<[Int]> {
-  let found <- for (let p <- paths, doesFileExist(files, p)?) {
+  let found = (for (let p <- paths, doesFileExist(files, p)?) {
     yield length(lines(readFile'(files, p)?))
-  }
+  })?
   pure(found)
 }
 
@@ -105,7 +105,7 @@ fn sizes(files: Files, paths: [String]): IO<[Int]> {
 // call of a result.
 fn minus(a: Int, b: Int): Int = a - b
 
-fn order(): IO<()> {
+let order: IO<()> = do {
   let n = say("a", 1)? + say("b", say("c", 2)? * 10)? + say("d", 3)?
   print((n : Int))
   print(say("x", 5)? |> minus(say("y", 1)?))
@@ -152,8 +152,8 @@ fn drain(queue: IORef<[Int]>): IO<Int> {
 // order, and not after one that did not hold.  The `yield` has no mark:
 // the conditions make the loop an action.
 fn visible(files: Files, dirs: [[String]]): IO<[String]> {
-  let found <-
-    for (
+  let found =
+    (for (
       let d <- say("dirs", dirs)?,
       not(null(d)),
       let p <- say("a list of " ++ show(length(d)), d)?,
@@ -161,13 +161,13 @@ fn visible(files: Files, dirs: [[String]]): IO<[String]> {
       let text = readFile'(files, p)?
     ) {
       yield p ++ ":" ++ show(length(text))
-    }
+    })?
   pure(found)
 }
 
 // 9: a lambda is a scope of its own, with an expression or a block; so are
 // the block of a call and the alternatives of a `match` without a value
-fn lambdas(): IO<()> {
+let lambdas: IO<()> = do {
   let double = (x: Int) => pure(say("double", x)? * 2)
   let twice = (x: Int) => {
     let y = double(x)? + 1
@@ -199,27 +199,27 @@ fn step(queue: IORef<[Int]>, n: Int): IO<Int> = match (n) {
 
 // 11: other kinds of blocks.  `State`; `StateT` over `IO`, with a `while`
 // and a `return`; `STM`; `Maybe` with `break` and `continue`.
-fn fresh(): State<Int, Int> {
-  let n <- get()
+let fresh: State<Int, Int> = do {
+  let n = get?
   put(n + 1)
   pure(n)
 }
 
-fn label(name: String): State<Int, String> = pure(name ++ show(fresh()?))
+fn label(name: String): State<Int, String> = pure(name ++ show(fresh?))
 
-fn labels(): State<Int, [String]> {
+let labels: State<Int, [String]> = do {
   let pair = (label("a")?, label("b")?)
-  let more <- for (let n <- ["x", "y"]) { yield label(n)? }
-  pure([fst(pair), snd(pair)] ++ more ++ [show(get()?)])
+  let more = (for (let n <- ["x", "y"]) { yield label(n)? })?
+  pure([fst(pair), snd(pair)] ++ more ++ [show(get?)])
 }
 
 fn counted(queue: IORef<[Int]>): StateT<Int, IO, Int> {
   while (lift(left(queue))? > 0) {
     let Just(n) = lift(pop(queue))? else { break }
     modify(c => c + 1)
-    if (n == 0) { return pure(negate(get()?)) }
+    if (n == 0) { return pure(negate(get?)) }
   }
-  get()
+  get
 }
 
 fn transfer(from: TVar<Int>, to: TVar<Int>, amount: Int): STM<Bool> {
@@ -259,7 +259,7 @@ fn operators(queue: IORef<[Int]>): IO<()> {
 // result; with a variable it is the bind, also with a type or a bang.
 fn divide(a: Int, b: Int): IO<(Int, Int)> = pure(divMod(a, b))
 
-fn parts(): IO<()> {
+let parts: IO<()> = do {
   let (q, r) = divide(17, 5)?
   // curly-ignore: bind-mark-let
   let whole: Int = say("whole", q * 5 + r)?
@@ -268,10 +268,10 @@ fn parts(): IO<()> {
   print((q, r, whole, strict))
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let files = Map.fromList([("app.log", "one\ntwo\n"), ("b.txt", "x\ny\nz\n"), ("c.txt", "")])
   putStrLn("1")
-  let input <- newIORef(["two words", "four", "left over"])
+  let input = newIORef(["two words", "four", "left over"])?
   first(input, files)
   putStrLn("2")
   print(total(["n=1", "m=7 n=2"], 10))
@@ -285,11 +285,11 @@ fn main(): IO<()> {
   putStrLn("4")
   print(sizes(files, ["a.txt", "b.txt", "app.log", "c.txt"])?)
   putStrLn("5")
-  order()
+  order
   putStrLn("6")
   putStrLn(classify(-1)?)
   putStrLn(classify(5)?)
-  let queue <- newIORef([7, 1])
+  let queue = newIORef([7, 1])?
   branches(queue, True)
   branches(queue, False)
   branches(queue, False)
@@ -300,20 +300,20 @@ fn main(): IO<()> {
   putStrLn("8")
   print(visible(files, [["b.txt", "none"], [], ["c.txt"]])?)
   putStrLn("9")
-  lambdas()
+  lambdas
   putStrLn("10")
-  let said <- newIORef(["", "twice", "a", "b", "word"])
+  let said = newIORef(["", "twice", "a", "b", "word"])?
   describe(said)
   describe(said)
   describe(said)
-  let numbers <- newIORef([10])
+  let numbers = newIORef([10])?
   print((step(numbers, 0)?, step(numbers, 1)?, step(numbers, 2)?))
   putStrLn("11")
-  print(evalState(labels(), 0))
+  print(evalState(labels, 0))
   print(evalStateT(counted(newIORef([3, 4])?), 0)?)
   print(evalStateT(counted(newIORef([3, 0, 9])?), 0)?)
-  let a <- newTVarIO(10)
-  let b <- newTVarIO(0)
+  let a = newTVarIO(10)?
+  let b = newTVarIO(0)?
   print(atomically(transfer(a, b, 7))?)
   print(atomically(transfer(a, b, 7))?)
   print((atomically(readTVar(a))?, atomically(readTVar(b))?))
@@ -322,5 +322,5 @@ fn main(): IO<()> {
   putStrLn("12")
   operators(newIORef([9])?)
   putStrLn("13")
-  parts()
+  parts
 }

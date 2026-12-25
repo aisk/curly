@@ -32,12 +32,12 @@ fn values(o: Order): [String] = [
 ]
 
 // 3: a type that the place does not give is written, or is the default
-fn open(): String = "#{([] : [Int])} #{(Nothing : Maybe<Bool>)} #{1 + 2} #{2 ^ 70} #{7 / 2}"
+let open: String = "#{([] : [Int])} #{(Nothing : Maybe<Bool>)} #{1 + 2} #{2 ^ 70} #{7 / 2}"
 
 // 4: a type variable: whatever the type is, it is shown
 fn label<a>(x: a): String where Show<a> = "<#{x}>"
 
-fn labels(): [String] = [label(3), label("ann"), label('c'), label([Red])]
+let labels: [String] = [label(3), label("ann"), label('c'), label([Red])]
 
 // 5: a string as it is, a string with its quotes, a character
 fn quoted(name: String, c: Char): String = "${name} ${show(name)} ${[c]} ${show(c)}"
@@ -51,7 +51,7 @@ fn nested(xs: [Int], name: String): String =
 
 // 8: `if`, `match` and a block inside the braces
 fn choice(n: Int): String =
-  "#{if (n > 0) n else 0} #{match (n) { 0 -> Red; _ -> Green }} #{{ let m = n * 2; m + 1 }}"
+  "#{if (n > 0) n else 0} #{match (n) { 0 -> Red; _ -> Green }} #{do { let m = n * 2; m + 1 }}"
 
 // 9: three quotes
 fn card(o: Order): String = """
@@ -83,16 +83,16 @@ fn grade(n: Int): String = match (n) {
   _ -> "other"
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn("1")
   putStrLn(line("Ada", 36))
   putStrLn(sizes([3, 1, 2]))
   putStrLn("2")
   mapM_(putStrLn, values(Order { item = "tea", count = 2 }))
   putStrLn("3")
-  putStrLn(open())
+  putStrLn(open)
   putStrLn("4")
-  mapM_(putStrLn, labels())
+  mapM_(putStrLn, labels)
   putStrLn("5")
   putStrLn(quoted("Ada", 'x'))
   putStrLn("6")
@@ -105,7 +105,7 @@ fn main(): IO<()> {
   putStrLn("9")
   putStrLn(card(Order { item = "tea", count = 2 }))
   putStrLn("10")
-  let counter <- newIORef(0)
+  let counter = newIORef(0)?
   counted(counter)
   putStrLn("11")
   mapM_(putStrLn, rows(["ann", "bob", "cy"]))

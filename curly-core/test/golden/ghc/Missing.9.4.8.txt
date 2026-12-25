@@ -3,7 +3,7 @@ src/Missing.curly:10:29-10:40... warning -Wincomplete-patterns | Pattern match(e
 src/Missing.curly:14:41-14:57... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
 src/Missing.curly:20:8-20:21 warning -Wincomplete-uni-patterns | Pattern match(es) are non-exhaustive
     hint/failed-pattern: this `let` fails at run time for the values its pattern does not match: use `match`, or `if (let P = e) … else …`.
-src/Missing.curly:25:11-25:25 warning -Wincomplete-uni-patterns | Pattern match(es) are non-exhaustive
+src/Missing.curly:25:7-25:25 warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
 src/Missing.curly:29:42-29:53... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
 src/Missing.curly:34:27-34:38... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive
 src/Missing.curly:39:40-39:51... warning -Wincomplete-patterns | Pattern match(es) are non-exhaustive

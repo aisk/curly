@@ -3,8 +3,8 @@ fn f(x) {
   g(x)
   h(x); k(x)
   m(x); n(x) // the last ones
-  let v = match (x) { 0 -> 1; _ -> 2 };
-  { p(x); q(x) }
+  let v = match (x) { 0 -> 1; _ -> 2 }
+  do { p(x); q(x) }
   v;
 }
 

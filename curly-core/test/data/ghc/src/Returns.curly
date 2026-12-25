@@ -40,14 +40,14 @@ export fn onRightIf(n: Int): Int {
 }
 
 export fn action(path: String): IO<Int> {
-  let text <- readFile(path)
+  let text = readFile(path)?
   if (null(text)) { return 0 }
   if (text == "x") { return pure("x") }
   pure(length(lines(text)))
 }
 
 export fn bindRight(path: String): IO<Int> {
-  let text <- if (null(path)) return pure(0) else readFile(path)
+  let text = (if (null(path)) return pure(0) else readFile(path))?
   pure(text)
 }
 

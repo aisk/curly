@@ -57,5 +57,5 @@ type S = Int;
 h :: S;
            h    = 1;{-# NOINLINE h #-}; main :: IO ();
 
-   main           = print(f(meth (1 ::Int))  True  + h)
+    main         = print(f(meth (1 ::Int))  True  + h)
 }

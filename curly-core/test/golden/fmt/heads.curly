@@ -15,7 +15,7 @@ instance Pretty<Tree<a, b, c>>
 
 class Container<f>
   where Functor<f>, Foldable<f>, Traversable<f>, Applicative<f>, Monad<f>, Alternative<f> {
-    fn empty<a>(): f<a>
+    let empty: f<a>
     fn describe<a, b, c>(first: f<a>, second: f<b>, third: f<c>): String
       where Show<a>, Show<b>, Show<c>, Eq<a>
   }

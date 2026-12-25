@@ -4,7 +4,7 @@ import Data.Text as T
 import Data.Text.IO as TIO
 import Shapes.Area { Shape(..), area, describe }
 
-export fn run(): IO<()> {
+export let run: IO<()> = do {
   let shapes = [Circle(1.0), Rect { width = 2.0, height = 3.0 }]
   mapM_(s => TIO.putStrLn(describe(s)), shapes)
   TIO.putStrLn("total: " <> T.pack(show(sum(map(area, shapes)))))

@@ -35,7 +35,7 @@ import Data.Maybe (isJust, listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 
-import Curly.Control (controlChecks, dropsResult)
+import Curly.Control (controlChecks, dropsResult, formChecks)
 import Curly.Cst
 import Curly.Diagnostic
 import Curly.Lexer
@@ -64,7 +64,7 @@ parseTokens lx =
        { parseTree = root
        , parseTokenArray = toks
        , parseDiagnostics = sortDiagnostics
-           (withoutCascades (lexDiagnostics lx ++ diags) (duplicates root ++ exportChecks root) (controlChecks root))
+           (withoutCascades (lexDiagnostics lx ++ diags) (duplicates root ++ exportChecks root ++ formChecks root) (controlChecks root))
        }
 
 -- One mistake, one diagnostic: what the lexer says about the `::` of a
@@ -722,7 +722,7 @@ pLet place m = do
           wrapFrom m KSBind
           pure True
       | isSym "<-" t' -> do
-          syntaxError "syntax/bind-outside-block" "`let p <- e` may only appear in a block `{ … }`; a definition here uses `=`"
+          syntaxError "syntax/bind-outside-block" "a definition here uses `=`, and the result of an action is taken only in a block: `let main = do { let x = act?; … }`"
           done
       | isSym "=" t' -> do
           whole <- isStatementMark . drop 1 <$> lookahead
@@ -742,7 +742,7 @@ pLet place m = do
           syntaxErrorAt "syntax/walrus" (tokSpan w) (walrusMessage "a definition" "let x = 3")
           done
       | place == InClass -> done
-      | otherwise -> unexpected (if place == InBlock then "`=` or `<-`" else "`=`") >> done
+      | otherwise -> unexpected "`=`" >> done
   where
     done = wrapFrom m KDLet >> pure False
     -- `let x = (if (c) return pure(0) else f(x))?`: the statement in the
@@ -816,6 +816,7 @@ pFn place m = do
       g <- cur
       when (isK TkTightLt g) pGenerics
       p <- cur
+      p1 <- peek 1
       if opensHere TkOpenParen p then pParamList
       else if isDefinedOp p then infixDefinition p
       else unexpected "a parameter list `(`"
@@ -824,11 +825,11 @@ pFn place m = do
       w <- cur
       w1 <- peek 1
       when (isKw "where" w && not (isK TkOpenBrace w1)) pWhereConstraints
-      withYield intoFunction body
+      withYield intoFunction (body (isK TkCloseParen p1))
   wrapFrom m KDFn
   checkFnAnnotations place
   where
-    body = do
+    body nullary = do
       t <- cur
       t1 <- peek 1
       t2 <- peek 2
@@ -839,7 +840,7 @@ pFn place m = do
               softError "syntax/equals-block" (tokSpan t)
                 "a function whose body is a block has no `=`: `fn f(x) { … }`"
               node KEqRhs (bump >> pExprAt PlaceRhs)
-          | isSym "=" t -> node KEqRhs (bump >> plainBody "a function" "fn f(x) { … }" >> pExprAt PlaceRhs)
+          | isSym "=" t -> node KEqRhs (bump >> unless nullary (plainBody "a function" "fn f(x) { … }") >> pExprAt PlaceRhs)
           | isSym "|" t -> syntaxError "syntax/definition-guard"
               "a function has no guards: write `if (c) a else if (d) b else e`, or a `match` with guards"
           | opensHere TkOpenBrace t ->
@@ -1685,15 +1686,15 @@ exprSeq = go 0
                      ("no operator can follow a loop: put the loop in parentheses, `(for (…) { … }) " <> tokText t <> " …`, or give its list a name with `let`")
         Just l | isK TkBindMark t, nodeKind l `elem` [KEFor, KEWhile, KECollect] ->
                    syntaxError "syntax/bind-mark-operand"
-                     "a `?` cannot follow the block of a loop: put the loop in parentheses, `(for (…) { … })?`, or take its list with `let ys <- for (…) { … }`"
+                     "a `?` cannot follow the block of a loop: put the loop in parentheses, `(for (…) { … })?`"
         Just l | nodeKind l == KETry -> do
           t1 <- peek 1
           case () of
             _ | isK TkBindMark t -> syntaxError "syntax/bind-mark-operand"
-                  "a `?` cannot follow the block of a `try`: put the `try` in parentheses, `(try { … } catch (e: T) { … })?`, or take its value with `let x <- try { … } catch (e: T) { … }`"
+                  "a `?` cannot follow the block of a `try`: put the `try` in parentheses, `(try { … } catch (e: T) { … })?`"
               | isClause t t1 -> clauseOnNewLine t
               | isOpTok t || (isK TkOpenParen t || isTightSym "." t) && not (tokFirstOnLine t) -> syntaxError "syntax/try-operand"
-                  "nothing follows the last block of a `try` in an expression: put the `try` in parentheses, `(try { … } catch (e: T) { … })`, or give its value a name with `let x <- try …`"
+                  "nothing follows the last block of a `try` in an expression: put the `try` in parentheses, `(try { … } catch (e: T) { … })`, or give its value a name with `let x = (try …)?`"
               | otherwise -> pure ()
         _ -> pure ()
 
@@ -1784,7 +1785,7 @@ checkAfterExpr = do
       | isSym "@" t -> syntaxError "syntax/type-application"
           "a type argument is written in angle brackets: `read<Int>(s)`"
       | isSym "<-" t -> syntaxError "syntax/stray-bind-arrow"
-          "`<-` is only for `let p <- e`; to compare with a negative number write `a < -1`"
+          "`<-` stands behind the `let` of a loop or a comprehension, `for (let x <- xs)`; to compare with a negative number write `a < -1`"
       | isK TkTightLt t -> syntaxError "syntax/angle-in-expression"
           "a `<` that touches what precedes it opens type arguments: write a comparison with whitespace on both sides, `a < b`"
       | isEscapedName t, startsOperand t1 || isK TkOpenParen t1 -> syntaxError "syntax/backtick-infix"
@@ -2027,7 +2028,7 @@ pYield = do
     YieldLoop
       | isK TkOpenParen t1, isK TkCloseParen t2 -> do
           softError "syntax/yield-unit" (spanUnion (tokSpan t) (tokSpan t2))
-            "`yield()` yields nothing: the unit value is `yield (())`, the function is `` `yield`() ``"
+            "`yield()` yields nothing: the unit value is `yield (())`, the function is `` `yield` ``"
           node KSYield (bump >> pExpr)
           pure True
       | value -> node KSYield (bump >> pExpr) >> pure True
@@ -2304,7 +2305,7 @@ pPrimary place = do
     TkKeyword
       | isKw "match" t -> pMatch place
       | isKw "do" t, opensHere TkOpenBrace t1 -> do
-          withYield intoFunction (pBlockAfter bump BlockPlain)
+          withYield intoBlock (pBlockAfter bump BlockPlain)
           q <- cur
           when (isK TkBindMark q) $ syntaxError "syntax/bind-mark-operand"
             "a `?` cannot follow the block of a `do`: parenthesise it first, `(do { … })?`"

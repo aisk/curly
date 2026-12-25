@@ -29,7 +29,7 @@ findingsWith cfg src =
 
 -- | Wrap statements into the block of a function.
 block :: [Text] -> Text
-block ls = T.unlines (["fn main() {"] ++ map ("  " <>) ls ++ ["}"])
+block ls = T.unlines (["let main = do {"] ++ map ("  " <>) ls ++ ["}"])
 
 -- A rule, inputs that trigger it (with every expected finding of that rule)
 -- and inputs that look alike and must not trigger it.
@@ -55,25 +55,6 @@ ruleCases =
         -- a variable of the instance head
       , "instance C<[a]> {\n  fn m(l) = match (l) { (z : a) -> z }\n}\n"
       ]
-  , RuleCase "let-call-unit"
-      [ (block ["let x = getLine()", "pure(x)"], [(2, 11)])
-      , (block ["let (a, b) = M.pair()", "pure(a)"], [(2, 16)])
-      ]
-      [ block ["let x <- getLine()", "pure(x)"]
-      , block ["let x = f(1)", "pure(x)"]
-      , block ["let x = getLine", "pure(x)"]
-      , block ["let x = f()(1)", "pure(x)"]
-        -- not a statement of a block: there is no `<-` to suggest
-      , "let x = defaultConfig()\n"
-      ]
-  , RuleCase "unit-call-pure"
-      [ (block ["pure()"], [(2, 3)])
-      ]
-      [ block ["pure(())"]
-      , block ["pure(x)"]
-      , block ["M.pure()"]
-      , block ["purely()"]
-      ]
   , RuleCase "shadowing-let"
       [ ("fn f(x) {\n  let x = x + 1\n  x\n}\n", [(2, 11)])
       , (block ["let n <- get()", "let n = n + n", "pure(n)"], [(3, 11), (3, 15)])
@@ -96,7 +77,7 @@ ruleCases =
       , "fn f(x) {\n  let x = match (y) { Just(x) -> x; Nothing -> 0 }\n  x\n}\n"
       , "fn f(x) {\n  let x = [x | let x <- ys]\n  x\n}\n"
         -- a top level name is not a binding of the function
-      , "let limit = 1\nfn f() {\n  let limit = limit + 1\n  limit\n}\n"
+      , "let limit = 1\nlet f = do {\n  let limit = limit + 1\n  limit\n}\n"
         -- bound later, not before
       , block ["let a = b + 1", "tick()", "let b = 2", "pure(a)"]
         -- a field name is not a use
@@ -127,33 +108,13 @@ ruleCases =
       , ("let v = f(x => { return x })\n", [(1, 18)])
       , (block ["forM_(xs) { x => return x }", "y"], [(2, 20)])
       , (block ["return"], [(2, 3)])
-      , ("let step = do { g(); return }\n", [(1, 22)])
+      , ("let step = do { g; return }\n", [(1, 20)])
       ]
       [ block ["if (c) { return 1 }", "2"]
       , block ["if (c) { return 1 } else { return 2 }"]
       , block ["if (c) { return }", "x"]
         -- the parser reports this itself
       , block ["when(c) { return pure(1) }", "x"]
-      ]
-  , RuleCase "empty-parens"
-      [ ("let v = f()()\n", [(1, 12)])
-      , ("let v = Nothing()\n", [(1, 16)])
-      , ("let v = 3()\n", [(1, 10)])
-      , ("let v = \"s\"()\n", [(1, 12)])
-      ]
-      [ "let v = f()\n"
-      , "let v = f(x)()\n"
-      , "let v = f()(x)\n"
-      , "let v = Just(1)\n"
-      , "let v = f(())\n"
-      ]
-  , RuleCase "nullary-lambda"
-      [ ("let v = () => 1\n", [(1, 9)])
-      , ("let v = later(() => step())\n", [(1, 15)])
-      ]
-      [ "let v = (()) => 1\n"
-      , "let v = (x) => 1\n"
-      , "let v = x => ()\n"
       ]
   , RuleCase "js-operator"
       [ ("let v = a !== b\n", [(1, 11)])
@@ -176,7 +137,7 @@ ruleCases =
       ]
       [ "let v = { ...p, age = age }\n"
       , "let v = P { age }\n"
-      , "let v = forever { tick() }\n"
+      , "let v = forever { tick(1) }\n"
       , "let v = f(x) { age }\n"
       , "let v = p { age; name }\n"
       ]
@@ -242,7 +203,7 @@ ruleCases =
       [ "fn f(x: Int): IO<Int> {\n  print(x)\n  pure(x + 1)\n}\n"
       , "fn f<m>(x: Int): m<Int> where Monad<m> {\n  step(x)\n  pure(x)\n}\n"
         -- a bind says the block is monadic, whatever the type is called
-      , "fn f(x: Int): Parser {\n  let y <- item\n  skip(y)\n  done\n}\n"
+      , "fn f(x: Int): Parser {\n  let y = item?\n  skip(y)\n  done\n}\n"
         -- only declarations before the value
       , "fn f(x: Int): Int {\n  let y = x\n  y + 1\n}\n"
         -- no inline annotation: nothing is known about the type
@@ -273,7 +234,7 @@ ruleCases =
       ]
       [ "let v = g(a, b)\n"
       , "let v = (g(a))(b)\n"
-      , "let v = g()(b)\n"
+      , "let v = g(b)\n"
       , "let v = (x => x)(b)\n"
       ]
   , RuleCase "piped-division"
@@ -332,7 +293,7 @@ ruleCases =
         -- a `for` goes through everything `Foldable`, a comprehension through
         -- lists: a name without a type, a call, a field, a `Set`, a `Maybe`
       , "fn f(xs) = for (let x <- xs, x > 0) { yield x * x }\n"
-      , "fn f() = for (let x <- Set.fromList([3, 1, 2])) { yield x * 10 }\n"
+      , "let f = for (let x <- Set.fromList([3, 1, 2])) { yield x * 10 }\n"
       , "fn f(s: Set<Int>, m: Maybe<Int>) = g(for (let x <- s) { yield x }, for (let x <- m) { yield x })\n"
       , "fn f(p: P) = for (let x <- p.items) { yield x }\n"
         -- one of several generators is none
@@ -353,7 +314,7 @@ ruleCases =
   , RuleCase "show-insert-string"
       [ ("fn greet(name: String): String = \"hello #{name}\"\n", [(1, 43)])
       , ("fn f(c: Char, t: Text, u: T.Text): Text = \"#{c} #{t} #{(u)}\"\n", [(1, 46), (1, 51), (1, 57)])
-      , (block ["let line: String = g()", "var n: Text = h()", "putStrLn(\"#{line} #{n}\")"], [(4, 15), (4, 23)])
+      , (block ["let line: String = g", "var n: Text = h", "putStrLn(\"#{line} #{n}\")"], [(4, 15), (4, 23)])
         -- a literal, a string with insertions, a call of `show`
       , (block ["putStrLn(\"#{\"a\"} #{'c'} #{\"a ${b}\"}\")"], [(2, 15), (2, 22), (2, 29)])
       , (block ["putStrLn(\"n = #{show(n)}\")"], [(2, 19)])
@@ -365,7 +326,7 @@ ruleCases =
         -- a string in a structure, and the quotes that are wanted
       , "fn f(name: String): String = \"#{Just(name)} #{[name]} ${show(name)}\"\n"
         -- a name without a type, and a name of a type that is not known to be a string
-      , block ["let line = g()", "putStrLn(\"#{line}\")"]
+      , block ["let line = g", "putStrLn(\"#{line}\")"]
       , "fn f(name: Name, xs: [String]): String = \"#{name} #{xs}\"\n"
         -- the name is declared a second time
       , "fn f(x: String): String {\n  let y = match (g(x)) { Just(x) -> \"#{x}\"; Nothing -> \"\" }\n  y\n}\n"
@@ -394,33 +355,33 @@ ruleCases =
       , "let x = [\n  (1, 2),\n  (3, 4)\n]\n"
       ]
   , RuleCase "clause-on-new-line"
-      [ ("fn f() {\n  try { g() }\n  finally { h() }\n}\n", [(3, 3)])
-      , ("fn f() {\n  try { g() }\n  catch (e) { h() }\n}\n", [(3, 3)])
-      , ("fn f() {\n  try { g() }\n  catch (Con(x)) { h() }\n}\n", [(3, 3)])
-      , ("fn f() {\n  let r <- try { g() }\n  finally { h() }\n}\n", [(3, 3)])
+      [ ("let f = do {\n  try { g }\n  finally { h }\n}\n", [(3, 3)])
+      , ("let f = do {\n  try { g }\n  catch (e) { h }\n}\n", [(3, 3)])
+      , ("let f = do {\n  try { g }\n  catch (Con(x)) { h }\n}\n", [(3, 3)])
+      , ("let f = do {\n  let r = (try { g })?\n  finally { h }\n}\n", [(3, 3)])
       ]
-      [ "fn f() {\n  try { g() } finally { h() }\n}\n"
-      , "fn f() {\n  try { g() }\n  k()\n  finally { h() }\n}\n"
-      , "fn f() {\n  try { g() }\n  finally(a, b)\n}\n"
-      , "fn f() {\n  try { g() }\n  catch(a, b)\n}\n"
-      , "fn f() {\n  try(g())\n  finally { h() }\n}\n"
+      [ "let f = do {\n  try { g } finally { h }\n}\n"
+      , "let f = do {\n  try { g }\n  k\n  finally { h }\n}\n"
+      , "let f = do {\n  try { g }\n  finally(a, b)\n}\n"
+      , "let f = do {\n  try { g }\n  catch(a, b)\n}\n"
+      , "let f = do {\n  try(g)\n  finally { h }\n}\n"
       ]
   , RuleCase "unreachable-catch"
-      [ ("fn f() {\n  try { g() } catch (e: SomeException) { throwIO(e) } catch (e: T) { k() }\n}\n", [(2, 55)])
-      , ("fn f() {\n  try { g() } catch (e: T) { h() } catch (_: T) { k() } catch (e: U) { k() }\n}\n", [(2, 36)])
-      , ("fn f() {\n  try { g() } catch (e: E.SomeException) { throwIO(e) } catch (e: T) { k() } catch (U(x)) { k() }\n}\n", [(2, 57), (2, 78)])
+      [ ("let f = do {\n  try { g } catch (e: SomeException) { throwIO(e) } catch (e: T) { k }\n}\n", [(2, 53)])
+      , ("let f = do {\n  try { g } catch (e: T) { h } catch (_: T) { k } catch (e: U) { k }\n}\n", [(2, 32)])
+      , ("let f = do {\n  try { g } catch (e: E.SomeException) { throwIO(e) } catch (e: T) { k } catch (U(x)) { k }\n}\n", [(2, 55), (2, 74)])
         -- the same constructor again, behind a clause that takes every value of it
-      , ("fn f() {\n  try { g() } catch (T(n)) { h() } catch (T(m)) { k() }\n}\n", [(2, 36)])
-      , ("fn f() {\n  try { g() } catch (T(_, (a, b))) { h() } catch (U) { k() } catch (U) { k() } catch (T(1, c)) { k() }\n}\n", [(2, 62), (2, 80)])
+      , ("let f = do {\n  try { g } catch (T(n)) { h } catch (T(m)) { k }\n}\n", [(2, 32)])
+      , ("let f = do {\n  try { g } catch (T(_, (a, b))) { h } catch (U) { k } catch (U) { k } catch (T(1, c)) { k }\n}\n", [(2, 56), (2, 72)])
       ]
-      [ "fn f() {\n  try { g() } catch (e: T) { h() } catch (e: SomeException) { throwIO(e) }\n}\n"
+      [ "let f = do {\n  try { g } catch (e: T) { h } catch (e: SomeException) { throwIO(e) }\n}\n"
         -- a pattern with a constructor can fail
-      , "fn f() {\n  try { g() } catch (T(1)) { h() } catch (T(n)) { k() } catch (e: T) { k() }\n}\n"
-      , "fn f() {\n  try { g() } catch (e: M.T) { h() } catch (e: N.T) { k() }\n}\n"
-      , "fn f() {\n  try { g() } catch (e: T) { h() } finally { k() }\n}\n"
+      , "let f = do {\n  try { g } catch (T(1)) { h } catch (T(n)) { k } catch (e: T) { k }\n}\n"
+      , "let f = do {\n  try { g } catch (e: M.T) { h } catch (e: N.T) { k }\n}\n"
+      , "let f = do {\n  try { g } catch (e: T) { h } finally { k }\n}\n"
         -- another constructor, and one whose fields were not all taken
-      , "fn f() {\n  try { g() } catch (T(n)) { h() } catch (U(n)) { k() } catch (M.T(n)) { k() }\n}\n"
-      , "fn f() {\n  try { g() } catch (T(Just(n))) { h() } catch (T(m)) { k() } catch (R { x }) { k() } catch (R { x }) { k() }\n}\n"
+      , "let f = do {\n  try { g } catch (T(n)) { h } catch (U(n)) { k } catch (M.T(n)) { k }\n}\n"
+      , "let f = do {\n  try { g } catch (T(Just(n))) { h } catch (T(m)) { k } catch (R { x }) { k } catch (R { x }) { k }\n}\n"
       ]
   , RuleCase "yield-before-return"
       [ ("fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x < 0) {\n      yield x\n      return Left(x)\n    }\n    yield x\n  }\n  Right(ys)\n}\n", [(4, 7)])
@@ -434,17 +395,17 @@ ruleCases =
       , "fn f(xs) {\n  let ys = for (let x <- xs) {\n    if (x < 0) { yield x } else { return 1 }\n    return 2\n  }\n  0\n}\n"
       ]
   , RuleCase "catch-all"
-      [ ("fn f() {\n  try { g() } catch (e: SomeException) { print(e) }\n}\n", [(2, 25)])
-      , ("fn f() {\n  try { g() } catch (_: SomeException) { }\n  h()\n}\n", [(2, 25)])
-      , ("fn f() {\n  let x <- try { g() } catch (e: E.SomeException) { pure(0) }\n  h(x)\n}\n", [(2, 34)])
+      [ ("let f = do {\n  try { g } catch (e: SomeException) { print(e) }\n}\n", [(2, 23)])
+      , ("let f = do {\n  try { g } catch (_: SomeException) { }\n  h\n}\n", [(2, 23)])
+      , ("let f = do {\n  let x = (try { g } catch (e: E.SomeException) { pure(0) })?\n  h(x)\n}\n", [(2, 32)])
       ]
-      [ "fn f() {\n  try { g() } catch (e: SomeException) { print(e); throwIO(e) }\n}\n"
-      , "fn f() {\n  try { g() } catch (e: SomeException) { if (c) { throw(e) }; print(e) }\n}\n"
-      , "fn f() {\n  try { g() } catch (e: SomeException) { return 1 }\n  h()\n}\n"
-      , "fn f(xs) {\n  for (let x <- xs) {\n    try { g() } catch (e: SomeException) { print(e); break }\n  }\n}\n"
-      , "fn f() {\n  try { g() } catch (e: IOException) { print(e) }\n}\n"
-      , "fn f() {\n  try { g() } catch (SomeException(e)) { print(e) }\n}\n"
-      , "fn f() {\n  try { g() } catch (e: SomeException) { exitWith(e) }\n}\n"
+      [ "let f = do {\n  try { g } catch (e: SomeException) { print(e); throwIO(e) }\n}\n"
+      , "let f = do {\n  try { g } catch (e: SomeException) { if (c) { throw(e) }; print(e) }\n}\n"
+      , "let f = do {\n  try { g } catch (e: SomeException) { return 1 }\n  h\n}\n"
+      , "fn f(xs) {\n  for (let x <- xs) {\n    try { g } catch (e: SomeException) { print(e); break }\n  }\n}\n"
+      , "let f = do {\n  try { g } catch (e: IOException) { print(e) }\n}\n"
+      , "let f = do {\n  try { g } catch (SomeException(e)) { print(e) }\n}\n"
+      , "let f = do {\n  try { g } catch (e: SomeException) { exitWith(e) }\n}\n"
       ]
   , RuleCase "newline-prefix-operator"
       [ (block ["foo(a)", "-b"], [(3, 3)])
@@ -477,10 +438,10 @@ lintTests examples programs = testGroup "lint"
       [rcRule rc | rc <- ruleCases, null (rcHits rc) || null (rcMiss rc)] @?= []
   , testCase "the rules and their levels" $
       [(lrCode r, lrName r, lrSeverity r) | r <- lintRules, "L" `T.isPrefixOf` lrCode r] @?=
-        [ ("L1", "cons-as-annotation", SevError), ("L2", "let-call-unit", SevWarning)
-        , ("L3", "unit-call-pure", SevError), ("L4", "shadowing-let", SevError)
-        , ("L5", "pure-not-last", SevWarning), ("L6", "empty-parens", SevWarning)
-        , ("L7", "nullary-lambda", SevWarning), ("L10", "js-operator", SevWarning)
+        [ ("L1", "cons-as-annotation", SevError)
+        , ("L4", "shadowing-let", SevError)
+        , ("L5", "pure-not-last", SevWarning)
+        , ("L10", "js-operator", SevWarning)
         , ("L11", "tuple-param-lambda", SevInfo), ("L12", "pure-block-statement", SevInfo)
         , ("L14", "pun-in-trailing-block", SevWarning), ("L16", "constraint-in-return-type", SevWarning)
         , ("L17", "glued-operator", SevWarning), ("L18", "no-exports", SevWarning)
@@ -495,7 +456,7 @@ lintTests examples programs = testGroup "lint"
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]
-      sev "let v = () => 1\n" @?= [("lint/nullary-lambda", SevWarning)]
+      sev "let v = f(x => { return x })\n" @?= [("lint/return-last", SevWarning)]
       sev "let v = map((a, b) => a, zip(xs, ys))\n" @?= [("lint/tuple-param-lambda", SevInfo)]
   , testCase "a remark is printed as info and does not fail anything" $ do
       let src = "let v = map((a, b) => a, zip(xs, ys))\n"
@@ -505,8 +466,6 @@ lintTests examples programs = testGroup "lint"
   , testGroup "messages"
       [ testCase "the advice is written with the names of the source" $ do
           let msgs src = map diagMessage (lintSource defaultLintConfig src)
-          msgs (block ["let line = getLine()", "pure(line)"]) @?=
-            ["if `getLine` is an action and you want its result, write `let line = getLine()?`; without the `?` the `let` only gives the action itself another name"]
           msgs "let v = p { age }\n" @?= ["this passes `age` to `p`; a record update is written `{ ...p, age }`"]
       , testCase "code that spans lines is not joined into one" $ do
           let msgs src = map diagMessage (lintSource defaultLintConfig src)
@@ -535,51 +494,51 @@ lintTests examples programs = testGroup "lint"
           [diagRule d | d <- lintSource defaultLintConfig "fn f(n: Int): Int {\n  var i = 0\n  while (i < n) { i + 1 }\n  i\n}\n"]
             @?= ["lint/pure-block-statement"]
       , testCase "the other rules, and the other lines, are not" $ do
-          [diagRule d | d <- lintSource defaultLintConfig "let v = () => f x\n"] @?= ["lint/nullary-lambda"]
+          [diagRule d | d <- lintSource defaultLintConfig "let v = g(y => { return y }, f x)\n"] @?= ["lint/return-last"]
           [(diagRule d, posLine (spanStart (diagSpan d))) | d <- lintSource defaultLintConfig "fn f(n: Int): Int {\n  print(n)\n  n\n}\nlet k = g n\n"]
             @?= [("lint/pure-block-statement", 2)]
       ]
   , testGroup "curly-ignore comments"
       [ testCase "at the end of the line" $
-          findings "let v = () => 1 // curly-ignore: nullary-lambda\n" @?= []
+          findings "let v = f(x => { return x }) // curly-ignore: return-last\n" @?= []
       , testCase "on the line before" $
-          findings "// curly-ignore: nullary-lambda\nlet v = () => 1\n" @?= []
+          findings "// curly-ignore: return-last\nlet v = f(x => { return x })\n" @?= []
       , testCase "by code, by identifier, several rules" $ do
-          findings "let v = () => f()() // curly-ignore: L7, lint/empty-parens\n" @?= []
-          findings "let v = () => f()() // curly-ignore: l6\n" @?= [("nullary-lambda", 1, 9)]
+          findings "let v = f(x => { return [] }) // curly-ignore: L23, lint/return-nothing\n" @?= []
+          findings "let v = f(x => { return [] }) // curly-ignore: l22\n" @?= [("return-last", 1, 18)]
       , testCase "only the named rule, only that line" $ do
-          findings "let v = () => 1 // curly-ignore: empty-parens\n" @?= [("nullary-lambda", 1, 9)]
-          findings "// curly-ignore: nullary-lambda\nlet v = () => 1\nlet w = () => 2\n" @?= [("nullary-lambda", 3, 9)]
-          findings "let v = () => 1\n// curly-ignore: nullary-lambda\n" @?= [("nullary-lambda", 1, 9)]
+          findings "let v = f(x => { return x }) // curly-ignore: return-nothing\n" @?= [("return-last", 1, 18)]
+          findings "// curly-ignore: return-last\nlet v = f(x => { return x })\nlet w = f(x => { return x })\n" @?= [("return-last", 3, 18)]
+          findings "let v = f(x => { return x })\n// curly-ignore: return-last\n" @?= [("return-last", 1, 18)]
       , testCase "an ordinary comment that mentions the words does nothing" $
-          findings "let v = () => 1 // see curly-ignore: nullary-lambda\n" @?= [("nullary-lambda", 1, 9)]
+          findings "let v = f(x => { return x }) // see curly-ignore: return-last\n" @?= [("return-last", 1, 18)]
       ]
   , testGroup "configuration"
       [ testCase "modes" $ do
-          let src = "let v = match (l) { (x : xs) -> () => 1 }\n"
+          let src = "let v = match (l) { (x : xs) -> f(y => { return y }) }\n"
               sev cfg = [diagSeverity d | d <- lintSource cfg src]
           sev defaultLintConfig @?= [SevError, SevWarning]
           sev defaultLintConfig { lcMode = ModeOff } @?= []
           sev defaultLintConfig { lcMode = ModeWarn } @?= [SevWarning, SevWarning]
           sev defaultLintConfig { lcMode = ModeError } @?= [SevError, SevError]
       , testCase "a rule's own level wins over the mode" $ do
-          let src = "let v = match (l) { (x : xs) -> () => 1 }\n"
+          let src = "let v = match (l) { (x : xs) -> f(y => { return y }) }\n"
               run cfg = [(diagRule d, diagSeverity d) | d <- lintSource cfg src]
           run (LintConfig ModeDefault (M.fromList [("cons-as-annotation", LevelOff)]))
-            @?= [("lint/nullary-lambda", SevWarning)]
-          run (LintConfig ModeOff (M.fromList [("nullary-lambda", LevelError)]))
-            @?= [("lint/nullary-lambda", SevError)]
+            @?= [("lint/return-last", SevWarning)]
+          run (LintConfig ModeOff (M.fromList [("return-last", LevelError)]))
+            @?= [("lint/return-last", SevError)]
           run (LintConfig ModeError (M.fromList [("cons-as-annotation", LevelWarning)]))
-            @?= [("lint/cons-as-annotation", SevWarning), ("lint/nullary-lambda", SevError)]
+            @?= [("lint/cons-as-annotation", SevWarning), ("lint/return-last", SevError)]
       , testCase "command line options" $ do
           let opt o = lintOption o defaultLintConfig
           opt "--lint=off" @?= Just (Right (LintConfig ModeOff M.empty))
           opt "--lint=warn" @?= Just (Right (LintConfig ModeWarn M.empty))
           opt "--lint=error" @?= Just (Right (LintConfig ModeError M.empty))
-          opt "--no-lint=L7,empty-parens" @?=
-            Just (Right (LintConfig ModeDefault (M.fromList [("nullary-lambda", LevelOff), ("empty-parens", LevelOff)])))
-          opt "--lint-error=lint/let-call-unit" @?=
-            Just (Right (LintConfig ModeDefault (M.fromList [("let-call-unit", LevelError)])))
+          opt "--no-lint=L23,return-nothing" @?=
+            Just (Right (LintConfig ModeDefault (M.fromList [("return-last", LevelOff), ("return-nothing", LevelOff)])))
+          opt "--lint-error=lint/literal-guard" @?=
+            Just (Right (LintConfig ModeDefault (M.fromList [("literal-guard", LevelError)])))
           opt "--lint-warn=L1" @?=
             Just (Right (LintConfig ModeDefault (M.fromList [("cons-as-annotation", LevelWarning)])))
           opt "--lint-info=L1" @?=
@@ -597,10 +556,10 @@ lintTests examples programs = testGroup "lint"
       ]
   , testGroup "what the lint leaves alone"
       [ testCase "a finding does not change what the parser reports" $ do
-          let src = "let v = () => 1\n"
+          let src = "let v = 1\n"
           map diagRule (parseDiagnostics (parseModule src)) @?= []
       , testCase "a file with syntax errors is linted where it parsed" $
-          findings "let a = f x\nlet v = () => 1\n" @?= [("nullary-lambda", 2, 9)]
+          findings "let a = f x\nlet v = f(x => { return x })\n" @?= [("return-last", 2, 18)]
       , testCase "a duplicate let of one group is the parser's error only" $
           findings (block ["let x = 1", "let x = x + 1", "pure(x)"]) @?= []
       , testCase "the example program (test/data/examples/program.curly)" $

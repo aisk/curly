@@ -146,7 +146,7 @@ instance Describe<Op> {
   fn name(x) = if (isSkip(x)) { return "skip" } else { show(x) }
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(map(op => apply(op, 5), [Add(2), Skip, Reset, Double]))
   print(map(clamp(0, 10), [-5, 5, 13, 50]))
   print(total([Add(3), Skip, Add(-7), Reset, Skip, Double, Add(4)]))
@@ -155,9 +155,9 @@ fn main(): IO<()> {
   print(map(op => step(op, 40), [Add(2), Add(200), Add(60), Skip, Reset, Double]))
   print(step(Double, 3))
   print(map(sign, [0, -4, 1, 2, 7]))
-  let a <- find(["ann", "bob", "cy"], "bob")
-  let b <- find(["ann"], "dee")
-  let c <- find([], "ann")
+  let a = find(["ann", "bob", "cy"], "bob")?
+  let b = find(["ann"], "dee")?
+  let c = find([], "ann")?
   print((a, b, c))
   print([
     nested(Nothing, Nothing),

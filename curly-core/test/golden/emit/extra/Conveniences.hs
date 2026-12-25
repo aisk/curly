@@ -58,11 +58,11 @@ data Shape = Circle Double | Square Double | Dot |Line Double  Double; foreign i
 
 
 
-   mk :: IO Person;{-# COLUMN 4 #-}mk               = pure
+    mk ::{-# COLUMN 9 #-}IO Person;{-# COLUMN 5 #-}mk             = pure
   Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } };
 
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
  let {who = "ann";
       n = 3 };
   putStrLn("hello " Curly.<>{-# COLUMN 21 #-}who Curly.<>{-# COLUMN 24 #-}", " Curly.<>{-# COLUMN 29 #-}show(n + 1) Curly.<> ({-# COLUMN 43 #-}"!" ++ "?") Curly.<>{-# COLUMN 53 #-}" $5 ${x} $");
@@ -84,11 +84,11 @@ data Shape = Circle Double | Square Double | Dot |Line Double  Double; foreign i
                                           print ({-# COLUMN 27 #-}(\{-# COLUMN 28 #-}x -> x + 1) ({-# COLUMN 20 #-}sum ({-# COLUMN 3 #-}[1, 2] ++ [3])));
   print(kind 1);  print(kind 3);  print(kind 9);
   print [size(Circle 2) , size(Square 200) , size Dot , size(Line 1  2) ];
-      p <- mk;
+      p <-mk;
   print(older p);
   print (case{-# COLUMN 14 #-}older p of { curly'r1 -> curly'r1 {{-# COLUMN 24 #-}addr = curly'r1.addr {{-# COLUMN 29 #-}city = curly'r1.addr.city {{-# COLUMN 34 #-}zip = 99 } } } });
   print(csin 0);
-      a <- cabs(-4);
+      a <-cabs(-4);
   print a
 }; curly'join :: k -> (k -> r) -> r; curly'join curly'k curly'f = curly'f curly'k; {-# INLINE curly'join #-}
 }

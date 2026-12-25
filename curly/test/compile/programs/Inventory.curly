@@ -56,7 +56,7 @@ fn load(ls: [Text]): (Stock, [Text]) {
 }
 
 fn takeOut(ref: IORef<Stock>, sku: Text, n: Int): IO<Double> {
-  let stock <- readIORef(ref)
+  let stock = readIORef(ref)?
   let Just(item) = Map.lookup(sku, stock) else { return throwIO(Unknown { item = sku }) }
   when(item.qty < n) {
     throwIO(OutOfStock(sku, item.qty))
@@ -80,7 +80,7 @@ fn render(stock: Stock): Text =
 
 fn safeDiv(a: Int, b: Int): IO<Either<ArithException, Int>> = try(evaluate(div(a, b)))
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let raw = """
     # sku, qty, price
     bolt, 100, 0.25
@@ -94,11 +94,11 @@ fn main(): IO<()> {
   forM_(errors) { e => TIO.putStrLn("warning: " <> e) }
   TIO.putStrLn(render(stock))
   print(value(stock))
-  let ref <- newIORef(stock)
+  let ref = newIORef(stock)?
   let orders = [("bolt", 30), ("nut", 60), ("cog", 1), ("nut", 50)]
-  let log <- newIORef(([] : [Text]))
+  let log = newIORef(([] : [Text]))?
   forM_(orders) { ((sku, n)) =>
-    let r <- try(takeOut(ref, sku, n))
+    let r = try(takeOut(ref, sku, n))?
     match (r) {
       Right(cost) -> TIO.putStrLn("${sku}: ${T.pack(show(cost))}")
       Left(OutOfStock(s, have)) -> modifyIORef'(
@@ -109,17 +109,17 @@ fn main(): IO<()> {
     }
   }
   readIORef(log) >>= mapM_(TIO.putStrLn) . reverse
-  let after <- readIORef(ref)
+  let after = readIORef(ref)?
   TIO.putStrLn(render(after))
-  let total <- foldM((acc, (sku, n)) => {
-    let c <- catch(takeOut(ref, sku, n), (e: StockError) => { print(e); pure(0) })
+  let total = foldM((acc, (sku, n)) => {
+    let c = catch(takeOut(ref, sku, n), (e: StockError) => { print(e); pure(0) })?
     pure(acc + c)
-  }, 0, [("bolt", 1), ("nut", 1), ("bolt", 1000)])
+  }, 0, [("bolt", 1), ("nut", 1), ("bolt", 1000)])?
   print(total)
-  let rs <- forM([(7, 2), (1, 0)]) { ((a, b)) => safeDiv(a, b) }
+  let rs = (forM([(7, 2), (1, 0)]) { ((a, b)) => safeDiv(a, b) })?
   print(rs)
   handle((e: SomeException) => putStrLn("caught: " ++ show(e))) {
-    let n <- atomicModifyIORef'(ref, s => (Map.delete("bolt", s), Map.size(s)))
+    let n = atomicModifyIORef'(ref, s => (Map.delete("bolt", s), Map.size(s)))?
     when(n > 1) { throwIO(DivideByZero) }
     putStrLn("unreachable")
   }

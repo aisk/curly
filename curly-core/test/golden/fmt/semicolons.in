@@ -15,9 +15,9 @@ let l = [
   2,
 ]
 data P deriving Show, Eq { x: Int, y: Int, }
-fn k() { one(); two() }
-fn m() {
-  one();
-  {two()};
+let k = do { one; two }
+let m = do {
+  one;
+  do {two};
   -three
 }

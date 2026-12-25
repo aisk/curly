@@ -46,10 +46,10 @@ fn way(n: Int): IO<String> {
   pure("reached the end")
 }
 
-fn first(): IO<()> {
+let first: IO<()> = do {
   for (let n <- [0 .. 4]) {
     putStrLn("way #{n}")
-    let r <- try(way(n))
+    let r = try(way(n))?
     match (r) {
       Right(s) -> say(s)
       Left((e : SomeException)) -> say("thrown: #{e}")
@@ -59,10 +59,10 @@ fn first(): IO<()> {
 
 // 2: `break` and `continue` from the block and from a clause, in loops with
 // variables.  `finally` runs in every turn, and a clause can assign.
-fn second(): IO<()> {
+let second: IO<()> = do {
   var done = 0
   var turns = 0
-  let closed <- newIORef(0)
+  let closed = newIORef(0)?
   for (let n <- [1 .. 6]) {
     turns = turns + 1
     try {
@@ -101,19 +101,19 @@ fn second(): IO<()> {
 
 // 3: a `try` has a value.  The value of the block is evaluated inside it,
 // to its outermost constructor: what lies deeper stays lazy.
-fn third(): IO<()> {
-  let a <- try { pure(div(10, 2)) } catch (e: ArithException) {
+let third: IO<()> = do {
+  let a = (try { pure(div(10, 2)) } catch (e: ArithException) {
     say("caught #{e}")
     pure(0)
-  }
-  let b <- try { pure(div(1, 0)) } catch (e: ArithException) {
+  })?
+  let b = (try { pure(div(1, 0)) } catch (e: ArithException) {
     say("caught #{e}")
     pure(-1)
-  }
+  })?
   print((a, b))
-  let xs <- try { pure([1, div(1, 0), 3]) } catch (_: ArithException) { pure([]) }
+  let xs = (try { pure([1, div(1, 0), 3]) } catch (_: ArithException) { pure([]) })?
   print(length(xs))
-  let r <- try(evaluate(sum(xs)))
+  let r = try(evaluate(sum(xs)))?
   match (r) {
     Left(DivideByZero) -> say("the element throws where it is used")
     Left(e) -> say("other: #{e}")
@@ -150,15 +150,15 @@ fn only(n: Int): IO<()> {
   try { throwIO(Boom(n)) } catch (Boom(7)) { say("seven") }
 }
 
-fn fourth(): IO<()> {
+let fourth: IO<()> = do {
   for (let n <- [0 .. 4]) {
-    let r <- try(pick(n))
+    let r = try(pick(n))?
     match (r) {
       Right(s) -> say(s)
       Left((e : SomeException)) -> say("passed on: #{e}")
     }
   }
-  let r <- try(only(8))
+  let r = try(only(8))?
   match (r) {
     Left(Boom(k)) -> say("Boom #{k} passed")
     Right(_) -> say("caught")
@@ -190,7 +190,7 @@ fn nested(n: Int): IO<String> {
   pure("from the end")
 }
 
-fn fifth(): IO<()> {
+let fifth: IO<()> = do {
   for (let n <- [0 .. 3]) {
     say(nested(n)?)
   }
@@ -216,22 +216,22 @@ fn fifth(): IO<()> {
 // it; a clause can `yield` and assign
 fn parseAll(inputs: [String]): IO<([Int], Int)> {
   var bad = 0
-  let ns <- for (let w <- inputs) {
-    let n <- try { evaluate(read<Int>(w)) } catch (_: ErrorCall) {
+  let ns = (for (let w <- inputs) {
+    let n = (try { evaluate(read<Int>(w)) } catch (_: ErrorCall) {
       bad = bad + 1
       if (w == "skip") { continue }
       yield -1
       continue
-    }
+    })?
     yield n
-  }
+  })?
   pure((ns, bad))
 }
 
 fn drain(queue: IORef<[Int]>): IO<[Int]> {
-  let out <- while (True) {
-    let xs <- readIORef(queue)
-    let x <- try {
+  let out = (while (True) {
+    let xs = readIORef(queue)?
+    let x = (try {
       match (xs) {
         [] -> break
         [y, ...more] -> {
@@ -245,9 +245,9 @@ fn drain(queue: IORef<[Int]>): IO<[Int]> {
       continue
     } finally {
       say("looked at #{length(xs)}")
-    }
+    })?
     yield x
-  }
+  })?
   pure(out)
 }
 
@@ -255,14 +255,14 @@ fn drain(queue: IORef<[Int]>): IO<[Int]> {
 // the function `finally`; a clause does not.  A thread that is stopped
 // from outside runs both, and an exception from the `finally` block takes
 // the place of the one under way.
-fn masks(): IO<()> {
+let masks: IO<()> = do {
   try {
-    say("block: #{getMaskingState()?}")
+    say("block: #{getMaskingState?}")
     throwIO(Other)
   } catch (_: Other) {
-    say("clause: #{getMaskingState()?}")
+    say("clause: #{getMaskingState?}")
   } finally {
-    say("finally: #{getMaskingState()?}")
+    say("finally: #{getMaskingState?}")
   }
 }
 
@@ -278,20 +278,20 @@ fn worker(started: MVar<()>, notes: MVar<String>): IO<()> {
   }
 }
 
-fn replaced(): IO<()> {
+let replaced: IO<()> = do {
   try { throwIO(Other) } finally { throwIO(Boom(9)) }
 }
 
-fn seventh(): IO<()> {
-  masks()
-  let started <- newEmptyMVar()
-  let notes <- newEmptyMVar()
-  let thread <- forkIO(worker(started, notes))
+let seventh: IO<()> = do {
+  masks
+  let started = newEmptyMVar?
+  let notes = newEmptyMVar?
+  let thread = forkIO(worker(started, notes))?
   takeMVar(started)
   killThread(thread)
   say(takeMVar(notes)?)
   say(takeMVar(notes)?)
-  let r <- try(replaced())
+  let r = try(replaced)?
   match (r) {
     Left(Boom(k)) -> say("Boom #{k} has replaced Other")
     Right(_) -> say("nothing thrown")
@@ -307,16 +307,16 @@ fn attempt(n: Int): IO<Int> = try {
   pure(-1)
 }
 
-fn eighth(): IO<()> {
+let eighth: IO<()> = do {
   print((attempt(-5)?, attempt(0)?, attempt(7)?))
-  let both <- mapM(n => try { evaluate(div(10, n)) } catch (_: ArithException) { pure(0) }, [0, 5])
+  let both = mapM(n => try { evaluate(div(10, n)) } catch (_: ArithException) { pure(0) }, [0, 5])?
   print(both)
   print((try { evaluate(length(show(div(1, 0)))) } catch (_: ArithException) { pure(-1) })? + 1)
-  let tens <- try {
+  let tens = (try {
     pure(map(k => { if (k > 1) { return k * 10 }; k }, [1, 2]))
   } catch (_: ArithException) {
     pure([])
-  }
+  })?
   print(tens)
 }
 
@@ -343,7 +343,7 @@ fn guarded(n: Int, m: Maybe<Int>): IO<Int> {
   pure(-2)
 }
 
-fn ninth(): IO<()> {
+let ninth: IO<()> = do {
   print(guarded(5, Nothing)?)
   print(guarded(0, Nothing)?)
   print(guarded(5, Just(50))?)
@@ -352,8 +352,8 @@ fn ninth(): IO<()> {
 
 // 10: the functions `try`, `catch` and `finally` are what they were, and
 // the words are names
-fn tenth(): IO<()> {
-  let r <- try { evaluate(div(1, 0)) }
+let tenth: IO<()> = do {
+  let r = (try { evaluate(div(1, 0)) })?
   match (r) {
     Left(DivideByZero) -> say("try with a block alone is the function")
     Left(e) -> say("other: #{e}")
@@ -371,7 +371,7 @@ fn tenth(): IO<()> {
 // value
 fn total(inputs: [String]): IO<Int> {
   var sum = 0
-  let part <- try {
+  let part = (try {
     var t = 0
     for (let s <- inputs) {
       t = t + evaluate(read<Int>(s))?
@@ -380,14 +380,14 @@ fn total(inputs: [String]): IO<Int> {
   } catch (_: ErrorCall) {
     say("not a number")
     pure(0)
-  }
+  })?
   sum = sum + part
   pure(sum)
 }
 
 // 12: a `try` in a branch of an `if` that gives the value of a `let`
 fn choose(n: Int): IO<String> {
-  let s <- if (n > 0) {
+  let s = (if (n > 0) {
     try {
       if (n == 3) { return pure("three leaves") }
       evaluate(show(div(12, n - 1)))
@@ -398,7 +398,7 @@ fn choose(n: Int): IO<String> {
     }
   } else {
     pure("not positive")
-  }
+  })?
   pure("value: " ++ s)
 }
 
@@ -483,28 +483,28 @@ fn deep(n: Int): IO<()> {
   say("end")
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn("1")
-  first()
+  first
   putStrLn("2")
-  second()
+  second
   putStrLn("3")
-  third()
+  third
   putStrLn("4")
-  fourth()
+  fourth
   putStrLn("5")
-  fifth()
+  fifth
   putStrLn("6")
   print(parseAll(["1", "x", "skip", "22"])?)
   print(drain(newIORef([3, -2, 5])?)?)
   putStrLn("7")
-  seventh()
+  seventh
   putStrLn("8")
-  eighth()
+  eighth
   putStrLn("9")
-  ninth()
+  ninth
   putStrLn("10")
-  tenth()
+  tenth
   putStrLn("11")
   print(total(["1", "2", "3"])?)
   print(total(["1", "x", "3"])?)
@@ -518,7 +518,7 @@ fn main(): IO<()> {
   print(inner(2)?)
   putStrLn("14")
   logged(say("fine"))
-  let r <- try(logged(throwIO(Boom(7))))
+  let r = try(logged(throwIO(Boom(7))))?
   match (r) {
     Right(()) -> say("not thrown")
     Left(Boom(k)) -> say("thrown again: #{k}")

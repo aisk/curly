@@ -17,5 +17,5 @@ src/MarksInside.curly:8:9: error:
       In the first argument of ‘print’, namely ‘(length getLine + 1)’
       In a stmt of a 'do' block: print (length getLine + 1)
   |
-8 |   print(length(getLine()) + 1)
+8 |   print(length(getLine) + 1)
   |         ^^^^^^

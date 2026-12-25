@@ -49,7 +49,7 @@ export fn measure<a>(s: Shape<a>): a {
 export fn inAnyMonad(act, xs) {
   var n = 0
   for (let x <- xs) {
-    let ok <- act(x)
+    let ok = act(x)?
     if (not(ok)) { continue }
     n = n + 1
   }
@@ -68,7 +68,7 @@ export fn keep(p, xs) {
 }
 
 export fn gather(act, xs) = for (let x <- xs) {
-  let found <- act(x)
+  let found = act(x)?
   match (found) {
     Just(y) -> yield y
     Nothing -> { }

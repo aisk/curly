@@ -6,7 +6,7 @@ src/Shows.curly:12:41: error:
         arising from a `#{…}` insertion
         (maybe you haven't applied a function to enough arguments?)
 
-src/Shows.curly:14:32: error:
+src/Shows.curly:14:31: error:
     • Ambiguous type variable ‘a0’ arising from a `#{…}` insertion
       prevents the constraint ‘(Show<a0>)’ from being solved.
       Probable fix: use a type annotation to specify what ‘a0’ should be.
@@ -20,7 +20,7 @@ src/Shows.curly:14:32: error:
         ...plus 15 instances involving out-of-scope types
         (use -fprint-potential-instances to see them all)
 
-src/Shows.curly:14:42: error:
+src/Shows.curly:14:41: error:
     • Ambiguous type variable ‘a1’ arising from a `#{…}` insertion
       prevents the constraint ‘(Show<a1>)’ from being solved.
       Probable fix: use a type annotation to specify what ‘a1’ should be.

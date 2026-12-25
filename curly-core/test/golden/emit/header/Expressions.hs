@@ -22,7 +22,7 @@ calls :: [Int]; calls = [
   (add3) 1  2  3
 ]; lambdas :: [Int];
 
-   lambdas          = [
+    lambdas        = [
   (\x ->x + 1) 1 ,
   (\x  y ->  x * y) 2  3 ,
   (\(a, b) ->  a - b) (5, 3) ,
@@ -40,7 +40,7 @@ pureBlock :: Int -> Int; pureBlock x =
 ); match :: Int -> Int;
 
    match   fn              = fn   + 1; escaped :: Int;
-   escaped        = match   1  + match   2; ifs :: Int -> String;
+    escaped      = match   1  + match   2; ifs :: Int -> String;
 
    ifs n               =
   if (n < 0) then "neg" else if (n == 0) then "zero" else "pos"; patternIf :: Maybe Int -> Int;
@@ -72,7 +72,7 @@ pureBlock :: Int -> Int; pureBlock x =
   (x :y :   rest) -> x * y + lists rest
 }; function :: Maybe Int -> Int;
 
-   function                      = \case {
+    function                    = \case {
   Just x  -> x;
   Nothing -> 0
 }; comprehension :: [Int] -> [Int];
@@ -81,32 +81,32 @@ pureBlock :: Int -> Int; pureBlock x =
 
 data P = P           { x::Int, y::Int, inner::Maybe P  } deriving stock (Show); records :: [P];
 
-   records =
+    records      =
 (let {x = 1;
       p = P { x, y = 2, inner = Nothing } } in
   [p,      p {x = p.y + 1 },      p {y = 5, inner = Just p } ]
 ); sumP :: P -> Int;
    sumP p          = case  (p) of { P { x, y = 2 } -> x; P { x = a, y = b } -> a + b }; typed :: Int;
 
-   typed        = (3 ::Int) + read @Int "4"  + fromIntegral(maxBound @Word - maxBound); pipeline :: [Int] -> [Int];
+    typed      = (3 ::Int) + read @Int "4"  + fromIntegral(maxBound @Word - maxBound); pipeline :: [Int] -> [Int];
 
    pipeline xs                =
   xs & filter even  & map (\x -> x * 2) & sortOn negate; composed :: Int -> Int;
 
-   composed               = (\x ->x + 1) . (\x ->x * 2) . negate; main :: IO ();
+    composed             = (\x ->x + 1) . (\x ->x * 2) . negate; main :: IO ();
 
-   main = do {
-  print (calls  , lambdas  , pureBlock 3 , escaped  );
+    main         = do {
+  print (calls, lambdas, pureBlock 3 , escaped);
   print(map ifs  [-1, 0, 3]);
   print(map patternIf  [Just 5 , Just 1 , Nothing]);
   print(map matches  [Just 12 , Just 1 , Just(-3), Nothing]);
   print (several 0 (Just 1) , several 2 (Just 3) , several 2  Nothing );
   print (((0 ::Int) :   [1, 2]), lists [2, 3, 4] );
-  print(map function    [Just 1 , Nothing]);
+  print(map function  [Just 1 , Nothing]);
   print(comprehension [1, 2, 3, 4]);
-  print (records  , map sumP  records   );
-  print (typed  , pipeline [3, 1, 4, 1, 5, 9, 2, 6] );
-  print(composed   5);
+  print (records, map sumP  records );
+  print (typed, pipeline [3, 1, 4, 1, 5, 9, 2, 6] );
+  print(composed 5);
   print(1 <+> 2 <+> 3)
 }
 }

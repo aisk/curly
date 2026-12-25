@@ -2,7 +2,7 @@ module TextDefault
 
 import Data.Text as T { Text }
 
-export fn size(): Int = length("abc")
+export let size: Int = length("abc")
 
 export fn shown(n: Int): Text = "n = ${n}"
 
@@ -16,7 +16,7 @@ export fn loop(names: [Text]): Text {
   all
 }
 
-export fn printed(): IO<()> {
+export let printed: IO<()> = do {
   print("abc")
   putStrLn("${T.pack("x")}")
 }

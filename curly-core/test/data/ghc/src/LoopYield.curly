@@ -31,11 +31,11 @@ export fn elements(xs: [Int]): [String] = for (let x <- xs) { if (x > 0) { yield
 
 export fn bound(xs: [Int]): IO<[String]> {
   var n = 0
-  let ys <- for (let x <- xs) {
+  let ys = (for (let x <- xs) {
     n = n + 1
     print(x)
     yield x
-  }
+  })?
   print(n)
   pure(ys)
 }

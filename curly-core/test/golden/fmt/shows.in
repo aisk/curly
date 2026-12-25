@@ -1,6 +1,6 @@
 // The insertions of a string: no blanks behind the opening and in front of
 // the closing brace, and no line break inside.
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn("n = #{ n }, ${ name }")
   putStrLn( "#{n+1} of #{ length( xs ) }" )
   let s="\#{n} #{ if(c) 1 else 2 } #{(n:Int)}"

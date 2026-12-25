@@ -276,9 +276,9 @@ is('{ continue }', 'continue', 'keyword.control');
 isNot('let var', 'break + 1', 'keyword.control');
 is('yield x * 2', 'yield', 'keyword.control');
 isNot('yield(y)', 'yield', 'keyword.control');
-is('let text <- try', 'try', 'keyword.control');
-is('let text <- try', 'catch', 'keyword.control');
-is('let text <- try', 'finally', 'keyword.control');
+is('let text = (try', 'try', 'keyword.control');
+is('let text = (try', 'catch', 'keyword.control');
+is('let text = (try', 'finally', 'keyword.control');
 isNot('let tried', 'try', 'keyword.control');
 isNot('catch(print', 'catch', 'keyword.control');
 is('let shown', '"sum ', 'string.quoted.double');
@@ -317,7 +317,7 @@ for (const file of process.argv.slice(2)) {
 
 (function () {
   const settings = {
-    'server.path': 'my-curly-lsp', 'server.arguments': ['--no-lint=nullary-lambda'],
+    'server.path': 'my-curly-lsp', 'server.arguments': ['--no-lint=return-last'],
     'build': { enable: true, command: 'make', directory: '' },
     'hls': { enable: true, path: 'my-hls', arguments: [], outDir: 'gen', sourceDirs: ['src'] },
   };

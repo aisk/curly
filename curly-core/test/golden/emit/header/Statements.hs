@@ -5,8 +5,8 @@ module Main (Main.main) where {
 import Control.Monad ( forM_, when, unless);
 import Data.IORef; counter :: IO Int;
 
-   counter = do {
-      ref <- newIORef (0 ::Int);
+    counter          = do {
+      ref <-newIORef (0 ::Int);
   forM_ [1 .. 10]  (\i -> do {
     modifyIORef' ref(\n -> n + i)
   });
@@ -43,22 +43,22 @@ let {go i = do {
   putStrLn ""
 }; binds :: IO Int;
 
-   binds = do {
-     (n::Int)<- pure 41;
-      (a, _) <- pure (n, 'x');
+    binds          = do {
+     (n::Int)<-pure 41;
+      (a, _) <-pure (n, 'x');
 let { (Just m::Maybe Int) = Just(a + 1) };
   pure m
 }; withValue :: forall a. Int -> (Int -> Int -> IO a) -> IO a;
 
    withValue    x       k                              = k x (x + 1); main :: IO ();
 
-   main = do {
-      c <- counter;
+    main         = do {
+      c <-counter;
   print c;
-      g <- groups 4;
+      g <-groups 4;
   print g;
   loop 5;
-      b <- binds;
+      b <-binds;
   print b;
   withValue 1   (\x  y -> do {
     print x;

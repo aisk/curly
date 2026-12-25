@@ -36,11 +36,11 @@ fn older(p: Person): Person = {
   addr.city.zip = 7
 }
 
-fn mk(): IO<Person> = pure(
+let mk: IO<Person> = pure(
   Person { age = 1, addr = Addr { city = City { name = "ab", zip = 1 }, street = "s" } }
 )
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let who = "ann"
   let n = 3
   putStrLn("hello ${who}, ${show(n + 1)}${"!" ++ "?"} $5 \${x} \$")
@@ -62,10 +62,10 @@ fn main(): IO<()> {
   [1, 2] ++ [3] |> sum |> (x => x + 1) |> print
   print(kind(1)); print(kind(3)); print(kind(9))
   print([size(Circle(2)), size(Square(200)), size(Dot), size(Line(1, 2))])
-  let p <- mk
+  let p = mk?
   print(older(p))
   print({ ...older(p), addr.city.zip = 99 })
   print(csin(0))
-  let a <- cabs(-4)
+  let a = cabs(-4)?
   print(a)
 }

@@ -86,8 +86,8 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
   pure(v + 1) }) (\curly'k1 -> case (m) of { Just x -> do { curly'v1 <- pure x; curly'k1 (curly'v1) }; Nothing -> do { putStrLn "none"; pure (-1) } })
 ); st :: State Int String;
 
-   st = (do {
-      s <- get;
+    st                     = (do {
+      s <-get;
   if (s > 3) then     pure "big" else do { curly'for
                 [1, 2, 3] (\i curly'next1 ->
     if (i == 3) then Curly.pure () else do { _ <-
@@ -97,7 +97,7 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
   pure "small" } }
 ); guess :: Int;
 
-   guess = (case
+    guess      = (case
           0 of { !i -> curly'while (\curly'next1 -> curly'var i (\ !i -> case curly'set i
 
        (i + 1) of { !i ->
@@ -124,7 +124,7 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
   out }))) out q } }
 ); main :: IO ();
 
-   main = (do {
+    main         = (do {
  let {bank = Map.fromList [("ann", Account { owner = "Ann", balance = 100 })] }; curly'for
                        [("ann", 30), ("bob", 5), ("ann", 500)] (\(who, n) curly'next1 -> do { _ <-
     case  (withdraw bank  who  n) of {
@@ -137,9 +137,9 @@ data Point = Point Int  Int; withdraw :: Map String Account -> String -> Int -> 
   print(sumPoints [Point 1  2 , Point 3  4 ]);
   print(justs [Just 1 , Nothing, Just 5 , Just 101 , Just 7 ]);
   print(map parse  ["", "one", "ab", "abc", "abcdefgh"]);
-      a <- act(Just 3);
+      a <-act(Just 3);
   print a;
-      b <- act Nothing;
+      b <-act Nothing;
   print b;
   print(runState st  2);
   print(runState st  7);

@@ -14,7 +14,7 @@ let banner: String = """
   a\\b
   """
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let start = listArray((0, 2), [10, 20, 30])
   let once = bump(start, 1)
   let twice = once A.// [(0, 0)]

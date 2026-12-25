@@ -25,7 +25,7 @@ instance Sg Int where { (<<>>) a b = a + b };
 infix 4 :::;
 data W =               Int ::: Int deriving stock (Show); functions :: [Int];
 
-   functions          = [
+    functions        = [
   foldr (+)  0  [1, 2, 3] ,
   (*) 2  3 ,
   (subtract 1 ) 5 ,
@@ -35,7 +35,7 @@ data W =               Int ::: Int deriving stock (Show); functions :: [Int];
 
 
 
-   ranges            = [
+    ranges          = [
   [1 .. 3],
   [1, 3 .. 7],
   take 2  [5 ..] ,
@@ -44,7 +44,7 @@ data W =               Int ::: Int deriving stock (Show); functions :: [Int];
   [-3 .. -1],
   [-1, -2 .. -4]
 ]; chars :: String;
-   chars           = ['a' .. 'e'] ++ ['a', 'c' .. 'g'];
+    chars         = ['a' .. 'e'] ++ ['a', 'c' .. 'g'];
 
 
 
@@ -78,10 +78,10 @@ infixr 5 ∘; (∘) :: forall a b c. (b -> c) -> (a -> b) -> a -> c;
 type Ω = Int; x₁ :: Ω;
     x₁    = 3; main :: IO ();
 
-   main = do {
+    main         = do {
   print (calc 1  2 , (1 ::Int) <<>> 2, 3 ::: 4);
-  print (functions  , negated 3 );
-  print (ranges  , chars  );
+  print (functions, negated 3 );
+  print (ranges, chars);
   print (apply(f1(L 1)) , apply(f1(R True)) , f2 (Proxy ::Proxy(2 + 3)) , (1 ::Int) :*: 'c');
   print (f3 Proxy , f4 (Proxy ::Proxy 3 ) );
   print (

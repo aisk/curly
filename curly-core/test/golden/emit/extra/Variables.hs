@@ -130,13 +130,13 @@ instance Scorer [b] where {
 
 );
 
-   main :: IO ();{-# COLUMN 4 #-}main = (do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = (do {
   print (capture 3  True , capture 6  True , capture 6  False );
   print(run [Add 2 , Mul 3 ]);
   print(run [Add 2 , Mul 101 , Add 1 , Stop, Add 5 ]);
   print(run [Add 2 , Mul 0 , Add 1 ]);
   print(grid 6);
-      r <- firstPair [Just 0 , Just 5 ];
+      r <-firstPair [Just 0 , Just 5 ];
   print r;
   print(score "abcd");
   putStrLn(letElse Nothing);

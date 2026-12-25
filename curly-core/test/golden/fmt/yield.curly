@@ -7,7 +7,7 @@ fn spread(xs) {
     if (x > 1) yield x else { yield 0 }
     match (x) { 1 -> yield 1; _ -> {} }
   }
-  let zs <- for (let y <- ys) { print(y); yield y }
+  let zs = (for (let y <- ys) { print(y); yield y })?
   var n = while (c) { yield 1; break }
   g(for (let z <- zs) { yield z }, 1 + for (let z <- zs) { yield z })
 }

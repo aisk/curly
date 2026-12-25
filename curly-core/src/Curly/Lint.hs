@@ -11,12 +11,8 @@
 -- a diagnostic is @lint/@ plus the name):
 --
 -- [@L1 cons-as-annotation@]      pattern signature @(p : t)@ with @t@ a lone type variable that is not bound explicitly
--- [@L2 let-call-unit@]           @let x = ident()@ as a statement of a block
--- [@L3 unit-call-pure@]          @pure()@
 -- [@L4 shadowing-let@]           @let x = e@ where @e@ mentions an @x@ bound earlier in the same function
 -- [@L5 pure-not-last@]           @pure(...)@ as a statement that is not the last of its block
--- [@L6 empty-parens@]            @e()()@, @Nothing()@, @3()@
--- [@L7 nullary-lambda@]          @() => e@
 -- [@L10 js-operator@]            the operators @!==@, @===@, and a prefix @!@ where an expression is expected
 -- [@L11 tuple-param-lambda@]     (info) @(a, b) => e@ as an argument next to a list of tuples
 -- [@L12 pure-block-statement@]   (info) an expression statement in the middle of a block without a bind, in a function whose result type is not an application
@@ -101,12 +97,8 @@ lintRuleId r = "lint/" <> lrName r
 lintRules :: [LintRule]
 lintRules =
   [ LintRule "L1" "cons-as-annotation" SevError "(x : xs) in a pattern is a type annotation, not cons"
-  , LintRule "L2" "let-call-unit" SevWarning "let x = action() names the action, it does not run it"
-  , LintRule "L3" "unit-call-pure" SevError "pure() is the function itself"
   , LintRule "L4" "shadowing-let" SevError "let x = ... x ... refers to itself, not to the earlier x"
   , LintRule "L5" "pure-not-last" SevWarning "pure(...) in the middle of a block does not exit"
-  , LintRule "L6" "empty-parens" SevWarning "empty parentheses that do nothing: e()(), Nothing(), 3()"
-  , LintRule "L7" "nullary-lambda" SevWarning "() => e is e"
   , LintRule "L10" "js-operator" SevWarning "!==, === and prefix ! are not operators"
   , LintRule "L11" "tuple-param-lambda" SevInfo "(a, b) => e takes two arguments, not one pair"
   , LintRule "L12" "pure-block-statement" SevInfo "an expression statement in a block of a pure function"
@@ -353,8 +345,8 @@ plainVar n = case (nodeKind n, childTokens n) of
 
 localRules :: Ctx -> Node -> [Finding]
 localRules ctx n = case nodeKind n of
-  KECall -> unitCallPure n ++ emptyParens n ++ tupleParamLambda n ++ curriedCall n
-  KELambda -> nullaryLambda n ++ returnLast n
+  KECall -> tupleParamLambda n ++ curriedCall n
+  KELambda -> returnLast n
   KArgList -> comparisonAsTypeArgs n
   KEOpSeq -> jsOperators ctx n ++ gluedOperators ctx n ++ pipedDivision n
   KEOpRef -> jsOperators ctx n
@@ -362,9 +354,10 @@ localRules ctx n = case nodeKind n of
   KEReturn -> returnNothing n
   KDFn -> returnLast n ++ constraintInReturnType n ++ pureBlockStatement n ++ shownNames n ++ loopsOverDeclaredLists n
   KEInterp -> shownStrings n
-  KEBlock -> letCallUnit n ++ pureNotLast n ++ returnLast n ++ newlineStatements n ++ clauseOnNewLine n ++ yieldBeforeReturn n
+  KEBlock -> pureNotLast n ++ returnLast n ++ newlineStatements n ++ clauseOnNewLine n ++ yieldBeforeReturn n
   KETry -> unreachableCatch n ++ catchAll n
-  KModule -> newlineStatements n
+  KModule -> newlineStatements n ++ concat [shownNames d ++ loopsOverDeclaredLists d | d <- childNodes n, nodeKind d == KDLet]
+  KDLet -> pureBlockStatement n
   KTVar -> lowercaseType n
   KGuardAlt -> literalGuard n
   KDeclBody -> newlineStatements n
@@ -388,6 +381,8 @@ clauseOnNewLine block =
     callOfTry n = case reverse (nodeChildren n) of
       [CNode b, CNode f] | nodeKind n == KETrailing, nodeKind b == KEBlock -> fmap tokText (plainVar f) == Just "try"
       CNode c : _ -> callOfTry c
+      -- `(try { … })?`
+      CTok _ : CNode c : _ | nodeKind n `elem` [KEBind, KEParen] -> callOfTry c
       _ -> False
     clauseWord n = case childNodes n of
       [f, b] | nodeKind n == KETrailing, nodeKind b == KEBlock ->
@@ -552,20 +547,6 @@ loopsOverDeclaredLists fn =
                && any (any listType . childNodes) [a | a <- childNodes d, nodeKind a == KTypeAnn]
       _ -> False
 
--- L2: a statement @let x = ident()@.
-letCallUnit :: Node -> [Finding]
-letCallUnit block =
-  [ Finding "let-call-unit" (spanOf call)
-      ("if `" <> tokText f <> "` is an action and you want its result, write `let " <> pat <> " = " <> quoted (tokText f <> "(…)") call
-        <> "?`; without the `?` the `let` only gives the action itself another name")
-  | d <- childNodes block, nodeKind d == KDLet
-  , Just rhs <- [firstOfKind KEqRhs d]
-  , (call : _) <- [exprChildren rhs]
-  , Just (callee, _, []) <- [callParts call]
-  , (KEVar, (f : _)) <- [(nodeKind callee, childTokens callee)]
-  , let pat = maybe "x" nodeText (listToMaybe [p | p <- childNodes d, isPatKind (nodeKind p)])
-  ]
-
 -- The expressions of the `#{…}` of a string.
 shownParts :: Node -> [Node]
 shownParts n = [e | (CTok t, CNode e) <- zip cs (drop 1 cs), "#{" `T.isSuffixOf` tokText t]
@@ -613,14 +594,6 @@ shownNames fn =
     inside n = n : concat [inside c | c <- childNodes n, nodeKind c /= KDFn]
     -- every name a pattern gives, with the node the pattern stands in
     binders = [(T.concat (map tokText (childTokens v)), d) | d <- inside fn, v <- childNodes d, nodeKind v == KPVar]
-
--- L3: @pure()@.
-unitCallPure :: Node -> [Finding]
-unitCallPure n = case callParts n of
-  Just (f, _, []) | Just t <- plainVar f, tokText t == "pure" ->
-    [ Finding "unit-call-pure" (spanOf n)
-        ("to return unit write `" <> tokText t <> "(())`; `" <> tokText t <> "()` is just the function `" <> tokText t <> "` itself") ]
-  _ -> []
 
 -- L5: @pure(...)@ before the end of a block.
 pureNotLast :: Node -> [Finding]
@@ -671,24 +644,6 @@ literalGuard g =
         <> "` is no condition: several patterns for one branch are separated by commas, `0, 1 -> e`")
   | (c : _ : _) <- [childNodes g], nodeKind c == KELit ]
 
--- L6: @e()()@, and @()@ after a constructor or a literal.
-emptyParens :: Node -> [Finding]
-emptyParens n = case callParts n of
-  Just (f, al, [])
-    | nodeKind f `elem` [KECon, KELit] ->
-        [ Finding "empty-parens" (spanOf al)
-            ("empty parentheses do nothing: `" <> nodeText f <> "()` is just `" <> nodeText f <> "`") ]
-    | Just (_, _, []) <- callParts f ->
-        [ Finding "empty-parens" (spanOf al) "empty parentheses do nothing: `e()()` is just `e()`, which is `e`" ]
-  _ -> []
-
--- L7: @() => e@.
-nullaryLambda :: Node -> [Finding]
-nullaryLambda n = case childNodes n of
-  (ps : _) | nodeKind ps == KParamList, null (childNodes ps) ->
-    [ Finding "nullary-lambda" (spanOf ps) "a nullary lambda is just `e` itself; delaying execution needs no wrapper" ]
-  _ -> []
-
 -- L11: a lambda with a parenthesised list of two or more parameters, passed
 -- next to an argument that is a list of tuples (a literal one, or the result
 -- of a function that is known to return one).
@@ -725,7 +680,7 @@ tupleParamLambda n = case callParts n of
 pureBlockStatement :: Node -> [Finding]
 pureBlockStatement fn =
   [ Finding "pure-block-statement" (spanOf stmt)
-      ("this block has no `let p <- e`, and the result type `" <> nodeText ty <> "` does not look like the type of an action: a block in a pure function is a `let … in`, where an expression statement that is not the last one cannot stand (it needs a monad)")
+      ("this block takes the result of no action, and the result type `" <> nodeText ty <> "` does not look like the type of an action: a block in a pure function is a `let … in`, where an expression statement that is not the last one cannot stand (it needs a monad)")
   | Just ann <- [firstOfKind KTypeAnn fn]
   , (ty : _) <- [[c | c <- childNodes ann, isTypeKind (nodeKind c)]]
   , not (applied ty)
@@ -748,7 +703,7 @@ pureBlockStatement fn =
   where
     bodyBlock = case [c | c <- childNodes fn, nodeKind c `elem` [KEBlock, KEqRhs]] of
       (b : _) | nodeKind b == KEBlock -> Just b
-              | [e] <- exprChildren b, nodeKind e == KEBlock -> Just e
+              | [e] <- exprChildren b, isDoBlock e -> Just e
       _ -> Nothing
     -- the expression statements of the loops of a block, those of the loops in them included
     loopStatements b =

@@ -14,7 +14,7 @@ infixl 6 <+>;
    add3 :: Int ->  Int ->  Int ->Int;{-# COLUMN 4 #-}add3 a       b       c            = a + b + c;
 
 -- | Curried application and partial application.
-   calls :: [Int];{-# COLUMN 4 #-}calls          = [
+    calls ::{-# COLUMN 12 #-}[Int];{-# COLUMN 5 #-}calls        = [
   add3 1  2  3 ,
 
   add3 1  2  3 ,
@@ -22,7 +22,7 @@ infixl 6 <+>;
   (add3) 1  2  3
 ];
 
-   lambdas :: [Int];{-# COLUMN 4 #-}lambdas          = [
+    lambdas ::{-# COLUMN 14 #-}[Int];{-# COLUMN 5 #-}lambdas        = [
   (\{-# COLUMN 4 #-}x -> x + 1) 1 ,
   (\x  y ->  x * y) 2  3 ,
   (\(a, b) ->  a - b) (5, 3) ,
@@ -40,7 +40,7 @@ infixl 6 <+>;
 );
 
    match ::      Int ->Int;{-# COLUMN 4 #-}match   fn              = fn   + 1;
-   escaped :: Int;{-# COLUMN 4 #-}escaped        = match   1  + match   2;
+    escaped ::{-# COLUMN 14 #-}Int;{-# COLUMN 5 #-}escaped      = match   1  + match   2;
 
    ifs :: Int ->String;{-# COLUMN 4 #-}ifs n               =
   if (n < 0) then{-# COLUMN 14 #-}"neg" else if (n == 0) then{-# COLUMN 37 #-}"zero" else "pos";
@@ -72,7 +72,7 @@ infixl 6 <+>;
   (x :y :   rest) -> x * y + lists rest
 };
 
-   function :: Maybe Int  -> Int;{-# COLUMN 4 #-}function                      = \case {
+    function ::{-# COLUMN 15 #-}Maybe Int  -> Int;{-# COLUMN 5 #-}function                    = \case {
   Just x  -> x;
   Nothing -> 0
 };
@@ -81,32 +81,32 @@ infixl 6 <+>;
 
 data P ={-# COLUMN 6 #-}P               { x::Int, y::Int, inner::Maybe P  } deriving stock ({-# COLUMN 17 #-}Show);
 
-   records :: [P];{-# COLUMN 4 #-}records =
+    records ::{-# COLUMN 14 #-}[P];{-# COLUMN 5 #-}records      =
 (let {x = 1;
       p = P { x, y = 2, inner = Nothing } } in
   [p,      p {x = p.y + 1 },      p {y = 5, inner = Just p } ]
 );
    sumP :: P ->Int;{-# COLUMN 4 #-}sumP p          = case  (p) of {{-# COLUMN 34 #-}P { x, y = 2 } -> x; P { x = a, y = b } -> a + b };
 
-   typed :: Int;{-# COLUMN 4 #-}typed        = (3 ::Int) + read{-# COLUMN 35 #-}@({-# COLUMN 36 #-}Int) "4"  + fromIntegral(maxBound{-# COLUMN 69 #-}@({-# COLUMN 70 #-}Word) - maxBound);
+    typed ::{-# COLUMN 12 #-}Int;{-# COLUMN 5 #-}typed      = (3 ::Int) + read{-# COLUMN 34 #-}@({-# COLUMN 35 #-}Int) "4"  + fromIntegral(maxBound{-# COLUMN 68 #-}@({-# COLUMN 69 #-}Word) - maxBound);
 
    pipeline ::  [Int] ->[Int];{-# COLUMN 4 #-}pipeline xs                =
   xs & filter even  & map (\{-# COLUMN 27 #-}x -> x * 2) & sortOn negate;
 
-   composed :: Int -> Int;{-# COLUMN 4 #-}composed               = (\{-# COLUMN 30 #-}x -> x + 1) . (\{-# COLUMN 45 #-}x -> x * 2) . negate;
+    composed ::{-# COLUMN 15 #-}Int -> Int;{-# COLUMN 5 #-}composed             = (\{-# COLUMN 29 #-}x -> x + 1) . (\{-# COLUMN 44 #-}x -> x * 2) . negate;
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
-  print (calls  , lambdas  , pureBlock 3 , escaped  );
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
+  print (calls, lambdas, pureBlock 3 , escaped);
   print(map ifs  [-1, 0, 3]);
   print(map patternIf  [Just 5 , Just 1 , Nothing]);
   print(map matches  [Just 12 , Just 1 , Just(-3), Nothing]);
   print (several 0 (Just 1) , several 2 (Just 3) , several 2  Nothing );
   print (((0 ::Int) :   [1, 2]), lists [2, 3, 4] );
-  print(map function    [Just 1 , Nothing]);
+  print(map function  [Just 1 , Nothing]);
   print(comprehension [1, 2, 3, 4]);
-  print (records  , map sumP  records   );
-  print (typed  , pipeline [3, 1, 4, 1, 5, 9, 2, 6] );
-  print(composed   5);
+  print (records, map sumP  records );
+  print (typed, pipeline [3, 1, 4, 1, 5, 9, 2, 6] );
+  print(composed 5);
   print(1 <+> 2 <+> 3)
 }
 }

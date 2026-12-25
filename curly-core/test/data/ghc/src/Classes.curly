@@ -8,7 +8,7 @@ export fn overAny<t, a>(xs: t<a>): Int {
   n
 }
 
-export fn overAmbiguous(): Int {
+export let overAmbiguous: Int = do {
   var n = 0
   for (let _ <- mempty) {
     n = n + 1

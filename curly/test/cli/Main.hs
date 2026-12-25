@@ -57,7 +57,7 @@ fails n dir args = do
 
 moduleA, moduleB, broken :: String
 moduleA = "module A\n\nexport fn a(x: Int): Int = x + 1\n"
-moduleB = "module Sub.B\n\nimport A\n\nexport fn b(): Int = a(1)\n"
+moduleB = "module Sub.B\n\nimport A\n\nexport let b: Int = a(1)\n"
 broken = "module A\n\nexport fn a(x: Int): Int = (x + \n"
 
 -- The line that makes curly the preprocessor of a `.hs` file, and a file
@@ -73,10 +73,10 @@ twoModules = [("src/A.curly", moduleA), ("src/Sub/B.curly", moduleB)]
 textModule :: String
 textModule = "module A\n\nexport let name: String = \"x\"\n"
 
--- A warning of the lint (L7), and an error of the lint (L3).
+-- A warning of the lint (L23), and an error of the lint (L3).
 withWarning, withLintError :: String
-withWarning = "module A\n\nexport fn a(x: Int): Int = (() => x + 1)\n"
-withLintError = "module A\n\nexport fn a(): IO<()> = pure()\n"
+withWarning = "module A\n\nexport fn a(x: Int): Int { return x + 1 }\n"
+withLintError = "module A\n\nexport fn a(l: [Int]): Int = match (l) { (x : xs) -> 1; _ -> 0 }\n"
 
 -- | Put a file in place in one step, the way an editor that writes a
 -- temporary file and renames it does: a watcher never sees half of it.
@@ -151,7 +151,7 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "build-changed" twoModules
           _ <- succeeds dir ["build"]
           bTime <- getModificationTime (dir </> "gen/Sub/B.hs")
-          write (dir </> "src/A.curly") (moduleA ++ "\nfn unused(): Int = 0\n")
+          write (dir </> "src/A.curly") (moduleA ++ "\nlet unused: Int = 0\n")
           out <- succeeds dir ["build"]
           assertBool out ("1 written, 1 unchanged" `isInfixOf` out)
           bTime' <- getModificationTime (dir </> "gen/Sub/B.hs")
@@ -183,7 +183,7 @@ main = defaultMain $ testGroup "curly command line"
           doesDirectoryExist (dir </> "gen") >>= assertBool "--check wrote something" . not
           _ <- succeeds dir ["build"]
           _ <- succeeds dir ["build", "--check"]
-          write (dir </> "src/A.curly") (moduleA ++ "\nfn more(): Int = 0\n")
+          write (dir </> "src/A.curly") (moduleA ++ "\nlet more: Int = 0\n")
           stale <- fails 1 dir ["build", "--check"]
           assertBool stale ("gen/A.hs: out of date (source src/A.curly)" `isInfixOf` stale)
           assertBool stale (not ("Sub/B.hs" `isInfixOf` stale))
@@ -237,7 +237,7 @@ main = defaultMain $ testGroup "curly command line"
           _ <- fails 1 dir ["build", "--check"]
           pure ()
       , testCase "several source directories; a clash of outputs is an error" $ do
-          dir <- package "build-dirs" [("src/A.curly", moduleA), ("app/Main.curly", "fn main(): IO<()> = pure(())\n")]
+          dir <- package "build-dirs" [("src/A.curly", moduleA), ("app/Main.curly", "let main: IO<()> = pure(())\n")]
           _ <- succeeds dir ["build", "src", "app"]
           doesFileExist (dir </> "gen/Main.hs") >>= assertBool "gen/Main.hs missing"
           write (dir </> "app/A.curly") moduleA
@@ -262,13 +262,13 @@ main = defaultMain $ testGroup "curly command line"
       , testCase "a lint warning is printed and does not fail the build" $ do
           dir <- package "build-lint-warning" [("src/A.curly", withWarning)]
           out <- succeeds dir ["build"]
-          assertBool out ("src/A.curly:3:29: warning: [lint/nullary-lambda]" `isInfixOf` out)
+          assertBool out ("src/A.curly:3:28: warning: [lint/return-last]" `isInfixOf` out)
           assertBool out ("1 written" `isInfixOf` out)
           doesFileExist (dir </> "gen/A.hs") >>= assertBool "no output"
       , testCase "a lint error fails the build like a syntax error" $ do
           dir <- package "build-lint-error" [("src/A.curly", withLintError), ("src/Sub/B.curly", moduleB)]
           out <- fails 1 dir ["build"]
-          assertBool out ("src/A.curly:3:25: error: [lint/unit-call-pure]" `isInfixOf` out)
+          assertBool out ("src/A.curly:3:45: error: [lint/cons-as-annotation]" `isInfixOf` out)
           assertBool out ("1 failed" `isInfixOf` out)
           doesFileExist (dir </> "gen/A.hs") >>= assertBool "output of a file with a lint error" . not
           doesFileExist (dir </> "gen/Sub/B.hs") >>= assertBool "the other file was not generated"
@@ -276,19 +276,19 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "build-lint-options" [("src/A.curly", withWarning)]
           quiet <- succeeds dir ["build", "--lint=off"]
           assertBool quiet (not ("lint/" `isInfixOf` quiet))
-          one <- succeeds dir ["build", "--no-lint=nullary-lambda"]
+          one <- succeeds dir ["build", "--no-lint=return-last"]
           assertBool one (not ("lint/" `isInfixOf` one))
-          code <- succeeds dir ["build", "--no-lint=L7"]
+          code <- succeeds dir ["build", "--no-lint=L23"]
           assertBool code (not ("lint/" `isInfixOf` code))
-          strict <- fails 1 dir ["build", "--lint-error=L7"]
-          assertBool strict ("error: [lint/nullary-lambda]" `isInfixOf` strict)
+          strict <- fails 1 dir ["build", "--lint-error=L23"]
+          assertBool strict ("error: [lint/return-last]" `isInfixOf` strict)
           allErrors <- fails 1 dir ["build", "--lint=error"]
-          assertBool allErrors ("error: [lint/nullary-lambda]" `isInfixOf` allErrors)
+          assertBool allErrors ("error: [lint/return-last]" `isInfixOf` allErrors)
           dir' <- package "build-lint-downgrade" [("src/A.curly", withLintError)]
           soft <- succeeds dir' ["build", "--lint=warn"]
-          assertBool soft ("warning: [lint/unit-call-pure]" `isInfixOf` soft)
-          softer <- succeeds dir' ["build", "--lint-warn=unit-call-pure"]
-          assertBool softer ("warning: [lint/unit-call-pure]" `isInfixOf` softer)
+          assertBool soft ("warning: [lint/cons-as-annotation]" `isInfixOf` soft)
+          softer <- succeeds dir' ["build", "--lint-warn=cons-as-annotation"]
+          assertBool softer ("warning: [lint/cons-as-annotation]" `isInfixOf` softer)
       , testCase "a wrong lint option is a usage error" $ do
           dir <- package "build-lint-usage" twoModules
           out <- fails 2 dir ["build", "--no-lint=L99"]
@@ -297,7 +297,7 @@ main = defaultMain $ testGroup "curly command line"
           assertBool out' ("--lint=loud" `isInfixOf` out')
       , testCase "a curly-ignore comment silences the finding" $ do
           dir <- package "build-lint-ignore"
-            [("src/A.curly", "module A\n\nexport fn a(): IO<()> = pure() // curly-ignore: unit-call-pure\n")]
+            [("src/A.curly", "module A\n\nexport fn a(l: [Int]): Int = match (l) { (x : xs) -> 1; _ -> 0 } // curly-ignore: cons-as-annotation\n")]
           out <- succeeds dir ["build"]
           assertBool out (not ("lint/" `isInfixOf` out))
       , testCase "--help lists the lint rules" $ do
@@ -316,7 +316,7 @@ main = defaultMain $ testGroup "curly command line"
             keepTime <- getModificationTime (dir </> "gen/Keep.hs")
 
             -- a change: only that file is translated again
-            writeAtOnce dir "src/A.curly" (moduleA ++ "\nfn more(): Int = 10\n")
+            writeAtOnce dir "src/A.curly" (moduleA ++ "\nlet more: Int = 10\n")
             changed <- await "curly: "
             changed @?= "curly: 1 changed, 1 written, 0 removed"
             a <- readFile (dir </> "gen/A.hs")
@@ -332,7 +332,7 @@ main = defaultMain $ testGroup "curly command line"
             sameB @?= oldB
 
             -- the error is fixed
-            writeAtOnce dir "src/Sub/B.curly" (moduleB ++ "\nfn b2(): Int = 2\n")
+            writeAtOnce dir "src/Sub/B.curly" (moduleB ++ "\nlet b2: Int = 2\n")
             fixed <- await "curly: "
             fixed @?= "curly: 1 changed, 1 written, 0 removed"
             newB <- readFile (dir </> "gen/Sub/B.hs")
@@ -546,16 +546,16 @@ main = defaultMain $ testGroup "curly command line"
       , testCase "a lint warning goes to stderr and the output is written" $ do
           dir <- package "pgmf-lint-warning" [("in.hs", "{-# OPTIONS_GHC -F -pgmF curly #-}\n" ++ withWarning)]
           out <- succeeds dir ["src/A.hs", "in.hs", "out.hs"]
-          assertBool out ("src/A.hs:4:29: warning: [lint/nullary-lambda]" `isInfixOf` out)
+          assertBool out ("src/A.hs:4:28: warning: [lint/return-last]" `isInfixOf` out)
           doesFileExist (dir </> "out.hs") >>= assertBool "no output"
       , testCase "a lint error fails the preprocessor; lint options come as -optF arguments" $ do
           dir <- package "pgmf-lint-error" [("in.hs", "{-# OPTIONS_GHC -F -pgmF curly #-}\n" ++ withLintError)]
           out <- fails 1 dir ["src/A.hs", "in.hs", "out.hs"]
-          assertBool out ("src/A.hs:4:25: error: [lint/unit-call-pure]" `isInfixOf` out)
+          assertBool out ("src/A.hs:4:45: error: [lint/cons-as-annotation]" `isInfixOf` out)
           doesFileExist (dir </> "out.hs") >>= assertBool "output despite the error" . not
           off <- succeeds dir ["src/A.hs", "in.hs", "out.hs", "--lint=off"]
           off @?= ""
-          one <- succeeds dir ["src/A.hs", "in.hs", "out.hs", "--no-lint=L3"]
+          one <- succeeds dir ["src/A.hs", "in.hs", "out.hs", "--no-lint=L1"]
           one @?= ""
           bad <- fails 2 dir ["src/A.hs", "in.hs", "out.hs", "--no-lint=nonsense"]
           assertBool bad ("unknown lint rule nonsense" `isInfixOf` bad)
@@ -572,19 +572,19 @@ main = defaultMain $ testGroup "curly command line"
       , testCase "a lint warning: printed, exit code 0" $ do
           dir <- package "check-lint-warning" [("src/A.curly", withWarning)]
           out <- succeeds dir ["check", "src/A.curly"]
-          assertBool out ("src/A.curly:3:29: warning: [lint/nullary-lambda]" `isPrefixOf` out)
+          assertBool out ("src/A.curly:3:28: warning: [lint/return-last]" `isPrefixOf` out)
       , testCase "a lint error: exit code 1; the options change the level" $ do
           dir <- package "check-lint-error" [("src/A.curly", withLintError), ("src/W.curly", withWarning)]
           out <- fails 1 dir ["check", "src/A.curly"]
-          assertBool out ("src/A.curly:3:25: error: [lint/unit-call-pure]" `isPrefixOf` out)
+          assertBool out ("src/A.curly:3:45: error: [lint/cons-as-annotation]" `isPrefixOf` out)
           off <- succeeds dir ["check", "--lint=off", "src/A.curly", "src/W.curly"]
           off @?= ""
-          one <- succeeds dir ["check", "--no-lint=unit-call-pure,L7", "src/A.curly", "src/W.curly"]
+          one <- succeeds dir ["check", "--no-lint=cons-as-annotation,L23", "src/A.curly", "src/W.curly"]
           one @?= ""
-          soft <- succeeds dir ["check", "--lint-warn=L3", "src/A.curly"]
-          assertBool soft ("warning: [lint/unit-call-pure]" `isInfixOf` soft)
+          soft <- succeeds dir ["check", "--lint-warn=L1", "src/A.curly"]
+          assertBool soft ("warning: [lint/cons-as-annotation]" `isInfixOf` soft)
           strict <- fails 1 dir ["check", "--lint=error", "src/W.curly"]
-          assertBool strict ("error: [lint/nullary-lambda]" `isInfixOf` strict)
+          assertBool strict ("error: [lint/return-last]" `isInfixOf` strict)
           bad <- fails 2 dir ["check", "--lint-error=L99", "src/W.curly"]
           assertBool bad ("unknown lint rule L99" `isInfixOf` bad)
       , testCase "--gen-dir: the generated file must come from this content" $ do
@@ -595,7 +595,7 @@ main = defaultMain $ testGroup "curly command line"
           fresh <- succeeds dir ["check", "--gen-dir", "gen", "src/A.curly", "./src/Sub/B.curly"]
           fresh @?= ""
           -- edited, not regenerated
-          write (dir </> "src/A.curly") (moduleA ++ "\nfn more(): Int = 0\n")
+          write (dir </> "src/A.curly") (moduleA ++ "\nlet more: Int = 0\n")
           stale <- fails 1 dir ["check", "--gen-dir=gen", "src/A.curly", "src/Sub/B.curly"]
           assertBool stale ("src/A.curly:1:1: error: [gen/stale]" `isInfixOf` stale)
           assertBool stale (not ("B.curly" `isInfixOf` stale))
@@ -658,7 +658,7 @@ main = defaultMain $ testGroup "curly command line"
             , ("empty/Plain.hs", haskell), ("empty/notes.txt", broken) ]
           out <- fails 1 dir ["check", "src"]
           nub [takeWhile (/= ':') l | l <- lines out, ": error: [" `isInfixOf` l] @?= ["src/Sub/B.curly", "src/Sub/P.hs"]
-          assertBool out ("[lint/unit-call-pure]" `isInfixOf` out)
+          assertBool out ("[lint/cons-as-annotation]" `isInfixOf` out)
           -- the options are those of every file
           quiet <- fails 1 dir ["check", "--lint=off", "src"]
           nub [takeWhile (/= ':') l | l <- lines quiet, ": error: [" `isInfixOf` l] @?= ["src/Sub/B.curly"]
@@ -675,7 +675,7 @@ main = defaultMain $ testGroup "curly command line"
           dir <- package "check-directory-gen" twoModules
           _ <- succeeds dir ["build"]
           succeeds dir ["check", "--gen-dir", "gen", "src"] >>= (@?= "")
-          write (dir </> "src/Sub/B.curly") (moduleB ++ "\nexport fn c(): Int = 2\n")
+          write (dir </> "src/Sub/B.curly") (moduleB ++ "\nexport let c: Int = 2\n")
           stale <- fails 1 dir ["check", "--gen-dir", "gen", "src"]
           [takeWhile (/= ':') l | l <- lines stale, ": error: [" `isInfixOf` l] @?= ["src/Sub/B.curly"]
           assertBool stale ("[gen/stale]" `isInfixOf` stale)
@@ -701,7 +701,7 @@ main = defaultMain $ testGroup "curly command line"
           (code, err) @?= (ExitSuccess, "")
           lines out @?=
             take 4 (lines ghcOutput)
-            ++ ["    curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`."]
+            ++ ["    curly: `line` is bound with `let line = getLine`, which names the action without running it. To run it and bind its result write `let line = getLine?`."]
             ++ drop 4 (lines ghcOutput)
       , testCase "the types of GHC's messages are written in curly notation; --raw-messages leaves them" $ do
           dir <- package "diag-types" [("src/Main.curly", letBind)]
@@ -711,7 +711,7 @@ main = defaultMain $ testGroup "curly command line"
           take 5 (drop 2 (lines out)) @?=
             [ "src/Main.curly:5:12: error: [GHC-83865]"
             , "    * Couldn't match expected type `String' with actual type `IO<String>'"
-            , "    curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`."
+            , "    curly: `line` is bound with `let line = getLine`, which names the action without running it. To run it and bind its result write `let line = getLine?`."
             , "  |"
             , "5 |   putStrLn(line)" ]
           (_, raw, _) <- curlyWith dir ["diag", "--raw-messages"] ghcOutput
@@ -731,7 +731,7 @@ main = defaultMain $ testGroup "curly command line"
       , testCase "a warning about an incomplete match keeps the patterns, in curly notation; --raw-messages leaves them" $ do
           let shapes = "data Shape { Dot, Circle(Double), Rect(Double, Double) }\n\nfn area(s: Shape): Double = match (s) {\n  Dot -> 0\n}\n"
               warning = unlines
-                [ "src/Main.curly:3:29: warning: [GHC-62161] [-Wincomplete-patterns]"
+                [ "src/Main.curly:3:28: warning: [GHC-62161] [-Wincomplete-patterns]"
                 , "    Pattern match(es) are non-exhaustive"
                 , "    In a case alternative:"
                 , "        Patterns of type ‘Shape’ not matched:"
@@ -750,7 +750,7 @@ main = defaultMain $ testGroup "curly command line"
           raw @?= warning
       , testCase "curly's own diagnostics in a build are not rewritten" $ do
           dir <- package "diag-own" [("src/Main.curly", letBind)]
-          let own = "src/Main.curly:4:3: warning: [lint/let-call-unit]\n    the type `IO String' is not what `let' binds here\n"
+          let own = "src/Main.curly:4:3: warning: [lint/return-last]\n    the type `IO String' is not what `let' binds here\n"
           (_, out, _) <- curlyWith dir ["diag"] own
           out @?= own
       , testCase "output without anything to say about is passed through unchanged" $ do
@@ -794,7 +794,7 @@ main = defaultMain $ testGroup "curly command line"
                 [ "   |"
                 , "5 |   putStrLn(line)"
                 , "   |            ^^^^" ]
-              hint = "    curly: `line` is bound with `let line = getLine()`, which names the action without running it. To run it and bind its result write `let line <- getLine()`."
+              hint = "    curly: `line` is bound with `let line = getLine`, which names the action without running it. To run it and bind its result write `let line = getLine?`."
           (code, out, _) <- curlyWith dir ["diag"] (stack (message ("IO String", [])))
           code @?= ExitSuccess
           out @?= stack (message ("IO<String>", [hint]))
@@ -1011,10 +1011,10 @@ main = defaultMain $ testGroup "curly command line"
           fileTree dir >>= (@?= before)
       , testCase "the preprocessor line: other options stay, an ordinary Haskell file is not touched" $ do
           dir <- package "migrate-header"
-            [ ("src/A.hs", "{-# OPTIONS_GHC -Wall #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports -F -pgmF=curly -optF --no-lint=nullary-lambda #-}\n" ++ moduleA)
+            [ ("src/A.hs", "{-# OPTIONS_GHC -Wall #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports -F -pgmF=curly -optF --no-lint=return-last #-}\n" ++ moduleA)
             , ("src/Plain.hs", "module Plain where\n\nplain :: Int\nplain = 1\n") ]
           out <- succeeds dir ["migrate", "--to=gen"]
-          assertBool out ("run `curly build --no-lint=nullary-lambda`" `isInfixOf` out)
+          assertBool out ("run `curly build --no-lint=return-last`" `isInfixOf` out)
           assertBool out ("hs-source-dirs:      add gen; src still has Haskell modules" `isInfixOf` out)
           a <- readFile (dir </> "src" </> "A.curly")
           a @?= "{-# OPTIONS_GHC -Wall #-}\n\n{-# OPTIONS_GHC -Wno-unused-imports #-}\n" ++ moduleA
@@ -1095,7 +1095,7 @@ curlyWith dir args = runTimed 60 (proc "curly" args) { cwd = Just dir }
 -- about the use of the name (with the quotation marks of a terminal that
 -- is not UTF-8).
 letBind, ghcOutput :: String
-letBind = "module Main\n\nfn main(): IO<()> {\n  let line = getLine()\n  putStrLn(line)\n}\n"
+letBind = "module Main\n\nlet main: IO<()> = do {\n  let line = getLine\n  putStrLn(line)\n}\n"
 ghcOutput = unlines
   [ "[1 of 1] Compiling Main             ( gen/Main.hs, nothing )"
   , ""

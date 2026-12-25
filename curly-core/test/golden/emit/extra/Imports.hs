@@ -19,12 +19,12 @@ import Prelude hiding ( lookup, (^));
    lookup :: Int ->Int;{-# COLUMN 4 #-}lookup a            = a;
    same :: forall{-# COLUMN 9 #-}a (b::Type).                     a ~~ b =>{-# COLUMN 24 #-}a ->  b ->a;{-# COLUMN 4 #-}same             x     _                     = x;
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   print(sortOn O.Down  [C.ord 'a' , 2]);
   print(runIdentity(Identity(1 ^ lookup 2))  & (\{-# COLUMN 49 #-}x -> x + 1));
   print(NE.head((1 ::Int) NE.:| []) + on (+)  negate  1  2);
   print(fromMaybe (1 ::Int)  Nothing);
-      units <- for [1, (2 ::Int)]  (\n -> do {{-# COLUMN 43 #-}print n  });
+      units <-(for [1, (2 ::Int)]  (\n -> do {{-# COLUMN 43 #-}print n  }){-# COLUMN 53 #-});
   print(length units);
   print(same 'a'  'b')
 }

@@ -6,12 +6,12 @@ fn scale(k: Int, p: (Int, Int)): (Int, Int) = (k * fst(p), k * snd(p))
 
 fn plus(a: Int, b: Int): Int = a + b
 
-export fn three(): Int = add(1, 2)
+export let three: Int = add(1, 2)
 
-export fn scaled(): (Int, Int) = scale(2, 3, 4)
+export let scaled: (Int, Int) = scale(2, 3, 4)
 
-export fn paired(): Int = plus((1, 2))
+export let paired: Int = plus((1, 2))
 
 export fn mapped(ps: [(Int, Int)]): [Int] = map(plus, ps)
 
-export fn first(): Int = fst(1, 2)
+export let first: Int = fst(1, 2)

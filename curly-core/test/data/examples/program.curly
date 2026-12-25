@@ -41,8 +41,8 @@ instance Functor<Eval> {
 instance Applicative<Eval> {
   fn pure(a) = Eval(s => Right((a, s)))
   fn (<*>)(mf, ma) {
-    let f <- mf
-    let a <- ma
+    let f = mf?
+    let a = ma?
     pure(f(a))
   }
 }
@@ -81,7 +81,7 @@ instance Pretty<EvalError>
 
 fn showAll<a>(xs: [a]): String where Pretty<a> = prettyList(xs)
 
-fn tick(): Eval<()> = Eval(s => Right(((), { ...s, steps = s.steps + 1 })))
+let tick: Eval<()> = Eval(s => Right(((), { ...s, steps = s.steps + 1 })))
 
 fn throwE<a>(e: EvalError): Eval<a> = Eval(_ => Left(e))
 
@@ -105,13 +105,13 @@ fn eval(env: Env, d: Int, expr: Expr): Eval<Double> = match (expr) {
     Nothing -> throwE(Unbound(x))
   }
   BinOp(op, l, r) -> withDepth(d) {
-    tick()
-    let x <- eval(env, d + 1, l)
-    let y <- eval(env, d + 1, r)
+    tick
+    let x = eval(env, d + 1, l)?
+    let y = eval(env, d + 1, r)?
     applyOp(op, x, y)
   }
   Let(x, e, body) -> {
-    let v <- eval(env, d + 1, e)
+    let v = eval(env, d + 1, e)?
     let env1 = M.insert(x, v, env)
     eval(env1, d + 1, body)
   }
@@ -149,7 +149,7 @@ fn report(e: Expr): String =
     }
   }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   forM_(examples, e => putStrLn(report(e)))
   let results = map(e => runExpr(M.empty, e), examples)
   let total = sum([s.steps | let Right((_, s)) <- results])

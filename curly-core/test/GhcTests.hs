@@ -159,7 +159,7 @@ textFormat diagnostics versions =
                in do
                  assertBool (name ++ " has diagnostics") (not (null (starts "9.6.6")))
                  mapM_ (\v -> assertEqual (name ++ " " ++ v) (starts "9.6.6") (starts v)) versions)
-            ["Arrow", "EmptyCall", "Ext", "Field", "Forall", "Hole", "Interp", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Quotes", "Return", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"
+            ["Arrow", "Ext", "Field", "Forall", "Hole", "Interp", "Kind", "LetBind", "Ops", "LetPattern", "Plus", "Quotes", "Return", "Stock", "Synth", "Synth2", "Tabs", "Trailing", "TupleParam", "Warn"
             , "Missing", "TrailingReturn", "PairLambda", "PairShow", "Marks", "MarksInside"
             , "Shows", "ShowsTypes", "ShowsString", "TextShows", "Tries", "TriesValue", "TriesClause"]
   , testCase "forms of the position" $ do
@@ -188,7 +188,7 @@ textFormat diagnostics versions =
       tagged "warning: [GHC-53633] [-Woverlapping-patterns, -Winaccessible-code]" @?=
         (GhcWarning, Just 53633, ["overlapping-patterns", "inaccessible-code"], Nothing, "")
       tagged "error: [syntax/juxtaposition]" @?= (GhcError, Nothing, [], Just "syntax/juxtaposition", "")
-      tagged "warning: [lint/let-call-unit]" @?= (GhcWarning, Nothing, [], Just "lint/let-call-unit", "")
+      tagged "warning: [lint/return-last]" @?= (GhcWarning, Nothing, [], Just "lint/return-last", "")
       tagged "error: [x] m" @?= (GhcError, Nothing, [], Nothing, "[x] m")
       tagged "Warning: m" @?= (GhcWarning, Nothing, [], Nothing, "m")
       ghcCodeText 123 @?= "GHC-00123"
@@ -335,7 +335,6 @@ capturedHints sources diagnostics versions =
             versions
   | (name, expected) <-
       [ ("LetBind", [(5, "let-bind")])
-      , ("EmptyCall", [(5, "empty-call"), (7, "empty-call")])
       , ("Field", [(5, "field-access"), (5, "field-access")])
       , ("Ops", [(3, "operator-name"), (5, "operator-name"), (7, "operator-name")])
       , ("Plus", [(3, "string-plus"), (5, "string-plus")])
@@ -413,7 +412,7 @@ hintCases :: [TestTree]
 hintCases =
   [ testCase "every rule is covered here" $
       sort hintRules @?= sort (map ("hint/" <>)
-        [ "let-bind", "empty-call", "field-access", "operator-name", "string-plus", "constraint-arrow", "kind-annotation"
+        [ "let-bind", "field-access", "operator-name", "string-plus", "constraint-arrow", "kind-annotation"
         , "binder-list", "trailing-block", "hole", "extension", "not-stock-derivable", "failed-pattern", "tuple-parameter"
         , "interpolation", "return-value", "single-quotes", "generated-signature", "for-collection", "tuple-argument"
         , "if-without-else", "ambiguous-field", "block-value", "pure-block", "trailing-return"
@@ -421,7 +420,7 @@ hintCases =
         , "yield-name", "loop-list", "loop-action", "bind-mark-missing", "bind-mark-value", "bind-mark-monad"
         , "show-insertion", "try-monad", "catch-exception", "try-value", "loop-end" ])
   , testCase "try-monad" $ do
-      let src = "fn f(): StateT<Int, IO, ()> {\n  try {\n    modify(n => n + 1)\n    lift(putStrLn(\"x\"))\n  } catch (e: IOException) {\n    lift(print(e))\n  }\n  lift(putStrLn(\"bye\"))\n}\nfn g(x: Int): Maybe<Int> = try { Just(x) } finally { Nothing }\n"
+      let src = "let f: StateT<Int, IO, ()> = do {\n  try {\n    modify(n => n + 1)\n    lift(putStrLn(\"x\"))\n  } catch (e: IOException) {\n    lift(print(e))\n  }\n  lift(putStrLn(\"bye\"))\n}\nfn g(x: Int): Maybe<Int> = try { Just(x) } finally { Nothing }\n"
           atTry = "• Couldn't match type ‘IO’ with ‘StateT Int IO’\n  Expected: StateT Int IO (StateT Int IO ())\n    Actual: IO (StateT Int IO ())"
           direct = "• Couldn't match expected type: StateT Int IO Int\n              with actual type: IO s0"
           inside = "• Couldn't match type ‘t0 IO’ with ‘IO’\n  Expected: IO ()\n    Actual: t0 IO ()\n• In a stmt of a 'do' block: lift (putStrLn \"x\")"
@@ -443,7 +442,7 @@ hintCases =
       fired src (diag 2 3 (Just 83865) (mismatchMsg "IO Int" "IO ()")) @?= []
       fired src (diag 4 10 (Just 83865) inside) @?= []
   , testCase "catch-exception" $ do
-      let src = "fn f(): IO<Int> {\n  try { pure(1) } catch (_: Oops) { pure(0) } catch (_: (Int, String)) { pure(2) }\n}\n"
+      let src = "let f: IO<Int> = do {\n  try { pure(1) } catch (_: Oops) { pure(0) } catch (_: (Int, String)) { pure(2) }\n}\n"
           none = "• No instance for ‘Curly.Exception Oops’\n    arising from a use of ‘curly'catch’"
           old = "• No instance for (Curly.Exception Oops)\n    arising from a use of ‘curly'catch’"
           pair = "• No instance for ‘Curly.Exception (Int, String)’\n    arising from a use of ‘curly'catch’"
@@ -458,7 +457,7 @@ hintCases =
       fired src (diag 2 19 (Just 39999) "• No instance for ‘Show Oops’ arising from a use of ‘print’") @?= []
       fired src (diag 2 3 (Just 39999) none) @?= []
   , testCase "try-value" $ do
-      let src = "fn f(path: FilePath): IO<Int> {\n  let text <- try { readFile(path) } catch (_: IOException) { putStrLn(\"none\") }\n  try {\n    print(text)\n    pure(length(text))\n  } catch (e: IOException) {\n    print(e)\n  } finally {\n    pure(0)\n  }\n}\n"
+      let src = "fn f(path: FilePath): IO<Int> {\n  let text = (try { readFile(path) } catch (_: IOException) { putStrLn(\"none\") })?\n  try {\n    print(text)\n    pure(length(text))\n  } catch (e: IOException) {\n    print(e)\n  } finally {\n    pure(0)\n  }\n}\n"
           msg expected actual = "• Couldn't match type ‘()’ with ‘Int’\n  Expected: " <> expected <> "\n    Actual: " <> actual
       fired src (diag 2 63 (Just 83865) (msg "IO String" "IO ()")) @?= ["try-value"]
       fired src (diag 7 5 (Just 83865) (msg "IO Int" "IO ()")) @?= ["try-value"]
@@ -489,12 +488,12 @@ hintCases =
       fired src (diag 2 23 (Just 39999) none) @?= []
       fired src (diag 2 18 (Just 83865) (mismatchMsg "String" "Int")) @?= []
   , testCase "bind-mark-missing" $ do
-      let src = "fn f(): IO<()> {\n  putStrLn(getLine())\n  putStrLn(\"n = ${getLine()}\")\n  let s = getLine()\n  putStrLn(s)\n}\n"
+      let src = "let f: IO<()> = do {\n  putStrLn(getLine)\n  putStrLn(\"n = ${getLine}\")\n  let s = getLine\n  putStrLn(s)\n}\n"
           msg = "• Couldn't match type: IO String\n                 with: [Char]\n  Expected: String\n    Actual: IO String\n• In the first argument of ‘putStrLn’, namely ‘getLine’"
       fired src (diag 2 12 (Just 83865) msg) @?= ["bind-mark-missing"]
       fired src (diag 2 12 Nothing (mismatchMsg "String" "IO String")) @?= ["bind-mark-missing"]
-      assertBool "the text" ("`getLine()?` runs it before this statement" `T.isInfixOf` hintText' src (diag 2 12 Nothing msg))
-      assertBool "the other way" ("`let x <- getLine()`" `T.isInfixOf` hintText' src (diag 2 12 Nothing msg))
+      assertBool "the text" ("`getLine?` runs it before this statement" `T.isInfixOf` hintText' src (diag 2 12 Nothing msg))
+      assertBool "the other way" ("`let x = getLine?`" `T.isInfixOf` hintText' src (diag 2 12 Nothing msg))
       -- inside a string: the mark, not `show`
       fired src (diag 3 19 (Just 83865) msg) @?= ["bind-mark-missing"]
       -- the name of a `let`: `<-` is the answer there
@@ -503,7 +502,7 @@ hintCases =
       fired src (diag 2 12 (Just 83865) (mismatchMsg "String" "Int")) @?= []
       fired src (diag 2 12 (Just 83865) (mismatchMsg "String" "Maybe Int")) @?= []
   , testCase "bind-mark-value and bind-mark-monad" $ do
-      let src = "fn f(xs: [Int], s: String): IO<()> {\n  print(length(xs?) + 1)\n  print(parseInt(s)? + 1)\n  putStrLn(find(s)?.name)\n  let x = find(s)?\n  print(count()? + 1)\n}\n"
+      let src = "fn f(xs: [Int], s: String): IO<()> {\n  print(length(xs?) + 1)\n  print(parseInt(s)? + 1)\n  putStrLn(find(s)?.name)\n  let x = find(s)?\n  print(count? + 1)\n}\n"
           msg t expected actual stmt = "• Couldn't match type ‘" <> t <> "’ with ‘IO’\n  Expected: " <> expected <> "\n    Actual: " <> actual <> "\n• In a stmt of a 'do' block: " <> stmt
           list = msg "[]" "IO Int" "[Int]" "curly'b1 <- xs"
           either' = msg "Either String" "IO Int" "Either String Int" "curly'b2 <- parseInt s"
@@ -520,10 +519,10 @@ hintCases =
       fired src (diag 2 9 (Just 83865) list) @?= []
       fired src (diag 6 9 (Just 83865) "• Couldn't match type ‘Int’ with ‘[Char]’\n  Expected: String\n    Actual: Int\n• In the first argument of ‘putStrLn’, namely ‘curly'b4’") @?= []
   , testCase "pure-block: a `?` in a function that is no action" $ do
-      let src = "fn plain(x: Size): Size = count()? + x\n"
+      let src = "fn plain(x: Size): Size = count? + x\n"
           msg = mismatchMsg "Size" "IO b0" <> "\n• In a stmt of a 'do' block: curly'b1 <- count"
       fired src (diag 1 27 (Just 83865) msg) @?= ["pure-block"]
-      assertBool "the text" ("`count()?` takes the result of an action" `T.isInfixOf` hintText' src (diag 1 25 Nothing msg))
+      assertBool "the text" ("`count?` takes the result of an action" `T.isInfixOf` hintText' src (diag 1 25 Nothing msg))
   , testCase "pure-block: the `?` of the statement GHC is at, which begins in the blank in front of the statement" $ do
       let src = "fn f(x: Int): Count {\n  let a = one(x)? + 1\n  var n = a\n  while (two(n)? < x) {\n    n = n + three(n)?\n  }\n  if (four(x)? > 0) {\n    return 1\n  }\n  n\n}\n"
           msg = "• Couldn't match type ‘IO b0’ with ‘Int’\n  Expected: Count\n    Actual: IO b0\n• In a stmt of a 'do' block: curly'b1 <- one x"
@@ -550,7 +549,7 @@ hintCases =
       -- another message than a mismatch
       fired src (diag 23 3 (Just 88464) "Variable not in scope: z") @?= []
   , testCase "yield-name" $ do
-      let src = "fn f(xs: [Int]): IO<[Int]> {\n  for (let x <- xs) { yield(x) }\n  let ys <- for (let x <- xs) {\n    forM_(xs, y => yield(y))\n    yield\n    yield x\n  }\n  yield(ys)\n}\n"
+      let src = "fn f(xs: [Int]): IO<[Int]> {\n  for (let x <- xs) { yield(x) }\n  let ys = (for (let x <- xs) {\n    forM_(xs, y => yield(y))\n    yield\n    yield x\n  })?\n  yield(ys)\n}\n"
           scope = "Variable not in scope: yield :: Int -> IO a0"
           says part at = assertBool (T.unpack part) (part `T.isInfixOf` hintText' src at)
       fired src (diag 2 23 (Just 88464) scope) @?= ["yield-name"]
@@ -602,7 +601,7 @@ hintCases =
       let scale = mismatchMsg "t0 -> Int" "Int" <> "\n• The function ‘add’ is applied to two value arguments,\n    but its type ‘Int -> (Int, Int) -> Int’ has only two"
       assertBool "the text" ("`f(a, (b, c))`" `T.isInfixOf` hintText' src (diag 1 9 Nothing scale))
   , testCase "if-without-else" $ do
-      let src = "fn f(x: Int): IO<()> {\n  if (x > 0) { 5 }\n  if (x > 1) { getLine() }\n  if (x > 2) { x } else { pure(()) }\n  pure(())\n}\n"
+      let src = "fn f(x: Int): IO<()> {\n  if (x > 0) { 5 }\n  if (x > 1) { getLine }\n  if (x > 2) { x } else { pure(()) }\n  pure(())\n}\n"
           added = "• Couldn't match type ‘()’ with ‘[Char]’\n  Expected: String\n    Actual: ()\n• In the first argument of ‘pure’, namely ‘()’\n  In the expression: pure ()"
       fired src (diag 2 16 (Just 39999) "• No instance for ‘Num (IO ())’ arising from the literal ‘5’") @?= ["if-without-else"]
       fired src (diag 2 16 (Just 83865) (mismatchMsg "m0 ()" "Int")) @?= ["if-without-else"]
@@ -682,34 +681,24 @@ hintCases =
       fired src (diag 2 9 (Just 76037) "• Not in scope: ‘show’\n• In the Template Haskell quotation 'show") @?= []
       fired src (diag 3 9 (Just 76037) "• Not in scope: type constructor or class ‘Int’\n• In the Template Haskell quotation ''Int") @?= []
   , testCase "let-bind" $ do
-      let src = "fn main(): IO<()> {\n  let line = getLine()\n  let n = length(line)\n  let w = words\n  putStrLn(line)\n  print(n)\n  print(w)\n}\n"
+      let src = "let main: IO<()> = do {\n  let line = getLine\n  let n = length(line)\n  let w = x => x\n  putStrLn(line)\n  print(n)\n  print(w)\n}\n"
           expectedActual e a = "• Couldn't match type: " <> a <> "\n                 with: " <> e <> "\n  Expected: " <> e <> "\n    Actual: " <> a
       fired src (diag 5 12 (Just 83865) (expectedActual "String" "IO String")) @?= ["let-bind"]
       fired src (diag 5 12 Nothing (mismatchMsg "[Char]" "IO String")) @?= ["let-bind"]
       fired src (diag 5 12 Nothing (mismatchMsg "Maybe Int" "StateT Int IO (Maybe Int)")) @?= ["let-bind"]
       -- the JSON spelling of the quotation marks
       fired src (diag 5 12 Nothing "Couldn't match expected type `String' with actual type `IO String'") @?= ["let-bind"]
-      assertBool "names both forms" ("`let line <- getLine()`" `T.isInfixOf` hintText' src (diag 5 12 Nothing (mismatchMsg "String" "IO String")))
+      assertBool "names both forms" ("`let line = getLine?`" `T.isInfixOf` hintText' src (diag 5 12 Nothing (mismatchMsg "String" "IO String")))
       -- the types are not `m a` and `a`
       fired src (diag 6 9 (Just 83865) (mismatchMsg "String" "Int")) @?= []
       fired src (diag 5 12 (Just 83865) (mismatchMsg "Int" "Maybe String")) @?= []
-      -- bound to something that is not a call
-      fired src (diag 7 9 (Just 83865) (mismatchMsg "String" "IO String")) @?= []
+      -- bound to a function, which has another type
+      fired src (diag 7 9 (Just 83865) (mismatchMsg "String" "IO String")) @?= ["bind-mark-missing"]
       -- not a mismatch; not at the variable
       fired src (diag 5 12 (Just 88464) "Variable not in scope: line") @?= []
       fired src (diag 5 3 (Just 83865) (mismatchMsg "String" "IO String")) @?= []
-      -- a variable bound with `<-`
-      fired "fn main(): IO<()> {\n  let line <- getLine()\n  putStrLn(line)\n}\n" (diag 3 12 Nothing (mismatchMsg "String" "IO String")) @?= []
-  , testCase "empty-call" $ do
-      let src = "fn total(): Int = bump() + 1\nfn other(): Int = bump(2) + twice\n"
-          few = mismatchMsg "Int" "Int -> Int" <> "\n• Probable cause: ‘bump’ is applied to too few arguments"
-      fired src (diag 1 19 (Just 83865) few) @?= ["empty-call"]
-      fired src (diag 1 19 Nothing (mismatchMsg "Int" "a -> Int")) @?= ["empty-call"]
-      assertBool "the text" ("`bump(())`" `T.isInfixOf` hintText' src (diag 1 19 Nothing few))
-      -- a call with arguments; a name without parentheses; another kind of mismatch
-      fired src (diag 2 19 (Just 83865) few) @?= []
-      fired src (diag 2 29 (Just 83865) few) @?= []
-      fired src (diag 1 19 (Just 83865) (mismatchMsg "Int" "Bool")) @?= []
+      -- a variable that is no `let` of an action
+      fired "let main: IO<()> = do {\n  let line = getLine?\n  putStrLn(line)\n}\n" (diag 3 12 Nothing (mismatchMsg "String" "IO String")) @?= ["bind-mark-missing"]
   , testCase "field-access" $ do
       let src = "fn n(xs: [Int]): Int = xs.length + f(xs).size\n"
           missing = "• No instance for ‘GHC.Records.HasField \"length\" [Int] Int’\n    arising from selecting the field ‘length’"
@@ -773,7 +762,7 @@ hintCases =
       fired src (diag 3 25 (Just 76037) (msg "b")) @?= []
       fired src (diag 1 15 (Just 76037) (msg "a")) @?= []
   , testCase "trailing-block" $ do
-      let src = "fn older(p: P, age: Int): P = p { age }\nfn run(c: Bool): IO<()> = when(c) { step() }\nfn make(): P = P { age = 1 }\n"
+      let src = "fn older(p: P, age: Int): P = p { age }\nfn run(c: Bool): IO<()> = when(c) { step }\nlet make: P = P { age = 1 }\n"
           msg = mismatchMsg "Int -> P" "P" <> "\n• The function ‘p’ is applied to one value argument,\n    but its type ‘P’ has none"
           msg912 = mismatchMsg "Int -> P" "P" <> "\n• The function ‘p’ is applied to one visible argument,\n    but its type ‘P’ has none"
       fired src (diag 1 31 (Just 83865) msg) @?= ["trailing-block"]
@@ -934,10 +923,10 @@ hintCases =
       fired src (diag 2 8 (Just 83865) (msg "sig")) @?= []
       fired src (diag 1 12 (Just 83865) "• Expecting one more argument to ‘Maybe’") @?= []
   , testCase "a diagnostic of curly itself gets no hint" $ do
-      let src = "fn total(): Int = bump() + 1\n"
-          d = diag 1 19 Nothing (mismatchMsg "Int" "Int -> Int")
-      fired src d @?= ["empty-call"]
-      fired src d { ghcRule = Just "lint/empty-parens" } @?= []
+      let src = "let main = do {\n  putStrLn(getLine)\n}\n"
+          d = diag 2 12 Nothing (mismatchMsg "String" "IO String")
+      fired src d @?= ["bind-mark-missing"]
+      fired src d { ghcRule = Just "lint/return-last" } @?= []
   , testCase "a position outside the file, and a file with syntax errors" $ do
       fired "let x = 1\n" (diag 40 1 Nothing (mismatchMsg "String" "IO String")) @?= []
       fired "fn main( {\n  let a = b()\n  c(a)\n" (diag 3 5 Nothing (mismatchMsg "String" "IO String")) @?= ["let-bind"]
@@ -997,7 +986,7 @@ hintCases =
       let src = "fn f(a: Int): IO<()> {\n  withdraw(a, 1)\n  print(a)\n}\n"
           at l c = (diag l c (Just 81995) "A do-notation statement discarded a result of type ‘Int’\nSuggested fix:\n  Suppress this warning by saying ‘_ <- withdraw a 1’") { ghcSeverity = GhcWarning, ghcFlags = ["unused-do-bind"] }
       fired src (at 2 3) @?= ["unused-result"]
-      assertBool "the text" ("`let _ <- withdraw(a, 1)`" `T.isInfixOf` hintText' src (at 2 3))
+      assertBool "the text" ("`let _ = withdraw(a, 1)?`" `T.isInfixOf` hintText' src (at 2 3))
       -- not at a statement; another warning there
       fired src (at 2 12) @?= []
       fired src ((at 2 3) { ghcFlags = ["type-defaults"], ghcMessage = "Defaulting the type variable ‘a0’ to type ‘Integer’" }) @?= []

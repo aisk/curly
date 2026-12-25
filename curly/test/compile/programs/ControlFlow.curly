@@ -76,17 +76,17 @@ fn parse(s: String): Either<String, Int> {
 }
 
 fn act(m: Maybe<Int>): IO<Int> {
-  let v <- match (m) {
+  let v = (match (m) {
     Just(x) -> pure(x)
     Nothing -> { putStrLn("none"); return pure(-1) }
-  }
+  })?
   putStrLn("got")
   print(v)
   pure(v + 1)
 }
 
-fn st(): State<Int, String> {
-  let s <- get
+let st: State<Int, String> = do {
+  let s = get?
   if (s > 3) { return pure("big") }
   for (let i <- [1, 2, 3]) {
     if (i == 3) { break }
@@ -96,7 +96,7 @@ fn st(): State<Int, String> {
   pure("small")
 }
 
-fn guess(): Int {
+let guess: Int = do {
   var i = 0
   while (True) {
     i = i + 1
@@ -123,7 +123,7 @@ fn popAll(q0: [Int]): [Int] {
   out
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let bank = Map.fromList([("ann", Account { owner = "Ann", balance = 100 })])
   for (let (who, n) <- [("ann", 30), ("bob", 5), ("ann", 500)]) {
     match (withdraw(bank, who, n)) {
@@ -136,9 +136,9 @@ fn main(): IO<()> {
   print(sumPoints([Point(1, 2), Point(3, 4)]))
   print(justs([Just(1), Nothing, Just(5), Just(101), Just(7)]))
   print(map(parse, ["", "one", "ab", "abc", "abcdefgh"]))
-  let a <- act(Just(3))
+  let a = act(Just(3))?
   print(a)
-  let b <- act(Nothing)
+  let b = act(Nothing)?
   print(b)
   print(runState(st, 2))
   print(runState(st, 7))

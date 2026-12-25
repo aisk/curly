@@ -121,7 +121,6 @@ rules =
   , ("hint/bind-mark-monad", markMonad)
   , ("hint/bind-mark-value", markValue)
   , ("hint/bind-mark-missing", markMissing)
-  , ("hint/empty-call", emptyCall)
   , ("hint/field-access", fieldAccess)
   , ("hint/operator-name", operatorName)
   , ("hint/string-plus", stringPlus)
@@ -166,18 +165,18 @@ letBind s = do
   tok <- siteToken s
   use <- listToMaybe (sitePath s)
   if nodeKind use == KEVar && tokKind tok == TkVarId && wraps expected actual then Just () else Nothing
-  rhs <- listToMaybe (mapMaybe (binding (tokText tok)) (concatMap childNodes (sitePath s)))
+  rhs <- listToMaybe (mapMaybe (binding (tokText tok)) (concatMap childNodes [b | b <- sitePath s, nodeKind b == KEBlock]))
   pure (T.concat
     [ "`", tokText tok, "` is bound with `let ", tokText tok, " = ", rhs
     , "`, which names the action without running it. To run it and bind its result write `let "
-    , tokText tok, " <- ", rhs, "`." ])
+    , tokText tok, " = ", rhs, "?`." ])
   where
     -- `let x = f(...)`: the right hand side
     binding name n
       | nodeKind n == KDLet
       , [p] <- [c | c <- childNodes n, isPatKind (nodeKind c)], nodeKind p == KPVar, text p == name
       , [r] <- [c | c <- childNodes n, nodeKind c == KEqRhs]
-      , [call] <- childNodes r, nodeKind call == KECall
+      , [call] <- childNodes r, nodeKind call `elem` [KECall, KEVar, KEField, KETypeApp]
       = Just (text call)
       | otherwise = Nothing
 
@@ -243,7 +242,9 @@ markMissing s = do
   if wraps expected actual then Just () else Nothing
   let around = zip (sitePath s) (map Just (drop 1 (sitePath s)) ++ [Nothing])
       chain = takeWhile (\(n, _) -> startsAtSite s n && nodeKind n `elem` [KEVar, KECall, KETypeApp, KEField]) around
-  (call, parent) <- listToMaybe (reverse [c | c@(n, _) <- chain, nodeKind n == KECall])
+  (call, parent) <- listToMaybe (reverse [c | c@(n, _) <- chain, nodeKind n == KECall || inIO actual])
+  -- the name of a `let`: that is where the `?` goes
+  if letBind s == Nothing then Just () else Nothing
   up <- parent
   -- the right side of a `let` is named, and a statement is run as it is
   if nodeKind up `elem` [KEBind, KEqRhs, KEBlock, KSBind, KEReturn, KArrowRhs, KELambda] then Nothing else Just ()
@@ -251,7 +252,8 @@ markMissing s = do
     then Just () else Nothing
   pure (T.concat
     [ "`", text call, "` is an action, and its result is wanted here: `", text call
-    , "?` runs it before this statement and gives its result. The other way is a name of its own, `let x <- ", text call, "`." ])
+    , "?` runs it before this statement and gives its result. The result can also have a name of its own, `let x = ", text call, "?`." ])
+  where inIO t = take 1 (topWords t) == ["IO"]
 
 -- The second type is some `m` applied to the first one; with type synonyms
 -- in the way (String, [Char]) an action in IO is still taken.
@@ -282,20 +284,6 @@ topWords t
       | c `elem` (")]" :: String) = go (n - 1) (c : acc) cs
       | isSpace c, n == 0 = T.pack (reverse acc) : go n "" cs
       | otherwise = go n (c : acc) cs
-
--- A function where a value is expected, at a call with empty parentheses.
-emptyCall :: Site -> Maybe Text
-emptyCall s = do
-  types <- mismatch s
-  call <- find (startsAtSite s) [n | n <- sitePath s, nodeKind n == KECall]
-  [callee, args] <- Just (childNodes call)
-  if nodeKind args == KArgList && null (childNodes args)
-       && (says "applied to too few arguments" s || maybe False (isFunction . snd) types)
-    then Just (T.concat
-      [ "`", text call, "` passes no argument: empty parentheses do nothing, so this is the function `"
-      , text callee, "` itself. Pass the arguments it takes; the unit value is passed as `", text callee, "(())`." ])
-    else Nothing
-  where isFunction t = length (topWords t) == 1 && "->" `T.isInfixOf` t
 
 -- A missing HasField instance at `e.x`.
 fieldAccess :: Site -> Maybe Text
@@ -339,7 +327,7 @@ interpolation :: Site -> Maybe Text
 interpolation s = do
   if says "‘(<>)’" s || says "`(<>)'" s then Just () else Nothing
   -- an action in the string wants to be run, not shown
-  if isJust (markMissing s) then Nothing else Just ()
+  if isJust (markMissing s) || isJust (letBind s) then Nothing else Just ()
   -- a string of another kind needs a conversion, not `show`
   case mismatch s of
     Just (Just (_, actual)) | actual `notElem` ["String", "[Char]", "Text", "T.Text", "Data.Text.Text"] -> Just ()
@@ -992,7 +980,7 @@ unusedResult s = do
   let source = text statement
       shown = if T.length source <= 40 && not (T.any (== '\n') source) then source else "…"
   pure (T.concat
-    [ "this statement is an action whose result is not used. To say that it is dropped on purpose write `let _ <- ", shown, "`." ])
+    [ "this statement is an action whose result is not used. To say that it is dropped on purpose write `let _ = ", shown, "?`." ])
 
 -- The block of an `if` without `else` that is not an action without a
 -- result.
@@ -1007,7 +995,7 @@ ifWithoutElse s
       [ "an `if` without `else` is a statement and has no value: its block has to be an action without a result (Haskell's `when`)."
       , what
       , " A value for both cases needs an `else`, `if (c) a else b`; `return e` leaves the function with a value; "
-      , "the result of an action is dropped with `let _ <- action`." ]
+      , "the result of an action is dropped with `let _ = action?`." ]
     -- GHC is at the `else pure(())` that the translation added: behind
     -- the tokens of the line
     -- an `if` with a `return` in a trailing block has a hint of its own

@@ -25,7 +25,7 @@ instance Sg Int where {{-# COLUMN 23 #-}(<<>>) a  b  = a + b };
 infix 4 :::;
 data W =               Int ::: Int deriving stock ({-# COLUMN 17 #-}Show);
 
-   functions :: [Int];{-# COLUMN 4 #-}functions          = [
+    functions ::{-# COLUMN 16 #-}[Int];{-# COLUMN 5 #-}functions        = [
   foldr (+)  0  [1, 2, 3] ,
   (*) 2  3 ,
   (subtract 1 ) 5 ,
@@ -35,7 +35,7 @@ data W =               Int ::: Int deriving stock ({-# COLUMN 17 #-}Show);
 
 
 
-   ranges :: [[Int]];{-# COLUMN 4 #-}ranges            = [
+    ranges ::{-# COLUMN 13 #-}[[Int]];{-# COLUMN 5 #-}ranges          = [
   [1 .. 3],
   [1, 3 .. 7],
   take 2  [5 ..] ,
@@ -44,7 +44,7 @@ data W =               Int ::: Int deriving stock ({-# COLUMN 17 #-}Show);
   [-3 .. -1],
   [-1, -2 .. -4]
 ];
-   chars :: String;{-# COLUMN 4 #-}chars           = ['a' .. 'e'] ++ ['a', 'c' .. 'g'];
+    chars ::{-# COLUMN 12 #-}String;{-# COLUMN 5 #-}chars         = ['a' .. 'e'] ++ ['a', 'c' .. 'g'];
 
 
 
@@ -78,10 +78,10 @@ infixr 5 ∘;
 type Ω = Int;
     x₁ ::{-# COLUMN 9 #-}Ω;{-# COLUMN 5 #-}x₁    = 3;
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   print (calc 1  2 , (1 ::Int) <<>> 2, 3 ::: 4);
-  print (functions  , negated 3 );
-  print (ranges  , chars  );
+  print (functions, negated 3 );
+  print (ranges, chars);
   print (apply(f1(L 1)) , apply(f1(R True)) , f2 (Proxy ::Proxy(2 + 3)) , (1 ::Int) :*: 'c');
   print (f3 Proxy , f4 (Proxy ::Proxy 3 ) );
   print (

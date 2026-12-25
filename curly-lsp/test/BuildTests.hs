@@ -68,7 +68,7 @@ tshow = T.pack . show
 clean, warned, plus :: Text
 clean = "module A\nexport { f }\nfn f(x: Int): Int = x + 1\n"
 -- a lint warning of curly on line 3, a type error for GHC on line 4
-warned = "module A\nexport { s, f }\nlet s = g(() => 9)\nfn f(x: Int): Int = x + \"1\"\n"
+warned = "module A\nexport { s, f }\nlet s = g(x => { return 9 })\nfn f(x: Int): Int = x + \"1\"\n"
 plus = "• Couldn't match type ‘[Char]’ with ‘Int’\n      Expected: Int\n        Actual: String"
 
 codes :: Value -> [Text]
@@ -135,7 +135,7 @@ settings =
                            ++ [result 1 (ghc "src/A.curly" 4 25 "error: [GHC-83865]" plus 3 <> ghc "src/B.curly" 1 1 "error:" "m" 1) [("/work/src/A.curly", warned), ("/work/src/B.curly", clean)]]
                            ++ input [didSave a, configure False, didSave a, configure True])
       map (map codes . published a . fst) steps @?=
-        [[], [["lint/nullary-lambda"]], [["lint/nullary-lambda", "GHC-83865"]], [], [["lint/nullary-lambda"]], [], []]
+        [[], [["lint/return-last"]], [["lint/return-last", "GHC-83865"]], [], [["lint/return-last"]], [], []]
       map (map codes . published b . fst) steps @?= [[], [], [[""]], [], [[]], [], []]
       map snd (drop 3 steps) @?= [[StartBuild (BuildRequest 2 "curly build && cabal build" "/work")], [CancelBuild], [], [StartBuild (BuildRequest 4 "curly build && cabal build" "/work")]]
   , testCase "the command line of the server can switch it on" $ do
@@ -174,8 +174,8 @@ publishing =
       let steps = session (input [didOpen a "curly" 1 warned] ++ [result 1 (ghc "src/A.curly" 4 25 "error: [GHC-83865]" plus 3) [("/work/src/A.curly", warned)]])
           out = published a (sent steps)
       map summaries out @?=
-        [ [(2, 10, 2, 12, 2, "lint/nullary-lambda")]
-        , [(2, 10, 2, 12, 2, "lint/nullary-lambda"), (3, 24, 3, 27, 1, "GHC-83865")] ]
+        [ [(2, 17, 2, 25, 2, "lint/return-last")]
+        , [(2, 17, 2, 25, 2, "lint/return-last"), (3, 24, 3, 27, 1, "GHC-83865")] ]
       map (field "version") out @?= [Just (JInt 1), Just (JInt 1)]
       let fromGhc = items (last out) !! 1
       field "source" fromGhc @?= Just (JString "ghc")
@@ -222,7 +222,7 @@ publishing =
           files = [("/work/src/A.curly", warned), ("/work/src/B.curly", clean)]
           steps = session (input [didOpen a "curly" 1 warned] ++ [result 1 first files] ++ input [didSave a] ++ [result 2 second files] ++ input [didSave a] ++ [result 3 "" []])
       map codes (published a (sent steps)) @?=
-        [ ["lint/nullary-lambda"], ["lint/nullary-lambda", "GHC-83865"], ["lint/nullary-lambda", "GHC-40910"], ["lint/nullary-lambda"] ]
+        [ ["lint/return-last"], ["lint/return-last", "GHC-83865"], ["lint/return-last", "GHC-40910"], ["lint/return-last"] ]
       -- once taken back, a file is not published again
       map codes (published b (sent steps)) @?= [["-Wunused-imports"], []]
   , testCase "a result that was overtaken is ignored" $ do
@@ -230,20 +230,20 @@ publishing =
           -- two builds were asked for; the first one ends late, then the second, then the first once more
           steps = session (input [didOpen a "curly" 1 warned, didSave a] ++ [build 1, build 2, build 1])
       map reqGeneration (builds steps) @?= [1, 2]
-      map (map codes . published a . fst) (drop 3 steps) @?= [[], [["lint/nullary-lambda", "GHC-83865"]], []]
+      map (map codes . published a . fst) (drop 3 steps) @?= [[], [["lint/return-last", "GHC-83865"]], []]
       map (length . fst) (drop 3 steps) @?= [0, 2, 0]
   , testCase "curly's own diagnostics in the output: not twice for an open document, shown for another file" $ do
-      let output = ghc "src/A.curly" 3 11 "warning: [lint/nullary-lambda]" "a lambda without parameters" 2
+      let output = ghc "src/A.curly" 3 11 "warning: [lint/return-last]" "a `return` at the end" 2
                 <> ghc "src/B.curly" 3 11 "error: [syntax/juxtaposition]" "juxtaposition is not function application" 1
           steps = session (input [didOpen a "curly" 1 warned] ++ [result 1 output [("/work/src/A.curly", warned), ("/work/src/B.curly", "module B\nexport { v }\nlet v = f x\n")]])
-      map codes (published a (sent steps)) @?= [["lint/nullary-lambda"], ["lint/nullary-lambda"]]
+      map codes (published a (sent steps)) @?= [["lint/return-last"], ["lint/return-last"]]
       map summaries (published b (sent steps)) @?= [[(2, 10, 2, 11, 1, "syntax/juxtaposition")]]
       map (map (field "source") . items) (published b (sent steps)) @?= [[Just (JString "curly")]]
   , testCase "closing a document leaves what the build said; opening it again merges" $ do
       let steps = session (input [didOpen a "curly" 1 warned] ++ [result 1 (ghc "src/A.curly" 4 25 "error: [GHC-83865]" plus 3) [("/work/src/A.curly", warned)]]
                            ++ input [didClose a, didOpen a "curly" 7 warned])
           out = published a (sent steps)
-      map codes out @?= [["lint/nullary-lambda"], ["lint/nullary-lambda", "GHC-83865"], ["GHC-83865"], ["lint/nullary-lambda", "GHC-83865"]]
+      map codes out @?= [["lint/return-last"], ["lint/return-last", "GHC-83865"], ["GHC-83865"], ["lint/return-last", "GHC-83865"]]
       map (field "version") out @?= [Just (JInt 1), Just (JInt 1), Nothing, Just (JInt 7)]
   , testCase "a file opened under another spelling of its URI" $ do
       let spelled = "file:///work/src/%42.curly"   -- B.curly

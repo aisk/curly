@@ -16,7 +16,7 @@ export fn wrongCond(x: Int): IO<()> {
 }
 
 export fn wrongAction(x: Int): IO<()> {
-  if (x > 0) { getLine() }
+  if (x > 0) { getLine }
   putStrLn("done")
 }
 

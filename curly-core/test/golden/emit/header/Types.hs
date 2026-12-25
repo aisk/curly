@@ -81,7 +81,7 @@ type NatTrans f  g  = forall a. f a  -> g a; listToMaybe' :: NatTrans [] Maybe;
   Proxy
 ); main :: IO ();
 
-   main = do {
+    main         = do {
   print (toList'(Cons 'a' (Cons 'b'  Nil)) , headV(Cons (1 ::Int)  Nil) );
   print(showH((1 ::Int) :& True :& "x" :& HNil));
   putStrLn(concatMap showSome  [Some (1 ::Int) , Some 'c' ]);

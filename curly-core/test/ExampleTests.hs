@@ -60,10 +60,10 @@ cellWrappings :: Text -> [Text]
 cellWrappings code =
   [ code <> "\n"
   , "let v = " <> code <> "\n"
-  , "fn main() {\n  " <> code <> "\n  pure(())\n}\n"
+  , "let main = do {\n  " <> code <> "\n  pure(())\n}\n"
   , "let v: " <> code <> " = v\n"
     -- a definition at the top level has no `!`
-  , if "!" `T.isPrefixOf` code then "fn main() {\n  let " <> code <> " = v\n  pure(())\n}\n" else "let " <> code <> " = v\n"
+  , if "!" `T.isPrefixOf` code then "let main = do {\n  let " <> code <> " = v\n  pure(())\n}\n" else "let " <> code <> " = v\n"
   ]
 
 isParsed :: Mode -> Bool

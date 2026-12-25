@@ -48,8 +48,8 @@ instance Functor Eval where {
 instance Applicative Eval where {
      pure a  = Eval (\{-# COLUMN 21 #-}s -> Right (a, s));
      (<*>) mf  ma = do {
-        f <- mf;
-        a <- ma;
+        f <-mf;
+        a <-ma;
     pure(f a)
   }
 };
@@ -88,7 +88,7 @@ instance Pretty EvalError;
 
    showAll :: forall{-# COLUMN 12 #-}a.                        Pretty a =>{-# COLUMN 19 #-}[a] ->String;{-# COLUMN 4 #-}showAll    xs                               = prettyList xs;
 
-   tick :: Eval ();{-# COLUMN 4 #-}tick             = Eval (\{-# COLUMN 28 #-}s -> Right ((),      s {steps = s.steps + 1 }));
+    tick ::{-# COLUMN 11 #-}Eval ();{-# COLUMN 5 #-}tick           = Eval (\{-# COLUMN 27 #-}s -> Right ((),      s {steps = s.steps + 1 }));
 
    throwE :: forall{-# COLUMN 11 #-}a.    EvalError ->Eval a;{-# COLUMN 4 #-}throwE    e                      = Eval (\{-# COLUMN 44 #-}_ -> Left e);
 
@@ -113,12 +113,12 @@ instance Pretty EvalError;
   };
   BinOp op  l  r  -> withDepth d (do {
     tick;
-        x <- eval env (d + 1) l;
-        y <- eval env (d + 1) r;
+        x <-eval env (d + 1) l;
+        y <-eval env (d + 1) r;
     applyOp op  x  y
   });
   Let x  e  body  -> do {
-        v <- eval env (d + 1) e;
+        v <-eval env (d + 1) e;
    let {env1 = M.insert x  v  env };
     eval env1 (d + 1) body
   }
@@ -156,7 +156,7 @@ instance Pretty EvalError;
     )
   };
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   forM_ examples(\e -> putStrLn(report e));
  let {results = map (\{-# COLUMN 21 #-}e -> runExpr M.empty  e)  examples;
       total = sum [s.steps |     Right (_, s)  <- results] };

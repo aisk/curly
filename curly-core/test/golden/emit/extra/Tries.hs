@@ -62,10 +62,10 @@ instance Exception Other;
 
 );
 
-   first :: IO ();{-# COLUMN 4 #-}first = do { curly'for
+    first ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}first         = do { curly'for
                 [0 .. 4] (\{-# COLUMN 12 #-}n curly'next1 -> do {
     putStrLn("way " Curly.<>{-# COLUMN 19 #-}curly'show{-# COLUMN 21 #-}n);
-        r <- try(way n); _ <-
+        r <-try(way n); _ <-
     case  (r) of {
       Right s  -> say s;
       Left (e ::SomeException)  -> say("thrown: " Curly.<>{-# COLUMN 49 #-}curly'show{-# COLUMN 51 #-}e)
@@ -75,10 +75,10 @@ instance Exception Other;
 
 
 
-   second :: IO ();{-# COLUMN 4 #-}second = (case
+    second ::{-# COLUMN 13 #-}IO ();{-# COLUMN 5 #-}second         = (case
              0 of {{-# COLUMN 6 #-}!done -> case
               0 of {{-# COLUMN 6 #-}!turns -> do {
-      closed <- newIORef 0; curly'join (curly'var done (\ !done -> curly'var turns (\ !turns -> do {
+      closed <-newIORef 0; curly'join (curly'var done (\ !done -> curly'var turns (\ !turns -> do {
 
 
 
@@ -173,19 +173,19 @@ instance Exception Other;
 
 
 
-   third :: IO ();{-# COLUMN 4 #-}third = do {
-      a <- curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 18 #-}pure(div 10  2))   `curly'catch` (\({-# COLUMN 44 #-}e::ArithException) -> Curly.Just (do {
+    third ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}third         = do {
+      a <-(curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 18 #-}pure(div 10  2))   `curly'catch` (\({-# COLUMN 44 #-}e::ArithException) -> Curly.Just (do {
     say("caught " Curly.<>{-# COLUMN 17 #-}curly'show{-# COLUMN 19 #-}e);
-    pure 0 })));
-
-      b <- curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 18 #-}pure(div 1  0))   `curly'catch` (\({-# COLUMN 43 #-}e::ArithException) -> Curly.Just (do {
+    pure 0 })))
+   );
+      b <-(curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 18 #-}pure(div 1  0))   `curly'catch` (\({-# COLUMN 43 #-}e::ArithException) -> Curly.Just (do {
     say("caught " Curly.<>{-# COLUMN 17 #-}curly'show{-# COLUMN 19 #-}e);
-    pure(-1) })));
-
+    pure(-1) })))
+   );
   print (a, b);
-      xs <- curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 19 #-}pure [1, div 1  0 , 3])   `curly'catch` (\({-# COLUMN 52 #-}_::ArithException) -> Curly.Just ({-# COLUMN 73 #-}pure [])));
+      xs <-(curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 19 #-}pure [1, div 1  0 , 3])   `curly'catch` (\({-# COLUMN 52 #-}_::ArithException) -> Curly.Just ({-# COLUMN 73 #-}pure []))));
   print(length xs);
-      r <- try(evaluate(sum xs));
+      r <-try(evaluate(sum xs));
   case  (r) of {
     Left DivideByZero  -> say "the element throws where it is used";
     Left e  -> say("other: " Curly.<>{-# COLUMN 28 #-}curly'show{-# COLUMN 30 #-}e);
@@ -222,15 +222,15 @@ instance Exception Other;
  (curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 9 #-}throwIO(Boom n))   `curly'catch` (\curly'e1 -> case curly'e1 of {{-# COLUMN 35 #-}Boom 7 | Curly.null [] -> Curly.Just ({-# COLUMN 46 #-}say "seven"); _ -> Curly.Nothing }))
 );
 
-   fourth :: IO ();{-# COLUMN 4 #-}fourth = do { curly'for
+    fourth ::{-# COLUMN 13 #-}IO ();{-# COLUMN 5 #-}fourth         = do { curly'for
                 [0 .. 4] (\{-# COLUMN 12 #-}n curly'next1 -> do {
-        r <- try(pick n); _ <-
+        r <-try(pick n); _ <-
     case  (r) of {
       Right s  -> say s;
       Left (e ::SomeException)  -> say("passed on: " Curly.<>{-# COLUMN 52 #-}curly'show{-# COLUMN 54 #-}e)
     }; curly'next1 })
  (Curly.pure{-# COLUMN 3 #-}());
-      r <- try(only 8);
+      r <-try(only 8);
   case  (r) of {
     Left(Boom k)  -> say("Boom " Curly.<>{-# COLUMN 32 #-}curly'show{-# COLUMN 34 #-}k Curly.<>{-# COLUMN 35 #-}" passed");
     Right _  -> say "caught"
@@ -290,7 +290,7 @@ instance Exception Other;
 
 );
 
-   fifth :: IO ();{-# COLUMN 4 #-}fifth = (do { curly'for
+    fifth ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}fifth         = (do { curly'for
                 [0 .. 3] (\{-# COLUMN 12 #-}n curly'next1 -> do {
 curly'b3 <-{-# COLUMN 9 #-}nested n; _ <-{-# COLUMN 5 #-}say curly'b3; curly'next1 })
  (Curly.pure{-# COLUMN 3 #-}()); case
@@ -378,8 +378,8 @@ curly'b3 <-{-# COLUMN 9 #-}nested n; _ <-{-# COLUMN 5 #-}say curly'b3; curly'nex
 );
 
    drain ::     IORef [Int] -> IO [Int];{-# COLUMN 4 #-}drain queue = do {
-      out <- case [] of { !curly'acc2 -> curly'while (\curly'next1 -> curly'var curly'acc2 (\ !curly'acc2 -> do {
-        xs <- readIORef queue; curly'join (\
+      out <-(case [] of { !curly'acc2 -> curly'while (\curly'next1 -> curly'var curly'acc2 (\ !curly'acc2 -> do {
+        xs <-readIORef queue; curly'join (\
         x -> curly'var curly'acc2 (\ !curly'acc2 -> case
 
 
@@ -410,10 +410,10 @@ curly'b3 <-{-# COLUMN 9 #-}nested n; _ <-{-# COLUMN 5 #-}say curly'b3; curly'nex
       curly'yield curly'acc2 ({-# COLUMN 13 #-}k * 100) of { !curly'acc2 -> Curly.pure (curly'next1 curly'acc2) }); _ -> Curly.Nothing }))
 
       `Curly.finally` (do {
-      say("looked at " Curly.<>{-# COLUMN 22 #-}curly'show ({-# COLUMN 24 #-}length xs)) }))) })) curly'acc2 };
+      say("looked at " Curly.<>{-# COLUMN 22 #-}curly'show ({-# COLUMN 24 #-}length xs)) }))) })) curly'acc2 }
 
 
-
+   );
   pure out
 };
 
@@ -421,7 +421,7 @@ curly'b3 <-{-# COLUMN 9 #-}nested n; _ <-{-# COLUMN 5 #-}say curly'b3; curly'nex
 
 
 
-   masks :: IO ();{-# COLUMN 4 #-}masks =
+    masks ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}masks         =
  (curly'try (Curly.fmap Curly.Right (do {
        curly'b4 <-getMaskingState;{-# COLUMN 5 #-}say("block: " Curly.<>{-# COLUMN 17 #-}curly'show{-# COLUMN 19 #-}curly'b4); Curly.evaluate Curly.=<<
     throwIO Other })
@@ -444,20 +444,20 @@ curly'b3 <-{-# COLUMN 9 #-}nested n; _ <-{-# COLUMN 5 #-}say curly'b3; curly'nex
 
 );
 
-   replaced :: IO ();{-# COLUMN 4 #-}replaced =
+    replaced ::{-# COLUMN 15 #-}IO ();{-# COLUMN 5 #-}replaced         =
  (((Curly.evaluate Curly.=<<{-# COLUMN 9 #-}throwIO Other))  `Curly.finally` (do {{-# COLUMN 36 #-}throwIO(Boom 9) })
 );
 
-   seventh :: IO ();{-# COLUMN 4 #-}seventh = do {
+    seventh ::{-# COLUMN 14 #-}IO ();{-# COLUMN 5 #-}seventh         = do {
   masks;
-      started <- newEmptyMVar;
-      notes <- newEmptyMVar;
-      thread <- forkIO(worker started  notes);
+      started <-newEmptyMVar;
+      notes <-newEmptyMVar;
+      thread <-forkIO(worker started  notes);
   takeMVar started;
   killThread thread;
 curly'b7 <-{-# COLUMN 7 #-}takeMVar notes;{-# COLUMN 3 #-}say curly'b7;
 curly'b8 <-{-# COLUMN 7 #-}takeMVar notes;{-# COLUMN 3 #-}say curly'b8;
-      r <- try replaced;
+      r <-try replaced;
   case  (r) of {
     Left(Boom k)  -> say("Boom " Curly.<>{-# COLUMN 32 #-}curly'show{-# COLUMN 34 #-}k Curly.<>{-# COLUMN 35 #-}" has replaced Other");
     Right _  -> say "nothing thrown"
@@ -473,16 +473,16 @@ curly'b8 <-{-# COLUMN 7 #-}takeMVar notes;{-# COLUMN 3 #-}say curly'b8;
  (pure(-1))); _ -> Curly.Nothing })));
 
 
-   eighth :: IO ();{-# COLUMN 4 #-}eighth = do {
+    eighth ::{-# COLUMN 13 #-}IO ();{-# COLUMN 5 #-}eighth         = do {
 curly'b9 <-{-# COLUMN 10 #-}attempt(-5); curly'b10 <-{-# COLUMN 24 #-}attempt 0; curly'b11 <-{-# COLUMN 37 #-}attempt 7;{-# COLUMN 3 #-}print (curly'b9    , curly'b10  , curly'b11  );
-      both <- mapM (\{-# COLUMN 20 #-}n -> curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 31 #-}evaluate(div 10  n))   `curly'catch` (\({-# COLUMN 61 #-}_::ArithException) -> Curly.Just ({-# COLUMN 82 #-}pure 0)))) [0, 5];
+      both <-mapM (\{-# COLUMN 19 #-}n -> curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 30 #-}evaluate(div 10  n))   `curly'catch` (\({-# COLUMN 60 #-}_::ArithException) -> Curly.Just ({-# COLUMN 81 #-}pure 0)))) [0, 5];
   print both;
 curly'b12 <-{-# COLUMN 9 #-}(curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<{-# COLUMN 16 #-}evaluate(length(show(div 1  0))))   `curly'catch` (\({-# COLUMN 59 #-}_::ArithException) -> Curly.Just ({-# COLUMN 80 #-}pure(-1)))){-# COLUMN 90 #-});{-# COLUMN 3 #-}print(curly'b12                                                                           + 1);
-      tens <- curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<
+      tens <-(curly'try (Curly.fmap Curly.Right (Curly.evaluate Curly.=<<
     pure(map (\{-# COLUMN 14 #-}k ->  (if (k > 1) then     k * 10 else{-# COLUMN 51 #-}k )) [1, 2]))
     `curly'catch` (\({-# COLUMN 12 #-}_::ArithException) -> Curly.Just
-   (pure [])));
-
+   (pure [])))
+   );
   print tens
 };
 
@@ -526,7 +526,7 @@ curly'b12 <-{-# COLUMN 9 #-}(curly'try (Curly.fmap Curly.Right (Curly.evaluate C
 
 );
 
-   ninth :: IO ();{-# COLUMN 4 #-}ninth = do {
+    ninth ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}ninth         = do {
 curly'b13 <-{-# COLUMN 9 #-}guarded 5  Nothing;{-# COLUMN 3 #-}print curly'b13;
 curly'b14 <-{-# COLUMN 9 #-}guarded 0  Nothing;{-# COLUMN 3 #-}print curly'b14;
 curly'b15 <-{-# COLUMN 9 #-}guarded 5 (Just 50);{-# COLUMN 3 #-}print curly'b15;
@@ -535,8 +535,8 @@ curly'b16 <-{-# COLUMN 9 #-}guarded 0 (Just 50);{-# COLUMN 3 #-}print curly'b16
 
 
 
-   tenth :: IO ();{-# COLUMN 4 #-}tenth = do {
-      r <- try (do {{-# COLUMN 18 #-}evaluate(div 1  0)  });
+    tenth ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}tenth         = do {
+      r <-(try (do {{-# COLUMN 18 #-}evaluate(div 1  0)  }){-# COLUMN 39 #-});
   case  (r) of {
     Left DivideByZero  -> say "try with a block alone is the function";
     Left e  -> say("other: " Curly.<>{-# COLUMN 28 #-}curly'show{-# COLUMN 30 #-}e);
@@ -554,7 +554,7 @@ curly'b16 <-{-# COLUMN 9 #-}guarded 0 (Just 50);{-# COLUMN 3 #-}print curly'b16
 
    total ::      [String] ->IO Int;{-# COLUMN 4 #-}total inputs = (case
             0 of {{-# COLUMN 6 #-}!sum -> do {
-      part <- curly'try (Curly.fmap Curly.Right (case
+      part <-(curly'try (Curly.fmap Curly.Right (case
             0 of {{-# COLUMN 8 #-}!t -> curly'for
                   inputs (\{-# COLUMN 14 #-}s curly'next2 -> curly'var t (\ !t -> do {
   curly'b17 <-evaluate(read{-# COLUMN 28 #-}@({-# COLUMN 29 #-}Int) s); case curly'set t ({-# COLUMN 11 #-}t + curly'b17) of {{-# COLUMN 6 #-}!t -> curly'next2 t } })) (\ !t -> Curly.evaluate Curly.=<<
@@ -562,8 +562,8 @@ curly'b16 <-{-# COLUMN 9 #-}guarded 0 (Just 50);{-# COLUMN 3 #-}print curly'b16
     pure t) t })
     `curly'catch` (\({-# COLUMN 12 #-}_::ErrorCall) -> Curly.Just (do {
     say "not a number";
-    pure 0 }))); case curly'set sum
-
+    pure 0 })))
+   ); case curly'set sum
        (sum + part) of {{-# COLUMN 2 #-}!sum ->
   pure sum } } }
 );
@@ -760,7 +760,7 @@ data Pair = Pair Int  Int;
 
 );
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   putStrLn "1";
   first;
   putStrLn "2";
@@ -795,7 +795,7 @@ curly'b25 <-{-# COLUMN 9 #-}inner 1;{-# COLUMN 3 #-}print curly'b25;
 curly'b26 <-{-# COLUMN 9 #-}inner 2;{-# COLUMN 3 #-}print curly'b26;
   putStrLn "14";
   logged(say "fine");
-      r <- try(logged(throwIO(Boom 7)));
+      r <-try(logged(throwIO(Boom 7)));
   case  (r) of {
     Right ()  -> say "not thrown";
     Left(Boom k)  -> say("thrown again: " Curly.<>{-# COLUMN 41 #-}curly'show{-# COLUMN 43 #-}k)

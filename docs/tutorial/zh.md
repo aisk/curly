@@ -30,7 +30,7 @@ cabal list-bin curly:exe:curly
 把下面的内容保存为 `hello.curly`：
 
 ```curly
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn("hello, world")
 }
 ```
@@ -39,12 +39,12 @@ fn main(): IO<()> {
 hello, world
 ```
 
-程序从函数 `main` 开始。它的类型 `IO<()>` 表示它是一个执行输入输出、但不产生有意义结果的动作；第 6 章会解释这是什么意思。`putStrLn` 打印一行。
+程序从 `main` 开始。它的类型 `IO<()>` 表示它是一个执行输入输出、但不产生有意义结果的动作，`do { ... }` 里是这个动作的各个步骤；第 6 章会解释这是什么意思。`putStrLn` 打印一行。
 
 `curly check hello.curly` 读入文件并报告其中的问题，不写出任何文件。对于没有问题的文件，它什么也不打印。现在像 Haskell 那样，把调用的圆括号去掉：
 
 ```curly-error
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn "hello, world"
 }
 ```
@@ -67,7 +67,7 @@ curly 本身从不运行程序。从 `.curly` 文件到运行起来的程序有�
 
 ```text
 {-# OPTIONS_GHC -F -pgmF curly #-}
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn("hello, world")
 }
 ```
@@ -109,7 +109,7 @@ hello, world
 let width = 4
 let height: Int = 3
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let area = width * height
   let ratio: Double = 4 / 3
   print((area, width > height, 'x'))
@@ -157,7 +157,7 @@ True
 ### 字符串
 
 ```curly
-fn main(): IO<()> {
+let main: IO<()> = do {
   let name = "Ada"
   let age: Int = 36
   putStrLn("name: " ++ name)
@@ -198,7 +198,7 @@ fn hypotenuse(a: Double, b: Double): Double {
 fn describe(name: String, n: Int): String =
   if (n < 0) "${name} is negative" else "${name} squared is #{square(n)}"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn(describe("seven", 7))
   print(hypotenuse(3, 4))
 }
@@ -222,7 +222,7 @@ seven squared is 49
 ```curly
 fn twice(f: Int -> Int, x: Int): Int = f(f(x))
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let addTen = x => x + 10
   print(twice(addTen, 1))
   print(map(f => f(5), [addTen, negate, x => x * 2]))
@@ -251,7 +251,7 @@ fn main(): IO<()> {
 ```curly
 fn add(x: Int, y: Int): Int = x + y
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let increment = add(1)
   print(increment(41))
   print(map(add(100), [1, 2, 3]))
@@ -286,7 +286,7 @@ import Data.List { sortOn }
 
 fn shout(s: String): String = map(toUpper, s) ++ "!"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let scores = [("ann", 82), ("bob", 55), ("cy", 91), ("di", 67)]
   let best = scores
     |> filter(((_, s)) => s > 60)
@@ -319,7 +319,7 @@ fn largest<a>(x: a, y: a, z: a): a where Ord<a> = max(x, max(y, z))
 
 fn label<a>(name: String, x: a): String where Show<a> = "${name} = #{x}"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(swap((1, "one")))
   print(largest(3, 9, 4))
   putStrLn(largest("pear", "apple", "quince"))
@@ -357,7 +357,7 @@ fn area(shape: Shape): Double = match (shape) {
   Dot -> 0
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let shapes = [Circle(1), Rect(2, 3), Dot]
   print(shapes)
   print(map(area, shapes))
@@ -387,7 +387,7 @@ fn area(shape: Shape): Double = match (shape) {
   Rect(w, h) -> w * h
 }
 
-fn main(): IO<()> = print(area(Dot))
+let main: IO<()> = print(area(Dot))
 ```
 
 ```curly-diag
@@ -426,7 +426,7 @@ fn classify(point: (Int, Int)): String = match (point) {
   _ -> "somewhere"
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn(unwords(map(describe, [0, 2, -5, 10, 11])))
   print(total([1, 2, 3, 4]))
   putStrLn(classify((3, 0)) ++ "; " ++ classify((4, 4)))
@@ -468,7 +468,7 @@ fn sign(m: Maybe<Int>): String = if (let Just(n) = m, n > 0) "positive" else "ot
 fn half(n: Int): Either<String, Int> =
   if (even(n)) Right(div(n, 2)) else Left("#{n} is odd")
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let ages = [("ann", 31), ("bob", 27)]
   print((safeDiv(7, 2), safeDiv(7, 0)))
   print((lookup("bob", ages), lookup("cy", ages)))
@@ -519,7 +519,7 @@ fn toList<a>(tree: Tree<a>): [a] = match (tree) {
 
 fn winners(scores: Scores): [UserId] = [user | let (user, points) <- scores, points >= 50]
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(toList(foldr(insert, Leaf, [5, 2, 8, 2, 1])))
   print(insert("b", insert("a", Leaf)))
   print(winners([(UserId(1), 40), (UserId(2), 70)]))
@@ -556,7 +556,7 @@ fn isAdult(p: Person): Bool = match (p) {
   _ -> False
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let address = Address { street = "1 Main St", town = "Bern" }
   let ann = Person { name = "Ann", age = 17, address }
   putStrLn(greeting(ann))
@@ -596,7 +596,7 @@ fn label(c: City, k: Country): String = "${c.name} (${k.name})"
 
 fn rename(c: City, new: String): City = City { name = new, zip = c.zip }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let bern = City { name = "Bern", zip = 3000 }
   putStrLn(label(bern, Country { name = "Switzerland", code = "CH" }))
   print(rename(bern, "Berne"))
@@ -620,10 +620,10 @@ City {name = "Berne", zip = 3000}
 
 可是程序终究要做事情，为此有第二种值：动作。动作是对要做的某件事的描述，例如“打印这一行”。`IO<a>` 是这样一类动作的类型：它们被运行时产生一个类型为 `a` 的值。`IO<String>` 产生一个字符串，`IO<()>` 不产生什么值得关心的东西。计算 `putStrLn("hi")` 并不会打印任何东西。它是一个类型为 `IO<()>` 的值，被运行时才会打印。
 
-动作只有一种运行方式：作为一个本身被运行的块里的一步。一步可以是一条语句、`let ... <-` 的右侧，或者语句里后面带 `?` 的动作；后两种是接下来两节的内容。程序运行 `main`，`main` 运行它的语句，依此类推。
+动作只有一种运行方式：作为一个本身被运行的块里的一步。一步可以是一条语句，或者语句里后面带 `?` 的动作；`?` 是接下来两节的内容。程序运行 `main`，`main` 运行它的语句，依此类推。
 
 ```curly
-fn main(): IO<()> {
+let main: IO<()> = do {
   let hello = putStrLn("hello")
   putStrLn("start")
   hello
@@ -650,19 +650,19 @@ one
 
 ### 动作的结果
 
-在块中，`let x <- action` 运行这个动作，并给它产生的值起名字。
+在块中，`let x = action?` 运行这个动作，并给它产生的值起名字。
 
 ```curly
 fn countLines(path: String): IO<Int> {
-  let text <- readFile(path)
+  let text = readFile(path)?
   let n = length(lines(text))
   pure(n)
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   writeFile("notes.txt", "milk\neggs\n")
   appendFile("notes.txt", "tea\n")
-  let n <- countLines("notes.txt")
+  let n = countLines("notes.txt")?
   putStrLn("#{n} lines")
 }
 ```
@@ -671,15 +671,15 @@ fn main(): IO<()> {
 3 lines
 ```
 
-块中有两种 `let`，它们的区别很重要。`let n = length(lines(text))` 给一个值起名字；什么也不会发生。`let text <- readFile(path)` 运行一个动作并给它的结果起名字：`readFile(path)` 是一个 `IO<String>`，而 `text` 是一个 `String`。
+有没有 `?` 区别很大。`let n = length(lines(text))` 给一个值起名字；什么也不会发生。`let text = readFile(path)?` 运行一个动作并给它的结果起名字：`readFile(path)` 是一个 `IO<String>`，而 `text` 是一个 `String`。
 
 块的最后一条语句是块的结果。`countLines` 的块必须是一个 `IO<Int>`，而 `n` 只是一个 `Int`；`pure(n)` 是一个什么也不做、只产生 `n` 的动作。在 `main` 中，最后一条语句是 `putStrLn`，它本来就是 `IO<()>`。
 
-> *Haskell 写法*：块就是 `do` 块，`let x <- e` 即 `x <- e`，而 `pure(n)` 就是 Haskell 程序里常写的 `return n`。curly 的 `return` 是另一回事：见第 7 章。
+> *Haskell 写法*：块就是 `do` 块，`let x = e?` 即 `x <- e`，而 `pure(n)` 就是 Haskell 程序里常写的 `return n`。curly 的 `return` 是另一回事：见第 7 章。
 
 ### 在表达式里使用结果
 
-`let x <- action` 给结果起一个名字。但这个名字常常只在下一行用一次，本身并不说明什么。后面紧跟着一个 `?` 的动作，在语句里的任何位置都代表它的结果：
+`let x = action?` 给结果起一个名字。但这个名字常常只在下一行用一次，本身并不说明什么。后面紧跟着一个 `?` 的动作，在语句里的任何位置都代表它的结果：
 
 ```curly
 fn measure(what: String, value: Int): IO<Int> {
@@ -687,7 +687,7 @@ fn measure(what: String, value: Int): IO<Int> {
   pure(value)
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   writeFile("notes.txt", "milk\neggs\ntea\n")
   let n = length(lines(readFile("notes.txt")?))
   putStrLn("#{n} lines")
@@ -710,22 +710,20 @@ measuring the volume
 `readFile("notes.txt")` 是一个动作，而 `readFile("notes.txt")?` 是文件的内容，是一个 `String`。含有它的那一行是下面两行的简写，只是用了一个谁也看不到的名字：
 
 ```text
-let text <- readFile("notes.txt")
+let text = readFile("notes.txt")?
 let n = length(lines(text))
 ```
 
-`?` 做的事情仅此而已：它的动作变成所在语句前面的一个 `let ... <-`。因此，凡是带 `?` 的动作，都在所在语句做其他任何事情之前运行。同一条语句里的动作从左到右运行，位于另一个动作的参数里的动作先运行，输出说明了这一点。这正是你熟悉的语言计算调用参数的顺序。
+`?` 做的事情仅此而已：它的动作变成所在语句前面单独的一个 `let`。因此，凡是带 `?` 的动作，都在所在语句做其他任何事情之前运行。同一条语句里的动作从左到右运行，位于另一个动作的参数里的动作先运行，输出说明了这一点。这正是你熟悉的语言计算调用参数的顺序。
 
 `?` 紧贴着动作，中间没有空格：`readFile(path)?`。只由一个动作构成的语句会照原样运行，不需要 `?`。
-
-两种记法各有分工。`let x <- action` 给动作的整个结果起名字，`?` 则在更大的表达式里使用结果。`let x = action()?` 可以接受，意思就是 `let x <- action()`；curly 会提示用箭头来写更好。
 
 由于 `?` 的动作在语句之前运行，在动作只该在某些情况下运行的地方写 `?` 就是错误。`&&` 的右侧就是这样的地方：
 
 ```curly-error
 fn exists(path: String): IO<Bool> = pure(path == "notes.txt")
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let path = ""
   if (not(null(path)) && exists(path)?) { putStrLn("found") }
 }
@@ -733,7 +731,7 @@ fn main(): IO<()> {
 
 ```diagnostic
 exists.curly:5:38: error: [syntax/bind-mark-short-circuit]
-    `?` after `&&`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x <- e`
+    `?` after `&&`: its action would run even when the left side has decided the result. Write `if (a) { … }`, or take the result first with `let x = e?`
   |
 5 |   if (not(null(path)) && exists(path)?) { putStrLn("found") }
   |                                      ^
@@ -743,35 +741,42 @@ exists.curly:5:38: error: [syntax/bind-mark-short-circuit]
 
 `?` 还要求它所在的函数是一个动作。如果函数声明的结果是 `Int`、`Bool` 这样的普通值，curly 会自己报告这个 `?`，并说明该怎么办：把函数的类型改成动作的类型 `IO<Int>`，或者让调用者运行这个动作，再把结果传进来。对于其他结果类型，则由 GHC 报告类型，`curly diag` 会指出是哪一个 `?`。
 
-> *Haskell 写法*：作为语句的 `f(g()?)` 即 `do { x <- g; f x }`，其中的名字由 curly 生成。
+> *Haskell 写法*：作为语句的 `f(g?)` 即 `do { x <- g; f x }`，其中的名字由 curly 生成。
 
-### `f()` 的含义
+### 动作不是函数
 
-没有参数的函数在声明和使用时都带一对空的圆括号，`main` 就是这样。这对圆括号什么也不做：`f()` 就是 `f`。尤其要注意，它们不会运行任何东西。`getLine` 是从标准输入读取一行的动作，把它写成 `getLine()` 只是出于“动作带圆括号”这一约定；它在作为语句、作为 `let ... <-` 的右侧，或者后面带 `?` 时才会运行。
+`fn` 定义函数，而函数总有参数。`main` 和从标准输入读取一行的动作 `getLine` 都没有参数。它们是值，所以用 `let` 定义，使用时也不带圆括号。`=` 后面的 `do { ... }` 是一个作为值的块：由若干步骤组成的动作。其他语言里的 `getLine()` 和 `fn main() { ... }` 在这里是错误，消息会说明应该怎么写。
 
-有其他语言经验的人会以为 `let name = askName()` 会调用这个函数并把回答保存下来。实际上它只是给这个动作另起了一个名字。curly 知道这很可能是笔误，会给出警告：
+单独一个名字不会运行任何东西。在其他语言里，`let name = askName()` 会调用函数并把回答保存下来。curly 中与它最接近的写法只是给这个动作另起了一个名字；到了需要字符串却得到动作的地方，GHC 就会拒绝这个程序：
 
 ```curly-error
-fn askName(): IO<String> {
+let askName: IO<String> = do {
   putStrLn("What is your name?")
-  getLine()
+  getLine
 }
 
-fn main(): IO<()> {
-  let name = askName()
+let main: IO<()> = do {
+  let name = askName
   putStrLn("hello, ${name}")
 }
 ```
 
-```diagnostic
-ask.curly:7:14: warning: [lint/let-call-unit]
-    if `askName` is an action and you want its result, write `let name = askName()?`; without the `?` the `let` only gives the action itself another name
+```curly-diag
+ask.curly:8:22: error: [GHC-83865]
+    • Couldn't match type: IO<String>
+                     with: [Char]
+      Expected: String
+        Actual: IO<String>
+    • In the second argument of ‘(<>)’, namely ‘name’
+      In the first argument of ‘putStrLn’, namely ‘("hello, " <> name)’
+      In the expression: putStrLn ("hello, " <> name)
+    curly: `name` is bound with `let name = askName`, which names the action without running it. To run it and bind its result write `let name = askName?`.
   |
-7 |   let name = askName()
-  |              ^^^^^^^^^
+8 |   putStrLn("hello, ${name}")
+  |                      ^^^^
 ```
 
-之所以只是警告，是因为给动作起名字有时确实是本意。不过这个程序仍然是错的，GHC 会在 `${name}` 处拒绝它：那里需要一个字符串，得到的却是一个动作。
+写成 `let name = askName?`，程序就会提问并问候。给动作起名字而不运行它是允许的，因为这很有用，本章开头的 `hello` 就是例子。
 
 ### 尾随块
 
@@ -791,7 +796,7 @@ fn report(verbose: Bool, items: [(String, Int)]): IO<()> {
   unless(verbose) { putStrLn("done") }
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   report(True, [("nuts", 4), ("bolts", 0)])
   report(False, [])
   mapM_(print, [1, 2])
@@ -823,7 +828,7 @@ fn priceWithTax(net: Double, rate: Double): Double {
   roundTo(net + tax)
 }
 
-fn main(): IO<()> = print(priceWithTax(19.99, 7.7))
+let main: IO<()> = print(priceWithTax(19.99, 7.7))
 ```
 
 ```output
@@ -841,7 +846,7 @@ fn main(): IO<()> = print(priceWithTax(19.99, 7.7))
 ```curly
 fn pick(useIt: Bool, value: Int): Int = if (useIt) value else 0
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let huge = sum([1 .. 10 ^ 12])
   let broken = div(1, 0)
   print((pick(False, huge), pick(False, broken)))
@@ -884,12 +889,12 @@ fn describe(m: Maybe<Int>): String = match (m) {
 
 fn firstLine(path: String, verbose: Bool): IO<String> {
   if (verbose) { putStrLn("reading ${path}") } else { putStrLn("...") }
-  let text <- readFile(path)
+  let text = readFile(path)?
   if (null(text)) { return pure("(empty)") }
   pure(takeWhile(c => c != '\n', text))
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(map(a => fee(a, True), [3, 12, 40]))
   putStrLn(describe(Just(-1)) ++ ", " ++ describe(Just(7)))
   writeFile("empty.txt", "")
@@ -914,7 +919,7 @@ reading empty.txt
 import Control.Monad { when }
 
 fn firstLine(path: String): IO<String> {
-  let text <- readFile(path)
+  let text = readFile(path)?
   when(null(text)) { return pure("(empty)") }
   pure(takeWhile(c => c != '\n', text))
 }
@@ -940,7 +945,7 @@ fn parseEntry(line: String): Either<String, (String, Int)> {
   Right((key, n))
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(map(parseEntry, ["apples 3", "apples", "apples three", "apples -3"]))
 }
 ```
@@ -972,7 +977,7 @@ fn printTable(entries: [(String, Maybe<Int>)]): IO<()> {
   putStrLn("end")
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(firstLong(4, ["a", "bb", "ccccc", "dddddd"]))
   printTable([("a", Just(1)), ("b", Nothing), ("c", Just(0)), ("skip", Just(5)), ("d", Just(2)),
     ("stop", Just(1)), ("e", Just(9))])
@@ -1037,7 +1042,7 @@ fn countdown(from: Int): IO<()> {
   putStrLn("lift-off")
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print((collatz(27), stats([3, -1, 10, 4])))
   countdown(2)
 }
@@ -1109,7 +1114,7 @@ total.curly:4:9: error: [syntax/compound-assignment]
 ```curly
 fn size(path: String): IO<Int> = pure(length(lines(readFile(path)?)))
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   writeFile("log.txt", "")
   var turns = 0
   while (size("log.txt")? < 3) {
@@ -1166,18 +1171,18 @@ fn collatz(start: Int): [Int] {
 }
 
 fn greetAll(names: [String]): IO<[Int]> {
-  let sizes <- for (let name <- names) {
+  let sizes = (for (let name <- names) {
     putStrLn("hello, ${name}")
     yield length(name)
-  }
+  })?
   pure(sizes)
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(spread([3, -1, 4, 6]))
   print(digitsOf("a1b22#9"))
   print(collatz(6))
-  let sizes <- greetAll(["ann", "bo"])
+  let sizes = greetAll(["ann", "bo"])?
   print(sizes)
   print(sum(for (let n <- sizes) { if (odd(n)) { yield n * n } }))
 }
@@ -1193,11 +1198,11 @@ hello, bo
 9
 ```
 
-起决定作用的是循环所在的位置。`for` 或 `while` 处在需要值的地方时，就给出它的列表：像 `spread` 那样，在 `=` 之后作为函数的整个函数体；在 `let`、`let ... <-` 或 `var` 的右侧；以及在表达式里面，例如 `main` 最后一行中 `sum` 的参数。像前几节那样作为语句的循环，不给出列表。
+起决定作用的是循环所在的位置。`for` 或 `while` 处在需要值的地方时，就给出它的列表：像 `spread` 那样，在 `=` 之后作为函数的整个函数体；在 `let` 或 `var` 的右侧；以及在表达式里面，例如 `main` 最后一行中 `sum` 的参数。像前几节那样作为语句的循环，不给出列表。
 
 循环的一轮可以不加入任何值，也可以加入一个或几个值，这些值按加入的先后顺序排列。`continue` 不加入值就进入下一轮。`break` 结束循环，循环给出到那时为止加入的值：`digitsOf` 在 `#` 处停下。位于 `let` 右侧的循环是它外面那个块的一部分，所以可以给那个块的变量赋值，`digitsOf` 和 `collatz` 就是这样做的。在那里 `return` 会离开函数，列表和其他东西一起被丢弃。
 
-`spread`、`digitsOf` 和 `collatz` 是纯函数，它们的循环用 `=` 书写。`greetAll` 中循环的循环体每一轮都运行一个动作。这样的循环是一个给出列表的动作，它的结果用 `<-` 取得。curly 从循环体读出这一点：由一个表达式构成的语句、`let ... <-` 或者 `?`，都使循环成为动作。`=` 和 `<-` 用错了就是错误：
+`spread`、`digitsOf` 和 `collatz` 是纯函数，它们的循环用 `=` 书写。`greetAll` 中循环的循环体每一轮都运行一个动作。这样的循环是一个给出列表的动作，它的结果和其他动作一样用 `?` 取得，循环要放在圆括号里。curly 从循环体读出这一点：由一个表达式构成的语句或者 `?`，都使循环成为动作。该写 `?` 而没有写是错误，循环不运行动作却写了 `?` 也是错误：
 
 ```curly-error
 fn sizes(names: [String]): IO<[Int]> {
@@ -1211,7 +1216,7 @@ fn sizes(names: [String]): IO<[Int]> {
 
 ```diagnostic
 sizes.curly:2:13: error: [syntax/action-in-let]
-    this loop runs actions, so its list comes out of an action: use `<-`
+    this loop runs actions, so its list comes out of an action: write `let ys = (for (…) { … })?`
   |
 2 |   let out = for (let name <- names) {
   |             ^^^
@@ -1260,7 +1265,7 @@ fn run(commands: [Command]): Int {
   acc
 }
 
-fn main(): IO<()> = print(run([Add(2), Comment("again"), Add(2), Reset, Add(5), Add(1)]))
+let main: IO<()> = print(run([Add(2), Comment("again"), Add(2), Reset, Add(5), Add(1)]))
 ```
 
 ```output
@@ -1282,7 +1287,7 @@ GHC 自带一组库，curly 程序可以直接使用它们。本章带你浏览�
 ```curly
 import Data.List { foldl', intercalate, nub, partition, sort, sortOn }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let xs = [5, 3, 8, 1, 9, 3]
   print((length(xs), sum(xs), maximum(xs), elem(8, xs), any(x => x > 8, xs)))
   print((sort(xs), nub(xs), take(2, xs), drop(4, xs), xs !! 2))
@@ -1330,7 +1335,7 @@ fn wordCounts(text: String): Map<String, Int> {
   counts
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let stock = Map.fromList([("nuts", 40), ("bolts", 12)])
   let more = Map.insert("gears", 3, stock)
   print((Map.lookup("nuts", more), Map.lookup("cogs", more), Map.findWithDefault(0, "cogs", more)))
@@ -1383,7 +1388,7 @@ fn initials(name: Text): Text = T.words(name) |> map(T.take(1)) |> T.concat |> T
 
 fn describe(name: Text, age: Int): Text = "${name} (#{age})"
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let name: Text = "grace brewster hopper"
   TIO.putStrLn(initials(name))
   TIO.putStrLn(describe(T.toTitle(name), 85))
@@ -1429,7 +1434,7 @@ data Suit deriving Show, Eq, Ord, Enum, Bounded { Clubs, Diamonds, Hearts, Spade
 
 data Card deriving Show, Eq, Ord { rank: Int, suit: Suit }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print([minBound<Suit> .. maxBound])
   print((Hearts > Clubs, succ(Clubs), compare(3, 5)))
   let hand = [Card { rank = 10, suit = Hearts }, Card { rank = 3, suit = Spades },
@@ -1473,7 +1478,7 @@ instance Shape<Square> {
 fn larger<a, b>(x: a, y: b): String where Shape<a>, Shape<b> =
   if (area(x) >= area(y)) name(x) else name(y)
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   putStrLn(describe(Circle { radius = 1 }))
   putStrLn(describe(Square { side = 2 }))
   putStrLn(larger(Circle { radius = 1 }, Square { side = 2 }))
@@ -1511,7 +1516,7 @@ fn pad(n: Int): String = if (n < 10) "0#{n}" else show(n)
 
 newtype Metres(Double) deriving Show, Eq, Ord deriving newtype Num
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let prices = [Money { cents = 250 }, Money { cents = 1999 }, Money { cents = 5 }]
   print(prices)
   print(mconcat(prices))
@@ -1527,7 +1532,7 @@ Metres 5.5
 
 手写的 `Show` 实例让类型拥有自己的文本形式。`Semigroup` 是运算符 `<>` 所属的类，这个运算符把两个值合并起来；`Monoid` 再加上一个单位元。有了这两个实例，`mconcat` 这样的库函数就能用于 `Money`。字符串、列表、`Text` 和映射也都是幺半群，所以 `<>` 可以连接所有这些类型的值。`deriving newtype Num` 让 `Metres` 拥有它内部那个 `Double` 的算术运算，于是米只能与米相加，不能与别的东西相加。
 
-有些类针对的是 `Maybe` 或列表这样的容器，而不是完整的类型，你其实已经用过它们了。`Functor` 是内容可以用 `fmap` 变换的容器所属的类，`fmap` 对列表、`Maybe` 和映射同样适用。`Foldable` 是可以遍历的容器所属的类：`sum`、`length`、`elem` 以及 `for` 语句对它们全都适用。这一家族的第三个成员是 `Monad`，也就是能用带 `let x <- e` 和 `?` 的块来书写的那些类型所属的类。`IO` 是其中之一，下一章还会用到另外两个。
+有些类针对的是 `Maybe` 或列表这样的容器，而不是完整的类型，你其实已经用过它们了。`Functor` 是内容可以用 `fmap` 变换的容器所属的类，`fmap` 对列表、`Maybe` 和映射同样适用。`Foldable` 是可以遍历的容器所属的类：`sum`、`length`、`elem` 以及 `for` 语句对它们全都适用。这一家族的第三个成员是 `Monad`，也就是能用带 `?` 的块来书写的那些类型所属的类。`IO` 是其中之一，下一章还会用到另外两个。
 
 ## 10. 错误
 
@@ -1535,7 +1540,7 @@ Metres 5.5
 
 ### 串联 `Maybe` 与 `Either`
 
-块并不只用于 `IO`。在返回 `Either` 的函数中，`let x <- e` 从 `Right` 里取出值；如果 `e` 是一个 `Left`，整个块就是那个 `Left`。`Maybe` 也一样：第一个 `Nothing` 就是结果。
+块并不只用于 `IO`。在返回 `Either` 的函数中，`let x = e?` 从 `Right` 里取出值；如果 `e` 是一个 `Left`，整个块就是那个 `Left`。`Maybe` 也一样：第一个 `Nothing` 就是结果。
 
 ```curly
 import Text.Read { readMaybe }
@@ -1555,10 +1560,10 @@ fn number<a>(name: String, text: String): Either<String, a> where Read<a> =
   }
 
 fn order(fields: [(String, String)]): Either<String, Order> {
-  let item <- field("item", fields)
-  let quantity <- number("quantity", field("quantity", fields)?)
+  let item = field("item", fields)?
+  let quantity = number("quantity", field("quantity", fields)?)?
   if (quantity <= 0) { return Left("nothing ordered") }
-  let price <- number("price", field("price", fields)?)
+  let price = number("price", field("price", fields)?)?
   pure(Order { item, quantity, price })
 }
 
@@ -1572,11 +1577,11 @@ fn quantities(orders: [[(String, String)]]): Either<String, Int> {
 
 fn ratio(xs: [Int]): Maybe<Int> {
   let [a, b, ..._] = xs else { return Nothing }
-  let q <- if (b == 0) Nothing else Just(div(a, b))
+  let q = (if (b == 0) Nothing else Just(div(a, b)))?
   pure(q + 1)
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(order([("item", "tea"), ("quantity", "2"), ("price", "3.5")]))
   print(order([("item", "tea"), ("price", "3.5")]))
   print(order([("item", "tea"), ("quantity", "two"), ("price", "3.5")]))
@@ -1597,14 +1602,14 @@ Left "missing field: quantity"
 [Just 4,Nothing,Nothing]
 ```
 
-`order` 读起来像使用异常的代码，但它是一个纯函数，它的类型准确地说明了它可能怎样失败。每个 `let ... <-` 和每个 `?` 都是一个它可能带着 `Left` 停下来的地方：如果有这个字段，`field("quantity", fields)?` 就是它的文本；否则函数就在那里结束，`number` 不会被调用。在 `quantities` 里，这同时也结束了循环，发生在第二轮。
+`order` 读起来像使用异常的代码，但它是一个纯函数，它的类型准确地说明了它可能怎样失败。每个 `?` 都是一个它可能带着 `Left` 停下来的地方：如果有这个字段，`field("quantity", fields)?` 就是它的文本；否则函数就在那里结束，`number` 不会被调用。在 `quantities` 里，这同时也结束了循环，发生在第二轮。
 
 这看起来像 Rust 的 `?`，在 `Either` 或 `Maybe` 的块里，它做的事情也和那个运算符一样。但它们不是同一个运算符。curly 的 `?` 取出的是构成所在块的那一类动作的结果，它对错误一无所知：curly 没有 Rust 的 `?`。在 `IO` 的块里，写在 `Maybe` 或 `Either` 后面的 `?` 不会让函数返回，而是一个类型错误：
 
 ```curly-error
 import Text.Read { readMaybe }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let text = "12"
   let n: Int = readMaybe(text)? + 1
   print(n)
@@ -1657,28 +1662,28 @@ fn withdraw(balance: Int, amount: Int): IO<Int> {
   }
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   try {
     putStr(readFile("no-such-file.txt")?)
   } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
   }
-  let left <- try { withdraw(100, 300) } catch (InsufficientFunds(missing)) {
+  let left = (try { withdraw(100, 300) } catch (InsufficientFunds(missing)) {
     putStrLn("refused: #{missing} missing")
     pure(0)
-  }
+  })?
   print(left)
-  let q <- try { pure(div(1, 0)) } catch (e: ArithException) {
+  let q = (try { pure(div(1, 0)) } catch (e: ArithException) {
     putStrLn("arithmetic: #{e}")
     pure(0)
-  }
+  })?
   print((q : Int))
-  let xs <- try { pure([1, 2, error("boom")]) } catch (ErrorCall(message)) {
+  let xs = (try { pure([1, 2, error("boom")]) } catch (ErrorCall(message)) {
     putStrLn("never printed: ${message}")
     pure([])
-  }
+  })?
   putStrLn("a list of #{length(xs)} elements")
-  let total <- try(evaluate(sum(xs)))
+  let total = try(evaluate(sum(xs)))?
   match (total) {
     Left(ErrorCall(message)) -> putStrLn("no sum: ${message}")
     Right(n) -> print((n : Int))
@@ -1714,7 +1719,7 @@ no sum: boom
 ```curly-error
 import Control.Exception { IOException }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   try {
     putStr(readFile("no-such-file.txt")?)
   }
@@ -1737,10 +1742,10 @@ newline.curly:7:3: error: [syntax/clause-on-new-line]
 ```curly-error
 import Control.Exception { IOException }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   var count = 0
   try {
-    let text <- readFile("no-such-file.txt")
+    let text = readFile("no-such-file.txt")?
     count = length(lines(text))
   } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
@@ -1751,7 +1756,7 @@ fn main(): IO<()> {
 
 ```diagnostic
 count.curly:7:5: error: [syntax/outer-variable]
-    `count` cannot be assigned to here: it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v <- try { … } catch …` and then `count = v`, or declare the variable inside the block; a `catch` clause can assign to it
+    `count` cannot be assigned to here: it is a variable of the code around this `try`, and an exception would leave it with the value it had before the block. Let the `try` give the new value, `let v = (try { … } catch …)?` and then `count = v`, or declare the variable inside the block; a `catch` clause can assign to it
   |
 7 |     count = length(lines(text))
   |     ^^^^^
@@ -1762,12 +1767,12 @@ count.curly:7:5: error: [syntax/outer-variable]
 ```curly
 import Control.Exception { IOException }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   var count = 0
-  let found <- try { pure(length(lines(readFile("no-such-file.txt")?))) } catch (e: IOException) {
+  let found = (try { pure(length(lines(readFile("no-such-file.txt")?))) } catch (e: IOException) {
     putStrLn("cannot read: #{e}")
     pure(0)
-  }
+  })?
   count = count + found
   print(count)
 }
@@ -1849,8 +1854,8 @@ fn transfer(
 ): Either<String, Account.Bank> {
   let Just(source) = Map.lookup(from, bank) else { return Left("no account: ${from}") }
   let Just(target) = Map.lookup(to, bank) else { return Left("no account: ${to}") }
-  let source' <- explain(from, withdraw(amount, source))
-  let target' <- explain(to, deposit(amount, target))
+  let source' = explain(from, withdraw(amount, source))?
+  let target' = explain(to, deposit(amount, target))?
   pure(Map.insert(from, source', Map.insert(to, target', bank)))
 }
 
@@ -1861,7 +1866,7 @@ fn explain(who: String, result: Either<Problem, Account>): Either<String, Accoun
     Left(NotPositive) -> Left("the amount must be positive")
   }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let Right(ann) = deposit(500, open("ann")) else { return putStrLn("no deposit") }
   let bank = Map.fromList([("ann", ann), ("bob", open("bob"))])
   let attempts = [transfer(200, "ann", "bob", bank), transfer(900, "ann", "bob", bank),
@@ -1958,17 +1963,17 @@ cabal run bank
 import Data.IORef { IORef, modifyIORef', newIORef, readIORef, writeIORef }
 
 fn nextId(counter: IORef<Int>): IO<Int> {
-  let n <- readIORef(counter)
+  let n = readIORef(counter)?
   writeIORef(counter, n + 1)
   pure(n)
 }
 
-fn main(): IO<()> {
-  let counter <- newIORef(100)
-  let a <- nextId(counter)
-  let b <- nextId(counter)
+let main: IO<()> = do {
+  let counter = newIORef(100)?
+  let a = nextId(counter)?
+  let b = nextId(counter)?
   print((a, b))
-  let journal <- newIORef([])
+  let journal = newIORef([])?
   mapM_(word => modifyIORef'(journal, seen => [word, ...seen]), words("to be or not"))
   print(reverse(readIORef(journal)?))
 }
@@ -1992,17 +1997,17 @@ import Control.Concurrent.STM { STM, TVar, atomically, newTVarIO, readTVar, read
 import Control.Monad { forM_, replicateM_ }
 
 fn transfer(amount: Int, from: TVar<Int>, to: TVar<Int>): STM<Bool> {
-  let available <- readTVar(from)
+  let available = readTVar(from)?
   if (available < amount) { return pure(False) }
   writeTVar(from, available - amount)
   writeTVar(to, readTVar(to)? + amount)
   pure(True)
 }
 
-fn main(): IO<()> {
-  let a <- newTVarIO(1000)
-  let b <- newTVarIO(0)
-  let done <- newEmptyMVar()
+let main: IO<()> = do {
+  let a = newTVarIO(1000)?
+  let b = newTVarIO(0)?
+  let done = newEmptyMVar?
   forM_([1 .. 4]) { (worker: Int) =>
     forkIO {
       replicateM_(100, atomically(transfer(2, a, b)))
@@ -2010,8 +2015,8 @@ fn main(): IO<()> {
     }
   }
   replicateM_(4, takeMVar(done))
-  let left <- readTVarIO(a)
-  let moved <- readTVarIO(b)
+  let left = readTVarIO(a)?
+  let moved = readTVarIO(b)?
   print((left, moved, left + moved))
   print(atomically(transfer(5000, a, b))?)
 }
@@ -2044,7 +2049,7 @@ curly: gen is not up to date; run `curly build`
 ```text
 fn   area(w:Double,h:Double):Double=w*h
 
-fn main():IO<()>{
+let main:IO<()> =do{
   let sizes=[(1,2),(3,4)]
   print(map(((w,h))=>area(w,h),sizes))
 }
@@ -2055,7 +2060,7 @@ fn main():IO<()>{
 ```curly
 fn area(w: Double, h: Double): Double = w * h
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   let sizes = [(1, 2), (3, 4)]
   print(map(((w, h)) => area(w, h), sizes))
 }
@@ -2076,7 +2081,7 @@ curly 程序中的错误由两个程序报告。curly 找出记法上的问题�
 拼错的名字是最简单的情况：
 
 ```curly-error
-fn main(): IO<()> {
+let main: IO<()> = do {
   let total = sum([1, 2, 3])
   print(totl)
 }
@@ -2098,7 +2103,7 @@ typo.curly:3:9: error: [GHC-88464]
 ```curly-error
 fn average(total: Double, count: Int): Double = total / count
 
-fn main(): IO<()> = print(average(10, 4))
+let main: IO<()> = print(average(10, 4))
 ```
 
 ```diagnostic
@@ -2117,7 +2122,7 @@ average.curly:1:57: error: [GHC-83865]
 本章其余的消息按 `curly diag` 打印的样子给出。在字符串的 `${}` 里写了数值：
 
 ```curly-error
-fn main(): IO<()> {
+let main: IO<()> = do {
   let n: Int = 3
   putStrLn("n is ${n}")
 }
@@ -2142,7 +2147,7 @@ GHC 用它自己的说法解释这个错误，这些说法需要适应一下：`
 反过来，在 `#{}` 里写了字符串：
 
 ```curly-error
-fn main(): IO<()> {
+let main: IO<()> = do {
   let name = "Ada"
   putStrLn("hello #{name}")
 }
@@ -2162,12 +2167,12 @@ quotes.curly:3:19: error: [GHC-64725]
 
 ```curly-error
 fn count(path: String): IO<Int> {
-  let text <- readFile(path)
+  let text = readFile(path)?
   if (null(text)) { return 0 }
   pure(length(lines(text)))
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(count("notes.txt")?)
 }
 ```
@@ -2194,18 +2199,18 @@ count.curly:3:28: error: [GHC-39999]
 ```curly-error
 fn add(x: Int, y: Int): Int = x + y
 
-fn main(): IO<()> = print(add(1))
+let main: IO<()> = print(add(1))
 ```
 
 ```curly-diag
-add.curly:3:21: error: [GHC-39999]
+add.curly:3:20: error: [GHC-39999]
     • No instance for ‘Show<Int -> Int>’ arising from a use of ‘print’
         (maybe you haven't applied a function to enough arguments?)
     • In the expression: print (add 1)
       In an equation for ‘main’: main = print (add 1)
   |
-3 | fn main(): IO<()> = print(add(1))
-  |                     ^^^^^
+3 | let main: IO<()> = print(add(1))
+  |                    ^^^^^
 ```
 
 `print` 没有任何问题。它的参数是一个函数，即还在等待第二个参数的 `add`，而函数无法打印。如果一条本不该与函数有关的消息里出现了带 `->` 的类型，那就意味着少了一个参数；在需要以一个二元组为参数的函数 `((a, b)) => ...` 的地方写了 lambda `(a, b) => ...`，也是这种情况。
@@ -2215,17 +2220,17 @@ add.curly:3:21: error: [GHC-39999]
 ```curly-error
 data Shape { Circle(Double), Dot }
 
-fn main(): IO<()> = print([Circle(1), Dot])
+let main: IO<()> = print([Circle(1), Dot])
 ```
 
 ```curly-diag
-shape.curly:3:21: error: [GHC-39999]
+shape.curly:3:20: error: [GHC-39999]
     • No instance for ‘Show<Shape>’ arising from a use of ‘print’
     • In the expression: print [Circle 1, Dot]
       In an equation for ‘main’: main = print [Circle 1, Dot]
   |
-3 | fn main(): IO<()> = print([Circle(1), Dot])
-  |                     ^^^^^
+3 | let main: IO<()> = print([Circle(1), Dot])
+  |                    ^^^^^
 ```
 
 解决办法是在 `Shape` 的声明中加上 `deriving Show`。
@@ -2277,10 +2282,10 @@ fn parseNumber(what: String, word: String): Either<String, Int> {
 
 fn parseRequest(line: String): Either<String, Request> {
   let [m, path, code, time] = words(line) else { return Left("four fields expected") }
-  let method <- parseMethod(m)
+  let method = parseMethod(m)?
   if (not(isPrefixOf("/", path))) { return Left("not a path: ${path}") }
-  let status <- parseNumber("the status", code)
-  let millis <- parseNumber("the time", time)
+  let status = parseNumber("the status", code)?
+  let millis = parseNumber("the time", time)?
   pure(Request { method, path, status, millis })
 }
 
@@ -2343,11 +2348,11 @@ let sample = """
   GET /index 404
   """
 
-fn main(): IO<()> {
-  let text <- try { readFile("access.log") } catch (_: IOException) {
+let main: IO<()> = do {
+  let text = (try { readFile("access.log") } catch (_: IOException) {
     putStrLn("no access.log here, using the built-in sample")
     pure(sample)
-  }
+  })?
   let (requests, problems) = parseLog(text)
   mapM_(putStrLn, report(requests))
   if (null(problems)) { return putStrLn("every line was understood") }
@@ -2371,7 +2376,7 @@ path           hits   failed     mean  slowest
 
 阅读时值得注意的几点：
 
-- 解析函数都是纯函数，返回 `Either`。`parseRequest` 混用了提前离开的三种方式：针对模式的 `let ... else`，针对自身可能失败的函数的 `let ... <-`，以及带 `return` 的 `if`。
+- 解析函数都是纯函数，返回 `Either`。`parseRequest` 混用了提前离开的三种方式：针对模式的 `let ... else`，针对自身可能失败的函数的 `?`，以及带 `return` 的 `if`。
 - `parseLog` 在一个循环里收集两个列表，比带 `yield` 的循环给出的多一个。它在头部添加元素，这对列表来说很便宜，最后再反转。`zip([(1 : Int) ..], ...)` 用一个无穷列表给各行编号。
 - `Stats` 是一个 `Semigroup`，这样 `Map.insertWith((<>), ...)` 就能把一个请求的数字与表中已有的数字合并起来。
 - `cell . show` 把两个函数复合起来：先 `show`，再 `cell`。
@@ -2401,9 +2406,12 @@ path           hits   failed     mean  slowest
 | `null` | `Maybe` 中的 `Nothing` | |
 | 在动作中写 `return x` | `return pure(x)` | 由 GHC 报告 |
 | `let x = x + 1` | 起一个新名字，或者用 `var` | `lint/shadowing-let` |
-| `let line = getLine()` | `let line <- getLine()` | `lint/let-call-unit` |
-| `putStrLn(getLine())` | `putStrLn(getLine()?)` | 由 GHC 报告 |
-| `ok && check()?` | 用 `if (ok) { ... }` 把使用 `check()?` 的地方包起来 | `syntax/bind-mark-short-circuit` |
+| `fn main() { ... }` | `let main: IO<()> = do { ... }` | `syntax/no-parameters` |
+| `getLine()`、`() => e` | `getLine`、`e` | `syntax/empty-arguments` |
+| `let line = getLine` | `let line = getLine?` | 由 GHC 报告 |
+| `let line <- getLine` | `let line = getLine?` | `syntax/bind-arrow` |
+| `putStrLn(getLine)` | `putStrLn(getLine?)` | 由 GHC 报告 |
+| `ok && check(x)?` | 用 `if (ok) { ... }` 把使用 `check(x)?` 的地方包起来 | `syntax/bind-mark-short-circuit` |
 | 在 `IO` 里对 `Either` 或 `Maybe` 写 `parse(s)?`，对 `Maybe` 写 `user?.name` | `match`，或者 `let ... else` | 由 GHC 报告 |
 | 在结果为 `Int` 的函数里写 `readFile(p)?` | 把函数的类型改成动作的类型 `IO<Int>` | `syntax/bind-mark-pure` |
 | `n = if (x < 0) continue else x` | 先写 `if (x < 0) { continue }`，然后 `n = x` | `syntax/misplaced-jump` |
@@ -2412,14 +2420,14 @@ path           hits   failed     mean  slowest
 | `{` 单独占一行 | `{` 写在上一行的末尾 | `syntax/brace-on-new-line` |
 | `catch (e) { ... }` | `catch (e: IOException) { ... }` | `syntax/catch-type` |
 | `}` 之后另起一行写 `catch (...) {` | `} catch (...) {` | `syntax/clause-on-new-line` |
-| 在 `try { }` 里写 `total = ...` | `let v <- try { ... } catch ...`，然后 `total = v` | `syntax/outer-variable` |
+| 在 `try { }` 里写 `total = ...` | `let v = (try { ... } catch ...)?`，然后 `total = v` | `syntax/outer-variable` |
 | `x: int` | `x: Int` | `lint/lowercase-type` |
 | 对二元组写 `(a, b) => ...` | `((a, b)) => ...` | 由 GHC 报告 |
 | `-- comment` | `// comment` | `lex/dash-comment` |
 
 还有一些陷阱是任何规则都抓不住的，因为程序本身有合法的含义：
 
-- `f()` 不会运行 `f`。动作在作为块中的语句、作为 `let ... <-` 的右侧，或者后面带 `?` 时才运行（第 6 章）。
+- 单独一个名字不会运行它的动作。动作在作为块中的语句，或者后面带 `?` 时才运行（第 6 章）。
 - 一条语句里的每个 `?` 都会在这条语句之前、按从左到右的顺序运行它的动作。库里那些并不总是查看右侧的运算符，也拦不住写在右侧的 `?`（第 6 章）。
 - 尾随块中的 `return` 结束的是这个块，而不是它外面的函数。想离开函数的地方请用 `if` 和 `for`（第 7 章）。
 - 在有两个生成器的 `for` 中，`break` 结束整个循环（第 7 章）。

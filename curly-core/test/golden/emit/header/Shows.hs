@@ -33,12 +33,12 @@ instance Show Celsius where {
 ]; open :: String;
 
 
-   open           =("" Curly.<> curly'show ([] :: [Int]) Curly.<> " " Curly.<> curly'show (Nothing :: Maybe Bool) Curly.<> " " Curly.<> curly'show (1 + 2) Curly.<> " " Curly.<> curly'show (2 ^ 70) Curly.<> " " Curly.<> curly'show (7 / 2)); label :: forall a. Show a => a -> String;
+    open         =("" Curly.<> curly'show ([] :: [Int]) Curly.<> " " Curly.<> curly'show (Nothing :: Maybe Bool) Curly.<> " " Curly.<> curly'show (1 + 2) Curly.<> " " Curly.<> curly'show (2 ^ 70) Curly.<> " " Curly.<> curly'show (7 / 2)); label :: forall a. Show a => a -> String;
 
 
    label    x                           =("<" Curly.<> curly'show x Curly.<> ">"); labels :: [String];
 
-   labels             = [label 3 , label "ann" , label 'c' , label [Red] ]; quoted :: String -> Char -> String;
+    labels           = [label 3 , label "ann" , label 'c' , label [Red] ]; quoted :: String -> Char -> String;
 
 
    quoted name          c                =("" Curly.<> name Curly.<> " " Curly.<> show name Curly.<> " " Curly.<> [c] Curly.<> " " Curly.<> show c); plain :: Int -> String;
@@ -84,7 +84,7 @@ instance Show Celsius where {
   _ -> "other"
 }; main :: IO ();
 
-   main = do {
+    main         = do {
   putStrLn "1";
   putStrLn(line "Ada"  36);
   putStrLn(sizes [3, 1, 2]);
@@ -106,7 +106,7 @@ instance Show Celsius where {
   putStrLn "9";
   putStrLn(card Order { item = "tea", count = 2 });
   putStrLn "10";
-      counter <- newIORef 0;
+      counter <-newIORef 0;
   counted counter;
   putStrLn "11";
   mapM_ putStrLn (rows ["ann", "bob", "cy"]);

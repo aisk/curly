@@ -74,7 +74,7 @@
           },
           "default": [],
           "scope": "machine-overridable",
-          "markdownDescription": "Arguments for curly-lsp, for example `--no-lint=nullary-lambda`. See `curly-lsp --help`."
+          "markdownDescription": "Arguments for curly-lsp, for example `--no-lint=return-last`. See `curly-lsp --help`."
         },
         "curly.build.enable": {
           "type": "boolean",

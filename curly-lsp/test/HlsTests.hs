@@ -52,7 +52,7 @@ tests = testGroup "hls" [testGroup "a scripted peer" scripted, real]
 -- The scripted peer
 
 aText, bText :: Text
-aText = "module A\nexport { twice, mistake }\nimport B { helper }\n\nfn twice(n: Int): Int = helper(n) + helper(n)\n\nfn mistake() = () => 1\n"
+aText = "module A\nexport { twice, mistake }\nimport B { helper }\n\nfn twice(n: Int): Int = helper(n) + helper(n)\n\nlet mistake = (x: Int) => { return x }\n"
 bText = "module B\nexport { helper }\nfn helper(n: Int): Int = n * 2\n"
 
 -- | A workspace with two modules and their generated files, and a
@@ -256,9 +256,9 @@ scripted =
         case messages "window/showMessage" got of
           [(2, text)] -> assertBool (T.unpack text) ("could not be started" `T.isInfixOf` text)
           other -> assertFailure (show other)
-        send input (didChange aUri 2 "module A\nexport { a }\nfn a(): Int = f x\n")
+        send input (didChange aUri 2 "module A\nexport { a }\nlet a: Int = f x\n")
         changed <- receiveUntil output (isPublish aUri (const True))
-        map summaries (published aUri changed) @?= [[(2, 16, 2, 17, 1, "syntax/juxtaposition")]]
+        map summaries (published aUri changed) @?= [[(2, 15, 2, 16, 1, "syntax/juxtaposition")]]
         send input (request 2 "textDocument/hover" (JObject
           [("textDocument", JObject [("uri", JString aUri)]), ("position", JObject [("line", JInt 2), ("character", JInt 3)])]))
         hover <- receive output
@@ -625,7 +625,7 @@ several cradle hls ghc cabal = do
         , ""
         , "let sample: [String] = words(\"the quick brown fox jumps over the lazy dog\")"
         , ""
-        , "fn main(): IO<()> {"
+        , "let main: IO<()> = do {"
         , "  let ws = sample"
         , "  putStrLn(\"the: \" <> show(tally(\"the\", ws)))"
         , "  print(longest(ws))"

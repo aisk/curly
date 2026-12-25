@@ -12,7 +12,7 @@ fn tabbed(x: Int): Int {
 }
 
 /// Characters outside the BMP count as one column each, like GHC counts them.
-fn emoji(): String = "😀" ++ shout("𝔸b") ++ "中文"
+let emoji: String = "😀" ++ shout("𝔸b") ++ "中文"
 
 fn shout(s: String): String = map(toUpper, s) ++ "!"
 
@@ -55,8 +55,8 @@ data Wide deriving Show { A(
   Int), B
 }
 
-fn main(): IO<()> {
-  print(tabbed(1)); putStrLn(emoji())
+let main: IO<()> = do {
+  print(tabbed(1)); putStrLn(emoji)
   print(αβ(1))
   print(longHead('x', [True, False, True], 10))
   let (lo, hi): (Int, Int) = (1, 2)

@@ -40,7 +40,7 @@ locals = named Local . at
 
 -- | A function body with the cursor in it.
 inMain :: [Text] -> Text
-inMain body = T.unlines (["module M", "", "fn main(): IO<()> {", "  let counts = load()"] ++ body)
+inMain body = T.unlines (["module M", "", "let main: IO<()> = do {", "  let counts = load"] ++ body)
 
 siteTests :: [TestTree]
 siteTests =
@@ -82,10 +82,10 @@ siteTests =
       assertBool "an operator and a constructor" (siteMode (at (inMain ["  print(c?.Na¦", "}"])) /= Field)
       assertBool "an operator with blanks" (siteMode (at (inMain ["  print(c ?. na¦", "}"])) /= Field)
       -- behind a mark, and after a statement that ends with one
-      place (inMain ["  print(length(getLine()?) + cou¦", "}"]) @?= (Expression, "", "cou")
-      place (inMain ["  let line = getLine()?", "  print(li¦", "}"]) @?= (Expression, "", "li")
-      locals (inMain ["  let line = getLine()?", "  print(li¦", "}"]) @?= ["line", "counts"]
-      locals (inMain ["  let n = length(getLine()?)", "  print(¦", "}"]) @?= ["n", "counts"]
+      place (inMain ["  print(length(getLine?) + cou¦", "}"]) @?= (Expression, "", "cou")
+      place (inMain ["  let line = getLine?", "  print(li¦", "}"]) @?= (Expression, "", "li")
+      locals (inMain ["  let line = getLine?", "  print(li¦", "}"]) @?= ["line", "counts"]
+      locals (inMain ["  let n = length(getLine?)", "  print(¦", "}"]) @?= ["n", "counts"]
   , testCase "types" $ do
       let header ls = T.unlines (["module M", ""] ++ ls)
       place (header ["fn total(counts: M.Map<Text, Int>): In¦"]) @?= (Type, "", "In")
@@ -101,7 +101,7 @@ siteTests =
       -- no local is a type
       locals (inMain ["  let limit: In¦", "}"]) @?= []
   , testCase "imports" $ do
-      let header ls = T.unlines (["module M", ""] ++ ls ++ ["", "fn one(): Int = 1"])
+      let header ls = T.unlines (["module M", ""] ++ ls ++ ["", "let one: Int = 1"])
       place (header ["import Da¦"]) @?= (ImportModule, "", "Da")
       place (header ["import Data.¦"]) @?= (ImportModule, "Data", "")
       place (header ["import Data.Li¦"]) @?= (ImportModule, "Data", "Li")
@@ -110,7 +110,7 @@ siteTests =
       place (header ["import Data.List { ¦ }"]) @?= (ImportList "Data.List", "", "")
       place (header ["import Data.Ord { comparing, Down(Do¦) }"]) @?= (ImportList "Data.Ord", "", "Do")
       place (header ["import Data.Map.Strict as Ma¦"]) @?= (Nowhere, "", "Ma")
-      place (T.unlines ["module M", "export { one, tw¦ }", "fn one(): Int = 1"]) @?= (Export, "", "tw")
+      place (T.unlines ["module M", "export { one, tw¦ }", "let one: Int = 1"]) @?= (Export, "", "tw")
   , testCase "string interpolation" $ do
       place (inMain ["  putStrLn(\"${c.word}: ${tsh¦", "}"]) @?= (Expression, "", "tsh")
       locals (inMain ["  putStrLn(\"${c.word}: ${tsh¦", "}"]) @?= ["counts"]
@@ -155,7 +155,7 @@ scopeTests =
         [ "module M"
         , "fn f(a: Int, b: Int): Int {"
         , "  let x = a"
-        , "  let (y, z) <- pair()"
+        , "  let (y, z) = pair?"
         , "  ¦"
         , "  let later = 1"
         , "  x + later"
@@ -257,15 +257,15 @@ globalTests =
       [(ownLabel o, ownKind o) | o <- siteOwn s, ownRank o == Global] @?=
         [ ("Circle", 4), ("Rect", 4), ("width", 5), ("height", 5), ("area", 2), ("unit", 6), ("describe", 3)
         , ("sortOn", 3), ("comparing", 3), ("Down", 4), ("getDown", 3), ("M", 9) ]
-      named Keyword s @?= ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
+      named Keyword s @?= ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
   , testCase "`yield` in the body of a loop whose list is used, and nowhere else" $ do
-      let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
+      let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
       named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] = for (let s <- ss) {", "  ¦", "}"])) @?= keywords ++ ["yield"]
       named Keyword (at (shapes ["fn sizes(ss: [Shape]): [Double] {", "  let out = for (let s <- ss) { if (True) { ¦ } }", "  out", "}"]))
         @?= keywords ++ ["yield"]
       named Keyword (at (shapes ["fn sizes(ss: [Shape]): IO<()> {", "  for (let s <- ss) {", "    ¦", "  }", "}"])) @?= keywords
   , testCase "`catch` and `finally` behind the `}` of a `try`, on its line" $ do
-      let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
+      let keywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
           load rest = at (shapes (["fn load(p: FilePath): IO<()> {"] ++ rest ++ ["}"]))
       named Keyword (load ["  try { print(p) } ¦"]) @?= keywords ++ ["catch", "finally"]
       named Keyword (load ["  try {", "    print(p)", "  } ca¦"]) @?= keywords ++ ["catch", "finally"]
@@ -424,7 +424,7 @@ mergeTests =
       labelsOf (merge True s (JArray [item "sortOn" 3 (from "GHC.OldList"), item "sortOn" 3 (from "Data.OldList")])) @?= ["sortOn"]
   , testCase "without the other server: everything in scope, for the editor to choose from" $ do
       let s = at (inMain ["  let total = 1", "  print(to¦", "}"])
-      labelsOf (ownAnswer False s) @?= ["total", "counts", "main", "let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
+      labelsOf (ownAnswer False s) @?= ["total", "counts", "main", "let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
       field "isIncomplete" (ownAnswer False s) @?= Just (JBool False)
       labelsOf (ownAnswer True s) @?= ["total"]
       labelsOf (ownAnswer False (at (inMain ["  // to¦", "}"]))) @?= []

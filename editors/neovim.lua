@@ -68,7 +68,7 @@ vim.api.nvim_create_autocmd('FileType', {
   callback = function(args)
     vim.lsp.start({
       name = 'curly-lsp',
-      cmd = { 'curly-lsp' },   -- lint options go here: { 'curly-lsp', '--no-lint=nullary-lambda' }
+      cmd = { 'curly-lsp' },   -- lint options go here: { 'curly-lsp', '--no-lint=return-last' }
       root_dir = vim.fs.root(args.buf, { 'cabal.project', 'stack.yaml', '.git' }),
       init_options = { curly = { build = build, hls = hls } },
       settings = { curly = { build = build, hls = hls } },

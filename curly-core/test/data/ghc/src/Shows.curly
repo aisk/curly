@@ -11,9 +11,9 @@ fn describe(s: Shape): String = "shape #{s} of #{area(s)}"
 
 fn apply(f: Int -> Int): String = "f is #{f}, f(1) is #{f(1)}"
 
-fn nothing(): String = "empty: #{[]} and #{Nothing}"
+let nothing: String = "empty: #{[]} and #{Nothing}"
 
-fn typed(): String = "empty: #{([] : [Int])}"
+let typed: String = "empty: #{([] : [Int])}"
 
 data Token { Word(String), Stop }
 

@@ -51,12 +51,12 @@ instance (                           Show a,  Show b) => Described (Pair a b) wh
 
    loops xs = (do { curly'for
                 xs (\x curly'next1 -> do {
-        _ <- note x; curly'next1 })
+        _ <-note x; curly'next1 })
  (Curly.pure ()); case
           0 of { !n -> curly'while (\curly'next1 -> curly'var n (\ !n -> if
         (n < 2) then case curly'set n
        (n + 1) of { !n -> do {
-        _ <- note("turn " Curly.<> curly'show n); curly'next1 n } } else
+        _ <-note("turn " Curly.<> curly'show n); curly'next1 n } } else
 
   putStrLn "loops done")) n } }
 ); branches :: Bool -> Int -> IO ();
@@ -90,7 +90,7 @@ instance (                           Show a,  Show b) => Described (Pair a b) wh
  (putStrLn "guarded done") (\curly'k1 -> Curly.join (curly'try (Curly.fmap Curly.Right (do { if (c) then do { throwIO (ErrorCall "stop") } else Curly.pure (); _ <- note "tried"; Curly.pure (curly'k1) }) `curly'catch` (\curly'e2 -> case curly'e2 of { ErrorCall m | Curly.null [] -> Curly.Just (do { (_ :: Int) <- note ("caught " ++ m); Curly.pure (curly'k1) }); _ -> Curly.Nothing })) `Curly.finally` (do { _ <- note "finally"; Curly.pure () })))
 ); main :: IO ();
 
-   main = do {
+    main         = do {
   print (lo, hi, first, second, third, size);
   print (count(none ++ "ab"), (nothing ::Maybe Int ), length (none ::[Int]) );
   putStrLn(describe(Pair lo  hi));

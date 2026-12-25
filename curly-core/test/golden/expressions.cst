@@ -7,12 +7,8 @@ KModule
       TkReservedOp "="
       KEList
         TkOpenBracket "["
-        KECall
-          KEVar
-            TkVarId "f"
-          KArgList
-            TkOpenParen "("
-            TkCloseParen ")"
+        KEVar
+          TkVarId "f"
         TkComma ","
         KECall
           KEVar
@@ -219,6 +215,7 @@ KModule
             TkInteger "0"
         TkComma ","
         KEBlock
+          TkKeyword "do"
           TkOpenBrace "{"
           KELambda
             KParamList
@@ -784,13 +781,12 @@ KModule
         TkKeyword "let"
         KPVar
           TkVarId "first"
-        TkReservedOp "<-"
-        KECall
-          KEVar
-            TkVarId "readLn"
-          KArgList
-            TkOpenParen "("
-            TkCloseParen ")"
+        KEqRhs
+          TkReservedOp "="
+          KEBind
+            KEVar
+              TkVarId "readLn"
+            TkBindMark "?"
       TkSemi auto
       KDLet
         TkKeyword "let"
@@ -872,12 +868,8 @@ KModule
           TkVarId "forever"
         KEBlock
           TkOpenBrace "{"
-          KECall
-            KEVar
-              TkVarId "step"
-            KArgList
-              TkOpenParen "("
-              TkCloseParen ")"
+          KEVar
+            TkVarId "step"
           TkCloseBrace "}"
       TkSemi auto
       KETrailing

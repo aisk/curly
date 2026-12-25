@@ -250,7 +250,7 @@ the same rules:
 - A `(` starts the parameters of a lambda if `=>` follows its closing
   parenthesis. The scanner reads ahead to find out.
 - A `?` that touches the expression in front of it takes the result of an
-  action (`bind_expression`), if no other symbol follows it; in `f()?.name`
+  action (`bind_expression`), if no other symbol follows it; in `f(x)?.name`
   it is followed by the dot of a field. Any other `?` is part of an
   operator.
 - `catch` in front of a `(` and `finally` in front of a `{` are the clauses

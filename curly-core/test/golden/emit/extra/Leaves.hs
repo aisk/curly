@@ -136,20 +136,20 @@ import Data.Char ( isDigit);
    caught :: forall{-# COLUMN 11 #-}a.      IO a ->      (a -> String) ->{-# COLUMN 47 #-}IO String;{-# COLUMN 4 #-}caught    act         shown                           =
   catch(fmap shown  act)(\(e::ErrorCall) -> pure("error: " ++ show e));
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   putStrLn("1: " ++ show(untilZero [3, -1, 4, 0, 5]));
   putStrLn("2: " ++ show (positives [1, -2, 3, 0, 100] , positives [] ));
   putStrLn("3: " ++ show(numbers ["12ab", "x-y", "", "34"]));
-      a <- caught(checked 10)  show;
-      b <- caught(checked(-1)) show;
-      c <- caught(checked 0)  show;
-      d <- caught(checked 5)  show;
+      a <-caught(checked 10)  show;
+      b <-caught(checked(-1)) show;
+      c <-caught(checked 0)  show;
+      d <-caught(checked 5)  show;
   putStrLn("4: " ++ show [a, b, c, d]);
   putStrLn "5:";
-      e <- sorted 0;
-      f <- catch(sorted 1)(\(err::IOError) -> pure("caught " ++ show err));
-      g <- catch(sorted 2)(\(err::IOError) -> pure("caught " ++ show err));
-      h <- sorted 3;
+      e <-sorted 0;
+      f <-catch(sorted 1)(\(err::IOError) -> pure("caught " ++ show err));
+      g <-catch(sorted 2)(\(err::IOError) -> pure("caught " ++ show err));
+      h <-sorted 3;
   putStrLn("  " ++ show [e, f, g, h]);
   putStrLn "6:";
   each [1, 2, 3, 4];

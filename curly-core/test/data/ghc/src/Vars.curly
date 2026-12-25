@@ -45,8 +45,8 @@ export fn inAction(n: Int): IO<Int> {
   x
 }
 
-export fn actionInit(): IO<Int> {
-  var line = getLine()
+export let actionInit: IO<Int> = do {
+  var line = getLine
   line = line ++ "!"
   pure(length(line))
 }

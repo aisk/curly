@@ -18,7 +18,7 @@ fn tabs(x: Int): Int {
 	z	+ 1
 }
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print(
     combine(
       [1, 2, (3 : Int)],

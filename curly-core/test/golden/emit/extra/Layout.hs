@@ -13,7 +13,7 @@ import Data.Char ( toUpper);
 );
 
 -- | Characters outside the BMP count as one column each, like GHC counts them.
-   emoji :: String;{-# COLUMN 4 #-}emoji           = "😀" ++ shout "𝔸b"  ++ "中文";
+    emoji ::{-# COLUMN 12 #-}String;{-# COLUMN 5 #-}emoji         = "😀" ++ shout "𝔸b"  ++ "中文";
 
    shout :: String ->String;{-# COLUMN 4 #-}shout s                  = map toUpper  s  ++ "!";
 
@@ -77,7 +77,7 @@ data Wide =               A
 
 
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
   print(tabbed 1);  putStrLn emoji;
   print(αβ 1);
   print(longHead 'x'  [True, False, True]  10);

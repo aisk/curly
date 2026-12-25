@@ -482,17 +482,23 @@ KModule
             TkKeyword "let"
             KPVar
               TkVarId "f"
-            TkReservedOp "<-"
-            KEVar
-              TkVarId "mf"
+            KEqRhs
+              TkReservedOp "="
+              KEBind
+                KEVar
+                  TkVarId "mf"
+                TkBindMark "?"
           TkSemi auto
           KSBind
             TkKeyword "let"
             KPVar
               TkVarId "a"
-            TkReservedOp "<-"
-            KEVar
-              TkVarId "ma"
+            KEqRhs
+              TkReservedOp "="
+              KEBind
+                KEVar
+                  TkVarId "ma"
+                TkBindMark "?"
           TkSemi auto
           KECall
             KEVar
@@ -1023,13 +1029,10 @@ KModule
             TkVarId "xs"
           TkCloseParen ")"
   TkSemi auto
-  KDFn
-    TkKeyword "fn"
-    KName
+  KDLet
+    TkKeyword "let"
+    KPVar
       TkVarId "tick"
-    KParamList
-      TkOpenParen "("
-      TkCloseParen ")"
     KTypeAnn
       TkReservedOp ":"
       KTApp
@@ -1573,60 +1576,62 @@ KModule
                   TkCloseParen ")"
               KEBlock
                 TkOpenBrace "{"
-                KECall
-                  KEVar
-                    TkVarId "tick"
-                  KArgList
-                    TkOpenParen "("
-                    TkCloseParen ")"
+                KEVar
+                  TkVarId "tick"
                 TkSemi auto
                 KSBind
                   TkKeyword "let"
                   KPVar
                     TkVarId "x"
-                  TkReservedOp "<-"
-                  KECall
-                    KEVar
-                      TkVarId "eval"
-                    KArgList
-                      TkOpenParen "("
-                      KEVar
-                        TkVarId "env"
-                      TkComma ","
-                      KEOpSeq
+                  KEqRhs
+                    TkReservedOp "="
+                    KEBind
+                      KECall
                         KEVar
-                          TkVarId "d"
-                        TkVarSym "+"
-                        KELit
-                          TkInteger "1"
-                      TkComma ","
-                      KEVar
-                        TkVarId "l"
-                      TkCloseParen ")"
+                          TkVarId "eval"
+                        KArgList
+                          TkOpenParen "("
+                          KEVar
+                            TkVarId "env"
+                          TkComma ","
+                          KEOpSeq
+                            KEVar
+                              TkVarId "d"
+                            TkVarSym "+"
+                            KELit
+                              TkInteger "1"
+                          TkComma ","
+                          KEVar
+                            TkVarId "l"
+                          TkCloseParen ")"
+                      TkBindMark "?"
                 TkSemi auto
                 KSBind
                   TkKeyword "let"
                   KPVar
                     TkVarId "y"
-                  TkReservedOp "<-"
-                  KECall
-                    KEVar
-                      TkVarId "eval"
-                    KArgList
-                      TkOpenParen "("
-                      KEVar
-                        TkVarId "env"
-                      TkComma ","
-                      KEOpSeq
+                  KEqRhs
+                    TkReservedOp "="
+                    KEBind
+                      KECall
                         KEVar
-                          TkVarId "d"
-                        TkVarSym "+"
-                        KELit
-                          TkInteger "1"
-                      TkComma ","
-                      KEVar
-                        TkVarId "r"
-                      TkCloseParen ")"
+                          TkVarId "eval"
+                        KArgList
+                          TkOpenParen "("
+                          KEVar
+                            TkVarId "env"
+                          TkComma ","
+                          KEOpSeq
+                            KEVar
+                              TkVarId "d"
+                            TkVarSym "+"
+                            KELit
+                              TkInteger "1"
+                          TkComma ","
+                          KEVar
+                            TkVarId "r"
+                          TkCloseParen ")"
+                      TkBindMark "?"
                 TkSemi auto
                 KECall
                   KEVar
@@ -1667,25 +1672,28 @@ KModule
                 TkKeyword "let"
                 KPVar
                   TkVarId "v"
-                TkReservedOp "<-"
-                KECall
-                  KEVar
-                    TkVarId "eval"
-                  KArgList
-                    TkOpenParen "("
-                    KEVar
-                      TkVarId "env"
-                    TkComma ","
-                    KEOpSeq
+                KEqRhs
+                  TkReservedOp "="
+                  KEBind
+                    KECall
                       KEVar
-                        TkVarId "d"
-                      TkVarSym "+"
-                      KELit
-                        TkInteger "1"
-                    TkComma ","
-                    KEVar
-                      TkVarId "e"
-                    TkCloseParen ")"
+                        TkVarId "eval"
+                      KArgList
+                        TkOpenParen "("
+                        KEVar
+                          TkVarId "env"
+                        TkComma ","
+                        KEOpSeq
+                          KEVar
+                            TkVarId "d"
+                          TkVarSym "+"
+                          KELit
+                            TkInteger "1"
+                        TkComma ","
+                        KEVar
+                          TkVarId "e"
+                        TkCloseParen ")"
+                    TkBindMark "?"
               TkSemi auto
               KDLet
                 TkKeyword "let"
@@ -2360,13 +2368,10 @@ KModule
               TkCloseBrace "}"
         TkCloseBrace "}"
   TkSemi auto
-  KDFn
-    TkKeyword "fn"
-    KName
+  KDLet
+    TkKeyword "let"
+    KPVar
       TkVarId "main"
-    KParamList
-      TkOpenParen "("
-      TkCloseParen ")"
     KTypeAnn
       TkReservedOp ":"
       KTApp
@@ -2378,201 +2383,204 @@ KModule
             TkOpenParen "("
             TkCloseParen ")"
           TkCloseAngle ">"
-    KEBlock
-      TkOpenBrace "{"
-      KECall
-        KEVar
-          TkVarId "forM_"
-        KArgList
-          TkOpenParen "("
+    KEqRhs
+      TkReservedOp "="
+      KEBlock
+        TkKeyword "do"
+        TkOpenBrace "{"
+        KECall
           KEVar
-            TkVarId "examples"
-          TkComma ","
-          KELambda
-            KPVar
-              TkVarId "e"
-            TkReservedOp "=>"
+            TkVarId "forM_"
+          KArgList
+            TkOpenParen "("
+            KEVar
+              TkVarId "examples"
+            TkComma ","
+            KELambda
+              KPVar
+                TkVarId "e"
+              TkReservedOp "=>"
+              KECall
+                KEVar
+                  TkVarId "putStrLn"
+                KArgList
+                  TkOpenParen "("
+                  KECall
+                    KEVar
+                      TkVarId "report"
+                    KArgList
+                      TkOpenParen "("
+                      KEVar
+                        TkVarId "e"
+                      TkCloseParen ")"
+                  TkCloseParen ")"
+            TkCloseParen ")"
+        TkSemi auto
+        KDLet
+          TkKeyword "let"
+          KPVar
+            TkVarId "results"
+          KEqRhs
+            TkReservedOp "="
+            KECall
+              KEVar
+                TkVarId "map"
+              KArgList
+                TkOpenParen "("
+                KELambda
+                  KPVar
+                    TkVarId "e"
+                  TkReservedOp "=>"
+                  KECall
+                    KEVar
+                      TkVarId "runExpr"
+                    KArgList
+                      TkOpenParen "("
+                      KEVar
+                        TkQVarId "M.empty"
+                      TkComma ","
+                      KEVar
+                        TkVarId "e"
+                      TkCloseParen ")"
+                TkComma ","
+                KEVar
+                  TkVarId "examples"
+                TkCloseParen ")"
+        TkSemi auto
+        KDLet
+          TkKeyword "let"
+          KPVar
+            TkVarId "total"
+          KEqRhs
+            TkReservedOp "="
+            KECall
+              KEVar
+                TkVarId "sum"
+              KArgList
+                TkOpenParen "("
+                KEListComp
+                  TkOpenBracket "["
+                  KEField
+                    KEVar
+                      TkVarId "s"
+                    TkVarSym "." tight
+                    KName
+                      TkVarId "steps"
+                  KQuals
+                    TkReservedOp "|"
+                    KQBind
+                      TkKeyword "let"
+                      KPConApp
+                        KPCon
+                          TkConId "Right"
+                        KPatList
+                          TkOpenParen "("
+                          KPTuple
+                            TkOpenParen "("
+                            KPWild
+                              TkUnderscore "_"
+                            TkComma ","
+                            KPVar
+                              TkVarId "s"
+                            TkCloseParen ")"
+                          TkCloseParen ")"
+                      TkReservedOp "<-"
+                      KEVar
+                        TkVarId "results"
+                  TkCloseBracket "]"
+                TkCloseParen ")"
+        TkSemi auto
+        KETrailing
+          KECall
+            KEVar
+              TkVarId "when"
+            KArgList
+              TkOpenParen "("
+              KEOpSeq
+                KEVar
+                  TkVarId "total"
+                TkVarSym ">"
+                KELit
+                  TkInteger "0"
+              TkCloseParen ")"
+          KEBlock
+            TkOpenBrace "{"
             KECall
               KEVar
                 TkVarId "putStrLn"
               KArgList
                 TkOpenParen "("
-                KECall
-                  KEVar
-                    TkVarId "report"
-                  KArgList
-                    TkOpenParen "("
+                KEOpSeq
+                  KELit
+                    TkString "\"total steps: \""
+                  TkVarSym "++"
+                  KECall
                     KEVar
-                      TkVarId "e"
-                    TkCloseParen ")"
+                      TkVarId "show"
+                    KArgList
+                      TkOpenParen "("
+                      KEVar
+                        TkVarId "total"
+                      TkCloseParen ")"
                 TkCloseParen ")"
-          TkCloseParen ")"
-      TkSemi auto
-      KDLet
-        TkKeyword "let"
-        KPVar
-          TkVarId "results"
-        KEqRhs
-          TkReservedOp "="
-          KECall
-            KEVar
-              TkVarId "map"
-            KArgList
-              TkOpenParen "("
-              KELambda
-                KPVar
-                  TkVarId "e"
-                TkReservedOp "=>"
-                KECall
-                  KEVar
-                    TkVarId "runExpr"
-                  KArgList
-                    TkOpenParen "("
-                    KEVar
-                      TkQVarId "M.empty"
-                    TkComma ","
-                    KEVar
-                      TkVarId "e"
-                    TkCloseParen ")"
-              TkComma ","
-              KEVar
-                TkVarId "examples"
-              TkCloseParen ")"
-      TkSemi auto
-      KDLet
-        TkKeyword "let"
-        KPVar
-          TkVarId "total"
-        KEqRhs
-          TkReservedOp "="
-          KECall
-            KEVar
-              TkVarId "sum"
-            KArgList
-              TkOpenParen "("
-              KEListComp
-                TkOpenBracket "["
-                KEField
-                  KEVar
-                    TkVarId "s"
-                  TkVarSym "." tight
-                  KName
-                    TkVarId "steps"
-                KQuals
-                  TkReservedOp "|"
-                  KQBind
-                    TkKeyword "let"
-                    KPConApp
-                      KPCon
-                        TkConId "Right"
-                      KPatList
-                        TkOpenParen "("
-                        KPTuple
-                          TkOpenParen "("
-                          KPWild
-                            TkUnderscore "_"
-                          TkComma ","
-                          KPVar
-                            TkVarId "s"
-                          TkCloseParen ")"
-                        TkCloseParen ")"
-                    TkReservedOp "<-"
-                    KEVar
-                      TkVarId "results"
-                TkCloseBracket "]"
-              TkCloseParen ")"
-      TkSemi auto
-      KETrailing
+            TkCloseBrace "}"
+        TkSemi auto
         KECall
           KEVar
-            TkVarId "when"
+            TkVarId "putStrLn"
           KArgList
             TkOpenParen "("
-            KEOpSeq
+            KECall
               KEVar
-                TkVarId "total"
-              TkVarSym ">"
-              KELit
-                TkInteger "0"
-            TkCloseParen ")"
-        KEBlock
-          TkOpenBrace "{"
-          KECall
-            KEVar
-              TkVarId "putStrLn"
-            KArgList
-              TkOpenParen "("
-              KEOpSeq
-                KELit
-                  TkString "\"total steps: \""
-                TkVarSym "++"
+                TkVarId "showAll"
+              KArgList
+                TkOpenParen "("
                 KECall
                   KEVar
-                    TkVarId "show"
+                    TkVarId "map"
                   KArgList
                     TkOpenParen "("
-                    KEVar
-                      TkVarId "total"
+                    KELambda
+                      KPVar
+                        TkVarId "op"
+                      TkReservedOp "=>"
+                      KECall
+                        KECon
+                          TkConId "BinOp"
+                        KArgList
+                          TkOpenParen "("
+                          KEVar
+                            TkVarId "op"
+                          TkComma ","
+                          KECall
+                            KECon
+                              TkConId "Num"
+                            KArgList
+                              TkOpenParen "("
+                              KELit
+                                TkInteger "1"
+                              TkCloseParen ")"
+                          TkComma ","
+                          KECall
+                            KECon
+                              TkConId "Num"
+                            KArgList
+                              TkOpenParen "("
+                              KELit
+                                TkInteger "2"
+                              TkCloseParen ")"
+                          TkCloseParen ")"
+                    TkComma ","
+                    KERange
+                      TkOpenBracket "["
+                      KEVar
+                        TkVarId "minBound"
+                      TkReservedOp ".."
+                      KEVar
+                        TkVarId "maxBound"
+                      TkCloseBracket "]"
                     TkCloseParen ")"
-              TkCloseParen ")"
-          TkCloseBrace "}"
-      TkSemi auto
-      KECall
-        KEVar
-          TkVarId "putStrLn"
-        KArgList
-          TkOpenParen "("
-          KECall
-            KEVar
-              TkVarId "showAll"
-            KArgList
-              TkOpenParen "("
-              KECall
-                KEVar
-                  TkVarId "map"
-                KArgList
-                  TkOpenParen "("
-                  KELambda
-                    KPVar
-                      TkVarId "op"
-                    TkReservedOp "=>"
-                    KECall
-                      KECon
-                        TkConId "BinOp"
-                      KArgList
-                        TkOpenParen "("
-                        KEVar
-                          TkVarId "op"
-                        TkComma ","
-                        KECall
-                          KECon
-                            TkConId "Num"
-                          KArgList
-                            TkOpenParen "("
-                            KELit
-                              TkInteger "1"
-                            TkCloseParen ")"
-                        TkComma ","
-                        KECall
-                          KECon
-                            TkConId "Num"
-                          KArgList
-                            TkOpenParen "("
-                            KELit
-                              TkInteger "2"
-                            TkCloseParen ")"
-                        TkCloseParen ")"
-                  TkComma ","
-                  KERange
-                    TkOpenBracket "["
-                    KEVar
-                      TkVarId "minBound"
-                    TkReservedOp ".."
-                    KEVar
-                      TkVarId "maxBound"
-                    TkCloseBracket "]"
-                  TkCloseParen ")"
-              TkCloseParen ")"
-          TkCloseParen ")"
-      TkCloseBrace "}"
+                TkCloseParen ")"
+            TkCloseParen ")"
+        TkCloseBrace "}"
   TkEOF

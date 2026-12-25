@@ -273,7 +273,7 @@ own mode parses cur trail clauseWords = nubBy ((==) `on` ownLabel) $ case mode o
 
 declarationKeywords, statementKeywords :: [Text]
 declarationKeywords = ["fn", "let", "data", "newtype", "type", "class", "instance", "import", "export"]
-statementKeywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try"]
+statementKeywords = ["let", "var", "fn", "if", "else", "match", "for", "while", "return", "try", "do"]
 
 -- The variables in scope at a token that the nodes around it bind.
 locals :: Token -> [Node] -> [Own]

@@ -258,7 +258,7 @@ main = do
               Just pos -> assertEqual msgs expected pos
         | c <- negativeCases ]
     , testCase ("options: " ++ ghc ++ " warns about a shadowed name only in a file that asks for it") $ do
-        let shadowing = "fn twice(x: Int): Int {\n  let y = x + 1\n  let f = y => y * 2\n  f(y)\n}\n\nfn main(): IO<()> = print(twice(1))\n"
+        let shadowing = "fn twice(x: Int): Int {\n  let y = x + 1\n  let f = y => y * 2\n  f(y)\n}\n\nlet main: IO<()> = print(twice(1))\n"
             warnings src = do
               (_, code, msgs) <- compile ghc "options" "Options" src ["-fno-code", "-Wall"]
               assertEqual msgs ExitSuccess code
@@ -273,8 +273,8 @@ main = do
               [ "let (lo, hi): (Int, Bool) = (1, True)"
               , "let ((first, _), !second, (third)): ((Int, String), Bool, [Char]) = ((2, \"x\"), False, \"c\")"
               , "let (none, nothing): ([a], Maybe<b>) = ([], Nothing)"
-              , "fn main(): IO<()> = print((lo, hi, first, second, third, length(none ++ [lo]), nothing == Just(lo)))" ]
-            untyped = "let (lo, hi) = (length(\"ab\"), True)\n\nfn main(): IO<()> = print((lo, hi))\n"
+              , "let main: IO<()> = print((lo, hi, first, second, third, length(none ++ [lo]), nothing == Just(lo)))" ]
+            untyped = "let (lo, hi) = (length(\"ab\"), True)\n\nlet main: IO<()> = print((lo, hi))\n"
             warnings src = do
               (_, code, msgs) <- compile ghc "signatures" "Signatures" src ["-fno-code", "-Wall"]
               assertEqual msgs ExitSuccess code

@@ -2,7 +2,7 @@ module TextAmbig
 
 import Data.Text { Text }
 
-export fn size(): Int = length("abc")
+export let size: Int = length("abc")
 
 export fn printed(n: Int): IO<()> {
   print("abc")

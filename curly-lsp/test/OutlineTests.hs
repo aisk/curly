@@ -176,7 +176,7 @@ foldTests =
         -- the last one has no line between its brackets: the declaration folds
         [(1, 3, Nothing), (5, 6, Nothing), (8, 9, Nothing)]
   , testCase "nested blocks" $
-      foldsOf "fn main() {\n  when(c) {\n    a()\n    b()\n  }\n  forM_(xs, x => {\n    c(x)\n  })\n}\n" @?=
+      foldsOf "let main = do {\n  when(c) {\n    a\n    b\n  }\n  forM_(xs, x => {\n    c(x)\n  })\n}\n" @?=
         [(1, 8, Nothing), (2, 4, Nothing), (6, 7, Nothing)]
   , testCase "a declaration without brackets" $
       foldsOf "fn f(x) =\n  x +\n  1\n\nlet y = 2\n" @?= [(1, 3, Nothing)]

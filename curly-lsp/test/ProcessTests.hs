@@ -71,7 +71,7 @@ sessions =
       hover <- receive output
       (path ["error", "code"] hover, field "id" hover) @?= (Just (JInt (-32601)), Just (JInt 2))
 
-      send input (didChange uri 3 "module A\nexport { a }\nfn a(): Int = (1 +\n")
+      send input (didChange uri 3 "module A\nexport { a }\nlet a: Int = (1 +\n")
       third <- receive output
       map (length . summaries) (published uri [third]) @?= [2]
       send input (didClose uri)
@@ -100,10 +100,10 @@ sessions =
       hClose input
       code <- wait
       code @?= ExitFailure 1
-  , testCase "lint options on the command line" $ withServer ["--no-lint=nullary-lambda"] $ \input output _ -> do
+  , testCase "lint options on the command line" $ withServer ["--no-lint=return-last"] $ \input output _ -> do
       send input (initialize [])
       _ <- receive output
-      send input (didOpen uri "curly" 1 "module A\nexport { s }\nlet s = g(() => 9)\n")
+      send input (didOpen uri "curly" 1 "module A\nexport { s }\nlet s = g(x => { return 9 })\n")
       first <- receive output
       map summaries (published uri [first]) @?= [[]]
   , testCase "--version, --help and a wrong option" $ do
@@ -162,11 +162,11 @@ program = T.unlines
   , ""
   , "fn bump(n: Int): Int = n + 1"
   , ""
-  , "fn total(): Int = bump() + 1"
+  , "let total: Int = bump + 1"
   , ""
-  , "fn main(): IO<()> = print(count(total()))"
+  , "let main: IO<()> = print(count(total))"
   ]
-programFixed = T.replace "x + s" "x + length(s)" (T.replace "bump()" "bump(1)" program)
+programFixed = T.replace "x + s" "x + length(s)" (T.replace "bump + 1" "bump(1) + 1" program)
 
 building :: [TestTree]
 building =
@@ -188,12 +188,12 @@ building =
           map summaries (published uri first) @?= [[(3, 0, 3, 1, 2, "lex/tab")]]
           merged <- receive output
           let fromGhc = [s | s@(_, _, _, _, _, code) <- concatMap summaries (published uri [merged]), code /= "lex/tab"]
-          -- `s` after the tab and the two characters; `bump` of `bump()`
-          map (\(l1, c1, l2, c2, sev, _) -> (l1, c1, l2, c2, sev)) fromGhc @?= [(3, 21, 3, 22, 1), (8, 18, 8, 22, 1)]
+          -- `s` after the tab and the two characters; `bump`
+          map (\(l1, c1, l2, c2, sev, _) -> (l1, c1, l2, c2, sev)) fromGhc @?= [(3, 21, 3, 22, 1), (8, 17, 8, 21, 1)]
           let texts = [t | d <- fromMaybe [] (path ["params", "diagnostics"] merged >>= asArray), field "source" d == Just (JString "ghc"), Just t <- [field "message" d >>= asText]]
           assertBool (show texts) (case texts of
             [mismatch, few] -> "Couldn't match" `T.isInfixOf` mismatch && not ("curly:" `T.isInfixOf` mismatch)
-                                 && "\n\ncurly: `bump()` passes no argument" `T.isInfixOf` few
+                                 && "applied to too few arguments" `T.isInfixOf` few
             _ -> False)
 
           -- an edit above both: they move with their lines, before any build

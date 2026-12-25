@@ -24,7 +24,7 @@ src/Marks.curly:27:27: error:
       Expected: Size
         Actual: IO<b0>
 
-src/Marks.curly:27:38: error:
+src/Marks.curly:27:36: error:
     • Couldn't match type ‘Int’ with ‘IO<b0>’
       Expected: IO<b0>
         Actual: Size

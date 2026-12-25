@@ -24,7 +24,7 @@ src/Marks.curly:27:27: error: [GHC-83865]
       Expected: Size
         Actual: IO<b0>
 
-src/Marks.curly:27:38: error: [GHC-83865]
+src/Marks.curly:27:36: error: [GHC-83865]
     • Couldn't match type ‘Int’ with ‘IO<b0>’
       Expected: IO<b0>
         Actual: Size

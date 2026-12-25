@@ -100,7 +100,7 @@ rewriteTests = do
               , ["Pattern match(es) are non-exhaustive", "In a `match`:", "Patterns of type ‘Shape’ not matched:", "Dot", "Rect(_, _)", "Tri(_, _, _)"]
               , ["Pattern match(es) are non-exhaustive", "In a `match`:", "Patterns of type ‘(Shape, Maybe<Int>)’ not matched:"
                 , "(Rect(_, _), _)", "(Tri(_, _, _), _)", "(Dot, Nothing)", "(Circle(_), Just(_))"] ]
-            length (patterns "9.6.6") @?= 15
+            length (patterns "9.6.6") @?= 16
             assertBool "all of them name what is missing" (all (any ("not matched:" `T.isInfixOf`)) (patterns "9.6.6"))
             assertBool "none speaks of a case" (not (any (any ("case" `T.isInfixOf`)) (patterns "9.6.6")))
             assertBool "none is in Haskell notation"
@@ -724,7 +724,7 @@ placedCases =
       [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
       [ "    • Wrong", "    • In a stmt of a 'do' block: show x" ]
   , placed "a statement that drops a result is the user's"
-      "fn f(x: Int): IO<()> {\n  let _ <- show(x)\n  print(x)\n}\n" (2, 12)
+      "fn f(x: Int): IO<()> {\n  let _ = show(x)?\n  print(x)\n}\n" (2, 12)
       [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
       [ "    • Wrong", "    • In a stmt of a 'do' block: _ <- show x" ]
   , placed "the `else` of an `if` without one"
@@ -738,7 +738,7 @@ placedCases =
       [ "    • Wrong", "    • In the expression: x", "      In the expression: if (x) then do putStrLn \"positive\" else pure ()" ]
       [ "    • Wrong", "    • In the expression: x", "      In the expression: if (x) then do putStrLn \"positive\" else pure ()" ]
   , placed "a diagnostic about that `else` itself, behind the tokens of the line"
-      "fn f(x: Int): IO<()> {\n  if (x > 0) { getLine() }\n  putStrLn(\"done\")\n}\n" (2, 44)
+      "fn f(x: Int): IO<()> {\n  if (x > 0) { getLine }\n  putStrLn(\"done\")\n}\n" (2, 44)
       [ "t.curly:2:44: error: [GHC-83865]", "    • Couldn't match type ‘()’ with ‘[Char]’"
       , "    • In the first argument of ‘pure’, namely ‘()’", "      In the expression: pure ()"
       , "      In a stmt of a 'do' block: if (x > 0) then do getLine else pure ()" ]

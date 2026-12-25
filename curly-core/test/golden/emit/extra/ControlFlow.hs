@@ -119,8 +119,8 @@ data Point = Point Int  Int;
 
 );
 
-   st :: State Int  String;{-# COLUMN 4 #-}st = (do {
-      s <- get;
+    st ::{-# COLUMN 9 #-}State Int  String;{-# COLUMN 5 #-}st                     = (do {
+      s <-get;
   if (s > 3) then     pure "big" else do { curly'for
                 [1, 2, 3] (\{-# COLUMN 12 #-}i curly'next1 ->
     if (i == 3) then{-# COLUMN 19 #-}Curly.pure{-# COLUMN 19 #-}() else do { _ <-
@@ -130,7 +130,7 @@ data Point = Point Int  Int;
   pure "small" } }
 );
 
-   guess :: Int;{-# COLUMN 4 #-}guess = (case
+    guess ::{-# COLUMN 12 #-}Int;{-# COLUMN 5 #-}guess      = (case
           0 of {{-# COLUMN 6 #-}!i -> curly'while (\curly'next1 -> curly'var i (\ !i -> case curly'set i
 
        (i + 1) of {{-# COLUMN 4 #-}!i ->
@@ -164,7 +164,7 @@ data Point = Point Int  Int;
   out }))) out q } }
 );
 
-   main :: IO ();{-# COLUMN 4 #-}main = (do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = (do {
  let {bank = Map.fromList [("ann", Account { owner = "Ann", balance = 100 })] }; curly'for
                        [("ann", 30), ("bob", 5), ("ann", 500)] (\{-# COLUMN 12 #-}(who, n) curly'next1 -> do { _ <-
     case  (withdraw bank  who  n) of {
@@ -177,9 +177,9 @@ data Point = Point Int  Int;
   print(sumPoints [Point 1  2 , Point 3  4 ]);
   print(justs [Just 1 , Nothing, Just 5 , Just 101 , Just 7 ]);
   print(map parse  ["", "one", "ab", "abc", "abcdefgh"]);
-      a <- act(Just 3);
+      a <-act(Just 3);
   print a;
-      b <- act Nothing;
+      b <-act Nothing;
   print b;
   print(runState st  2);
   print(runState st  7);

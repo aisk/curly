@@ -24,7 +24,7 @@ instance Sg<Int> { fn (<<>>)(a, b) = a + b }
 infix 4 :::
 data W deriving Show { Int ::: Int }
 
-fn functions(): [Int] = [
+let functions: [Int] = [
   foldr((+), 0, [1, 2, 3]),
   (*)(2, 3),
   (subtract(1))(5),
@@ -34,7 +34,7 @@ fn negated(x: Int): [Int] = [-x, 1 - -x, -abs(x), -(x + 1), x - 1, x-1, -x * 2, 
 
 // enumerations
 
-fn ranges(): [[Int]] = [
+let ranges: [[Int]] = [
   [1 .. 3],
   [1, 3 .. 7],
   take(2, [5 ..]),
@@ -43,7 +43,7 @@ fn ranges(): [[Int]] = [
   [-3 .. -1],
   [-1, -2 .. -4],
 ]
-fn chars(): String = ['a' .. 'e'] ++ ['a', 'c' .. 'g']
+let chars: String = ['a' .. 'e'] ++ ['a', 'c' .. 'g']
 
 // type operators
 
@@ -77,10 +77,10 @@ fn (⇸)(a: Bool, b: Bool): Bool = not(a) || b
 type Ω = Int
 let x₁: Ω = 3
 
-fn main(): IO<()> {
+let main: IO<()> = do {
   print((calc(1, 2), (1 : Int) <<>> 2, 3 ::: 4))
-  print((functions(), negated(3)))
-  print((ranges(), chars()))
+  print((functions, negated(3)))
+  print((ranges, chars))
   print((apply(f1(L(1))), apply(f1(R(True))), f2((Proxy : Proxy<2 + 3>)), (1 : Int) :*: 'c'))
   print((f3(Proxy), f4((Proxy : Proxy<3>))))
   print((

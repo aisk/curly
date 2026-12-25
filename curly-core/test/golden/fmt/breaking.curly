@@ -1,6 +1,6 @@
 fn compute(alpha: Int, beta: Int, gamma: Int): Int =
   alpha * beta + gamma * alpha - beta * gamma + alpha * alpha + beta * beta + gamma
-fn caller(): IO<()> = traverse_(
+let caller: IO<()> = traverse_(
   print,
   zipWith3(
     compute,

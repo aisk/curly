@@ -26,7 +26,7 @@ src/Marks.curly:16:12: error: [GHC-83865]
         do putStrLn getLine
            putStrLn ("n = " <> getLine)
    |
-16 |   putStrLn(getLine())
+16 |   putStrLn(getLine)
    |            ^^^^^^^
 
 src/Marks.curly:17:19: error: [GHC-83865]
@@ -38,7 +38,7 @@ src/Marks.curly:17:19: error: [GHC-83865]
       In the first argument of ‘putStrLn’, namely ‘("n = " <> getLine)’
       In a stmt of a 'do' block: putStrLn ("n = " <> getLine)
    |
-17 |   putStrLn("n = ${getLine()}")
+17 |   putStrLn("n = ${getLine}")
    |                   ^^^^^^^
 
 src/Marks.curly:21:9: error: [GHC-83865]
@@ -117,10 +117,10 @@ src/Marks.curly:27:27: error: [GHC-83865]
             = do curly'b4 <- count
                  curly'b4 + x
    |
-27 | fn plain(x: Size): Size = count()? + x
+27 | fn plain(x: Size): Size = count? + x
    |                           ^^^^^^^^^^^^^
 
-src/Marks.curly:27:38: error: [GHC-83865]
+src/Marks.curly:27:36: error: [GHC-83865]
     • Couldn't match type ‘Int’ with ‘IO b0’
       Expected: IO b0
         Actual: Size
@@ -130,8 +130,8 @@ src/Marks.curly:27:38: error: [GHC-83865]
         do curly'b4 <- count
            curly'b4 + x
    |
-27 | fn plain(x: Size): Size = count()? + x
-   |                                      ^
+27 | fn plain(x: Size): Size = count? + x
+   |                                    ^
 
 src/Marks.curly:30:12: error: [GHC-83865]
     • Couldn't match type ‘Int’ with ‘[Char]’
@@ -143,6 +143,6 @@ src/Marks.curly:30:12: error: [GHC-83865]
         do curly'b5 <- count
            putStrLn curly'b5
    |
-30 |   putStrLn(count()?)
+30 |   putStrLn(count?)
    |            ^^^^^^^^
 

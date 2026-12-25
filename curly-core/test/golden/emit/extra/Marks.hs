@@ -18,7 +18,7 @@ import Data.Maybe ( fromMaybe);
 
 
    pop :: forall{-# COLUMN 8 #-}a.        IORef [a] -> IO(Maybe a);{-# COLUMN 4 #-}pop    queue = do {
-      xs <- readIORef queue;
+      xs <-readIORef queue;
   case  (xs) of {
     [] -> pure Nothing;
     (x :   more) -> do {
@@ -102,12 +102,12 @@ type Handle = IORef [String];
 
 
    sizes ::     Files ->      [String] ->IO [Int];{-# COLUMN 4 #-}sizes files         paths = do {
-      found <- case [] of { !curly'acc1 -> curly'for{-# COLUMN 30 #-}paths (\{-# COLUMN 25 #-}p curly'next1 -> curly'var curly'acc1 (\ !curly'acc1 -> do { curly'b10 <-{-# COLUMN 37 #-}doesFileExist files  p; if{-# COLUMN 37 #-}curly'b10 then do {
+      found <-(case [] of { !curly'acc1 -> curly'for{-# COLUMN 30 #-}paths (\{-# COLUMN 25 #-}p curly'next1 -> curly'var curly'acc1 (\ !curly'acc1 -> do { curly'b10 <-{-# COLUMN 37 #-}doesFileExist files  p; if{-# COLUMN 37 #-}curly'b10 then do {
            curly'b11 <-readFile' files  p; case{-# COLUMN 5 #-}curly'yield curly'acc1 ({-# COLUMN 11 #-}length(lines curly'b11)) of { !curly'acc1 -> curly'next1 curly'acc1 } } else curly'next1 curly'acc1 })) (\ !curly'acc1 ->
 {-# LINE 97 "Marks.curly" #-}
-               Curly.pure{-# COLUMN 16 #-}({-# COLUMN 16 #-}curly'collect{-# COLUMN 16 #-}curly'acc1)) curly'acc1 };
+               Curly.pure{-# COLUMN 16 #-}({-# COLUMN 16 #-}curly'collect{-# COLUMN 16 #-}curly'acc1)) curly'acc1 }
 
-
+   );
   pure found
 };
 
@@ -116,7 +116,7 @@ type Handle = IORef [String];
 
    minus :: Int ->  Int ->Int;{-# COLUMN 4 #-}minus a       b            = a - b;
 
-   order :: IO ();{-# COLUMN 4 #-}order = do {
+    order ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}order         = do {
 curly'b12 <-{-# COLUMN 11 #-}say "a"  1; curly'b13 <-say "c"  2; curly'b14 <-{-# COLUMN 26 #-}say "b" (curly'b13    * 10); curly'b15 <-{-# COLUMN 57 #-}say "d"  3; let {{-# COLUMN 7 #-}n = curly'b12    + curly'b14                    + curly'b15 };
   print (n ::Int);
 curly'b16 <-{-# COLUMN 9 #-}say "x"  5; curly'b17 <-{-# COLUMN 31 #-}say "y"  1;{-# COLUMN 3 #-}print                (minus curly'b17{-# COLUMN 9 #-}curly'b16);
@@ -176,8 +176,8 @@ curly'b41 <-{-# COLUMN 11 #-}capped(sum + n); case curly'set sum{-# COLUMN 11 #-
 
    curly'b42 <-say "dirs"  dirs;
 {-# LINE 155 "Marks.curly" #-}
-      found <- case [] of { !curly'acc2 -> curly'for
-
+      found <-
+    (case [] of { !curly'acc2 -> curly'for
                curly'b42 (\{-# COLUMN 11 #-}d curly'next1 -> curly'var curly'acc2 (\ !curly'acc2 -> if
       not(null d) then do {
    curly'b43 <-say("a list of " ++ show(length d))  d; curly'for{-# COLUMN 16 #-}curly'b43 (\{-# COLUMN 11 #-}p curly'next2 -> curly'var curly'acc2 (\ !curly'acc2 -> do {
@@ -186,7 +186,7 @@ curly'b44 <-{-# COLUMN 7 #-}doesFileExist files  p; if{-# COLUMN 7 #-}curly'b44 
 
       curly'yield curly'acc2 ({-# COLUMN 13 #-}p ++ ":" ++ show(length text)) of { !curly'acc2 -> curly'next2 curly'acc2 } } else curly'next2 curly'acc2 })) curly'next1 curly'acc2 } else curly'next1 curly'acc2)) (\ !curly'acc2 ->
 {-# LINE 156 "Marks.curly" #-}
-    Curly.pure{-# COLUMN 5 #-}({-# COLUMN 5 #-}curly'collect{-# COLUMN 5 #-}curly'acc2)) curly'acc2 };
+     Curly.pure{-# COLUMN 6 #-}({-# COLUMN 6 #-}curly'collect{-# COLUMN 6 #-}curly'acc2)) curly'acc2 }
 
 
 
@@ -194,13 +194,13 @@ curly'b44 <-{-# COLUMN 7 #-}doesFileExist files  p; if{-# COLUMN 7 #-}curly'b44 
 
 
 
-
+     );
   pure found
 };
 
 
 
-   lambdas :: IO ();{-# COLUMN 4 #-}lambdas = do {
+    lambdas ::{-# COLUMN 14 #-}IO ();{-# COLUMN 5 #-}lambdas         = do {
  let {double   (x::Int) = do { curly'b46 <-{-# COLUMN 33 #-}say "double"  x;{-# COLUMN 28 #-}pure(curly'b46         * 2) };
       twice   (x::Int) = do {
 curly'b47 <-double x; let {{-# COLUMN 9 #-}y = curly'b47  + 1 };
@@ -232,18 +232,18 @@ curly'b54 <-{-# COLUMN 10 #-}readLine input;{-# COLUMN 3 #-}case  (curly'b54) of
 
 
 
-   fresh :: State Int  Int;{-# COLUMN 4 #-}fresh = do {
-      n <- get;
+    fresh ::{-# COLUMN 12 #-}State Int  Int;{-# COLUMN 5 #-}fresh                  = do {
+      n <-get;
   put(n + 1);
   pure n
 };
 
    label ::    String ->State Int  String;{-# COLUMN 4 #-}label name                              = do {  curly'b58 <-fresh;{-# COLUMN 46 #-}pure(name ++ show curly'b58) };
 
-   labels :: State Int  [String];{-# COLUMN 4 #-}labels = do {
+    labels ::{-# COLUMN 13 #-}State Int  [String];{-# COLUMN 5 #-}labels                       = do {
   curly'b59 <-label "a"; curly'b60 <-{-# COLUMN 28 #-}label "b"; let {{-# COLUMN 7 #-}pair = (curly'b59  , curly'b60  ) };
-      more <- case [] of { !curly'acc3 -> curly'for{-# COLUMN 29 #-}["x", "y"] (\{-# COLUMN 24 #-}n curly'next1 -> curly'var curly'acc3 (\ !curly'acc3 -> do { curly'b61 <-{-# COLUMN 49 #-}label n; case{-# COLUMN 43 #-}curly'yield curly'acc3{-# COLUMN 49 #-}curly'b61 of { !curly'acc3 -> curly'next1 curly'acc3 } })) (\ !curly'acc3 ->{-# COLUMN 15 #-}Curly.pure{-# COLUMN 15 #-}({-# COLUMN 15 #-}curly'collect{-# COLUMN 15 #-}curly'acc3)) curly'acc3 };
-                                   curly'b62 <-get;{-# COLUMN 3 #-}pure([fst pair , snd pair ] ++ more ++ [show curly'b62{-# COLUMN 55 #-}])
+      more <-(case [] of { !curly'acc3 -> curly'for{-# COLUMN 29 #-}["x", "y"] (\{-# COLUMN 24 #-}n curly'next1 -> curly'var curly'acc3 (\ !curly'acc3 -> do { curly'b61 <-{-# COLUMN 49 #-}label n; case{-# COLUMN 43 #-}curly'yield curly'acc3{-# COLUMN 49 #-}curly'b61 of { !curly'acc3 -> curly'next1 curly'acc3 } })) (\ !curly'acc3 ->{-# COLUMN 15 #-}Curly.pure{-# COLUMN 15 #-}({-# COLUMN 15 #-}curly'collect{-# COLUMN 15 #-}curly'acc3)) curly'acc3 }                    );
+                                   curly'b62 <-get;{-# COLUMN 3 #-}pure([fst pair , snd pair ] ++ more ++ [show curly'b62{-# COLUMN 53 #-}])
 };
 
    counted ::     IORef [Int] -> StateT Int  IO  Int;{-# COLUMN 4 #-}counted queue = (curly'join
@@ -306,7 +306,7 @@ curly'b71 <-{-# COLUMN 9 #-}pop queue;{-# COLUMN 3 #-}print(curly'b71   ?? 0);
 
    divide :: Int ->  Int ->IO (Int, Int);{-# COLUMN 4 #-}divide a       b                       = pure(divMod a  b);
 
-   parts :: IO ();{-# COLUMN 4 #-}parts = do {
+    parts ::{-# COLUMN 12 #-}IO ();{-# COLUMN 5 #-}parts         = do {
       (q, r) <-divide 17  5;
 
      (whole::Int)<-say "whole" (q * 5 + r);
@@ -315,10 +315,10 @@ curly'b71 <-{-# COLUMN 9 #-}pop queue;{-# COLUMN 3 #-}print(curly'b71   ?? 0);
   print (q, r, whole, strict)
 };
 
-   main :: IO ();{-# COLUMN 4 #-}main = do {
+    main ::{-# COLUMN 11 #-}IO ();{-# COLUMN 5 #-}main         = do {
  let {files = Map.fromList [("app.log", "one\ntwo\n"), ("b.txt", "x\ny\nz\n"), ("c.txt", "")] };
   putStrLn "1";
-      input <- newIORef ["two words", "four", "left over"];
+      input <-newIORef ["two words", "four", "left over"];
   first input  files;
   putStrLn "2";
   print(total ["n=1", "m=7 n=2"]  10);
@@ -336,7 +336,7 @@ curly'b74 <-{-# COLUMN 9 #-}sizes files  ["a.txt", "b.txt", "app.log", "c.txt"];
   putStrLn "6";
 curly'b75 <-{-# COLUMN 12 #-}classify(-1);{-# COLUMN 3 #-}putStrLn curly'b75;
 curly'b76 <-{-# COLUMN 12 #-}classify 5;{-# COLUMN 3 #-}putStrLn curly'b76;
-      queue <- newIORef [7, 1];
+      queue <-newIORef [7, 1];
   branches queue  True;
   branches queue  False;
   branches queue  False;
@@ -349,18 +349,18 @@ curly'b83 <-{-# COLUMN 9 #-}visible files  [["b.txt", "none"], [], ["c.txt"]];{-
   putStrLn "9";
   lambdas;
   putStrLn "10";
-      said <- newIORef ["", "twice", "a", "b", "word"];
+      said <-newIORef ["", "twice", "a", "b", "word"];
   describe said;
   describe said;
   describe said;
-      numbers <- newIORef [10];
+      numbers <-newIORef [10];
 curly'b84 <-{-# COLUMN 10 #-}step numbers  0; curly'b85 <-{-# COLUMN 29 #-}step numbers  1; curly'b86 <-{-# COLUMN 48 #-}step numbers  2;{-# COLUMN 3 #-}print (curly'b84        , curly'b85        , curly'b86        );
   putStrLn "11";
-  print(evalState labels    0);
+  print(evalState labels  0);
                curly'b87 <-newIORef [3, 4]; curly'b88 <-{-# COLUMN 9 #-}evalStateT(counted curly'b87)          0;{-# COLUMN 3 #-}print curly'b88;
                curly'b89 <-newIORef [3, 0, 9]; curly'b90 <-{-# COLUMN 9 #-}evalStateT(counted curly'b89)             0;{-# COLUMN 3 #-}print curly'b90;
-      a <- newTVarIO 10;
-      b <- newTVarIO 0;
+      a <-newTVarIO 10;
+      b <-newTVarIO 0;
 curly'b91 <-{-# COLUMN 9 #-}atomically(transfer a  b  7);{-# COLUMN 3 #-}print curly'b91;
 curly'b92 <-{-# COLUMN 9 #-}atomically(transfer a  b  7);{-# COLUMN 3 #-}print curly'b92;
 curly'b93 <-{-# COLUMN 10 #-}atomically(readTVar a); curly'b94 <-{-# COLUMN 36 #-}atomically(readTVar b);{-# COLUMN 3 #-}print (curly'b93               , curly'b94               );
