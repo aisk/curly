@@ -34,8 +34,8 @@
 
    block ::  [Int] ->IO Int;{-# COLUMN 4 #-}block xs = do {
       first <-readLn;
- let {a = b + 1;
-      b = 2;
+ let {b = 2;
+      a = b + 1;
      go n  = n + 1 };
   forM_ xs  (\x -> do {{-# COLUMN 20 #-}print x;  print first  });
   forever (do {{-# COLUMN 13 #-}step });

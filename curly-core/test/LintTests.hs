@@ -265,6 +265,9 @@ ruleCases =
       , "let v = match (x) { 0, 1 -> 1; _ -> 3 }\n"
       , "let v = match (x) { n | True -> 1 }\n"
       ]
+  , RuleCase "single-quotes"
+      [ ("let v = f('hello')\n", [(1, 11)]) ]
+      [ "let v = f('foldl, 'a', '`foldl'`, ''Int)\n" ]
   , RuleCase "loop-without-yield"
       [ (block ["let ys <- for (let x in xs) { print(x) }", "pure(ys)"], [(2, 13)])
       , (block ["var ys = while (c) { if (c) { break } }", "pure(ys)"], [(2, 12)])
@@ -452,7 +455,7 @@ lintTests examples programs = testGroup "lint"
         , ("L26", "loop-without-yield", SevWarning), ("L27", "loop-as-comprehension", SevInfo)
         , ("L30", "show-insert-string", SevWarning), ("L31", "clause-on-new-line", SevWarning)
         , ("L32", "unreachable-catch", SevWarning), ("L33", "catch-all", SevInfo)
-        , ("L34", "yield-before-return", SevWarning) ]
+        , ("L34", "yield-before-return", SevWarning), ("L35", "single-quotes", SevError) ]
   , testCase "the level of a finding is the level of its rule" $ do
       let sev src = [(diagRule d, diagSeverity d) | d <- lintSource defaultLintConfig src]
       sev "let v = match (l) { (x : xs) -> 1 }\n" @?= [("lint/cons-as-annotation", SevError)]

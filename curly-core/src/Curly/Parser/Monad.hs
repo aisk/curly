@@ -35,6 +35,7 @@ module Curly.Parser.Monad
   , atLimit
   , bump
   , bumpAs
+  , bumpKeyword
     -- * Tree building
   , Mark
   , node
@@ -197,6 +198,13 @@ bump = do
 -- | Consume the current token wrapped in a node of its own.
 bumpAs :: NodeKind -> P ()
 bumpAs k = node k bump
+
+-- | Take a word that is a keyword only in this place, as one.
+bumpKeyword :: P ()
+bumpKeyword = do
+  t <- cur
+  P $ \_ s -> ((), (pushChild (CTok t { tokKind = TkKeyword }) s) { psPos = psPos s + 1, psLast = LNone })
+  absorbErrors
 
 -- ---------------------------------------------------------------------------
 -- Tree building

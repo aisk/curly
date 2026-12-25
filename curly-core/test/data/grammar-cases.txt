@@ -389,6 +389,9 @@ no D @role ( nominl ) data T<a>
 ok D @minimal ( f | g , h ) class C<a>
 ok D @specialize ( ( Int ) -> Int ) fn f ( x ) = x
 no D pattern P = 1
+ok D fn f ( pattern ) = pattern
+ok D let pattern = 1
+ok D import M { pattern , x }
 no D foreign import ccall "sin" s : Double
 no D default ( Int )
 

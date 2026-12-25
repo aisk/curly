@@ -36,7 +36,7 @@ const cli = path.join(grammarDir, 'node_modules', '.bin', 'tree-sitter');
 // Kinds of the translator's tree, and the node types that stand for them.
 const map = [
   [['KDFn'], ['function_declaration']],
-  [['KDLet', 'KSLetElse', 'KSBind'], ['let_declaration', 'bind_statement']],
+  [['KDLet', 'KSLetElse', 'KSBind'], ['let_declaration']],
   [['KSVar'], ['variable_declaration']],
   [['KSAssign'], ['assignment']],
   [['KDFixity'], ['fixity_declaration']],

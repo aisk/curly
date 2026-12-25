@@ -790,6 +790,15 @@ KModule
       KDLet
         TkKeyword "let"
         KPVar
+          TkVarId "b"
+        KEqRhs
+          TkReservedOp "="
+          KELit
+            TkInteger "2"
+      TkSemi auto
+      KDLet
+        TkKeyword "let"
+        KPVar
           TkVarId "a"
         KEqRhs
           TkReservedOp "="
@@ -799,15 +808,6 @@ KModule
             TkVarSym "+"
             KELit
               TkInteger "1"
-      TkSemi auto
-      KDLet
-        TkKeyword "let"
-        KPVar
-          TkVarId "b"
-        KEqRhs
-          TkReservedOp "="
-          KELit
-            TkInteger "2"
       TkSemi auto
       KDFn
         TkKeyword "fn"

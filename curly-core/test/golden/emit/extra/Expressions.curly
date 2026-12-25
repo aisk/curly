@@ -32,9 +32,9 @@ let lambdas: [Int] = [
 
 /// A pure block is `let ... in`.
 fn pureBlock(x: Int): Int {
+  let b = 1
   let a = g(x)
   fn g(y) = y + b
-  let b = 1
   a * 2
 }
 

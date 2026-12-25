@@ -3,7 +3,7 @@ Blocks
 ================================================================================
 
 fn greet(): IO<()> {
-  let name <- getLine()
+  let name = getLine()
   let message = "hi, " ++ name
   putStrLn(message)
 }
@@ -26,7 +26,7 @@ fn area(w: Double, h: Double): Double {
       (type_arguments
         (unit_type)))
     (block
-      (bind_statement
+      (let_declaration
         (identifier)
         (call_expression
           (identifier)
@@ -572,7 +572,7 @@ yield
 
 fn squares(xs: [Int]): [Int] = for (let x in xs, x > 0) { yield x * x }
 fn spread(xs: [Int]): IO<[(Int, Int)]> {
-  let ys <- for (let x in xs) {
+  let ys = for (let x in xs) {
     if (x == 0) { continue }
     print(x)
     yield (x, 1)
@@ -625,7 +625,7 @@ fn spread(xs: [Int]): IO<[(Int, Int)]> {
             (type_identifier)
             (type_identifier)))))
     (block
-      (bind_statement
+      (let_declaration
         (identifier)
         (for_expression
           (condition
@@ -902,7 +902,7 @@ try, catch and finally
 
 fn load(path: FilePath): IO<Int> {
   try {
-    let text <- readFile(path)
+    let text = readFile(path)
     pure(length(text))
   } catch (e: IOException) {
     print(e)
@@ -915,7 +915,7 @@ fn load(path: FilePath): IO<Int> {
 }
 fn each(paths: [FilePath]): IO<()> {
   for (let p in paths) {
-    let text <- try { readFile(p) } catch (_: IOException) { continue }
+    let text = try { readFile(p) } catch (_: IOException) { continue }
     try { putStr(text) } finally { hFlush(stdout) }
   }
   print(size(try { readFile("a") } catch (_: E.IOException) { pure("") }, (try { pure(1) } finally { pure(()) })?))
@@ -937,7 +937,7 @@ fn each(paths: [FilePath]): IO<()> {
     (block
       (try_expression
         (block
-          (bind_statement
+          (let_declaration
             (identifier)
             (call_expression
               (identifier)
@@ -1000,7 +1000,7 @@ fn each(paths: [FilePath]): IO<()> {
             (identifier)
             (identifier)))
         (block
-          (bind_statement
+          (let_declaration
             (identifier)
             (try_expression
               (block
@@ -1068,8 +1068,8 @@ fn each(paths: [FilePath]): IO<()> {
 ================================================================================
 
 fn f(act: IO<Int>): IO<()> {
-  let r <- try(act)
-  let s <- try<IOException> { act }
+  let r = try(act)
+  let s = try<IOException> { act }
   try { act }
   catch(act) { (e: IOException) => pure(0) }
   try { act }
@@ -1098,13 +1098,13 @@ fn f(act: IO<Int>): IO<()> {
       (type_arguments
         (unit_type)))
     (block
-      (bind_statement
+      (let_declaration
         (identifier)
         (call_expression
           (identifier)
           (arguments
             (identifier))))
-      (bind_statement
+      (let_declaration
         (identifier)
         (trailing_block_call
           (type_application

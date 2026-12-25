@@ -19,10 +19,10 @@ import Data.IORef; counter :: IO Int;
   readIORef ref
 };
 
--- | Consecutive declarations form one group and may refer to each other.
+-- | Consecutive declarations form one group, and its functions may refer to each other.
 groups :: Int -> IO Int; groups n = do {
- let {a = b + 1;
-      b = n * 2 };
+ let {b = n * 2;
+      a = b + 1 };
   print a; let { isEven :: Int -> Bool;
      isEven k             = if (k == 0) then True else isOdd (k - 1); isOdd :: Int -> Bool;
      isOdd k             = if (k == 0) then False else isEven (k - 1) };

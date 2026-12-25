@@ -18,10 +18,10 @@ let counter: IO<Int> = do {
   readIORef(ref)
 }
 
-/// Consecutive declarations form one group and may refer to each other.
+/// Consecutive declarations form one group, and its functions may refer to each other.
 fn groups(n: Int): IO<Int> {
-  let a = b + 1
   let b = n * 2
+  let a = b + 1
   print(a)
   fn isEven(k: Int): Bool = if (k == 0) True else isOdd(k - 1)
   fn isOdd(k: Int): Bool = if (k == 0) False else isEven(k - 1)

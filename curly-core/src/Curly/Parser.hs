@@ -335,7 +335,9 @@ pEntity = node KEntity $ do
   if isKw "module" t
     then syntaxError "syntax/export-module" "to export everything a module provides write `export import M`"
     else do
-      when (isKw "type" t || isKw "pattern" t) bump
+      t1 <- peek 1
+      if isKw "type" t then bump
+        else when (isCtxKw "pattern" t && not (isK TkComma t1 || isK TkCloseBrace t1 || isK TkSemi t1)) bumpKeyword
       ok <- pEntityName
       t' <- cur
       when (ok && isK TkOpenParen t') $ parenList KSubList $ do
@@ -419,8 +421,6 @@ pTopItem st = do
       | isKw "type" t -> pTypeDecl m mods >> decl KDTypeAlias
       | isKw "class" t -> pClass m mods >> decl KDClass
       | isKw "instance" t -> pInstance m mods >> decl KDInstance
-      | isKw "pattern" t -> syntaxError "syntax/pattern-synonym"
-          "pattern synonyms are defined in a Haskell module of the same package; curly can import them (`import M { pattern X }`) and use them" >> pure st
       | isKw "foreign" t -> syntaxError "syntax/foreign"
           "a foreign function is declared in a Haskell module of the same package and imported from there" >> pure st
       | isKw "default" t -> syntaxError "syntax/default" "`default` declarations are not available" >> pure st
@@ -434,6 +434,8 @@ pTopItem st = do
       pure st { tsPrev = Just KExportList }
     TkSplice -> noMods mods >> pSplice KESplice >> wrapFrom m KDSplice >> decl KDSplice
     TkQuasiQuote -> noMods mods >> bumpAs KEQuasiQuote >> wrapFrom m KDSplice >> decl KDSplice
+    TkVarId | isCtxKw "pattern" t, tokKind t1 == TkConId -> syntaxError "syntax/pattern-synonym"
+      "pattern synonyms are defined in a Haskell module of the same package; curly can import them (`import M { pattern X }`) and use them" >> pure st
     TkVarId | tokFirstOnLine t, afterImport, tokText t `elem` ["as", "hiding"], isCon t1 || isK TkOpenBrace t1 -> do
       syntaxError "syntax/newline-before-context-keyword"
         ("`" <> tokText t <> "` cannot be preceded by a line break: put it on the same line as `import M`")
@@ -1578,7 +1580,8 @@ pStmt ctx = do
       | isKw "let" t || isKw "fn" t && not (isK TkOpenBrace t1)
           || tokKind t == TkKeyword && tokText t `elem` ["infix", "infixl", "infixr"] ->
           pCommonDecl InBlock m mods >> pure StOther
-      | tokKind t == TkKeyword, tokText t `elem` ["data", "newtype", "type", "class", "instance", "import", "module", "pattern", "foreign", "default"] -> do
+      | tokKind t == TkKeyword && tokText t `elem` ["data", "newtype", "type", "class", "instance", "import", "module", "foreign", "default"]
+          || isCtxKw "pattern" t && tokKind t1 == TkConId && not (tokFirstOnLine t1) -> do
           syntaxError "syntax/declaration-in-block"
             ("`" <> tokText t <> "` declarations may only appear at the top level, not in a block")
           pure StOther
@@ -2314,8 +2317,11 @@ pPrimary place = do
             "`fn` names a function; a function without a name is a lambda: `(x, y) => e`"
     TkTick -> do
       let named = not (tokWsBefore t1) && (tokKind t1 `elem` [TkVarId, TkQVarId, TkConId, TkQConId, TkBacktick])
+      t2 <- peek 2
       case () of
-        _ | named -> node KENameQuote (bump >> bumpAs KName)
+        _ | named, tokWsBefore t2, not (tokFirstOnLine t2), tokKind t2 `elem` [TkVarId, TkConId] ->
+              syntaxError "syntax/single-quotes" "a string is written with double quotes, `\"…\"`: single quotes are for one character, `'a'`"
+          | named -> node KENameQuote (bump >> bumpAs KName)
           | isK TkOpenParen t1, not (tokWsBefore t1) -> node KENameQuote (bump >> pParenOp)
           | otherwise -> syntaxError "syntax/name-quote"
               "a name quote is `'name` for a value or a constructor and `''Name` for a type, the tick touching the name"
@@ -2459,9 +2465,19 @@ guardAlts place = do
   when (isSym "|" t) $ do
     node KGuardAlt $ do
       bump
+      from <- cur
       pQuals InGuard
+      guarded <- lastNode
       a <- cur
-      if isSym "=" a
+      let noCondition = case guarded of
+            Just q | isConstructed q -> True
+                   | nodeKind q == KELit -> isSym "|" a
+            _ -> False
+      panic <- inPanic
+      when (noCondition && not panic) $ softError "syntax/guard-is-pattern" (tokSpan from)
+        "`|` starts a guard, a condition on the pattern in front of it, and this is a pattern: several patterns for one branch are separated by commas, `A, B -> e`"
+      if noCondition && isSym "|" a then reported
+        else if isSym "=" a
         then syntaxError "syntax/equals-in-alt" "the guards of alternatives are followed by `->`, not `=`"
         else expectSym "->" >>= \ok -> when ok (pBranch place)
     c <- lastNode
@@ -2472,7 +2488,13 @@ guardAlts place = do
           "this guard only gives a name to a value and always succeeds, so the guards after it are never tried"
       _ -> pure ()
     guardAlts place
-  where init' xs = take (length xs - 1) xs
+  where
+    init' xs = take (length xs - 1) xs
+    -- `Red`, `Just(x)`: never of the type `Bool`, unlike `True` and `False`
+    isConstructed q = case nodeKind q of
+      KECon -> all ((`notElem` ["True", "False"]) . T.takeWhileEnd (/= '.') . tokText) (childTokens q)
+      KECall -> any ((== KECon) . nodeKind) (take 1 (childNodes q))
+      _ -> False
 
 data QualPlace = InCondition | InGuard | InComprehension
   deriving Eq

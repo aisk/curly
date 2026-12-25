@@ -131,10 +131,14 @@ module.exports = grammar({
 
     entity_list: $ => seq('{', commaSep($.entity), '}'),
 
-    entity: $ => seq(
-      optional(choice('type', 'pattern')),
-      field('name', $._entity_name),
-      optional(field('members', $.entity_members)),
+    entity: $ => choice(
+      seq(
+        optional(choice('type', 'pattern')),
+        field('name', $._entity_name),
+        optional(field('members', $.entity_members)),
+      ),
+      // a word that is an ordinary name everywhere else
+      field('name', alias('pattern', $.identifier)),
     ),
 
     entity_members: $ => seq('(', choice($.all_members, commaSep($._entity_name)), ')'),
@@ -528,7 +532,6 @@ module.exports = grammar({
 
     _statement: $ => choice(
       $.let_declaration,
-      $.bind_statement,
       $.function_declaration,
       $.fixity_declaration,
       $.variable_declaration,
@@ -547,14 +550,6 @@ module.exports = grammar({
       alias($._yield_keyword, 'yield'),
       field('value', $._expression),
     )),
-
-    bind_statement: $ => seq(
-      'let',
-      field('pattern', $._pattern),
-      optional(seq(':', field('type', $._type))),
-      '<-',
-      field('value', $._expression),
-    ),
 
     variable_declaration: $ => seq(
       'var',

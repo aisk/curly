@@ -33,6 +33,7 @@
 -- [@L31 clause-on-new-line@]  a call of @catch@ or @finally@ with a block, on the line after a call @try { … }@
 -- [@L32 unreachable-catch@]    a @catch@ clause behind one that catches all it could
 -- [@L33 catch-all@]            (info) @catch (e: SomeException)@ whose clause does not throw again
+-- [@L35 single-quotes@]        @'hello'@: a string in single quotes, which is the name of a value
 -- [@L34 yield-before-return@]  a @yield@ that only a @return@ follows: the list it adds to is dropped
 -- [@N1 newline-open-paren@]      a statement that starts with @(@ on a new line after something callable
 -- [@N2 newline-prefix-operator@] a statement that starts with a prefix @-@, @!@ or @~@ on a new line
@@ -120,6 +121,7 @@ lintRules =
   , LintRule "L32" "unreachable-catch" SevWarning "a catch clause behind one that catches every exception is never reached"
   , LintRule "L33" "catch-all" SevInfo "catch (e: SomeException) also catches what stops a thread from outside"
   , LintRule "L34" "yield-before-return" SevWarning "a yield that only a return follows adds to a list that is dropped"
+  , LintRule "L35" "single-quotes" SevError "'hello' is the Template Haskell name of a value; a string has double quotes"
   , LintRule "N1" "newline-open-paren" SevWarning "( at the start of a line starts a new statement"
   , LintRule "N2" "newline-prefix-operator" SevWarning "-x, !x, ~x at the start of a line start a new statement"
   ]
@@ -360,9 +362,20 @@ localRules ctx n = case nodeKind n of
   KDLet -> pureBlockStatement n
   KTVar -> lowercaseType n
   KGuardAlt -> literalGuard n
+  KENameQuote -> singleQuotes n
   KDeclBody -> newlineStatements n
   KECollect -> loopWithoutYield n ++ loopAsComprehension (const False) n
   _ -> []
+
+-- L35: @'hello'@: the tick quotes the name @hello'@.  A name that does end in
+-- a tick is quoted between backticks.
+singleQuotes :: Node -> [Finding]
+singleQuotes n =
+  [ Finding "single-quotes" (spanOf n)
+      ("a string is written with double quotes, `\"" <> T.dropEnd 1 (tokText t) <> "\"`; `'name` is the Template Haskell name of a value, and that of `"
+        <> tokText t <> "` is written `'`" <> tokText t <> "``")
+  | t0 : _ <- [childTokens n], tokText t0 == "'"
+  , [t] <- [concatMap childTokens (childNodes n)], tokKind t `elem` [TkVarId, TkConId], "'" `T.isSuffixOf` tokText t ]
 
 -- L31: @try { … }@ and, on the next line, @catch(h) { … }@ or
 -- @finally { … }@: two calls of the functions of these names.  A clause of

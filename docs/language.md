@@ -198,12 +198,12 @@ The keywords are
 
 ```text
 case class data default deriving do else fn foreign forall if import in infix infixl infixr
-instance let match module newtype of pattern return then type where while
+instance let match module newtype of return then type where while
 ```
 
 Some of them (`case`, `of`, `then`) have no use in curly and are
 reserved because Haskell reserves them. `as`, `break`, `catch`, `continue`,
-`export`, `family`, `finally`, `for`, `hiding`, `opaque`, `stock`, `try`,
+`export`, `family`, `finally`, `for`, `hiding`, `opaque`, `pattern`, `stock`, `try`,
 `var`, `via`, `yield` and the like are special only in their own places and
 are ordinary names elsewhere: `for` in front of `(let … in …)`, `yield` in
 front of a value in the body of a loop whose list is used, `try` in front of
@@ -503,9 +503,9 @@ let greet: IO<Unit> = do {
 }
 
 fn area(w: Double, h: Double): Double {
+  let factor = 2
   let a = scale(w)
   fn scale(x: Double): Double = x * factor
-  let factor = 2
   a * scale(h)
 }
 ```
@@ -519,10 +519,10 @@ greet = do
 
 area :: Double -> Double -> Double
 area w h =
-  (let a = scale w
+  (let factor = 2
+       a = scale w
        scale :: Double -> Double
        scale x = x * factor
-       factor = 2
   in
     a * scale h
   )
@@ -538,8 +538,11 @@ area w h =
 | `try { ... } catch (p: T) { ... } finally { ... }` | run the block, with clauses for exceptions, see [`try`](#try) |
 | `e` | run the action `e` |
 
-Definitions next to each other can refer to each other in any order.
-`let x = x + 1` therefore defines `x` in terms of itself and is not an
+A block is read from top to bottom: a `let` is visible below its definition,
+and using its name further up, also in the body of a `fn`, is an error
+(`syntax/used-before-definition`). Only a `fn` can be used above its
+definition, by the definitions next to it, so local functions can call each
+other. `let x = x + 1` defines `x` in terms of itself and is not an
 assignment; the lint rule `shadowing-let` reports it.
 
 A block of nothing but definitions and a last expression, like `area`, needs

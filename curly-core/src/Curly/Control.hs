@@ -77,6 +77,7 @@ module Curly.Control
   , formChecks
   ) where
 
+import Data.List (tails)
 import qualified Data.Map.Strict as M
 import Data.Maybe (listToMaybe)
 import qualified Data.Set as S
@@ -439,8 +440,14 @@ controlChecks root = expression (Ctx (Just inExpression) (Just noLoop) M.empty (
 -- written in its place: a function, a call or a lambda without arguments,
 -- the statement @let p <- e@, and a block that is a value without @do@.
 formChecks :: Node -> [Diagnostic]
-formChecks root0 = go Nothing root0
+formChecks root0 = patternName ++ go Nothing root0
   where
+    -- Haskell takes the word away from a file that imports pattern synonyms
+    patternName =
+      [ mkError "syntax/pattern-as-name" (tokSpan t)
+          "`pattern` cannot be a name in a file that has `pattern` in an import or export list: choose another name"
+      | any (\n -> nodeKind n == KEntity && any (tokIsKw "pattern") (childTokens n)) (universe root0)
+      , t <- nodeTokens root0, tokKind t == TkVarId, tokText t == "pattern" ]
     go parent n = here parent n ++ concatMap (go (Just n)) (childNodes n)
     here parent n = unitName n ++ case nodeKind n of
       KDFn | (ps : _) <- [c | c <- childNodes n, nodeKind c == KParamList, null (childNodes c)] ->
@@ -880,18 +887,30 @@ statements cx1 need ss0 = earlier ss0 ++ go cx0 ss0
           _ -> []
       | n <- universe r ]
 
-    -- `let y = x; var x = 0`: the `let`s before belong together and see each
-    -- other, but not a name that comes from a `var` or a `let … else`
+    -- `let y = x; var x = 0`: definitions next to each other are one group in
+    -- the output, where all see all.  A `let` is still read from top to
+    -- bottom: a name of a `let` further down is an error, whatever stands
+    -- between the two, and only a `fn` is seen above its definition.
     earlier ss = case ss of
       [] -> []
-      _ | (g@(_ : _), s : rest) <- span (\x -> isDeclaration x && isPlain x) ss ->
+      _ | (g@(_ : _), rest) <- span (\x -> isDeclaration x && isPlain x) ss ->
+            concat (zipWith3 below (scanl (++) [] (map letNames g)) g (drop 1 (tails g)))
+            ++ concat [notYet s g | s <- take 1 rest] ++ earlier (drop 1 rest)
+      (_ : rest) -> earlier rest
+
+    letNames d = [tokText t | nodeKind d == KDLet, p <- childNodes d, isPatKind (nodeKind p), t <- patBinders p]
+
+    below above d later =
+      [ mkError "syntax/used-before-definition" (tokSpan t)
+          ("`" <> tokText t <> "` is defined below, and a `let` is read from top to bottom: move the definition of `" <> tokText t <> "` up. Only a `fn` can be used above its definition")
+      | t <- freeUses d, tokText t `elem` concatMap letNames later, tokText t `notElem` above ++ letNames d ]
+
+    notYet s g =
             [ mkError "syntax/used-before-definition" (tokSpan t)
                 ("`" <> tokText t <> "` is defined below, and this is the one from outside: move the definition up, or choose another name")
             | nodeKind s `elem` [KSVar, KSLetElse] || nodeKind s == KDLet
             , let names = map tokText (concatMap patBinders (take 1 (childNodes s)))
             , d <- g, t <- freeUses d, tokText t `elem` names ]
-            ++ earlier rest
-      (_ : rest) -> earlier rest
 
 markInLet :: Text
 markInLet = "this branch takes the result of an action with `?`, so the `let` has to take its value out of an action as well: put the right side in parentheses with a `?` behind them, `let x = (…)?`, and write `pure(…)` for the value"

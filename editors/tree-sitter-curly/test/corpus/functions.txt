@@ -566,7 +566,7 @@ fn run(counter, names) {
   forM_(pairs) { ((k, v)) => print(k) }
   zipWithM_(xs, ys) { a => b => print(a) }
   atomically {
-    let n <- readTVar(counter)
+    let n = readTVar(counter)
     writeTVar(counter, n + 1)
   }
 }
@@ -663,7 +663,7 @@ fn run(counter, names) {
       (trailing_block_call
         (identifier)
         (trailing_block
-          (bind_statement
+          (let_declaration
             (identifier)
             (call_expression
               (identifier)

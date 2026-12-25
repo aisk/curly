@@ -33,9 +33,9 @@ calls :: [Int]; calls = [
 
 -- | A pure block is `let ... in`.
 pureBlock :: Int -> Int; pureBlock x =
-(let {a = g x;
-     g y  = y + b;
-      b = 1 } in
+(let {b = 1;
+      a = g x;
+     g y  = y + b } in
   a * 2
 ); match :: Int -> Int;
 

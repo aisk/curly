@@ -29,9 +29,6 @@
 (let_declaration
   pattern: (identifier) @local.definition.var)
 
-(bind_statement
-  pattern: (identifier) @local.definition.var)
-
 (variable_declaration
   name: (identifier) @local.definition.var)
 

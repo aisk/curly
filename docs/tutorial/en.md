@@ -1069,8 +1069,9 @@ let main: IO<Unit> = print(priceWithTax(19.99, 7.7))
 21.53
 ```
 
-The definitions of a block can refer to each other in any order, and a `fn`
-can be defined in a block. One consequence needs care: `let x = x + 1` does
+A block is read from top to bottom: a `let` can be used only below its
+definition. A `fn` can be defined in a block as well, and the definitions next
+to it can use it above its own. One thing needs care: `let x = x + 1` does
 not make a new `x` from the old one. It defines `x` in terms of itself, which
 is never what was meant, and curly reports it as an error
 (`lint/shadowing-let`). Give the new value a new name, or use `var` from the

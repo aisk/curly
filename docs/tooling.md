@@ -820,6 +820,7 @@ syntax error.
 | L32 | `unreachable-catch` | warning | a `catch` clause that is never reached: one behind `catch (e: SomeException)`, a second clause for the type of a clause above it whose pattern takes every exception of that type, or a second clause for a constructor behind one whose fields are all names, `catch (Failed(n))` and then `catch (Failed(m))` |
 | L33 | `catch-all` | info | `catch (e: SomeException)` whose clause neither throws again nor leaves: it also catches the exceptions that stop a thread from outside |
 | L34 | `yield-before-return` | warning | a `yield` in a block whose following statements leave the function with `return` on every path: the list of the loop is dropped with the `return`, so the value is never used |
+| L35 | `single-quotes` | error | `'hello'`: a string has double quotes, and this is the Template Haskell name of a value called `hello'`. The name of a value that does end in a tick is written with backticks, ``'`foldl'` `` |
 | N1 | `newline-open-paren` | warning | a statement that starts with `(` on a new line after an expression, a definition or an assignment: not a call of the previous line |
 | N2 | `newline-prefix-operator` | warning | a statement that starts with a prefix `-` or `!` on a new line: not a binary operator |
 

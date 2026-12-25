@@ -326,7 +326,7 @@
         },
         {
           "name": "keyword.other.curly",
-          "match": "(?<![A-Za-z0-9_'.])(?:fn|let|data|newtype|type|class|instance|module|import|pattern|foreign|deriving|default|infix|infixl|infixr|forall)(?![A-Za-z0-9_'])"
+          "match": "(?<![A-Za-z0-9_'.])(?:fn|let|data|newtype|type|class|instance|module|import|pattern(?=\\s+[A-Z(])|foreign|deriving|default|infix|infixl|infixr|forall)(?![A-Za-z0-9_'])"
         }
       ]
     },

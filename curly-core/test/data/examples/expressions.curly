@@ -33,8 +33,8 @@ let function = match { 0 -> "zero"; _ -> "many" }
 
 fn block(xs: [Int]): IO<Int> {
   let first = readLn?
-  let a = b + 1
   let b = 2
+  let a = b + 1
   fn go(n) = n + 1
   forM_(xs) { x => print(x); print(first) }
   forever { step }
