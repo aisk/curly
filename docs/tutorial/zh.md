@@ -675,6 +675,8 @@ let main: IO<Unit> = do {
 
 块的最后一条语句是块的结果。`countLines` 的块必须是一个 `IO<Int>`，而 `n` 只是一个 `Int`；`pure(n)` 是一个什么也不做、只产生 `n` 的动作。在 `main` 中，最后一条语句是 `putStrLn`，它本来就是 `IO<Unit>`。
 
+名字后面的类型是结果的类型：在 `let n: Int = readLn?` 里，`Int` 是 `n` 的类型，而动作本身是 `IO<Int>`。`readLn` 读入一行，并把它当作所需类型的值，所以这里的类型也决定了读入的是什么。
+
 > *Haskell 写法*：块就是 `do` 块，`let x = e?` 即 `x <- e`，而 `pure(n)` 就是 Haskell 程序里常写的 `return n`。curly 的 `return` 是另一回事：见第 7 章。
 
 ### 在表达式里使用结果

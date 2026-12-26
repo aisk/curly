@@ -861,6 +861,11 @@ be an `IO<Int>`, and `n` is only an `Int`; `pure(n)` is the action that does
 nothing and yields `n`. In `main` the last statement is a `putStrLn`, which
 is an `IO<Unit>` already.
 
+A type behind the name is the type of the result: in `let n: Int = readLn?`
+the `Int` is what `n` is, while the action is an `IO<Int>`. `readLn` reads a
+line as a value of whatever type is wanted, so here the type also decides
+what it reads.
+
 > *In Haskell:* a block is a `do` block, `let x = e?` is `x <- e`, and
 > `pure(n)` is what Haskell programs often write as `return n`. curly's
 > `return` is something else: see chapter 7.

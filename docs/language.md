@@ -684,6 +684,11 @@ sizes paths = do
   of a `let`, or the body of `fn f(x) = e` and of a lambda `x => e`, which
   count as blocks of one statement. A block, a trailing block, a lambda and a
   local `fn` start anew: a `?` in them runs when they run.
+- A type on the `let` is the type of the result, not of the action:
+  `let n: Int = readLn?`. That is the way to say it where the action can give
+  results of several types and nothing else decides. Where there is no `let`,
+  the type goes to the function, `readLn<Int>?`, or to the action,
+  `(readLn : IO<Int>)?`.
 - The function has to be one that can run the action: a `?` makes its block a
   `do` block of the kind of the action. In a function that is not an action
   GHC reports the type, and `curly diag` says which `?` it is about. Where

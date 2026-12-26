@@ -662,7 +662,7 @@ module Main
 import Network.HTTP.Request { Response(..), get }
 
 let main: IO<Unit> = do {
-  let response = (get("https://httpbin.org/uuid") : IO<Response<String>>)?
+  let response: Response<String> = get("https://httpbin.org/uuid")?
   putStrLn("status: #{response.status}")
   if (response.status == 200) {
     putStrLn(response.body)
@@ -685,7 +685,7 @@ data User deriving Show, Generic deriving anyclass ToJSON, FromJSON {
 data Echo deriving Show, Generic deriving anyclass FromJSON { json: User }
 
 fn echo(user: User): IO<User> {
-  let response = (post("https://httpbin.org/post", user) : IO<Response<Echo>>)?
+  let response: Response<Echo> = post("https://httpbin.org/post", user)?
   pure(response.body.json)
 }
 
