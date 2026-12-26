@@ -641,6 +641,32 @@ Tried with stack 3.11.1, the snapshot lts-22.43 and GHC 9.6.6 (the snapshots
 lts-22.33 to lts-22.43 have that compiler), on the three examples one by one
 and as three packages of one `stack.yaml`; `Hooks` also with GHC 9.12.4.
 
+### A Prelude of your own
+
+Curly has no Prelude of its own: a curly file imports the `Prelude` of
+`base`, as a Haskell file does. A package can put another module in its
+place with `mixins`, for all modules of a component:
+
+```cabal
+executable app
+    build-depends:    base >=4.17 && <5, my-prelude
+    mixins:           base hiding (Prelude),
+                      my-prelude (My.Prelude as Prelude)
+```
+
+The translation does not change: the code that curly adds for loops and other
+statements imports what it needs from other modules of `base`.
+
+- The `.hs` files of the component get the other Prelude too.
+- The setting is one of cabal. GHC called without cabal takes the `Prelude`
+  of `base` and says nothing about it, so a name that both have can mean
+  something else there.
+- A name that the other Prelude defines anew, a `head` that gives a `Maybe`
+  for instance, is ambiguous in a file that also imports all of `Data.List`.
+- A name that the other Prelude has in addition makes an import of it
+  redundant: with `-Wall` GHC warns about `import Control.Monad { when }`.
+- The tutorial and the messages of curly mean the `Prelude` of `base`.
+
 ## Position mapping
 
 GHC's errors and warnings for generated code point at the `.curly` file, line
