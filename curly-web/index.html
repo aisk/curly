@@ -274,6 +274,228 @@ export let main: IO<Unit> = do {
   putStrLn("#{total} lines")
 }
 </script>
+<script type="text/curly" data-group="Basics" data-name="Records">
+module Records
+
+data Address deriving Show, Eq { town: String, zip: Int }
+data Person deriving Show, Eq { name: String, age: Int, address: Address }
+
+fn birthday(p: Person): Person = { ...p, age = p.age + 1 }
+
+// An update reaches into the records inside.
+fn move(town: String, zip: Int, p: Person): Person =
+  { ...p, address.town = town, address.zip = zip }
+
+fn describe(p: Person): String = "${p.name} (#{p.age}) lives in ${p.address.town}"
+
+export let main: IO<Unit> = do {
+  let ada = Person { name = "Ada", age = 36, address = Address { town = "London", zip = 1000 } }
+  putStrLn(describe(ada))
+  putStrLn(describe(ada |> birthday |> move("Bern", 3000)))
+}
+</script>
+<script type="text/curly" data-group="Basics" data-name="Lists and pipes">
+module Pipes
+
+import Data.List { sortOn }
+
+let scores: [(String, Int)] = [("ann", 82), ("bob", 47), ("cid", 91), ("dee", 68)]
+
+// `x |> f(a)` is `f(a, x)`.
+fn best(n: Int): [String] =
+  scores
+    |> filter(((_, score)) => score >= 60)
+    |> sortOn(((_, score)) => -score)
+    |> take(n)
+    |> map(fst)
+
+let triangles: [(Int, Int, Int)] = [
+  (a, b, c)
+  | let c in [1..20],
+    let b in [1..c],
+    let a in [1..b],
+    a * a + b * b == c * c
+]
+
+export let main: IO<Unit> = do {
+  putStrLn(unwords(best(2)))
+  mapM_(print, triangles)
+}
+</script>
+<script type="text/curly" data-group="Basics" data-name="Errors as values">
+module Orders
+
+data Order deriving Show { item: String, count: Int }
+
+// `let ... else` leaves the function when the pattern does not match.
+fn parseOrder(line: String): Either<String, Order> {
+  let [item, amount] = words(line) else { return Left("two words expected: ${line}") }
+  let [(count, "")] = reads(amount) else { return Left("not a number: ${amount}") }
+  if (count <= 0) { return Left("nothing ordered: ${line}") }
+  Right(Order { item, count })
+}
+
+export let main: IO<Unit> = do {
+  for (let line in ["apples 3", "pears many", "plums", "figs 0"]) {
+    match (parseOrder(line)) {
+      Right(order) -> putStrLn("#{order.count} x ${order.item}")
+      Left(problem) -> putStrLn("error: ${problem}")
+    }
+  }
+}
+</script>
+<script type="text/curly" data-group="Programs" data-name="Eight queens">
+module Queens
+
+/// The columns of the queens, one for each row.
+fn queens(size: Int): [[Int]] {
+  fn place(rows: Int): [[Int]] {
+    if (rows == 0) { return [[]] }
+    let boards = for (let placed in place(rows - 1)) {
+      for (let column in [1..size]) {
+        if (safe(column, placed)) { yield [column, ...placed] }
+      }
+    }
+    boards
+  }
+  place(size)
+}
+
+fn safe(column: Int, placed: [Int]): Bool {
+  for (let (distance, other) in zip([1..], placed)) {
+    if (other == column || abs(other - column) == distance) { return False }
+  }
+  True
+}
+
+export let main: IO<Unit> = do {
+  let solutions = queens(8)
+  putStrLn("#{length(solutions)} solutions")
+  for (let solution in take(1, solutions)) {
+    for (let queen in solution) {
+      putStrLn([if (column == queen) 'Q' else '.' | let column in [1..8]])
+    }
+  }
+}
+</script>
+<script type="text/curly" data-group="Programs" data-name="Typed expressions (GADT)">
+module Expressions
+
+// The type of an expression is the type of its value.
+data Expr<a> {
+  Number(Int): Expr<Int>,
+  Add(Expr<Int>, Expr<Int>): Expr<Int>,
+  Less(Expr<Int>, Expr<Int>): Expr<Bool>,
+  If(Expr<Bool>, Expr<a>, Expr<a>): Expr<a>,
+}
+
+fn eval<a>(expr: Expr<a>): a = match (expr) {
+  Number(n) -> n
+  Add(x, y) -> eval(x) + eval(y)
+  Less(x, y) -> eval(x) < eval(y)
+  If(c, x, y) -> if (eval(c)) eval(x) else eval(y)
+}
+
+fn render<a>(expr: Expr<a>): String = match (expr) {
+  Number(n) -> show(n)
+  Add(x, y) -> "(${render(x)} + ${render(y)})"
+  Less(x, y) -> "${render(x)} < ${render(y)}"
+  If(c, x, y) -> "if ${render(c)} then ${render(x)} else ${render(y)}"
+}
+
+export let main: IO<Unit> = do {
+  let expr = If(Less(Number(1), Number(2)), Add(Number(3), Number(4)), Number(0))
+  putStrLn("${render(expr)} = #{eval(expr)}")
+}
+</script>
+<script type="text/curly" data-group="Programs" data-name="Stack machine">
+module Machine
+
+data Instruction deriving Show { Push(Int), Add, Multiply, Swap }
+
+export fn run(program: [Instruction]): Either<String, Int> {
+  var stack: [Int] = []
+  for (let instruction in program) {
+    match (instruction, stack) {
+      (Push(n), _) -> { stack = [n, ...stack] }
+      (Add, [x, y, ...rest]) -> { stack = [x + y, ...rest] }
+      (Multiply, [x, y, ...rest]) -> { stack = [x * y, ...rest] }
+      (Swap, [x, y, ...rest]) -> { stack = [y, x, ...rest] }
+      _ -> return Left("#{instruction} needs two values")
+    }
+  }
+  let [result] = stack else { return Left("#{length(stack)} values are left") }
+  Right(result)
+}
+
+export let main: IO<Unit> = do {
+  print(run([Push(2), Push(3), Add, Push(4), Multiply]))
+  print(run([Push(1), Add]))
+}
+</script>
+<script type="text/curly" data-group="Programs" data-name="Parser from scratch">
+module Calculator
+
+import Data.Char { isDigit, isSpace }
+
+newtype Parser<a> { parse: String -> Maybe<(a, String)> }
+
+instance Functor<Parser> {
+  fn fmap(f, p) = Parser(input => match (p.parse(input)) {
+    Just((x, rest)) -> Just((f(x), rest))
+    Nothing -> Nothing
+  })
+}
+
+instance Applicative<Parser> {
+  fn pure(x) = Parser(input => Just((x, input)))
+  fn (<*>)(pf, px) = pf >>= (f => fmap(f, px))
+}
+
+instance Monad<Parser> {
+  fn (>>=)(p, next) = Parser(input => match (p.parse(input)) {
+    Just((x, rest)) -> next(x).parse(rest)
+    Nothing -> Nothing
+  })
+}
+
+fn orElse<a>(p: Parser<a>, q: Parser<a>): Parser<a> =
+  Parser(input => match (p.parse(input)) {
+    Nothing -> q.parse(input)
+    found -> found
+  })
+
+fn symbol(c: Char): Parser<Unit> = Parser(input => match (dropWhile(isSpace, input)) {
+  [d, ...rest] | c == d -> Just((Unit, rest))
+  _ -> Nothing
+})
+
+let number: Parser<Int> = Parser(input => match (span(isDigit, dropWhile(isSpace, input))) {
+  ("", _) -> Nothing
+  (digits, rest) -> Just((read(digits), rest))
+})
+
+let factor: Parser<Int> = orElse(number, do {
+  symbol('(')
+  let value = total?
+  symbol(')')
+  pure(value)
+})
+
+let product': Parser<Int> = do {
+  let x = factor?
+  orElse(do { symbol('*'); let y = product'?; pure(x * y) }, pure(x))
+}
+
+let total: Parser<Int> = do {
+  let x = product'?
+  orElse(do { symbol('+'); let y = total?; pure(x + y) }, pure(x))
+}
+
+export let main: IO<Unit> = do {
+  print(fmap(fst, total.parse("2 * (3 + 4) + 1")))
+}
+</script>
 <script type="text/curly" data-group="Libraries" data-name="Word count (containers)">
 module WordCount
 
@@ -317,6 +539,30 @@ let names: State<Int, [String]> = do {
 }
 
 export let main: IO<Unit> = print(evalState(names, 0))
+</script>
+<script type="text/curly" data-group="Libraries" data-name="Bank transfer (stm)">
+module Bank
+
+import Control.Concurrent.STM { STM, TVar, atomically, newTVarIO, readTVar, readTVarIO, writeTVar }
+
+// A transaction: other threads see all of it or nothing.
+fn transfer(amount: Int, from: TVar<Int>, to: TVar<Int>): STM<Bool> {
+  let balance = readTVar(from)?
+  if (balance < amount) { return pure(False) }
+  writeTVar(from, balance - amount)
+  writeTVar(to, readTVar(to)? + amount)
+  pure(True)
+}
+
+export let main: IO<Unit> = do {
+  let ann = newTVarIO(100)?
+  let bob = newTVarIO(20)?
+  for (let amount in [70, 70]) {
+    let done = atomically(transfer(amount, ann, bob))?
+    putStrLn(if (done) "sent #{amount}" else "not enough for #{amount}")
+  }
+  putStrLn("ann #{readTVarIO(ann)?}, bob #{readTVarIO(bob)?}")
+}
 </script>
 <script type="text/curly" data-group="Libraries" data-name="HTTP request (request)">
 module Main
@@ -605,6 +851,7 @@ let main: IO<Unit> = do {
         </label>
         <button onClick=${share}>${shared}</button>
         <span class="space"></span>
+        <a href="https://github.com/aisk/curly/blob/main/docs/tutorial/en.md">Tutorial</a>
         <a href="https://github.com/aisk/curly/blob/main/docs/language.md">Language guide</a>
         <a href="https://github.com/aisk/curly">GitHub</a>
       </header>
