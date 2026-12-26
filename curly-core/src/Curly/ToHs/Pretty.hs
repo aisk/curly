@@ -17,9 +17,9 @@
 --   are put where the parts of the translation begin ('step');
 -- * a conditional that is not short has @then@ and @else@ on lines of their
 --   own;
--- * the functions the translation adds at the end of the module get a
---   comment (one for those of loops and variables, one for @#{e}@, one for
---   @try@) and an empty line each;
+-- * the functions the translation adds at the end of the module stand under
+--   a heading ('helperHeading'), and get a comment (one for those of loops
+--   and variables, one for @#{e}@, one for @try@) and an empty line each;
 -- * the blanks between two tokens are one or none, by the kind of the
 --   tokens; around an operator they are as the emitter wrote them, because
 --   they can decide what the operator means.
@@ -31,6 +31,7 @@
 -- tree with the one of the emitter's output ("Curly.ToHs").
 module Curly.ToHs.Pretty
   ( prettyLayout
+  , helperHeading
   , faithful
   , readerLexOptions
   ) where
@@ -264,6 +265,13 @@ blank was a b
 -- ---------------------------------------------------------------------------
 -- Layout
 
+-- | The line and the title that divide the functions the translation adds
+-- from the module.  The playground looks for this text to fold them.
+helperHeading :: Text
+helperHeading = T.intercalate "\n"
+  [ "-- ---------------------------------------------------------------------------"
+  , "-- Helper functions" ]
+
 -- | The comment in front of the functions that the translation of loops,
 -- @return@ and assignments adds to a module.
 -- A module with a loop whose value is used has a paragraph about its list.
@@ -324,6 +332,7 @@ data St = St
   , stWritten :: !Bool        -- ^ something was written
   , stBreak   :: !Bool        -- ^ a comment ended the line
   , stSkip    :: !Int         -- ^ tokens up to here are written already
+  , stHelpers :: !Bool        -- ^ the heading of the functions the translation adds was written
   , stFailed  :: !Bool
   }
 
@@ -334,7 +343,7 @@ data St = St
 prettyLayout :: HsLexOptions -> Text -> Maybe Text
 prettyLayout opts src = do
   s <- structure list
-  let st0 = St mempty 0 0 [Frame 0 0 "" (-1) False] NewItem (-1) False False (-1) False
+  let st0 = St mempty 0 0 [Frame 0 0 "" (-1) False] NewItem (-1) False False (-1) False False
       st = foldl' (step s) st0 [0 .. length list - 1]
   if stFailed st then Nothing else Just (TL.toStrict (B.toLazyText (stOut st <> (if stWritten st then "\n" else ""))))
   where list = tokensOf opts src
@@ -463,12 +472,12 @@ step s st i
           st1 = case stPending st of
             NewItem
               | helperSignature, hsText t == "curly'show" ->
-                  newline False base (write showNote (newline True base st))
+                  newline False base (write showNote (newline True base headed))
               | helperSignature, hsText t == "curly'try" ->
-                  newline False base (write tryNote (newline True base st))
+                  newline False base (write tryNote (newline True base headed))
               | helperSignature, not (afterHelper i) ->
-                  newline False base (write (helperNote collects) (newline True base st))
-              | helperSignature -> newline True base st
+                  newline False base (write (helperNote collects) (newline True base headed))
+              | helperSignature -> newline True base headed
               | otherwise -> newline (blankBefore i) base st
             Inline | stBreak st -> newline False base st
                    | otherwise -> write " " st
@@ -503,6 +512,9 @@ step s st i
           -- the signature of a function the translation adds, at the end of the module
           helperSignature = base == 0 && hsKind t == HsVarId && "curly'" `T.isPrefixOf` hsText t
             && maybe False (\j -> hsText (toks ! j) == "::") (nextCode toks i)
+          headed
+            | stHelpers st = st
+            | otherwise = (write helperHeading (newline True base st)) { stHelpers = True }
           afterHelper k = maybe False (\p -> hsKind (toks ! p) == HsPragma && "curly'" `T.isInfixOf` hsText (toks ! p)) (prevCode toks k >>= prevCode toks)
           first = stPending st `elem` [NewItem, Inline] || pragmaBefore
           stack = case stStack st1 of

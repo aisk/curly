@@ -203,9 +203,12 @@ prettyTests work ghc = testGroup "to-hs --pretty"
         Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
         Right p -> do
           (prForm p, prVerified p) @?= (PrettyLayout, True)
-          take 12 (dropWhile (not . T.isPrefixOf "label ::") (T.lines (prText p))) @?=
+          take 15 (dropWhile (not . T.isPrefixOf "label ::") (T.lines (prText p))) @?=
             [ "label :: String -> Int -> String"
             , "label name n = (\"\" Curly.<> name Curly.<> \": \" Curly.<> curly'show (n + 1))"
+            , ""
+            , "-- ---------------------------------------------------------------------------"
+            , "-- Helper functions"
             , ""
             , "-- What `#{e}` in a string is translated to: `show`, with a string of the"
             , "-- type of its place for a result.  The class has an instance for every"
@@ -235,7 +238,7 @@ prettyTests work ghc = testGroup "to-hs --pretty"
         Left ds -> assertFailure (concatMap (T.unpack . snd) ds)
         Right p -> do
           (prForm p, prVerified p) @?= (PrettyLayout, True)
-          take 23 (dropWhile (not . T.isPrefixOf "load ::") (T.lines (prText p))) @?=
+          take 26 (dropWhile (not . T.isPrefixOf "load ::") (T.lines (prText p))) @?=
             [ "load :: FilePath -> IO Int"
             , "load path ="
             , "  (curly'try (Curly.fmap Curly.Right (do"
@@ -248,6 +251,9 @@ prettyTests work ghc = testGroup "to-hs --pretty"
             , "    `Curly.finally` (do"
             , "      putStrLn \"done\")"
             , "  )"
+            , ""
+            , "-- ---------------------------------------------------------------------------"
+            , "-- Helper functions"
             , ""
             , "-- What `try` with `catch` clauses is translated to.  The block gives"
             , "-- `Right` with its value; a clause looks at an exception of its type and"
@@ -382,6 +388,9 @@ expectedCollected =
   , "      !curly'acc1 -> curly'next1 curly'acc1))"
   , "    (\\ !curly'acc1 -> curly'collect curly'acc1) curly'acc1"
   , ""
+  , "-- ---------------------------------------------------------------------------"
+  , "-- Helper functions"
+  , ""
   , "-- What `for`, `while`, `var`, assignments and statements that leave are"
   , "-- translated to.  A variable is a new binding of the same name every time"
   , "-- it is assigned to; what follows a statement that can leave is a function"
@@ -424,6 +433,9 @@ expectedLoop =
   , "main :: IO ()"
   , "main = do"
   , "  print (total [1, 2, -3, 4, 500, 6])"
+  , ""
+  , "-- ---------------------------------------------------------------------------"
+  , "-- Helper functions"
   , ""
   , "-- What `for`, `while`, `var`, assignments and statements that leave are"
   , "-- translated to.  A variable is a new binding of the same name every time"

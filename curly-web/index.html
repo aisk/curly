@@ -367,7 +367,7 @@ let main: IO<Unit> = do {
   import { html } from "htm/preact"
   import { EditorState, StateEffect, StateField } from "@codemirror/state"
   import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view"
-  import { bracketMatching, indentUnit } from "@codemirror/language"
+  import { bracketMatching, codeFolding, foldEffect, foldGutter, foldKeymap, foldService, foldedRanges, indentUnit } from "@codemirror/language"
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
   import { lintGutter, setDiagnostics } from "@codemirror/lint"
   import { ConsoleStdout, File, OpenFile, WASI } from "@bjorn3/browser_wasi_shim"
@@ -463,6 +463,7 @@ let main: IO<Unit> = do {
     ".cm-content": { caretColor: "var(--text)" },
     ".cm-cursor": { borderLeftColor: "var(--text)" },
     ".cm-activeLine": { background: "color-mix(in srgb, var(--line) 35%, transparent)" },
+    ".cm-foldPlaceholder": { background: "var(--bar)", color: "var(--dim)", border: "1px solid var(--line)", margin: "0 6px", padding: "0 6px" },
     ".cm-tooltip": { background: "var(--bar)", color: "var(--text)", border: "1px solid var(--line)" },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "color-mix(in srgb, var(--accent) 30%, transparent) !important" },
   })
@@ -472,12 +473,32 @@ let main: IO<Unit> = do {
     keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
     marksField, look, EditorView.contentAttributes.of({ "aria-label": "curly source" }),
   ]
+  // What Curly.ToHs.Pretty writes above the functions the translation adds.
+  const helperHeading = "\n-- ---------------------------------------------------------------------------\n-- Helper functions\n"
+
+  /** The text below that heading, which goes on to the end; null without one. */
+  function helpersOf(state) {
+    const text = state.doc.toString()
+    const at = text.lastIndexOf(helperHeading)
+    return at < 0 ? null : { from: at + helperHeading.length - 1, to: text.trimEnd().length }
+  }
+
   const outputExtensions = [
-    lineNumbers(), EditorState.readOnly.of(true), marksField, look, EditorView.contentAttributes.of({ "aria-label": "Haskell translation" }),
+    lineNumbers(), codeFolding(), foldGutter(), keymap.of(foldKeymap),
+    foldService.of((state, start, end) => { const helpers = helpersOf(state); return helpers?.from === end ? helpers : null }),
+    EditorState.readOnly.of(true), marksField, look, EditorView.contentAttributes.of({ "aria-label": "Haskell translation" }),
   ]
 
   function replaceText(view, text) {
     if (view.state.doc.toString() !== text) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, scrollIntoView: false })
+  }
+
+  /** Show a translation, with its helper functions folded unless the reader has opened them. */
+  function showTranslation(view, { haskell, haskellMarks }) {
+    const opened = helpersOf(view.state) !== null && foldedRanges(view.state).size === 0
+    replaceText(view, haskell)
+    const helpers = helpersOf(view.state)
+    view.dispatch({ effects: [setMarks.of(haskellMarks), ...(helpers && !opened ? [foldEffect.of(helpers)] : [])] })
   }
 
   /** A CodeMirror editor; `view` is a ref that gets the EditorView. */
@@ -532,10 +553,7 @@ let main: IO<Unit> = do {
           view.dispatch(setDiagnostics(view.state, result.diagnostics.map(d => ({ from: d.from, to: d.to, severity: d.severity, message: d.message, source: d.rule }))))
           setProblems(result.diagnostics)
           setStale(result.haskell === null)
-          if (result.haskell !== null) {
-            replaceText(output.current, result.haskell)
-            output.current.dispatch({ effects: setMarks.of(result.haskellMarks) })
-          }
+          if (result.haskell !== null) showTranslation(output.current, result)
           setFailure(null)
         } catch (e) {
           // The instance cannot be used after a crash.

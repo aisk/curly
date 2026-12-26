@@ -1686,6 +1686,9 @@ total xs = (case 0 of
               !sum -> curly'next2 sum))
         (\ !sum -> curly'k1 sum) sum))
 
+-- ---------------------------------------------------------------------------
+-- Helper functions
+
 -- What `for`, `while`, `var`, assignments and statements that leave are
 -- translated to.  A variable is a new binding of the same name every time
 -- it is assigned to; what follows a statement that can leave is a function
@@ -1714,7 +1717,8 @@ curly'join curly'k curly'f = curly'f curly'k
   `curly'join`, `curly'set`, `curly'var`, `curly'yield`, `curly'collect`;
   only those the module needs) stand at the end, each with its signature,
   its equation and its pragma on lines of their own, under a comment that
-  says what they are. Those of a `try`, `curly'try` and `curly'catch`, have
+  says what they are. A line and the title `Helper functions` divide them
+  from the module. Those of a `try`, `curly'try` and `curly'catch`, have
   a comment of their own.
 - A `try` keeps the order of the source: `curly'try (Curly.fmap Curly.Right
   (block) `curly'catch` (\(e :: T) -> Curly.Just (clause)))`, and behind it

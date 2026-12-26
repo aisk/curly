@@ -64,11 +64,17 @@ await Promise.all(Array.from({ length: availableParallelism() }, async () => {
   }
 }))
 
-const examples = [...readFileSync(join(web, "index.html"), "utf8").matchAll(/<script type="text\/curly"[^>]* data-name="([^"]*)">([^]*?)<\/script>/g)]
+const page = readFileSync(join(web, "index.html"), "utf8")
+const examples = [...page.matchAll(/<script type="text\/curly"[^>]* data-name="([^"]*)">([^]*?)<\/script>/g)]
+// The page finds the functions to fold by the heading above them.
+const helperHeading = JSON.parse(page.match(/const helperHeading = (".*")/)[1])
+let folded = 0
 for (const [, name, source] of examples) {
   const result = JSON.parse(exports.translate(source.trimStart(), false))
   if (result.haskell === null || result.diagnostics.length > 0) failures.push(`example ${name}: ${JSON.stringify(result.diagnostics)}`)
+  if (result.haskell?.includes(helperHeading)) folded++
 }
+if (folded === 0) failures.push("no example has the heading of the helper functions")
 
 if (files.length === 0 || examples.length === 0) failures.push("nothing to compare")
 console.log(`${files.length} files, ${examples.length} examples, ${failures.length} failures`)
