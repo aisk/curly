@@ -496,6 +496,47 @@ export let main: IO<Unit> = do {
   print(fmap(fst, total.parse("2 * (3 + 4) + 1")))
 }
 </script>
+<script type="text/curly" data-group="Programs" data-name="Timeout command">
+module Main
+
+// A small version of https://github.com/aisk/timeout; compile it with -threaded.
+import System.Environment { getArgs }
+import System.Exit { ExitCode(..), die, exitWith }
+import System.Process { proc, waitForProcess, withCreateProcess }
+import System.Timeout { timeout }
+
+/// Seconds from a text like `5`, `1.5s`, `2m`, `3h` or `1d`.
+fn parseDuration(text: String): Maybe<Double> {
+  let [(amount, unit)] = reads(text) else { return Nothing }
+  let factor = match (unit) {
+    "", "s" -> 1
+    "m" -> 60
+    "h" -> 60 * 60
+    "d" -> 24 * 60 * 60
+    _ -> return Nothing
+  }
+  Just(amount * factor)
+}
+
+/// The exit code of the command, or `Nothing` if it was stopped.
+fn runFor(seconds: Double, command: String, args: [String]): IO<Maybe<ExitCode>> =
+  withCreateProcess(proc(command, args)) { (_, _, _, process) =>
+    timeout(ceiling(seconds * 1000000), waitForProcess(process))
+  }
+
+let main: IO<Unit> = do {
+  let [duration, command, ...args] = getArgs? else {
+    return die("usage: timeout DURATION COMMAND [ARG...]")
+  }
+  let Just(seconds) = parseDuration(duration) else {
+    return die("timeout: invalid duration: ${duration}")
+  }
+  match (runFor(seconds, command, args)?) {
+    Just(code) -> exitWith(code)
+    Nothing -> exitWith(ExitFailure(124))
+  }
+}
+</script>
 <script type="text/curly" data-group="Libraries" data-name="Word count (containers)">
 module WordCount
 
@@ -563,6 +604,56 @@ export let main: IO<Unit> = do {
   }
   putStrLn("ann #{readTVarIO(ann)?}, bob #{readTVarIO(bob)?}")
 }
+</script>
+<script type="text/curly" data-group="Libraries" data-overloaded="true" data-name="Web server (scotty)">
+module Main
+
+import Web.Scotty { get, html, json, pathParam, scotty, text }
+
+// Routes and texts are not `String`: this needs "overloaded strings".
+let main: IO<Unit> = scotty(3000) {
+  get("/") {
+    html("<h1>Hello from curly</h1>")
+  }
+  get("/hello/:name") {
+    let name = pathParam("name")?
+    text("Hello ${name}!")
+  }
+  get("/squares/:limit") {
+    let limit: Int = pathParam("limit")?
+    json([n * n | let n in [1..limit]])
+  }
+}
+</script>
+<script type="text/curly" data-group="Libraries" data-name="Typed web API (servant)">
+module Main
+
+import Data.Aeson { ToJSON }
+import Data.List { find }
+import GHC.Generics { Generic }
+import Network.Wai.Handler.Warp { run }
+import Servant
+
+data Book deriving Show, Generic deriving anyclass ToJSON { id: Int, title: String }
+
+// The type describes the API: GET /books and GET /books/:id.
+type API =
+  "books" :> Get<'[JSON], [Book]>
+    :<|> "books" :> Capture<"id", Int> :> Get<'[JSON], Book>
+
+let books = [
+  Book { id = 1, title = "Purely Functional Data Structures" },
+  Book { id = 2, title = "Types and Programming Languages" },
+]
+
+fn bookById(wanted: Int): Handler<Book> {
+  let Just(book) = find(b => b.id == wanted, books) else { return throwError(err404) }
+  pure(book)
+}
+
+let server: Server<API> = pure(books) :<|> bookById
+
+let main: IO<Unit> = run(8080, serve((Proxy : Proxy<API>), server))
 </script>
 <script type="text/curly" data-group="Libraries" data-name="HTTP request (request)">
 module Main
@@ -762,7 +853,7 @@ let main: IO<Unit> = do {
 
   // ---- the page ----
 
-  const examples = Array.from(document.querySelectorAll("script[type='text/curly']"), s => ({ group: s.dataset.group, name: s.dataset.name, source: s.textContent.trimStart() }))
+  const examples = Array.from(document.querySelectorAll("script[type='text/curly']"), s => ({ group: s.dataset.group, name: s.dataset.name, source: s.textContent.trimStart(), overloaded: s.dataset.overloaded === "true" }))
 
   const groups = [...new Set(examples.map(e => e.group))]
 
@@ -839,7 +930,7 @@ let main: IO<Unit> = do {
       <header>
         <h1>curly playground</h1>
         <label>Example
-          <select onChange=${e => load({ source: examples[e.target.value].source, overloaded: false })}>
+          <select onChange=${e => load(examples[e.target.value])}>
             ${initial.shared && html`<option value="" disabled selected>shared program</option>`}
             ${groups.map(g => html`<optgroup label=${g}>
               ${examples.map((e, i) => e.group === g && html`<option value=${i}>${e.name}</option>`)}
@@ -878,7 +969,7 @@ let main: IO<Unit> = do {
 
   const linked = await fromHash(location.hash)
   document.getElementById("fallback").remove()
-  render(html`<${App} initial=${linked ? { ...linked, shared: true } : { source: examples[0].source, overloaded: false }} />`, document.body)
+  render(html`<${App} initial=${linked ? { ...linked, shared: true } : examples[0]} />`, document.body)
 </script>
 <script>
   // Without the modules from the CDN nothing above runs.

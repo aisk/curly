@@ -69,8 +69,8 @@ const examples = [...page.matchAll(/<script type="text\/curly"[^>]* data-name="(
 // The page finds the functions to fold by the heading above them.
 const helperHeading = JSON.parse(page.match(/const helperHeading = (".*")/)[1])
 let folded = 0
-for (const [, name, source] of examples) {
-  const result = JSON.parse(exports.translate(source.trimStart(), false))
+for (const [tag, name, source] of examples) {
+  const result = JSON.parse(exports.translate(source.trimStart(), tag.slice(0, tag.indexOf(">")).includes('data-overloaded="true"')))
   if (result.haskell === null || result.diagnostics.length > 0) failures.push(`example ${name}: ${JSON.stringify(result.diagnostics)}`)
   if (result.haskell?.includes(helperHeading)) folded++
 }
