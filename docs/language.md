@@ -1482,7 +1482,17 @@ whether a list has an element is `elem(x, xs)`.
 
 Operators are Haskell's, with the precedence the libraries give them:
 arithmetic, `==`, `<=`, `&&`, `||`, `++`, `<>`, `.` for composition, `<$>`,
-`<*>`, `>>=` and any sequence of symbols a library defines.
+`<*>`, `>>=` and any sequence of symbols a library defines. These are the
+differences:
+
+| | |
+|---|---|
+| spelled differently | `!=` for `/=` |
+| not there | `$`, sections like `(+ 1)`, a function between backticks like `` a `div` b `` |
+| with another meaning | `:` stands in front of a type; a list with a first element is `[x, ...xs]` |
+| curly's own | the [pipe](#pipes) `\|>`, which is not in Haskell's `Prelude` |
+| syntax of curly, not operators | `e?` for the [result of an action](#results-inside-an-expression), `...` in lists and records, `=>` in lambdas |
+| reserved | `?`, `+=`, `-=`, `*=`, `&&=`, `\|\|=`, `??=`, `++=` |
 
 - "Not equal" is `!=`; `/=` is an error that says so. "Not" is the function
   `not(x)`.
@@ -1508,6 +1518,11 @@ arithmetic, `==`, `<=`, `&&`, `||`, `++`, `<>`, `.` for composition, `<$>`,
 - A function is not used as an infix operator: `div(a, b)`, `elem(x, xs)`.
 - There is no `$` (`syntax/dollar`): use parentheses, a trailing block or a
   pipe.
+- `f . g` is the function that applies `g` and then `f`. A value that goes
+  through several functions reads better as a pipe, `x |> g |> f`, and a
+  function to pass on can be a lambda, `x => f(g(x))`. The dot is there for
+  short compositions, `map(show . abs, xs)`, and for libraries that are built
+  on it, such as the lenses in `s ^. a . b`.
 
 ### Pipes
 
@@ -1999,6 +2014,9 @@ What a Haskell programmer looks for and does not find, with what is there:
 | several equations for a function, guards on them | `match` in the body |
 | `where` with definitions | a block; `where` is for constraints |
 | `f $ g x`, `(+ 1)`, ``a `div` b`` | `f(g(x))`, `x => x + 1`, `div(a, b)` |
+| `case x of { p -> a }` | `match (x) { p -> a }`; `of` is only a reserved word |
+| `a /= b` | `a != b` |
+| `x & f` from `Data.Function` | `x \|> f`; `&` is still there to import |
 | `x : xs` | `[x, ...xs]` |
 | `()`, the type and the value | [`Unit`](#the-unit-type) |
 | multi-way `if` | `if (a) ... else if (b) ... else ...` |
