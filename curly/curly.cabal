@@ -65,7 +65,10 @@ test-suite cli
     ghc-options:      -threaded
 
 -- Runs GHC: slow, and needs the compilers on the PATH (see test/compile/Main.hs).
+-- It uses the GHC API, as curly-tools does, and is built with GHC 9.6 only.
 test-suite compile
+    if !impl(ghc ==9.6.*)
+        buildable: False
     default-language: Haskell2010
     ghc-options:      -Wall -Wcompat -threaded
     default-extensions: OverloadedStrings

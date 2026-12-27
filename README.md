@@ -128,9 +128,11 @@ English; the rule identifier in brackets, such as
 
 ## Building
 
-GHC 9.6.6 and cabal 3.12 are the tested toolchain. curly-tools uses the
-`ghc` library and builds with GHC 9.6 only. The Haskell that `curly` writes
-can be tested with other compilers (see below).
+GHC 9.4 or later is needed; GHC 9.6.6 and cabal 3.12 are the main tested
+toolchain. curly-tools and the `compile` suite use the `ghc` library and
+build with GHC 9.6 only; with another compiler `cabal build all` leaves them
+out. The Haskell that `curly` writes can be tested with other compilers (see
+below).
 
     cabal build all
     cabal run curly -- check path/to/File.curly

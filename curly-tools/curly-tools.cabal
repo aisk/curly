@@ -15,8 +15,15 @@ common shared
         LambdaCase
         OverloadedStrings
 
+-- The GHC API changes with every major version, and this package is written
+-- for the one of 9.6.  With another compiler it is left out of the build, so
+-- that the other packages of the project can be built.
+common ghc-api
+    if !impl(ghc ==9.6.*)
+        buildable: False
+
 library
-    import:           shared
+    import:           shared, ghc-api
     hs-source-dirs:   src
     exposed-modules:
         Curly.ToHs
@@ -32,7 +39,7 @@ library
         curly-core
 
 executable curly-tools
-    import:           shared
+    import:           shared, ghc-api
     hs-source-dirs:   app
     main-is:          Main.hs
     -- A heap limit, so that a mistake of the tool ends with a message of the
@@ -49,7 +56,7 @@ executable curly-tools
 
 -- Translated programs, compared, compiled and run: slow, and needs ghc-9.6.6 on the PATH.
 test-suite heavy
-    import:           shared
+    import:           shared, ghc-api
     ghc-options:      -threaded -rtsopts
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test

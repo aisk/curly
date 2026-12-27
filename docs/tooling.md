@@ -21,7 +21,9 @@ surplus argument) is a usage error: the usage goes to standard error and the
 exit code is 2.
 
 `curly` and `curly-lsp` depend only on libraries that ship with GHC.
-`curly-tools` uses the `ghc` library and has to be built with GHC 9.6.
+They build with GHC 9.4 or later. `curly-tools` uses the `ghc` library and
+has to be built with GHC 9.6; with another compiler it is left out of the
+build.
 
 curly translates text to text and knows nothing about types; type errors come
 from your normal build. Two programs can run that build for you and read its
