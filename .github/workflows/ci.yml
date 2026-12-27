@@ -60,6 +60,40 @@ jobs:
         working-directory: editors/vscode
         run: node test/check.js
 
+  # curly-tools and the compile suite are left out here: they need GHC 9.6.
+  other-ghcs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ghc: ["9.4.8", "9.12.4"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ matrix.ghc }}
+          cabal-version: "3.14"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cabal/store
+            ~/.local/state/cabal/store
+            dist-newstyle
+          key: cabal-${{ runner.os }}-${{ matrix.ghc }}-${{ hashFiles('cabal.project', '**/*.cabal') }}
+          restore-keys: cabal-${{ runner.os }}-${{ matrix.ghc }}-
+
+      - run: cabal update
+      - run: cabal build all --enable-tests
+
+      - run: cabal test curly-core:test:fast
+      - run: cabal test curly:test:cli
+      - run: cabal test curly-lsp:test:lsp
+        env:
+          CURLY_TEST_GHC: ghc-${{ matrix.ghc }}
+
   full:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
