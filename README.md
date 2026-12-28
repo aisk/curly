@@ -111,4 +111,5 @@ from one of the [examples](examples).
 - [Language guide](docs/language.md): every construct next to its Haskell
 - [Tooling guide](docs/tooling.md): the commands, cabal and stack setup
 - [Editor setup](editors/README.md): VS Code and Neovim
+- [Design decisions](docs/decisions.md) and the [roadmap](docs/roadmap.md)
 - [Working on curly](CONTRIBUTING.md): the tests and the source layout

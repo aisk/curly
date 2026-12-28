@@ -70,4 +70,5 @@ Golden files live in `curly-core/test/golden`; run the suite with
     editors/      editor configuration for curly-lsp, the VS Code extension,
                   the tree-sitter grammar
     examples/     minimal packages built with curly, one for each way
-    docs/         tutorial, language guide and tooling guide
+    docs/         tutorial, language guide, tooling guide, design decisions
+                  and roadmap
