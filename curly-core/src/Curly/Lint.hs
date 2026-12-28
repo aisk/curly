@@ -572,8 +572,8 @@ bare e = case (nodeKind e, childNodes e) of
   _ -> e
 
 showsString, showsChar :: Text
-showsString = "`#{…}` shows its value, and this one is a string already: it would appear with quotes. Insert a string with `${…}`"
-showsChar = "`#{…}` shows its value, and this one is a character: it would appear with quotes. Insert it as a string, `${[c]}`"
+showsString = "`#{…}` shows its value, and this one is a string already: it would appear with quotes. Insert a string with `${…}`; if the quotes are wanted, `${show(…)}`"
+showsChar = "`#{…}` shows its value, and this one is a character: it would appear with quotes. Insert it as a string, `${[c]}`; if the quotes are wanted, `${show(…)}`"
 
 -- L30: @#{"text"}@, @#{'c'}@, @#{show(e)}@.
 shownStrings :: Node -> [Finding]
@@ -584,9 +584,10 @@ shownStrings n = concat
             | any ((== TkChar) . tokKind) (childTokens e) -> [Finding "show-insert-string" (spanOf e) showsChar]
       KECall | Just (f, _, [arg]) <- callParts e, Just t <- plainVar f, tokText t == "show" ->
         [ Finding "show-insert-string" (spanOf e)
-            ("`#{…}` already calls `show`: write `#{" <> (if T.length (nodeText arg) <= 40 && not (spansLines arg) then nodeText arg else "e") <> "}`") ]
+            ("`#{…}` already calls `show`: write `#{" <> argText arg <> "}`, or `${show(" <> argText arg <> ")}` if the value is a string or a character") ]
       _ -> []
   | e <- map bare (shownParts n) ]
+  where argText arg = if T.length (nodeText arg) <= 40 && not (spansLines arg) then nodeText arg else "e"
 
 -- L30: @#{name}@ where the function declares @name@ with the type of a
 -- string or a character: a parameter, a @let@ or a @var@ with its type.  A

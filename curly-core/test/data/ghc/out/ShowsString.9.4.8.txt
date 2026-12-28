@@ -11,7 +11,7 @@ src/ShowsString.curly:3:41: error:
   |                                         ^^^^^^^^^^
 
 src/ShowsString.curly:5:49: error:
-    • `#{…}` shows a value, and a character would be shown with its quotes: insert it as a string, `${[c]}`
+    • `#{…}` shows a value, and a character would be shown with its quotes: insert it as a string, `${[c]}`; if the quotes are wanted, `${show(…)}`
     • In the second argument of ‘(<>)’, namely ‘curly'show (head name)’
       In the expression: "starts with " <> curly'show (head name)
       In an equation for ‘initial’:

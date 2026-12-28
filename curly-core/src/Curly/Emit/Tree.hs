@@ -137,7 +137,7 @@ helperCode overloadedStrings used = concat [code | (name, code) <- table, S.memb
   where
     refused message ty = "instance {-# INCOHERENT #-} Curly.TypeError ('Curly.Text \"" <> message <> "\") => Curly'Shown " <> ty
     string = "`#{…}` shows a value, and a string would be shown with its quotes: insert a string with `${…}`; if the quotes are wanted, `${show(…)}`"
-    char = "`#{…}` shows a value, and a character would be shown with its quotes: insert it as a string, `${[c]}`"
+    char = "`#{…}` shows a value, and a character would be shown with its quotes: insert it as a string, `${[c]}`; if the quotes are wanted, `${show(…)}`"
     table =
       [ ("for", [ "curly'for :: Curly.Foldable t => t a -> (a -> r -> r) -> r -> r"
                 , "curly'for curly's curly'f curly'z = Curly.foldr curly'f curly'z curly's", "{-# INLINE curly'for #-}" ])

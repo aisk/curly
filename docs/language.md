@@ -272,7 +272,10 @@ usage prog = ("usage: " Curly.<>
   `#{Just(name)}` is `Just "Ada"`.
 - A string or a `Char` in `#{…}`, and with `overloaded-strings` a `Text`, is
   an error, and its message names `${…}`: `show` would put quotes around
-  it. If the quotes are wanted write `${show(name)}`. GHC reports this,
+  it. That is nearly always a slip for `${…}`, or a value that was an `Int`
+  when `"user #{id}"` was written and is a `String` now, and without the
+  error the quotes would turn up in the output unnoticed. If the quotes are
+  wanted write `${show(name)}`. GHC reports this,
   from the type the value has where the string stands, and one such place
   of a file at a time. A value whose type is a type variable there, as `x`
   in `fn label<a>(x: a): String where Show<a> = "<#{x}>"`, is shown

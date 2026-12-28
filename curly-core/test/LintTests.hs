@@ -470,6 +470,12 @@ lintTests examples programs = testGroup "lint"
       [ testCase "the advice is written with the names of the source" $ do
           let msgs src = map diagMessage (lintSource defaultLintConfig src)
           msgs "let v = p { age }\n" @?= ["this passes `age` to `p`; a record update is written `{ ...p, age }`"]
+      , testCase "a shown string or character is told how to keep its quotes" $ do
+          let msgs src = map diagMessage (lintSource defaultLintConfig src)
+              keeps m = "if the quotes are wanted, `${show(…)}`" `T.isSuffixOf` m
+          map keeps (msgs "fn f(s: String, c: Char): String = \"#{s} #{c}\"\n") @?= [True, True]
+          msgs "fn f(s: String): String = \"#{show(s)}\"\n" @?=
+            ["`#{…}` already calls `show`: write `#{s}`, or `${show(s)}` if the value is a string or a character"]
       , testCase "code that spans lines is not joined into one" $ do
           let msgs src = map diagMessage (lintSource defaultLintConfig src)
               one rule src = case [m | (r, m) <- [(diagRule d, diagMessage d) | d <- lintSource defaultLintConfig src], r == rule] of
@@ -482,7 +488,7 @@ lintTests examples programs = testGroup "lint"
           m2 <- one "lint/pure-not-last" (block (["pure({"] ++ inner ++ ["})", "pure(Unit)"]))
           assertBool (T.unpack m2) ("write `return pure(…)`" `T.isSuffixOf` m2)
           m4 <- one "lint/show-insert-string" (block (["putStrLn(\"#{show({"] ++ inner ++ ["})}\")"]))
-          assertBool (T.unpack m4) ("write `#{e}`" `T.isSuffixOf` m4)
+          assertBool (T.unpack m4) ("write `#{e}`, or `${show(e)}` if" `T.isInfixOf` m4)
           m5 <- one "lint/piped-division" (block (["let q = 5 |> div({"] ++ inner ++ ["})", "pure(q)"]))
           assertBool (T.unpack m5) ("this is `div(n, x)`" `T.isInfixOf` m5)
           -- on one line the code is quoted as it stands, without its comments
